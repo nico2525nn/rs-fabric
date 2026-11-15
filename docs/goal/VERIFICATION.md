@@ -8874,3 +8874,30 @@ The result JSON is 37,104 bytes, SHA-256 `dbf4a7d551d3533f204f80e577d5fbf9a9b59e
 This proves two bounded Rust transport generations can coexist as real Java player sessions, receive normal login/chunk/KeepAlive traffic, share the current tick authority, and disconnect without removing the sibling session. The server's recorded world-owner masks are Rust 0 / Java 2047; Java remains the physical world and playerdata writer. This does not test simultaneous world actions or concurrent durable player transactions. It also does not prove online authentication, official-client UX, arbitrary Fabric/Mixin/Create behavior, the complete M3 Exit matrix, or any M4–M12 acceptance. These results do not satisfy the M3 single-authority integration gate by themselves.
 
 The user confirms Prism aggressively takes foreground focus. This installed-server run was headless and launched no Prism or Minecraft GUI. A post-run process check found no active Prism/Minecraft process; desktop focus behavior itself remains failed/unverified. After evidence capture, `cargo clean` removed 4,489 task-target files / 3.5 GiB and Gradle `clean` removed the generated build outputs. Evidence remains on internal persistent storage; no large artifact was put in `/tmp` or external storage. Independent strict review of final PR head `3739b155601c6dcf16730c6bf083ee3af36da76c` scored 8/10 with zero actionable P0–P3 findings. PR #350 was squash-merged as `c0096267b248e5816131f92d240a7ed8ccf8d659` with an identical tree. This closes the bounded concurrent transport/session lifecycle slice only, not M3 Exit or M0–M12.
+
+<a id="m3-concurrent-action-promotion-durable-reload-2026-11-15"></a>
+## M3 concurrent action owner promotion and durable callback reload — 2026-11-15
+
+This verification ran on dedicated worktree branch `goal/m3-overlap-action-promotion`, based on `fccd9cede7bfd1fdbf8db8192f0209077a6640d6`. The exact source head was `beb153c3b0c45e04cb1053ccb7da2fae79362442` / tree `dbd74de6c6e779ed654a1aee7be3f6916e2b2896`, with a clean tree at run start. The two preceding commits correct evidence verification: an Air block after restart cannot be the player's raycast hit, so the Java recovery marker correctly reports `view_match=false`; both the durable-callback verifier and shared recovery gate now require that value and reject `true`. No production Java or Rust behavior changed in those verifier fixes.
+
+### Local checks
+
+| Gate | Result |
+|---|---|
+| M3 Python suite | **139/139 passed** after the verifier changes |
+| Python compilation | Both M3 runner and test module compiled successfully |
+| Gradle build | `BUILD SUCCESSFUL`; 23 tasks up-to-date on the tested source head |
+| Rust runtime build | Cargo `dev` profile completed successfully |
+| `git diff --check` | Passed before commits |
+
+### Headless installed-server run
+
+The command used installed Minecraft 1.20.1 / Fabric Loader 0.19.5 with two separate offline Protocol 763 clients. It ran with `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, PulseAudio, and PipeWire routes unset, with Cargo, Gradle, and `TMPDIR` rooted under `/home/nico/dev/rs-fabric-cache`. Prism and all Minecraft GUI launchers were left closed. The runner exited 0 with `M3_INSTALLED_CONCURRENT_ACTION_START_PROMOTION_DURABLE_CALLBACK_AND_RELOAD_OK`.
+
+Client A (generation 1) and B (generation 2) started against the same saved Glass cell. Rust queued B while A owned the action. A's exact matching ABORT was consumed by Java; Rust then released A's owner and promoted B. B completed the vanilla Glass-to-Air break, the installed Fabric inventory callback added one Diamond, Rust accepted the durable world and playerdata receipts, and the two sessions retired. Across the action and recovery runs, Rust grants matched Java acknowledgements **674/674**. The recovery runtime loaded the same world UUID and B player UUID, read Air at `(9,79,8)` from the saved world and Diamond from B's saved inventory, and the separate Protocol 763 client observed state ID 0 plus inventory packet 18/item ID 764. Java remained the physical world and playerdata writer. The observer captured 3,973 classes and 639 Mixin method observations with the observation set complete.
+
+The durable Glass-to-Air receipt is sequence 671 / revision 1, with exact participant readback and file/directory force receipts before client packets were released. The concise structured result is [the evidence manifest](evidence/m3-concurrent-action-promotion-durable-callback-reload-2026-11-15.json) (24,644 bytes, SHA-256 `05e584ff57dc16ff239b2ee7a28f0f4996f8d0ffa7ba3ecdd8830b6ee45bd386`). Raw logs and full observer reports remain under `/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/evidence/a6e8ab021ca7456fa54c91ad79776a03` on the internal NVMe. The action runtime log is 48,784 bytes (SHA-256 `399444eeebd9cd2f40873a58d9a2dd83c71b3c02ec1cd5c9eeb56f60cccfcfcd`); the recovery runtime log is 25,819 bytes (SHA-256 `45332477ad80125153232f9cfd3bb8749c2ee482adf3b41f0a71f31710b69c6b`); the saved baseline, action, and recovery observer reports are 1,411,666, 1,387,385, and 1,386,232 bytes respectively. No large artifact was written to `/tmp` or an external disk.
+
+### Scope and next gate
+
+This is exact evidence for concurrent START/ABORT owner release, queued action promotion, one durable vanilla block action with a Fabric inventory callback, and same-world/same-player recovery. It does not establish arbitrary Fabric/Mixin/Create compatibility, the full M3 failure matrix or M3 Exit, broad single-World-Authority acceptance, performance or soak acceptance, or M4–M12. The private PR for this slice remains unmerged until the pushed head receives independent strict review; the long-term Goal remains active.

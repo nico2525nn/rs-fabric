@@ -2144,6 +2144,100 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             output.getvalue().index("M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED "),
         )
 
+    def test_abort_handoff_waits_for_java_consumption_and_acknowledges_exact_sequences(self):
+        position = (0, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID)
+                + phase1.encode_varint(sequence)
+            )
+            for sequence in (2, 3)
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ready_path = root / "target-ready"
+            start_release_path = root / "start-release"
+            abort_release_path = root / "abort-release"
+            abort_consumed_path = root / "abort-consumed"
+            original_exists = Path.exists
+
+            def release_after_each_protocol_boundary(path):
+                if (
+                    path == abort_release_path
+                    and original_exists(ready_path)
+                    and not original_exists(path)
+                ):
+                    path.write_text("release\n", encoding="ascii")
+                if (
+                    path == abort_consumed_path
+                    and original_exists(abort_release_path)
+                    and not original_exists(path)
+                ):
+                    path.write_text("consumed\n", encoding="ascii")
+                return original_exists(path)
+
+            def release_start_barrier(_sock, release_path, *_args):
+                release_path.write_text("release\n", encoding="ascii")
+                return {"keepAliveResponses": 0, "packetsObserved": 0}
+
+            sock = ScriptedSocket()
+            output = io.StringIO()
+            with (
+                mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0),
+                mock.patch.object(phase1.Path, "exists", release_after_each_protocol_boundary),
+                mock.patch.object(phase1, "wait_for_player_action_release", side_effect=release_start_barrier),
+                redirect_stdout(output),
+            ):
+                result = phase1.perform_m3_player_block_break(
+                    sock,
+                    position,
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                    ready_file=ready_path,
+                    release_file=start_release_path,
+                    abort_release_file=abort_release_path,
+                    abort_consumed_file=abort_consumed_path,
+                )
+
+        self.assertTrue(result["abortConsumed"])
+        self.assertFalse(result["stopSent"])
+        self.assertEqual([2, 3], result["acknowledgedSequences"])
+        sent_actions = []
+        for frame in sock.sent:
+            frame_length, body_offset = phase1.decode_varint(frame)
+            self.assertEqual(len(frame) - body_offset, frame_length)
+            packet_id, payload_offset = phase1.decode_varint(frame, body_offset)
+            self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
+            action, offset = phase1.decode_varint(frame, payload_offset)
+            sequence, end = phase1.decode_varint(frame, offset + 9)
+            self.assertEqual(end, len(frame))
+            sent_actions.append((action, sequence))
+        self.assertEqual([(1, 1), (0, 2), (1, 3)], sent_actions)
+        self.assertIn("M3_PLAYER_BLOCK_BREAK_ABORT_SENT ", output.getvalue())
+        self.assertIn("M3_PLAYER_BLOCK_BREAK_ABORT_CONSUMED_AND_PROMOTED ", output.getvalue())
+
     def test_overlapping_action_probe_withholds_stop_and_requires_unchanged_target_on_close(self):
         position = (0, 65, 2)
 

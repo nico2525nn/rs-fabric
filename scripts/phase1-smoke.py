@@ -1231,6 +1231,8 @@ def perform_m3_player_block_break(
     release_file=None,
     stop_ready_file=None,
     stop_release_file=None,
+    abort_release_file=None,
+    abort_consumed_file=None,
     expect_disconnect_before_stop=False,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
@@ -1261,6 +1263,21 @@ def perform_m3_player_block_break(
         raise ValueError("M3 player-action barrier requires both ready and release file paths")
     if (stop_ready_file is None) != (stop_release_file is None):
         raise ValueError("M3 START/STOP barrier requires both ready and release file paths")
+    if (abort_release_file is None) != (abort_consumed_file is None):
+        raise ValueError("M3 START/ABORT barrier requires both release and consumed file paths")
+    if abort_release_file is not None and (
+        ready_file is None
+        or stop_ready_file is not None
+        or reject_duplicate_start
+        or acknowledged_abort_handoff
+        or expect_disconnect_before_stop
+        or allow_abrupt_disconnect
+        or disconnect_after_stop_ms is not None
+        or allow_handoff_failure_disconnect
+        or additional_positions
+        or expected_inventory_item_id is not None
+    ):
+        raise ValueError("M3 acknowledged ABORT action requires one isolated barrier-controlled block break")
     if expect_disconnect_before_stop and (
         ready_file is None
         or reject_duplicate_start
@@ -1278,6 +1295,14 @@ def perform_m3_player_block_break(
         or any(Path(path).exists() or Path(path).is_symlink() for path in (stop_ready_file, stop_release_file))
     ):
         raise ValueError("M3 START/STOP barrier files must be distinct and new")
+    if abort_release_file is not None and (
+        len({Path(ready_file), Path(release_file), Path(abort_release_file), Path(abort_consumed_file)}) != 4
+        or any(
+            Path(path).exists() or Path(path).is_symlink()
+            for path in (abort_release_file, abort_consumed_file)
+        )
+    ):
+        raise ValueError("M3 START/ABORT barrier files must be distinct and new")
     additional_positions = tuple(additional_positions)
     if any(
         len(other_position) != 3
@@ -1528,8 +1553,10 @@ def perform_m3_player_block_break(
             flush=True,
         )
     stop_sent = False
+    abort_sent = False
     stop_sent_at = None
     stop_barrier_release_observed = False
+    post_abort_block_updates = []
     # Give the server-side Survival interaction enough 20 TPS ticks to finish
     # breaking the prepared block with its selected hotbar tool before STOP.
     stop_delay_seconds = M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS
@@ -1629,8 +1656,58 @@ def perform_m3_player_block_break(
         return result
 
     while time.monotonic() < deadline:
+        if abort_release_file is not None and not abort_sent:
+            abort_path = Path(abort_release_file)
+            if abort_path.is_symlink():
+                raise ValueError("M3 START/ABORT barrier release cannot be a symlink")
+            if abort_path.exists():
+                if not abort_path.is_file() or abort_path.read_text(encoding="ascii") != "release\n":
+                    raise ValueError("M3 START/ABORT barrier release must contain exactly 'release\\n'")
+                send_play_packet(
+                    sock,
+                    PLAYER_ACTION_PACKET_ID,
+                    player_action_payload(1, position, 1, stop_sequence),
+                    compression_enabled,
+                    compression_threshold,
+                )
+                abort_sent = True
+                print(
+                    "M3_PLAYER_BLOCK_BREAK_ABORT_SENT "
+                    f"position={position} start_sequence={start_sequence} abort_sequence={stop_sequence}",
+                    flush=True,
+                )
+        if abort_sent and abort_consumed_file is not None:
+            consumed_path = Path(abort_consumed_file)
+            if consumed_path.is_symlink():
+                raise ValueError("M3 START/ABORT consumed path cannot be a symlink")
+            if consumed_path.exists():
+                if not consumed_path.is_file() or consumed_path.read_text(encoding="ascii") != "consumed\n":
+                    raise ValueError("M3 START/ABORT consumed file must contain exactly 'consumed\\n'")
+                if {start_sequence, stop_sequence}.issubset(action_ack_sequences):
+                    result = {
+                        "position": list(position),
+                        "startSequence": start_sequence,
+                        "abortSequence": stop_sequence,
+                        "startSent": True,
+                        "stopSent": False,
+                        "abortSent": True,
+                        "abortConsumed": True,
+                        "acknowledgedSequences": sorted(action_ack_sequences),
+                        "initialBlockUpdates": initial_block_updates,
+                        "postAbortBlockUpdates": post_abort_block_updates,
+                        "expectedInitialStateId": expected_initial_state_id,
+                        "packetsObserved": packet_count,
+                    }
+                    print(
+                        "M3_PLAYER_BLOCK_BREAK_ABORT_CONSUMED_AND_PROMOTED "
+                        f"position={position} start_sequence={start_sequence} abort_sequence={stop_sequence} "
+                        f"start_ack=true abort_ack=true packets={packet_count}",
+                        flush=True,
+                    )
+                    return result
         if (
-            not expect_disconnect_before_stop
+            abort_release_file is None
+            and not expect_disconnect_before_stop
             and not stop_sent
             and time.monotonic() - start_sent_at >= stop_delay_seconds
         ):
@@ -1793,7 +1870,11 @@ def perform_m3_player_block_break(
             action_ack_sequences.add(sequence)
         elif packet_id in (BLOCK_UPDATE_PACKET_ID, CHUNK_DELTA_UPDATE_PACKET_ID):
             block_updates = decode_block_updates(body)
-            if stop_sent:
+            if abort_sent:
+                post_abort_block_updates.extend(
+                    update for update in block_updates if update["position"] == position
+                )
+            elif stop_sent:
                 post_stop_block_update_samples.extend(block_updates)
             else:
                 pre_stop_block_updates.extend(block_updates)
@@ -1827,6 +1908,11 @@ def perform_m3_player_block_break(
         ):
             break
     sock.settimeout(timeout)
+    if abort_sent:
+        raise TimeoutError(
+            "M3 owner ABORT did not receive both action acknowledgements after Java consumption: "
+            f"ack_sequences={sorted(action_ack_sequences)} packets_observed={packet_count}"
+        )
     if not stop_sent or not {start_sequence, stop_sequence}.issubset(action_ack_sequences):
         raise TimeoutError(
             "M3 player break did not receive both START and STOP Java acknowledgements: "
@@ -2460,6 +2546,10 @@ def verify_login_and_chunks(
     break_ready_file=None,
     break_release_file=None,
     break_expect_disconnect_before_stop=False,
+    break_stop_ready_file=None,
+    break_stop_release_file=None,
+    break_abort_release_file=None,
+    break_abort_consumed_file=None,
     break_second_action_wait_file=None,
     break_second_action_wait_for_replan=False,
     break_second_action_stop_ready_file=None,
@@ -2479,6 +2569,19 @@ def verify_login_and_chunks(
     placement_action = place_block_position is not None
     if (break_ready_file is None) != (break_release_file is None):
         raise ValueError("M3 player-action barrier requires both ready and release file paths")
+    if (break_stop_ready_file is None) != (break_stop_release_file is None):
+        raise ValueError("M3 START/STOP barrier requires both ready and release file paths")
+    if (break_abort_release_file is None) != (break_abort_consumed_file is None):
+        raise ValueError("M3 START/ABORT barrier requires both release and consumed file paths")
+    if break_abort_release_file is not None and (
+        break_ready_file is None
+        or break_stop_ready_file is not None
+        or break_second_block
+        or break_second_same_block
+        or reject_duplicate_start
+        or place_block_position is not None
+    ):
+        raise ValueError("M3 acknowledged ABORT action requires one isolated barrier-controlled block break")
     if break_expect_disconnect_before_stop and (
         break_block_position is None
         or break_ready_file is None
@@ -2500,6 +2603,19 @@ def verify_login_and_chunks(
         raise ValueError("M3 callback-replan barrier requires the first-action barrier file")
     if (break_second_action_stop_ready_file is None) != (break_second_action_stop_release_file is None):
         raise ValueError("M3 second-action START/STOP barrier requires both ready and release files")
+    if break_stop_ready_file is not None and (
+        break_block_position is None
+        or placement_action
+        or break_second_block
+        or break_second_same_block
+        or reject_duplicate_start
+    ):
+        raise ValueError("M3 START/STOP barrier requires one isolated block-break action")
+    if break_abort_release_file is not None and (
+        break_second_action_stop_ready_file is not None
+        or break_expect_disconnect_before_stop
+    ):
+        raise ValueError("M3 START/ABORT barrier cannot be combined with another action barrier")
     if break_second_action_wait_for_replan and break_second_action_stop_ready_file is None:
         raise ValueError("M3 callback-replan barrier requires the second-action START/STOP barrier files")
     if break_second_action_stop_ready_file is not None and not break_second_block:
@@ -3207,6 +3323,10 @@ def verify_login_and_chunks(
                 allow_java_fallback_state=break_second_same_block,
                 ready_file=break_ready_file,
                 release_file=break_release_file,
+                stop_ready_file=break_stop_ready_file,
+                stop_release_file=break_stop_release_file,
+                abort_release_file=break_abort_release_file,
+                abort_consumed_file=break_abort_consumed_file,
                 expect_disconnect_before_stop=break_expect_disconnect_before_stop,
             )
             inventory_updates.extend(player_action.get("inventoryUpdates", []))
@@ -3610,6 +3730,26 @@ def main():
         help="release a real block-break sequence after another smoke client is ready",
     )
     parser.add_argument(
+        "--m3-break-stop-ready-file",
+        type=Path,
+        help="write this file after sending the first action START before waiting to send STOP",
+    )
+    parser.add_argument(
+        "--m3-break-stop-release-file",
+        type=Path,
+        help="wait for this file before sending STOP for the first action",
+    )
+    parser.add_argument(
+        "--m3-break-abort-release-file",
+        type=Path,
+        help="release a matched ABORT for the first action after its START has been sent",
+    )
+    parser.add_argument(
+        "--m3-break-abort-consumed-file",
+        type=Path,
+        help="wait until the paired runner confirms Java consumed the ABORT and the queued next action completed",
+    )
+    parser.add_argument(
         "--m3-break-expect-disconnect-before-stop",
         action="store_true",
         help="send one synchronized START, withhold STOP, and require fail-closed server disconnect without a target change",
@@ -4004,6 +4144,35 @@ def main():
         raise SystemExit(
             "second-action START/STOP barrier requires both ready and release files"
         )
+    if (args.m3_break_stop_ready_file is None) != (args.m3_break_stop_release_file is None):
+        raise SystemExit("first-action START/STOP barrier requires both ready and release files")
+    if (args.m3_break_abort_release_file is None) != (args.m3_break_abort_consumed_file is None):
+        raise SystemExit("START/ABORT barrier requires both release and consumed files")
+    if args.m3_break_abort_release_file is not None and (
+        args.m3_break_ready_file is None
+        or args.m3_break_stop_ready_file is not None
+        or args.m3_break_expect_disconnect_before_stop
+        or args.m3_break_reject_duplicate_start
+        or args.m3_break_acknowledged_abort_handoff
+        or args.m3_break_allow_abrupt_disconnect
+        or args.m3_break_disconnect_after_stop_ms is not None
+        or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
+        or args.m3_break_second_block_allow_handoff_failure_disconnect
+        or args.m3_break_fallback_second_action_allow_abrupt_disconnect
+        or place_block_position is not None
+    ):
+        raise SystemExit("START/ABORT barrier requires one isolated ready/release-controlled block break")
+    if args.m3_break_stop_ready_file is not None and (
+        break_block_position is None
+        or place_block_position is not None
+        or args.m3_break_expect_disconnect_before_stop
+        or args.m3_break_reject_duplicate_start
+        or args.m3_break_abort_release_file is not None
+        or args.m3_break_second_block_forward
+        or args.m3_break_same_block_after_java_update
+    ):
+        raise SystemExit("first-action START/STOP barrier requires one isolated block break")
     if args.m3_break_second_action_stop_ready_file is not None and not args.m3_break_second_block_forward:
         raise SystemExit(
             "second-action START/STOP barrier requires --m3-break-second-block-forward"
@@ -4122,6 +4291,10 @@ def main():
             break_ready_file=args.m3_break_ready_file,
             break_release_file=args.m3_break_release_file,
             break_expect_disconnect_before_stop=args.m3_break_expect_disconnect_before_stop,
+            break_stop_ready_file=args.m3_break_stop_ready_file,
+            break_stop_release_file=args.m3_break_stop_release_file,
+            break_abort_release_file=args.m3_break_abort_release_file,
+            break_abort_consumed_file=args.m3_break_abort_consumed_file,
             break_second_action_wait_file=args.m3_break_second_action_wait_file,
             break_second_action_wait_for_replan=args.m3_break_second_action_wait_for_replan,
             break_second_action_stop_ready_file=args.m3_break_second_action_stop_ready_file,
