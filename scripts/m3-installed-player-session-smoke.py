@@ -124,6 +124,16 @@ RUST_PLAYER_RETIRED = "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED "
 ONLINE_AUTH_MODE = "RS_FABRIC_M3_INSTALLED_PLAYER_AUTH_MODE "
 
 
+def m3_stale_target_start_abort_only_pattern(*, uuid_pattern, generation, operation_sequence):
+    return re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY generation={generation} "
+        rf"uuid=({uuid_pattern}) operation_sequence={operation_sequence} "
+        rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"observed=minecraft:air state_id=0 commit_allowed=false"
+    )
+
+
 def _one_player_identity(output, marker, label):
     rows = [line for line in output.splitlines() if line.startswith(marker)]
     if len(rows) != 1:
@@ -12244,10 +12254,10 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         rf"position={M3_BLOCK_POSITION_MARKER_PATTERN}\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
         r"block=minecraft:air state_id=0 exact_handler=true players=2"
     )
-    promoted_stale_start_pattern = re.compile(
-        rf"RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY generation=2 "
-        rf"uuid=({uuid_pattern}) operation_sequence=2 "
-        r"position=(-?\d+),(-?\d+),(-?\d+) observed=minecraft:air state_id=0 commit_allowed=false"
+    promoted_stale_start_pattern = m3_stale_target_start_abort_only_pattern(
+        uuid_pattern=uuid_pattern,
+        generation=2,
+        operation_sequence=2,
     )
 
     def receipt_promoted_start_observed(output):

@@ -2230,6 +2230,25 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     )
                 )
 
+    def test_stale_air_start_marker_accepts_java_block_position_rendering(self):
+        pattern = smoke.m3_stale_target_start_abort_only_pattern(
+            uuid_pattern=r"[0-9a-fA-F-]{36}",
+            generation=2,
+            operation_sequence=2,
+        )
+        for position_type in ("BlockPos", "class_2338", "class_2339"):
+            with self.subTest(position_type=position_type):
+                marker = (
+                    "RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY generation=2 "
+                    f"uuid={PLAYER_UUID} operation_sequence=2 "
+                    f"position={position_type}{{x=-183, y=73, z=-204}} "
+                    "observed=minecraft:air state_id=0 commit_allowed=false"
+                )
+                match = pattern.fullmatch(marker)
+                self.assertIsNotNone(match)
+                self.assertEqual(PLAYER_UUID, match.group(1))
+                self.assertEqual(("-183", "73", "-204"), match.groups()[1:4])
+
     def test_stone_placement_intent_parser_matches_runtime_position_field(self):
         intent = (
             f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "
