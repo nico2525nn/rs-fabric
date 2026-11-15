@@ -46,6 +46,14 @@ This closes only the same-coordinate dimension-key/checkpoint regression in Rust
 
 The machine-readable summary is [the accompanying evidence manifest](evidence/m3-three-dimension-authority-checkpoint-2026-11-16.json).
 
+### Final exact-head review and merge
+
+The independent strict review covered the cumulative private PR #389 diff at final head `8b04022c4cac89afb04ed17aeda12df8f8b774be` / tree `41e2cf6d936efb1fce98d49eb6ae5312050d7de6`, against base `de7e92ccc951ad4fc8a95c8d139cb696be364337`. It scored **8/10 with zero actionable P0–P3 findings** and recommended merge as this bounded slice. The review rechecked the corrected 13,105-byte result JSON, the retained diagnostic log hashes, the 15-file reconciliation, exact source/artifact binding, and the explicitly limited scope. The private PR was squash-merged at `2026-11-15T23:36:30Z` as `1121916e3d85fdf1f4bc4396495c7a08e2744fb2`; merge tree `41e2cf6d936efb1fce98d49eb6ae5312050d7de6` exactly matches the reviewed tree. GitHub reported an empty check rollup and no Actions run.
+
+### Post-merge generated-output cleanup
+
+After preserving and checking the evidence, `cargo clean` removed 6,325 files / 4.9 GiB from this task's dedicated Cargo target. Gradle `clean` initially failed because the wrapper was launched with Java 21 while Fabric Loom requires Java 25; rerunning with the installed Java 25 toolchain succeeded, then the task-local `fabric-frontend/build` directory was confirmed absent. Reported free space increased from 92 GiB to 96 GiB. The task evidence cache is 6.4 MiB and contains the retained result, logs, and hash-audit report. Exact cleanup commands and outcomes are in [the cleanup record](evidence/m3-pr389-post-merge-cleanup-2026-11-16.txt).
+
 ---
 
 <a id="m3-end-durable-sequential-actions-2026-11-16"></a>
