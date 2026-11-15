@@ -20,7 +20,7 @@
         "tree": "cadffd5419136cc4d2ff190a20db697e6ffb1b8e"
       }
     ],
-    "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/389 (open as Draft; exact-head independent review pending)"
+    "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/389 (merged as 1121916e3d85fdf1f4bc4396495c7a08e2744fb2)"
   },
   "architecture": {
     "planPath": "PLAN.md",
@@ -202,6 +202,47 @@
     "result": "All retained verification logs, integration results, diagnostic logs, and runtime artifacts matched their recorded SHA-256 and byte counts.",
     "report": "/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/verification/manifest-reconciliation-32f794a1.txt",
     "reportSha256": "2302987532970ccd00135192d321ca8b743d4d30cfabb68c1cf386f242ee02c2"
+  },
+  "independentReview": {
+    "pullRequest": 389,
+    "reviewedHead": "8b04022c4cac89afb04ed17aeda12df8f8b774be",
+    "reviewedTree": "41e2cf6d936efb1fce98d49eb6ae5312050d7de6",
+    "baseCommit": "de7e92ccc951ad4fc8a95c8d139cb696be364337",
+    "scoreOutOf10": 8,
+    "actionableP0P3Findings": 0,
+    "mergeRecommendation": "merge this bounded slice"
+  },
+  "mergeVerification": {
+    "repositoryVisibility": "PRIVATE",
+    "state": "MERGED",
+    "mergedAt": "2026-11-15T23:36:30Z",
+    "mergeCommit": "1121916e3d85fdf1f4bc4396495c7a08e2744fb2",
+    "mergeTree": "41e2cf6d936efb1fce98d49eb6ae5312050d7de6",
+    "reviewedHead": "8b04022c4cac89afb04ed17aeda12df8f8b774be",
+    "reviewedTree": "41e2cf6d936efb1fce98d49eb6ae5312050d7de6",
+    "mergeTreeMatchesReviewedTree": true,
+    "actionsRunCount": 0,
+    "checkRunCount": 0
+  },
+  "cleanup": {
+    "date": "2026-11-16",
+    "cargoClean": {
+      "command": "cargo clean --manifest-path Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/cargo-target",
+      "filesRemoved": 6325,
+      "reportedBytesRemoved": "4.9 GiB",
+      "targetDirectoryRemoved": true
+    },
+    "gradleClean": {
+      "initialAttempt": "Failed: Java 21 was selected but Fabric Loom requires Java 25; not counted as a successful clean.",
+      "correctedCommand": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean",
+      "result": "BUILD SUCCESSFUL in 5s; 1 actionable task executed",
+      "buildDirectoryRemoved": true
+    },
+    "reportedFreeSpaceBefore": "92 GiB",
+    "reportedFreeSpaceAfter": "96 GiB",
+    "remainingEvidenceCache": "/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority (6.4 MiB)",
+    "cleanupRecord": "docs/goal/evidence/m3-pr389-post-merge-cleanup-2026-11-16.txt",
+    "cleanupRecordSha256": "705000e7354f7097430e7030cc487f0f63b807a4627845547d4a70ce403d90f6"
   },
   "scopeLimits": [
     "Java remains the physical Minecraft world writer.",

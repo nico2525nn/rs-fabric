@@ -1,0 +1,24 @@
+M3 PR #389 post-verification cleanup record — 2026-11-16
+
+This is a manually recorded summary of completed cleanup commands and the exact tool output retained during this turn. The raw source-bound run, gate logs, and evidence-integrity reconciliation remain under internal /home/nico/dev storage.
+
+Task Cargo target cleanup
+Command: cargo clean --manifest-path Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/cargo-target
+Output: Removed 6325 files, 4.9GiB total
+Target directory: absent after cleanup
+
+Task Gradle output cleanup
+Initial attempt: ./gradlew --no-daemon clean
+Result: failed before Gradle configuration because Fabric Loom requires Java runtime 25 and the invocation used Java 21; no clean result was claimed for this attempt.
+Corrected command: ./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean
+Output: BUILD SUCCESSFUL in 5s; 1 actionable task executed
+Build directory: absent after cleanup
+
+Storage
+Reported free space before cleanup: 92G
+Reported free space after cleanup: 96G
+Remaining task cache after removing generated build outputs: 6.4M, containing retained verification logs, results, and audit records.
+
+Verification
+The source-bound run/result and artifact hashes were checked against retained files before deleting generated build outputs. A 15-file hash and byte-count reconciliation report is recorded in manifest-reconciliation-32f794a1.txt.
+No Prism or Minecraft GUI process was launched for this task.
