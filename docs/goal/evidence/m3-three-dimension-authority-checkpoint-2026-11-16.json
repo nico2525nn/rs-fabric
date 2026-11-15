@@ -50,9 +50,9 @@
     "diagnosticRun": {
       "runId": "641680561db349608ad3bf797cc8ce50",
       "runtimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/evidence/641680561db349608ad3bf797cc8ce50/action-runtime.log",
-      "runtimeLogSha256": "a8b45ce9bd56316a2536f115efed7d7788e8eb36488d824f706f5b763ac996c3",
+      "runtimeLogSha256": "64d4d4bc08f1b78316e1e59041b7d8c245afb993460ecf1bcc49c1d8e31b8185",
       "clientLog": "/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/evidence/641680561db349608ad3bf797cc8ce50/action-client.log",
-      "clientLogSha256": "5933c1b4a203abcc8bf452ea527d58a2c97a19a70087e3ef0e7c5ef7cc5826bd",
+      "clientLogSha256": "dc3e1757f63030f2c274b7fd05fae52e9a92ece7b9a61373e237e464f4847e3a",
       "countedAsSuccessfulVerification": false
     }
   },
@@ -193,6 +193,15 @@
     "minecraftGuiLaunchedForThisVerification": false,
     "focusSafeBehaviorDemonstrated": false,
     "note": "The user reports that Prism materially steals foreground focus. No GUI was launched for this checkpoint; headless evidence does not satisfy GUI focus acceptance."
+  },
+  "evidenceIntegrityAudit": {
+    "sourceCommit": "0bce536579b26bc623a02f47444cac3e1be298cb",
+    "sourceTree": "cadffd5419136cc4d2ff190a20db697e6ffb1b8e",
+    "reviewSnapshotHead": "32f794a1930275b5fd6df4c815c60d935382fbc3",
+    "filesChecked": 15,
+    "result": "All retained verification logs, integration results, diagnostic logs, and runtime artifacts matched their recorded SHA-256 and byte counts.",
+    "report": "/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/verification/manifest-reconciliation-32f794a1.txt",
+    "reportSha256": "2302987532970ccd00135192d321ca8b743d4d30cfabb68c1cf386f242ee02c2"
   },
   "scopeLimits": [
     "Java remains the physical Minecraft world writer.",
