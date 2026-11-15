@@ -1,3 +1,81 @@
+<a id="m3-concurrent-action-start-timeout-review-fix-2026-11-15"></a>
+## M3 deferred START identity and retained baseline — exact review-fix verification — 2026-11-15
+
+### Source and review correction
+
+The implementation is on dedicated branch `goal/m3-serialize-deferred-player-actions`, commit `8f5b89324af880117beea9a819b671bf9a2f7416`, tree `344399be39b497348d55db9eb158dcab224d646e`, based on `origin/main` `0d107291b5868f030dba2d24222f7c95479982e5`. Root `main` was not edited. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). The change preserves the bounded per-session FIFO and shared action owner; Java remains the physical Minecraft world/playerdata writer.
+
+Independent review of the earlier PR #379 head `5ac5c1f4` scored 7/10 and found that a generic “backpressure deferred” line proved only that a packet was queued, not that it was B's `START_DESTROY_BLOCK`. The Rust queue now emits `RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED` only for a queued START and logs its generation, owner generation, packet sequence, and encoded frame length. The profile verifier maps the generation to B and requires that sequence to match B's client report. New negative assertions reject both a missing typed marker and a changed sequence. The reviewer also found the saved baseline playerdata missing from the retained fixture; the smoke runner now copies and hash-verifies it beside the report before fixture cleanup.
+
+### Local build and test gates
+
+All gates below exercised implementation source commit `8f5b8932` / tree `344399be`. No GitHub Actions job was dispatched. Cargo target, Gradle user data, and temporary files used internal `/home/nico/dev` storage.
+
+| Gate | Result | Transcript / artifact |
+|---|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed. | Internal log `logs/review-fix-cargo-fmt.log`, empty, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. |
+| Rust default | **342 library passed** (1 existing ignored), **32 binary**, **1 integration**, **1 doctest**. | Internal log `logs/review-fix-cargo-default.log`, 52,032 bytes, SHA-256 `dee8fee65fce01239f8709b6dd9c4f11413446d4241dc30eed7ba3583d9d0357`. |
+| Rust `jvm-callback` | **436 library passed** (1 existing ignored), **55 binary**, **1 integration**, **1 doctest**. | Internal log `logs/review-fix-cargo-jvm-callback.log`, 53,606 bytes, SHA-256 `b1046bd5bddac11da2b5feac8f7df280494a5f9133e9fe8871f19335613d3424`. |
+| Gradle/JUnit | **506 tests / 66 XML reports**, zero failures/errors/skips; 42 tasks executed under Java 25 with the project Java 17 toolchain. | Internal log `logs/review-fix-gradle-test-java25.log`, 6,337 bytes, SHA-256 `964ad37a6b409532fab31297d1c7e30ff08e6ccdb40bf9ef32a7880d1d08035b`; retained [JUnit archive](evidence/m3-concurrent-action-start-timeout-junit-2026-11-15.zip), 50,476 bytes, SHA-256 `dd934a6c9594dc5651cd18f16e192ae7e67014725ae6efa557685354b9577e39`. |
+| M3 installed-player Python | **136/136 passed**, including the missing-marker and forged-sequence regressions. | Internal log `logs/review-fix-m3-python.log`, 236 bytes, SHA-256 `8420bcd912c75b923e69fe51077a99fc6727eaf6ff4aaf2ad7adddd88804e0b1`. |
+| Phase 1 Protocol 763 Python | **100/100 passed**. | Internal log `logs/review-fix-phase1-python.log`, 3,417 bytes, SHA-256 `8c1b989496c8b534e8a85042213b1aaaca0b28f6fab74c82aa99375d7dd3efda`. |
+| Python syntax / diff | Smoke tests import the edited scripts; standalone in-memory `compile()` and `git diff --check` passed. | No bytecode files were written. |
+
+### Installed headless Minecraft run
+
+The installed Minecraft 1.20.1 / Fabric Loader 0.19.5 fixture ran with two offline loopback Protocol 763 clients. `DISPLAY`, `WAYLAND_DISPLAY`, D-Bus, PulseAudio/PipeWire, and JVM override variables were unset. No Prism Launcher or Minecraft GUI/audio process was launched.
+
+Generation 1 (`M3OverlapA`) owned the action at packet sequence 2. The runtime emitted this post-enqueue marker for generation 2 (`M3OverlapB`): `RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=2 frame_bytes=13`. The verifier matched generation 2 to B's authenticated, opened, Java-bound session and matched sequence 2 to B's `startSequence`; the headless result JSON independently records the same values. Neither client sent STOP. The owner hit its deadline; both sessions closed before any durable receipt or world mutation. The smoke command returned 0 with `M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK` while the intended fail-closed runtime exit status was 1. A fresh runtime loaded the same world and UUID, read saved Glass state 519 without a write, and the client observed state 519 in Chunk Data.
+
+The source-bound [result manifest](evidence/m3-concurrent-action-start-timeout-2026-11-15.json) is 16,132 bytes, SHA-256 `fa940d9ab69fd368be3fdea7ff0e0ea718e92a04bbe3ae6092f0cf2e1ab85ebf`. Its linked [saved baseline playerdata](evidence/concurrent-action-baseline-playerdata.dat) is 748 bytes, SHA-256 `9d6307bfb7d2fc0f7b07f615c4287f65278ed07fb6aff3c8f86bc2e6a733c38c`; the hash in the manifest matches the retained file. The smoke result records runtime artifacts, both client reports, post-Mixin observer reports, owner/deferred identities, zero receipts, zero world mutation, and same-world readback. The final console log is under internal `verification/installed-concurrent-start-timeout-review-fix.console.log`, 275 bytes, SHA-256 `5174c7853e81aa26091d0355f48e0b05464168bcaf6a364ab567f880e6afe349`.
+
+### Limits and merge gate
+
+The P2 identity gap and missing baseline-file retention are fixed in the updated PR head. Independent strict re-review of the complete updated PR #379 head is pending; the earlier 7/10 review does not approve this changed head. Do not merge until the exact head has no actionable findings. This run proves typed deferred START identity, owner timeout, fail-closed closure with no receipt/mutation, and same-world no-mutation readback. It does not prove successful live promotion/completion of B's action, a Rust physical writer, power-loss durability, broad Fabric/Mixin/Create compatibility, M3 Exit, benchmark, soak, release acceptance, or M4–M12. Java remains the physical world/playerdata writer; B-M3 remains Critical/Open. No focus-safe Prism launch is claimed.
+
+---
+
+<a id="m3-concurrent-action-start-timeout-2026-11-12"></a>
+## M3 distinct-generation START queued behind durable owner — exact local verification — 2026-11-12
+
+### Source, architecture, and change
+
+Implementation commit `234b6ba04e27b63368ba3fb31ca5787f5e7749c4` / tree `05e9f8a932a35d9659e2e78bd74ed3bf67452d8a` is on dedicated branch `goal/m3-serialize-deferred-player-actions`, based on exact current `origin/main` `0d107291b5868f030dba2d24222f7c95479982e5`. Root `main` was not changed. `PLAN.md` and the M0–M12 architecture plan are unchanged.
+
+PR #377 had begun rejecting every competing `START_DESTROY_BLOCK` at ingress while another action awaited its durable receipt. This follow-up restores the established bounded FIFO backpressure behavior for a distinct live player generation: it first verifies the shared `M3PlayerActionTracker` exists, then queues that START without mutating the current action owner. An absent tracker still fails closed. Existing Rust receipt-ordering tests cover promotion and ordered START/STOP emission only after acceptance of the exact durable receipt. This live profile does not claim that a queued second-player action was promoted and completed in Minecraft.
+
+### Local build and test gates
+
+All commands were run against the clean implementation source commit/tree above. No GitHub Actions job was dispatched. Generated Rust/Gradle data and temp files were kept on internal `/home/nico/dev` storage; local logs and the compact JUnit archive are under `/home/nico/dev/rs-fabric-cache/goal-m3-serialize-overlapping-actions`.
+
+| Gate | Result | Retained transcript |
+|---|---|---|
+| Rust formatting | `cargo fmt --all -- --check` passed. | Exit status was zero; a separate transcript was not retained. |
+| Rust default | **342 library passed** (1 existing ignored), **32 binary**, **1 integration**, **1 doctest**. | Internal log `logs/commit-234b6ba-rust-default.log`, 52,032 bytes, SHA-256 `dc2a29d75d51c57b6bb56bc902982a43cccffd09494ad9da26841b0e5b0e0296`. |
+| Rust `jvm-callback` | **436 library passed** (1 existing ignored), **55 binary**, **1 integration**, **1 doctest**. | Internal log `logs/commit-234b6ba-rust-jvm-callback.log`, 53,490 bytes, SHA-256 `86c673af2251bd2812598e63c33c7f160d4cf1fb6f6dcbea02de403013d9eb19`. |
+| Gradle/JUnit | **506 tests**, **66 XML reports**, zero failures/errors/skips; `clean test` completed with 43 tasks executed. | Internal log `logs/commit-234b6ba-gradle-clean-test-java25.log`, 6,740 bytes, SHA-256 `5303869d6b3d7647b964e81d7d75ded304d995ba3082f31673683203b3a35672`; compact archive `verification/commit-234b6ba-junit-results.zip`, 49,700 bytes, SHA-256 `4fcf71872aae1fcfb08874789baf8cb3bde98a40b5e4ac4b28fe3339168dfaae`. |
+| M3 installed-player Python | **136/136 passed**. | Internal log `logs/commit-234b6ba-m3-python.log`, 236 bytes, SHA-256 `d3fc046555916c602ca8a71371eb01de12047f01f73a7c11d3e6542edeeff79b`. |
+| Phase 1 Protocol 763 Python | **100/100 passed**. | Internal log `logs/commit-234b6ba-phase1-python.log`, 3,417 bytes, SHA-256 `b3863c3a4a4a19365e26c41ada83c191c5842946b4efa5103d03acaf6abefb60`. |
+| Python compilation / diff | `python3 -B -m py_compile` and `git diff --check` passed. | Both exited zero. The final runtime console transcript is `verification/installed-concurrent-start-timeout-attempt9.console.log`, 275 bytes, SHA-256 `bccaf27b9d45af67e72d3de1e2e2a2205c50150ad8649d1526f1e0fbd8d7c471`. |
+
+The first Gradle invocation used the machine's default Gradle property `org.gradle.java.home=/usr/lib/jvm/java-21-openjdk-amd64`, whose configured Java home was unavailable, and failed before tests. The successful rerun explicitly selected the installed Java 25 Gradle runtime while retaining the project's Java 17 toolchain: `./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test`. This command executed the 506 tests rather than relying on cached task results.
+
+### Installed headless Minecraft run
+
+The exact-source run used the installed Minecraft 1.20.1 / Fabric Loader 0.19.5 fixture and two offline loopback Protocol 763 clients. It ran with `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, PulseAudio/PipeWire endpoints, and JVM override variables unset. No Prism Launcher or Minecraft GUI/audio process was launched.
+
+The first live client (generation 1, `M3OverlapA`) owned the action. After the second authenticated Java player (generation 2, `M3OverlapB`) sent a distinct 13-byte START for the same saved Glass cell, Rust retained that packet in the backpressure queue. Neither client sent STOP. The active owner hit its deadline and the runtime closed both sessions before any durable receipt or world mutation; the expected runtime exit was 1 and the smoke runner exited 0 with `M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK`. A fresh runtime used the same world ID and player UUID, read saved Glass state 519 without a write, and the headless client observed state 519 in Chunk Data. The result also records complete post-Mixin observer coverage for the two runtime starts.
+
+The source-bound [result manifest](evidence/m3-concurrent-action-start-timeout-2026-11-12.json) has SHA-256 `299640b96e6eaee18235ef29a142be7f764218b8e1a98f3ab8bdd05cb2c9a3d1`; it records the runtime artifact hashes, both client reports, observer reports, session identities, owner deadline, deferred generation, zero accepted receipts, zero world mutations, and same-world readback. Raw run files are under internal `/home/nico/dev/rs-fabric-cache/goal-m3-serialize-overlapping-actions/evidence/19aab0c6dfed4785be645122c587602c`.
+
+The first two exploratory runs exposed profile-verifier assumptions: the readback-only profile intentionally has `view_match=false` and records `recovery_only=true`. Those checks were corrected to match the profile's actual semantics. A third run completed successfully before source-revision binding was added to the profile allowlist; that source-binding omission was corrected, and the retained final run above was repeated on the clean exact commit/tree. These were harness expectation and provenance-binding defects, not accepted runtime failures.
+
+### Limits and review gate
+
+The independent PR review and merge gate are still pending. This evidence proves bounded queue admission for a distinct generation, owner timeout, fail-closed closure with no receipt/mutation, and no-mutation readback recovery. It does not prove successful live completion of the queued second player's action, a Rust physical world writer, power-loss durability, broad Fabric/Mixin/Create compatibility, M3 Exit, benchmark, soak, release acceptance, or M4–M12. Java remains the physical world and playerdata writer; B-M3 remains Critical/Open. This slice does not make a focus-safe Prism launch claim.
+
+---
+
 <a id="m3-concurrent-action-start-fail-closed-2026-11-12"></a>
 ## M3 concurrent player-action START fail-closed slice — exact local verification — 2026-11-12
 

@@ -1,3 +1,20 @@
+<a id="m3-concurrent-action-start-timeout-2026-11-15"></a>
+## Latest status — M3 deferred START identity is proven by packet sequence — local exact-head gates and headless Minecraft pass; PR #379 re-review pending — 2026-11-15
+
+The M0–M12 Goal remains **active**. On dedicated branch `goal/m3-serialize-deferred-player-actions`, implementation commit `8f5b89324af880117beea9a819b671bf9a2f7416` / tree `344399be39b497348d55db9eb158dcab224d646e` is based on `origin/main` `0d107291b5868f030dba2d24222f7c95479982e5`. Root `main` was not changed. `PLAN.md` and the M0–M12 architecture plan remain unchanged.
+
+The independent review of PR #379 found that the first run's generic backpressure marker did not prove that the queued frame was B's START. The runtime now emits a START-specific marker with generation, owner, protocol packet sequence, and frame length after enqueue. The verifier maps that generation to B and requires its logged sequence to equal B's Protocol 763 START sequence; negative regressions reject a missing typed marker and a forged sequence. The reviewer also found the baseline playerdata was only in the cleaned fixture. The runner now retains the exact small file beside its report; the reviewed copy is **748 bytes** with SHA-256 `9d6307bfb7d2fc0f7b07f615c4287f65278ed07fb6aff3c8f86bc2e6a733c38c`.
+
+On exact implementation commit/tree above, local gates passed: Gradle **506 tests / 66 XML reports / zero failures, errors, or skips**; Rust default **342 library passed (1 existing ignored), 32 binary, 1 integration, 1 doctest**; Rust `jvm-callback` **436 library passed (1 existing ignored), 55 binary, 1 integration, 1 doctest**; M3 Python **136/136**; Phase 1 Python **100/100**; formatting and diff checks passed. GitHub Actions were not used.
+
+The headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 rerun ended with `M3_INSTALLED_CONCURRENT_ACTION_START_TIMEOUT_FAIL_CLOSED_AND_RECOVERY_OK`. Generation 1 owned its START at packet sequence 2. The runtime logged generation 2's queued START at packet sequence 2, frame length 13; this exactly matches B's client report. Neither client sent STOP, so the owner deadline expired and both sessions closed before any receipt or mutation. A fresh runtime on the same world and player UUID read saved Glass state 519, which the client also received in Chunk Data. The source-bound [result](evidence/m3-concurrent-action-start-timeout-2026-11-15.json) records this run; its raw result SHA-256 is `fa940d9ab69fd368be3fdea7ff0e0ea718e92a04bbe3ae6092f0cf2e1ab85ebf`.
+
+The matching [retained baseline playerdata](evidence/concurrent-action-baseline-playerdata.dat) and a [66-report JUnit archive](evidence/m3-concurrent-action-start-timeout-junit-2026-11-15.zip) are committed with the result. Logs and temporary files stayed on internal `/home/nico/dev`; the Minecraft run had display, D-Bus, audio, and JVM override variables unset. No Prism or Minecraft GUI was started, and this makes no focus-safe GUI claim.
+
+Private [PR #379](https://github.com/nico2525nn/rs-fabric/pull/379) remains a Draft while the exact updated head receives independent review. The first review scored 7/10 and identified the now-fixed START identity gap; its review does not approve the changed head. The accepted scope remains unmatched-overlap timeout and no-mutation recovery. Successful live promotion/completion of B's action, Rust physical world writing, full M3 Exit, broad Fabric/Mixin/Create compatibility, benchmarks, soak, release, and M4–M12 remain unproven/open.
+
+---
+
 <a id="m3-concurrent-action-start-fail-closed-2026-11-12"></a>
 ## Latest status — M3 concurrent player-action START fail-closed slice — private PR #377 merged; 9/10, zero findings — 2026-11-12
 
