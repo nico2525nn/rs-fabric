@@ -8875,6 +8875,43 @@ This proves two bounded Rust transport generations can coexist as real Java play
 
 The user confirms Prism aggressively takes foreground focus. This installed-server run was headless and launched no Prism or Minecraft GUI. A post-run process check found no active Prism/Minecraft process; desktop focus behavior itself remains failed/unverified. After evidence capture, `cargo clean` removed 4,489 task-target files / 3.5 GiB and Gradle `clean` removed the generated build outputs. Evidence remains on internal persistent storage; no large artifact was put in `/tmp` or external storage. Independent strict review of final PR head `3739b155601c6dcf16730c6bf083ee3af36da76c` scored 8/10 with zero actionable P0–P3 findings. PR #350 was squash-merged as `c0096267b248e5816131f92d240a7ed8ccf8d659` with an identical tree. This closes the bounded concurrent transport/session lifecycle slice only, not M3 Exit or M0–M12.
 
+<a id="m3-concurrent-action-durable-receipt-promotion-2026-11-15"></a>
+## M3 live queued START promotion after the owner's exact durable receipt — 2026-11-15
+
+The M0–M12 Goal remains active. This candidate is on dedicated worktree branch `goal/m3-durable-receipt-promotion`, based on `origin/main` `fe39a2519ab3e4b4e0b2e4b6128abcc54ef29c8a`. Tested source is commit `54885593cc76d162a1d76a9819c4e3561caa9dd3` / tree `9bba6dedc74ca84b01ec12d8d7b132b6fd9d600f`; the structured result records `workingTreeClean=true`. Root local `main` was not changed. `PLAN.md` was not changed and remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`.
+
+### Runtime evidence
+
+The installed runtime used Minecraft 1.20.1, Fabric Loader 0.19.5, and two headless loopback Protocol 763 clients in offline-test mode. It launched no Prism or Minecraft GUI. The baseline Glass cell at `(1,114,-5)` was forced and read back as state 519 in world `7766905a-20e2-4689-8332-be8710a23c13`; A used UUID `14f5c240-76b0-3445-9404-84b84f4ec50c` at generation 1 and B used UUID `f9981c45-95c0-332f-b072-db637269ba07` at generation 2. B's distinct 13-byte START was observed queued behind A.
+
+A then completed the real Vanilla Glass-to-Air action and the installed Fabric AFTER callback added one Diamond to A's inventory. The exact playerdata file was forced, directory-forced, and read back for A's UUID. World sequence 670 / revision 1 committed the cell to Air; participant and MCA region artifacts were forced and read back before `WORLD_COMMIT_DURABLE_ACCEPTED`. The player-action receipt carried A's action idempotency key (`68d2758a-bd29-4918-b883-d17a3e23f4fb`), distinct from B's queued operation key (`ddab78ed-8503-49fb-9e2e-f717c9fc5b88`). The verifier correlates the player-action receipt, world receipt, durable-commit sequence/revision, target coordinates, and both operation identities. Because Java's callback logging can be emitted after the transport has resumed, ordering uses the durable-commit-accepted marker and the exact owner-release/promotion markers rather than relying on the later pretty receipt log line alone.
+
+After the durable commit was accepted and A's action owner released, Rust promoted B's queued START. Java observed that same target as Air, accepted only the exact stale Glass-to-Air START for an ABORT-only path (`commit_allowed=false`), rejected any STOP while that abort-only START remained pending, and consumed B's matching ABORT. The result records one durable owner action, two distinct session generations, exact client packet sequences, and no second world commit. A fresh runtime recovered the same world and A UUID; the server and the same Protocol 763 client read Air and the saved Diamond from disk. Java remains the physical Minecraft world and playerdata writer.
+
+### Local gates and retained files
+
+On the tested source tree, the installed-player Python suite passed **141/141**; focused `M3PlayerSessionBridgeTest` passed **7/7** with zero failures, errors, or skips; the Cargo reviewed-frontend digest pin test passed **1/1**; Gradle packaging/build plus JNI/runtime-definition live tasks completed successfully (**56 actionable tasks: 19 executed, 37 up-to-date**); Python compilation and `git diff --check` passed. The installed runner exited 0 with `M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK`. All checks were local; no GitHub Actions workflow was used.
+
+The exact installed command was:
+
+```text
+python3 scripts/m3-installed-player-session-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 \
+  --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home \
+  --skip-build --player-concurrent-action-durable-receipt-promotion-and-reload
+```
+
+The source-bound result is [the structured JSON evidence](evidence/m3-concurrent-action-durable-receipt-promotion-2026-11-15.json), 25,636 bytes, SHA-256 `8589e45f5fce6d46803904a4582cb858dbe0931d917f04614ba5285a291a65a2`. The runtime log, client reports, reload logs, baseline playerdata, callback probe Mod, JUnit XML, and local gate transcripts are retained beside it. Key hashes are: runtime log `b3b356a6de1a295372b4d5b17c0d255d3395cc007bd9d899403fb2e7239cfb67`, owner client report `3a8eb09746a73ea11da8b030747bc568b8f5f84f6f7ee7b25aaccd1418a9726c`, queued client report `1d4fa14086c1ae1edc05dab14252abcff3b660fb02ad9eddf047f4703e11e086`, reload runtime log `075c680181d8c1fc8db0281e6f9421c588136110c27ffc05607bf7de2a8d2084`, reload client report `c47f94fece508292ed03cbd5b8217a7029ad716e95a73ccf2a5e7f3d47db9891`, baseline runtime/client logs `9354d86d8f413cab47d402207a44183a40b84147d46701ae0af69af59955cae4` / `b556ec2016ce9a1534bff172e609245c98eb5f44ce8a1afe89b92a480aec29a4`, and baseline playerdata `a2593664e3b9a00526be2ef85df2f0765facfaf6bc05432e0463586686d8b552`. The callback probe Mod is 15,707 bytes (SHA-256 `103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9`); JUnit XML records seven tests and zero skipped/failures/errors (SHA-256 `1d15667241ffd1dd4af6a60e20ed2618dffccffcdc0f2bf47358e4926b81e017`). The unmodified raw Gradle/Cargo transcripts are in [the build-log archive](evidence/m3-concurrent-action-durable-receipt-promotion-2026-11-15-build-logs.zip) (archive SHA-256 `72fd75230e9447337090fbe8081176861a01b8692569cb9327965ded22409e11`; Gradle member SHA-256 `b7496591a4596d6ff31f8055cb3826e00ab1d45c785f339c14079fc0472dc825`; Cargo member SHA-256 `ce2002c86a28da645c98d8d6eb988999d22a2d7a0c5a7a593dca714f132ff042`). Python log is 241 bytes, SHA-256 `9199a979706e256aa5294516a2df4f1c42ab38afc2f8df4e9ddde66b13df0f8c`.
+
+### Scope and remaining M3 blocker
+
+This demonstrates the live ordering where B queues behind A, A completes a successful durable world commit, and only then B is promoted and safely aborts against the now-Air target. It does not transfer physical region writes to Rust; complete the production single-World-Authority contract; prove ordinary Rust Only / Hybrid / Full Java selection; cover the full M3 Exit and failure/recovery matrix; establish general Fabric/Mixin/Create behavior; or satisfy benchmark, soak, release, or M4–M12 acceptance. B-M3 remains Critical/Open. This branch still requires a private PR, independent exact-head review, and merge verification before integration is accepted. No focus-safe GUI behavior is claimed.
+
+---
+
 <a id="m3-concurrent-action-promotion-durable-reload-2026-11-15"></a>
 ## M3 concurrent action owner promotion and durable callback reload — 2026-11-15
 

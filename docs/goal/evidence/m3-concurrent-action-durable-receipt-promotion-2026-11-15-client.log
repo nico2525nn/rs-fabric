@@ -1,0 +1,21 @@
+===== M3OverlapA =====
+STATUS_OK version=1.20.1 protocol=763
+M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(1, 114, -5) state_id=519 ray_entry_distance=0.500000 candidate_update_count=1 source=chunk-data
+M3_PLAYER_BREAK_BARRIER_READY path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/9cfcefced36742708a5c99b55528a6bb/m3overlapa-start.ready
+M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/9cfcefced36742708a5c99b55528a6bb/m3overlapa-start.release
+M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY position=(1, 114, -5) start_sequence=2 stop_sequence=3
+M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED position=(1, 114, -5) start_sequence=2 stop_sequence=3
+M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=0
+M3_PLAYER_BLOCK_BREAK_OK position=(1, 114, -5) glass_update=True initial_state_id=519 unpaired_abort_sent=True acknowledged_abort_handoff=False start_ack=True stop_ack=True sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=913
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=113 spawn=(2.5, 113.0, -4.5) compression=0/compressed_packets=0 keepalive=1
+INVENTORY_SYNC_RECEIVED packet_id=18 window_id=0 revision=2 slot_count=46 slot=36 item_id=764 count=1 observations=1
+
+===== M3OverlapB =====
+STATUS_OK version=1.20.1 protocol=763
+M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(1, 116, 3) state_id=9 ray_entry_distance=4.500000 candidate_update_count=1 source=chunk-data
+M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(1, 114, -5) state_id=519 ray_entry_distance=0.500000 candidate_update_count=1 source=chunk-data
+M3_PLAYER_BREAK_BARRIER_READY path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/9cfcefced36742708a5c99b55528a6bb/m3overlapb-start.ready
+M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/9cfcefced36742708a5c99b55528a6bb/m3overlapb-start.release
+M3_PLAYER_BLOCK_BREAK_ABORT_SENT position=(1, 114, -5) start_sequence=2 abort_sequence=3
+M3_PLAYER_BLOCK_BREAK_ABORT_CONSUMED_AND_PROMOTED position=(1, 114, -5) start_sequence=2 abort_sequence=3 start_ack=true abort_ack=true packets=1026
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=113 spawn=(2.5, 113.0, -4.5) compression=0/compressed_packets=0 keepalive=1

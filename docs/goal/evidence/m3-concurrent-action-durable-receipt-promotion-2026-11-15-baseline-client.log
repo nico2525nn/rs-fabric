@@ -1,0 +1,6 @@
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=113 spawn=(2.5, 113.0, -4.5) compression=0/compressed_packets=0 keepalive=1
+BLOCK_UPDATE_RECEIVED position=(1, 114, -5) packet_id=10 state_id=519 observations=1 packet_ids=10 state_ids=519
+M3_CLIENT_HOLD_OPEN seconds=1
+M3_CLIENT_HOLD_OPEN_KEEPALIVES responses=0 other_packets=514
+M3_CLIENT_HOLD_OPEN_COMPLETE

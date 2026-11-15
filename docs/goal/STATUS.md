@@ -1,3 +1,16 @@
+<a id="m3-durable-receipt-start-promotion-2026-11-15"></a>
+## Latest status — M3 queued START promoted only after the owner's durable world receipt — 2026-11-15
+
+The M0–M12 Goal remains **active**. On dedicated worktree branch `goal/m3-durable-receipt-promotion`, based on `origin/main` `fe39a2519ab3e4b4e0b2e4b6128abcc54ef29c8a`, source commit `54885593cc76d162a1d76a9819c4e3561caa9dd3` / tree `9bba6dedc74ca84b01ec12d8d7b132b6fd9d600f` passed local unit/build checks and an installed Minecraft 1.20.1 / Fabric Loader 0.19.5 run with two headless Protocol 763 clients. Root `main` was not modified. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`).
+
+A (generation 1) owned a Glass break and B (generation 2) queued its distinct START behind A. A completed the Vanilla Glass-to-Air break, the installed Fabric AFTER callback awarded one Diamond, and the exact playerdata and world receipts were forced/read back. Only after Rust accepted A's durable world receipt at sequence 670 / revision 1 did it release A and promote B's queued START. Java observed B's target as Air, admitted that exact stale START as ABORT-only (`commit_allowed=false`), consumed B's matching ABORT, and made no second world mutation. A fresh runtime loaded the same world and A's UUID and read Air plus the saved Diamond; the Protocol 763 client also received both. Java remains the physical Minecraft world and playerdata writer.
+
+On the tested source head, M3 Python passed **141/141**; `M3PlayerSessionBridgeTest` passed **7/7** with zero failures/errors/skips; the Cargo frontend artifact-pin test passed **1/1**; Gradle packaging/build tasks succeeded; Python compilation and `git diff --check` passed. The installed run exited 0 with `M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK`. Its machine-readable result and hash-bound raw logs, Protocol 763 client reports, baseline playerdata, callback probe Mod, and JUnit XML are in [VERIFICATION](VERIFICATION.md#m3-concurrent-action-durable-receipt-promotion-2026-11-15) and [the evidence files](evidence/m3-concurrent-action-durable-receipt-promotion-2026-11-15.json).
+
+This verifies the specific live successful-durable-receipt promotion path and its safe stale-Air ABORT and reload. It does not close B-M3's full single-World-Authority contract, M3 Exit, all fault/recovery conditions, broad Fabric/Mixin/Create compatibility, benchmarks, soak, release, or M4–M12. Prism and Minecraft GUI were not launched; no focus-safe GUI behavior is claimed. All generated build/test/cache output stayed under internal `/home/nico/dev/rs-fabric-cache`; no GitHub Actions run was used.
+
+---
+
 <a id="m3-concurrent-action-abort-promotion-2026-11-15"></a>
 ## Latest status — live queued START promotion after exact ABORT, durable callback, and reload verified — PR #381 and ledger PR #382 merged — 2026-11-15
 
