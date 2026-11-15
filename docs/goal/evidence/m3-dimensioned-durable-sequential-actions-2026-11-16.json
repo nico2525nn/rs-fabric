@@ -207,6 +207,12 @@
         },
         "reason": "minimize Actions usage after equivalent local Linux filters were run"
       }
+    },
+    "githubStatusObservationAtHead544a3674": {
+      "head": "544a3674b8d714c47005b8da3eb805e68db946f2",
+      "mergeStateStatus": "CLEAN",
+      "checkRollup": [],
+      "newWorkflowRunsAfterSkipCiCommit": 0
     }
   },
   "focusAcceptance": "Not demonstrated: Prism is not launched because the user reports it steals foreground focus.",
