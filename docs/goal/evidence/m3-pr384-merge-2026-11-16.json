@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "pullRequest": {
+    "number": 384,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/384",
+    "visibility": "private",
+    "base": "fe39a2519ab3e4b4e0b2e4b6128abcc54ef29c8a",
+    "reviewedHead": "293041d2e3f7b9468a982235d4c1de9797ac88b4",
+    "reviewedTree": "359793f6d57a30eb943891ed8f94100187a26a52",
+    "reviewScoreOutOf10": 10,
+    "actionableP0P3Findings": 0,
+    "reviewBodyRecheck": "passed; no actionable issue",
+    "mergeStrategy": "squash",
+    "mergeCommit": "7c0e2770cc2ce6199c89d6dc3d5a99b01d9d7d4e",
+    "mergeTree": "359793f6d57a30eb943891ed8f94100187a26a52",
+    "mergeTreeMatchesReviewedTree": true,
+    "mergedAtUtc": "2026-11-15T14:59:52Z",
+    "statusChecks": 0,
+    "githubActionsRun": false
+  },
+  "testedProductSource": {
+    "commit": "bf55f8b897fbea24cfcc897bfe341182cee3fe6d",
+    "tree": "5262402b7878eb543d169838dbe5e72e54e21fed",
+    "workingTreeCleanAtRun": true,
+    "productCodeUnchangedInMerge": true
+  },
+  "verification": {
+    "m3Python": "142/142 passed",
+    "gradle": "BUILD SUCCESSFUL; 55 tasks executed",
+    "gradleJUnit": {
+      "reports": 66,
+      "tests": 509,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "javaBridge": "M3PlayerSessionBridgeTest 7/7 passed",
+    "cargoFrontendArtifactPin": "1/1 passed",
+    "rustFormatting": "passed",
+    "pythonCompilation": "passed",
+    "gitDiffCheck": "passed",
+    "installedScenario": "M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK",
+    "client": "two headless loopback Protocol 763 clients",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "sourceResult": {
+      "path": "m3-concurrent-action-durable-receipt-promotion-2026-11-15/result.json",
+      "bytes": 25943,
+      "sha256": "71d782d4609c0730926053b76fb5fac731207a5f3d1fc6621cf5cf487370172e"
+    }
+  },
+  "cleanup": {
+    "implementationWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion",
+    "localTopicBranchDeleted": true,
+    "remoteTopicBranchDeleted": true,
+    "taskCachePathRemoved": "/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion",
+    "taskCacheBytesRemoved": 3457169412,
+    "gradleProjectCacheBytesRemoved": 59871790,
+    "gradleBuildBytesRemoved": 14396378,
+    "totalGeneratedBytesRemoved": 3531437580,
+    "tmpLargeArtifacts": false,
+    "externalDiskUsed": false,
+    "unrelatedWorktrees": "preserved"
+  },
+  "prism": {
+    "launched": false,
+    "focusTheftStatus": "unresolved; user reports aggressive desktop focus theft",
+    "focusSafeGuiClaim": false
+  },
+  "goalStatus": "active; M3 Exit and M4-M12 remain incomplete",
+  "postMergeLedgerValidation": {
+    "changeType": "documentation and evidence only",
+    "m3Python": "142/142 passed",
+    "pythonLog": {
+      "path": "m3-pr384-merge-2026-11-16-python.log",
+      "bytes": 34006,
+      "sha256": "11625ab3b557250a08e5f88c06a7ca0cd74a51c705c26b344dd1c85e49f119d2"
+    },
+    "rustFormatting": "cargo fmt --all -- --check passed",
+    "rustfmtLog": {
+      "path": "m3-pr384-merge-2026-11-16-rustfmt.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "gitDiffCheck": "passed",
+    "gradleAndInstalledRuntime": "not repeated; merged product tree is identical to the exact tested product source",
+    "productCodeUnchanged": true
+  }
+}
