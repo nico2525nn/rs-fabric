@@ -11724,27 +11724,11 @@ def run_concurrent_action_start_promotion_pair(
             ),
             "M3OverlapA's generation-1 Java binding",
         )
-        write_control_file(start_release["M3OverlapA"], "release\n")
-
         owner_intent_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=([^ ]+) epoch=([^ ]+) "
             r"operation_sequence=(\d+) idempotency_key=([0-9a-fA-F-]{36}) generation=1 "
             r"uuid=([0-9a-fA-F-]{36}) phase=start position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)"
         )
-        owner_output = wait_runtime(
-            lambda output: any(
-                owner_intent_pattern.fullmatch(row)
-                for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
-            ),
-            "M3OverlapA's Rust-owned START intent",
-        )
-        owner_intents = [
-            owner_intent_pattern.fullmatch(row)
-            for row in _marker_lines(owner_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
-        ]
-        owner_intent = next(row for row in owner_intents if row is not None)
-        if int(owner_intent.group(3)) != 1 or int(owner_intent.group(9)) != 2:
-            raise RuntimeError("M3OverlapA must own the first action at operation 1, client sequence 2")
 
         start_client("M3OverlapB")
         wait_for_control_file(
@@ -11801,6 +11785,25 @@ def run_concurrent_action_start_promotion_pair(
             or aligned.group(2).lower() != identities["M3OverlapB"]["uuid"]
         ):
             raise RuntimeError("Java did not align B's view to the seeded owner A without merging player identities")
+
+        # START has a two-second transaction deadline. Keep A at its client-side
+        # ready barrier until B is fully connected and aligned; otherwise B's
+        # login consumes A's live transaction window before the overlap exists.
+        write_control_file(start_release["M3OverlapA"], "release\n")
+        owner_output = wait_runtime(
+            lambda output: any(
+                owner_intent_pattern.fullmatch(row)
+                for row in _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+            ),
+            "M3OverlapA's Rust-owned START intent",
+        )
+        owner_intents = [
+            owner_intent_pattern.fullmatch(row)
+            for row in _marker_lines(owner_output, "RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
+        ]
+        owner_intent = next(row for row in owner_intents if row is not None)
+        if int(owner_intent.group(3)) != 1 or int(owner_intent.group(9)) != 2:
+            raise RuntimeError("M3OverlapA must own the first action at operation 1, client sequence 2")
 
         write_control_file(start_release["M3OverlapB"], "release\n")
         deferred_start_pattern = re.compile(
