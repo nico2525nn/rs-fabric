@@ -8900,4 +8900,10 @@ The durable Glass-to-Air receipt is sequence 671 / revision 1, with exact partic
 
 ### Scope and next gate
 
-This is exact evidence for concurrent START/ABORT owner release, queued action promotion, one durable vanilla block action with a Fabric inventory callback, and same-world/same-player recovery. It does not establish arbitrary Fabric/Mixin/Create compatibility, the full M3 failure matrix or M3 Exit, broad single-World-Authority acceptance, performance or soak acceptance, or M4–M12. The private PR for this slice remains unmerged until the pushed head receives independent strict review; the long-term Goal remains active.
+This is exact evidence for concurrent START/ABORT owner release, queued action promotion, one durable vanilla block action with a Fabric inventory callback, and same-world/same-player recovery. It does not establish arbitrary Fabric/Mixin/Create compatibility, the full M3 failure matrix or M3 Exit, broad single-World-Authority acceptance, performance or soak acceptance, or M4–M12. The long-term Goal remains active.
+
+### Independent review and merge
+
+Private [PR #381](https://github.com/nico2525nn/rs-fabric/pull/381) was independently reviewed at exact head `e5825d67032badea635ba790cecfc4a0b5f52331`. The initial review scored 8/10 and found one P3 factual error in the PR description about which client owned versus queued START. The body was corrected to state that A owned START and B queued behind A. Follow-up exact-head review scored **9/10 with no actionable P0–P3 findings**; it confirmed the correction against the runtime log and runner. No source or evidence files changed after the reviewed head.
+
+PR #381 was squash-merged at `2026-11-15T20:50:02+09:00` as `64eea6304a8bbc4c511268a8e7a998c6c12d9e33`. Merge tree `f2bcfb165ef061093e4975d6057519443dcb4ecf` exactly matches the reviewed PR head tree. No Actions run or status check was started; local verification is recorded above. This merges only the bounded concurrent START/ABORT promotion and durable callback recovery slice; it does not complete M3 Exit or M0–M12.
