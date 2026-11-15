@@ -567,8 +567,67 @@
     "rebuildTranscript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
     "rebuildTranscriptSha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506",
     "revalidatedAt": "2026-11-16T05:03:44+09:00",
-    "currentArtifactBytes": 290442376,
-    "currentArtifactSha256": "3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
-    "matchesRecordedRunArtifact": true
+    "revalidatedArtifactBytes": 290442376,
+    "revalidatedArtifactSha256": "3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
+    "matchesRecordedRunArtifact": true,
+    "artifactCurrentlyRetained": false
+  },
+  "finalStrictReview": {
+    "reviewedHead": "07739f2841571ddbd294a264004c6eedee1de8bd",
+    "reviewedTree": "53eaca31488bb55274b0fc4f196f41650677c4f6",
+    "baseCommit": "8f823dbbc9b0a26d5c2ca0c6a0431136e36603bc",
+    "scoreOutOf10": 9,
+    "actionableFindings": [],
+    "reviewedClaims": [
+      "complete PR diff",
+      "allowlist correction and fallback regression",
+      "source/tree binding",
+      "test/log/artifact/result hashes",
+      "runtime artifact revalidation",
+      "PLAN alignment",
+      "private repo and empty Actions/check status"
+    ],
+    "mergeRecommendation": "merge",
+    "prDraftCleared": true
+  },
+  "mergeVerification": {
+    "pullRequest": 387,
+    "repositoryVisibility": "PRIVATE",
+    "state": "MERGED",
+    "mergedAt": "2026-11-15T20:11:06Z",
+    "mergeCommit": "94b69bf78bcea3fd83bcd0d5a4959f2413580b3a",
+    "mergeTree": "53eaca31488bb55274b0fc4f196f41650677c4f6",
+    "reviewedHead": "07739f2841571ddbd294a264004c6eedee1de8bd",
+    "reviewedTree": "53eaca31488bb55274b0fc4f196f41650677c4f6",
+    "mergeTreeMatchesReviewedTree": true,
+    "baseCommit": "8f823dbbc9b0a26d5c2ca0c6a0431136e36603bc",
+    "actionsRunCount": 0,
+    "checkRunCount": 0
+  },
+  "cleanup": {
+    "date": "2026-11-16",
+    "cargoClean": {
+      "command": "cargo clean --manifest-path /home/nico/dev/rs-fabric/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target",
+      "targetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target",
+      "filesRemoved": 6847,
+      "reportedBytesRemoved": "5.0 GiB",
+      "targetDirectoryRemoved": true,
+      "taskTargetSymlinkRemoved": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target"
+    },
+    "worktreesRemoved": [
+      "/home/nico/dev/rs-fabric-m3-end-durable-actions",
+      "/home/nico/dev/rs-fabric-m3-end-status"
+    ],
+    "branchesRemoved": {
+      "local": [
+        "goal/m3-end-durable-actions",
+        "goal/m3-end-durable-status"
+      ],
+      "remote": [
+        "goal/m3-end-durable-actions"
+      ]
+    },
+    "verificationCachePreserved": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification",
+    "rawEvidenceAndLogsPreserved": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions"
   }
 }
