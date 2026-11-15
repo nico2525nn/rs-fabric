@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -9,6 +10,65 @@ script_path = Path(__file__).with_name("m1-full-java-smoke.py")
 script_spec = importlib.util.spec_from_file_location("m1_full_java_smoke", script_path)
 script_module = importlib.util.module_from_spec(script_spec)
 script_spec.loader.exec_module(script_module)
+
+
+class MarkedFrontendFixtureStagingTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+        self.fixture = self.root / "fixture"
+        self.mods = self.fixture / "mods"
+        self.mods.mkdir(parents=True)
+        self.marker = self.fixture / script_module.FIXTURE_MARKER
+        self.marker.write_text(script_module.FIXTURE_MARKER_CONTENT, encoding="utf-8")
+        self.source = self.root / script_module.FRONTEND_MOD_FILENAME
+        self.source.write_bytes(b"current frontend artifact")
+        self.target = self.mods / script_module.FRONTEND_MOD_FILENAME
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def test_replaces_stale_frontend_jar_inside_the_marked_fixture(self):
+        self.target.write_bytes(b"stale frontend artifact")
+
+        digest = script_module.stage_marked_frontend_fixture_mod(
+            self.source, self.fixture
+        )
+
+        self.assertEqual(self.target.read_bytes(), self.source.read_bytes())
+        self.assertEqual(digest, script_module.sha256_file(self.source))
+
+    def test_keeps_an_already_current_frontend_jar(self):
+        self.target.write_bytes(self.source.read_bytes())
+
+        digest = script_module.stage_marked_frontend_fixture_mod(
+            self.source, self.fixture
+        )
+
+        self.assertEqual(self.target.read_bytes(), self.source.read_bytes())
+        self.assertEqual(digest, script_module.sha256_file(self.source))
+
+    def test_refuses_to_refresh_an_unmarked_fixture(self):
+        self.target.write_bytes(b"stale frontend artifact")
+        self.marker.write_text("unexpected fixture", encoding="utf-8")
+
+        with self.assertRaisesRegex(RuntimeError, "outside the marked M1 fixture"):
+            script_module.stage_marked_frontend_fixture_mod(self.source, self.fixture)
+
+        self.assertEqual(self.target.read_bytes(), b"stale frontend artifact")
+
+    def test_rejects_symlinks_and_unexpected_frontend_versions(self):
+        self.target.symlink_to(self.source)
+        with self.assertRaisesRegex(RuntimeError, "unsafe frontend mod path"):
+            script_module.stage_marked_frontend_fixture_mod(self.source, self.fixture)
+        self.target.unlink()
+
+        unexpected = self.mods / "rs-fabric-frontend-0.2.0.jar"
+        unexpected.write_bytes(b"another frontend version")
+        self.target.write_bytes(b"stale frontend artifact")
+        with self.assertRaisesRegex(RuntimeError, "unexpected frontend mod version"):
+            script_module.stage_marked_frontend_fixture_mod(self.source, self.fixture)
+        self.assertEqual(self.target.read_bytes(), b"stale frontend artifact")
 
 
 class FakeStdin:

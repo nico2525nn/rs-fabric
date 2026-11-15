@@ -79,15 +79,57 @@ def record_visual_review(report_path, *, confirmed=False):
     if digest != client.get("screenshotSha256"):
         raise RuntimeError("M2 screenshot SHA-256 does not match the captured report")
 
+    nested_clients = []
+    candidate = report.get("rustCandidate")
+    if candidate is not None:
+        if not isinstance(candidate, dict):
+            raise RuntimeError("M2 Rust candidate report is not an object")
+        cycles = candidate.get("threeServerRestarts", [])
+        if not isinstance(cycles, list):
+            raise RuntimeError("M2 Rust candidate restart reports are not a list")
+        for index, cycle in enumerate(cycles):
+            if not isinstance(cycle, dict):
+                raise RuntimeError(f"M2 Rust candidate cycle {index} is not an object")
+            nested = cycle.get("realMinecraftClient")
+            if nested is None:
+                continue
+            if not isinstance(nested, dict):
+                raise RuntimeError(f"M2 Rust candidate cycle {index} client report is not an object")
+            nested_screenshot_value = nested.get("screenshot")
+            if not isinstance(nested_screenshot_value, str):
+                raise RuntimeError(f"M2 Rust candidate cycle {index} client report has no screenshot")
+            nested_screenshot = Path(nested_screenshot_value)
+            if nested_screenshot.is_symlink():
+                raise RuntimeError(f"refusing a symlinked nested screenshot: {nested_screenshot}")
+            if nested_screenshot.resolve(strict=True) != screenshot:
+                raise RuntimeError(
+                    f"M2 Rust candidate cycle {index} screenshot path differs from the reviewed screenshot"
+                )
+            if nested.get("screenshotSha256") != digest:
+                raise RuntimeError(
+                    f"M2 Rust candidate cycle {index} screenshot SHA-256 differs from the reviewed screenshot"
+                )
+            if nested.get("clientConnectionObserved") is not True:
+                raise RuntimeError(
+                    f"M2 Rust candidate cycle {index} has no observed real-client connection to review"
+                )
+            if nested.get("failure") is not None or nested.get("wrapperExitCode") != 0:
+                raise RuntimeError(f"M2 Rust candidate cycle {index} real-client probe did not complete cleanly")
+            nested_clients.append(nested)
+
     reviewed_at = datetime.now(timezone.utc).isoformat()
-    client["visualWorldLoadReview"] = {
+    visual_review = {
         "status": "PASS",
         "method": "manual visual inspection of the exact reported XWD screenshot",
         "observation": OBSERVATION,
         "screenshotSha256": digest,
         "reviewedAtUtc": reviewed_at,
     }
+    client["visualWorldLoadReview"] = visual_review
     client["realClientLoginAndWorldLoadPassed"] = True
+    for nested in nested_clients:
+        nested["visualWorldLoadReview"] = dict(visual_review)
+        nested["realClientLoginAndWorldLoadPassed"] = True
     report["m2RealMinecraftClientPassed"] = True
     report["visualReview"] = {
         "status": "PASS",

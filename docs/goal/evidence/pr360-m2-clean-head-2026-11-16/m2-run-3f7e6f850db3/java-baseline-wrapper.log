@@ -1,0 +1,79 @@
+MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state=unloaded position=512 90 -768
+MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk=32,-48
+MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state=loaded position=512 90 -768
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-29.5, 69.0, -0.5) compression=1/compressed_packets=189 keepalive=1
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-26.5, 69.0, 1.5) compression=1/compressed_packets=101 keepalive=1
+M2_JAVA_FRAGMENTATION_PROBE_OK cycle=1 profile=one-byte
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=68 spawn=(-38.5, 68.0, -6.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_FRAGMENTATION_PROBE_OK cycle=1 profile=uneven
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=68 spawn=(-24.5, 68.0, -4.5) compression=1/compressed_packets=82 keepalive=1
+M2_JAVA_INVALID_PACKET_PROBE_CYCLE cycle=1 rejected=False
+M2_JAVA_PROTOCOL_PROBE_OK cycle=1 report=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only-exact-clean/m2-run-3f7e6f850db3/java-protocol-probes/java-cycle-1.json
+DUPLICATE_START_REFUSED_WORLD_AUTHORITY_BUSY
+MINECRAFT_SERVER_COMMAND_OK command='setblock 512 90 -768 minecraft:emerald_block'
+MINECRAFT_SERVER_COMMAND_OK command='setblock 512 90 -768 minecraft:diamond_block'
+CLIENT_LOGIN_AND_GAME_JOIN_OK username=M1Player
+MINECRAFT_SERVER_COMMAND_OK command='execute if block 512 90 -768 minecraft:diamond_block run say RS_FABRIC_M1_BLOCK_PRESENT'
+REAL_FABRIC_MIXIN_OBSERVER_OK report=/home/nico/.cache/rs-fabric-observer-reports/installed-observer-0af35f0c82959f7f59afe3c2e62941eaa2bc1cc833b266bf3a61b2eec8ba7c13-c08639fc-6b4e-4b58-a1cb-80b4eae91b3f.json
+M1_FULL_JAVA_CYCLE_OK cycle=1 serverAction=server_console_setblock clientAction=protocol_login_then_disconnect
+MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state=unloaded position=512 90 -768
+MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk=32,-48
+MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state=loaded position=512 90 -768
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-29.5, 69.0, -0.5) compression=1/compressed_packets=85 keepalive=1
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=64 spawn=(-32.5, 64.0, -9.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_FRAGMENTATION_PROBE_OK cycle=2 profile=one-byte
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-30.5, 69.0, -2.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_FRAGMENTATION_PROBE_OK cycle=2 profile=uneven
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=68 spawn=(-27.5, 68.0, 5.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_INVALID_PACKET_PROBE_CYCLE cycle=2 rejected=False
+M2_JAVA_PROTOCOL_PROBE_OK cycle=2 report=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only-exact-clean/m2-run-3f7e6f850db3/java-protocol-probes/java-cycle-2.json
+CLIENT_LOGIN_AND_GAME_JOIN_OK username=M1Player
+MINECRAFT_SERVER_COMMAND_OK command='execute if block 512 90 -768 minecraft:diamond_block run say RS_FABRIC_M1_BLOCK_PRESENT'
+REAL_FABRIC_MIXIN_OBSERVER_OK report=/home/nico/.cache/rs-fabric-observer-reports/installed-observer-0af35f0c82959f7f59afe3c2e62941eaa2bc1cc833b266bf3a61b2eec8ba7c13-d3c469d3-77f2-4760-9e22-fddf39ff3296.json
+M1_FULL_JAVA_CYCLE_OK cycle=2 serverAction=server_console_verify_saved_block clientAction=protocol_login_then_disconnect
+MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state=unloaded position=512 90 -768
+MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk=32,-48
+MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state=loaded position=512 90 -768
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-29.5, 69.0, -0.5) compression=1/compressed_packets=81 keepalive=1
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=64 spawn=(-21.5, 64.0, -8.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_FRAGMENTATION_PROBE_OK cycle=3 profile=one-byte
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=67 spawn=(-27.5, 67.0, 10.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_FRAGMENTATION_PROBE_OK cycle=3 profile=uneven
+STATUS_OK version=1.20.1 protocol=763
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=0 channel=fabric-networking-api-v1:early_registration
+LOGIN_PLUGIN_REQUEST_DECLINED message_id=1 channel=fabric:custom_ingredient_sync
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=64 spawn=(-26.5, 64.0, -8.5) compression=1/compressed_packets=81 keepalive=1
+M2_JAVA_INVALID_PACKET_PROBE_CYCLE cycle=3 rejected=False
+M2_JAVA_PROTOCOL_PROBE_OK cycle=3 report=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only-exact-clean/m2-run-3f7e6f850db3/java-protocol-probes/java-cycle-3.json
+CLIENT_LOGIN_AND_GAME_JOIN_OK username=M1Player
+MINECRAFT_SERVER_COMMAND_OK command='execute if block 512 90 -768 minecraft:diamond_block run say RS_FABRIC_M1_BLOCK_PRESENT'
+REAL_FABRIC_MIXIN_OBSERVER_OK report=/home/nico/.cache/rs-fabric-observer-reports/installed-observer-0af35f0c82959f7f59afe3c2e62941eaa2bc1cc833b266bf3a61b2eec8ba7c13-d4bd2dde-b2fb-4ff1-9482-56794d65f8ba.json
+M1_FULL_JAVA_CYCLE_OK cycle=3 serverAction=server_console_verify_saved_block clientAction=protocol_login_then_disconnect
+M1_INSTALLED_FABRIC_FULL_JAVA_OK report=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only-exact-clean/m2-run-3f7e6f850db3/java-baseline-report.json

@@ -1,0 +1,141 @@
+RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA reason=no_exact_verified_hybrid_profile fingerprint=23b5a8b9661d7c0e3deb92ac29e85c18965baae961a74338e59d2503cf91d2d9 mod_files=2 minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1
+RS_FABRIC_CLASS_OBSERVATION_OUTPUT path=/home/nico/.cache/rs-fabric-observer-reports/installed-observer-0af35f0c82959f7f59afe3c2e62941eaa2bc1cc833b266bf3a61b2eec8ba7c13-d3c469d3-77f2-4760-9e22-fddf39ff3296.json
+RS_FABRIC_WORLD_AUTHORITY_CLAIMED world_id=e80005d0-f328-4e7c-af2c-fb39c5e55db7 root=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/m2-server-only-exact-clean-fixture/m2-vanilla-seed0-98868eafa0d2
+RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY fd=10 path=/proc/self/fd/10
+RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid=841113
+RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=10 readiness_fd=9 config_fd=5 snapshot_fd=3 properties_v2=enabled
+RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2
+RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/server/MinecraftServer max=65536
+Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+[07:10:11] [main/INFO]: Loading Minecraft 1.20.1 with Fabric Loader 0.19.5
+[07:10:11] [main/INFO]: Loading 46 mods:
+	- fabric-api 0.92.12+1.20.1
+	   |-- fabric-api-base 0.4.32+1802ada577
+	   |-- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	   |-- fabric-biome-api-v1 13.0.15+93aa238b77
+	   |-- fabric-block-api-v1 1.0.12+1802ada577
+	   |-- fabric-block-view-api-v2 1.0.3+924f046a77
+	   |-- fabric-command-api-v1 1.2.35+f71b366f77
+	   |-- fabric-command-api-v2 2.2.14+1802ada577
+	   |-- fabric-commands-v0 0.2.52+df3654b377
+	   |-- fabric-containers-v0 0.1.68+df3654b377
+	   |-- fabric-content-registries-v0 4.0.13+1802ada577
+	   |-- fabric-convention-tags-v1 1.5.6+1802ada577
+	   |-- fabric-crash-report-info-v1 0.2.20+1802ada577
+	   |-- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	   |-- fabric-data-generation-api-v1 12.4.0+238242b777
+	   |-- fabric-dimensions-v1 2.1.55+1802ada577
+	   |-- fabric-entity-events-v1 1.6.1+1c78457f77
+	   |-- fabric-events-interaction-v0 0.6.6+13a40c6677
+	   |-- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	   |-- fabric-game-rule-api-v1 1.0.41+1802ada577
+	   |-- fabric-item-api-v1 2.1.29+1802ada577
+	   |-- fabric-item-group-api-v1 4.0.14+1802ada577
+	   |-- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	   |-- fabric-loot-api-v2 1.2.3+1802ada577
+	   |-- fabric-loot-tables-v1 1.1.47+9e7660c677
+	   |-- fabric-message-api-v1 5.1.10+1802ada577
+	   |-- fabric-mining-level-api-v1 2.1.52+1802ada577
+	   |-- fabric-networking-api-v1 1.3.15+0caff8d077
+	   |-- fabric-networking-v0 0.3.55+df3654b377
+	   |-- fabric-object-builder-api-v1 11.1.5+e35120df77
+	   |-- fabric-particles-v1 1.1.3+1802ada577
+	   |-- fabric-recipe-api-v1 1.0.25+1802ada577
+	   |-- fabric-registry-sync-v0 2.4.1+4c0a70e677
+	   |-- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	   |-- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	   |-- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	   |-- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	   |-- fabric-screen-handler-api-v1 1.3.34+1802ada577
+	   |-- fabric-tag-api-v1 1.3.0+238242b777
+	   |-- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	   \-- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.19.5
+	   \-- mixinextras 0.5.5
+	- java 17
+	- minecraft 1.20.1
+	- rs_fabric_frontend_probe 0.1.0
+[07:10:11] [main/INFO]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-bbf7dddb-34f1-4971-8758-97e4291a382a/classpath/0006/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:10:11] [main/INFO]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
+[07:10:15] [main/INFO]: [STDOUT]: RS_FABRIC_PHASE4_PROBE_DISABLED reason=no-embedded-host
+[07:10:16] [main/INFO]: Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[07:10:16] [main/INFO]: [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=10 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/m2-server-only-exact-clean-fixture/m2-vanilla-seed0-98868eafa0d2
+[07:10:16] [main/INFO]: [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
+RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=10 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK
+[07:10:16] [main/INFO]: [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=PROPERTIES
+[07:10:17] [main/INFO]: Loaded 7 recipes
+[07:10:17] [main/INFO]: Loaded 1271 advancements
+[07:10:17] [main/INFO]: [STDERR]: RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED
+[07:10:17] [main/INFO]: Applied 0 biome modifications to 0 of 64 new biomes in 1.085 ms
+[07:10:17] [Server thread/INFO]: Starting minecraft server version 1.20.1
+[07:10:17] [Server thread/INFO]: Loading properties
+[07:10:17] [Server thread/INFO]: Default game type: SURVIVAL
+[07:10:17] [Server thread/INFO]: Generating keypair
+[07:10:17] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:47417
+[07:10:17] [Server thread/INFO]: Using epoll channel type
+[07:10:18] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[07:10:18] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=BIND
+[07:10:18] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[07:10:18] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[07:10:18] [Server thread/INFO]: Preparing level "m2-vanilla-seed0-98868eafa0d2"
+[07:10:18] [Server thread/INFO]: Preparing start region for dimension minecraft:overworld
+[07:10:20] [Worker-Main-15/INFO]: Preparing spawn area: 0%
+[07:10:20] [Worker-Main-15/INFO]: Preparing spawn area: 0%
+[07:10:20] [Worker-Main-15/INFO]: Preparing spawn area: 0%
+[07:10:20] [Worker-Main-15/INFO]: Preparing spawn area: 0%
+[07:10:20] [Worker-Main-9/INFO]: Preparing spawn area: 0%
+[07:10:21] [Worker-Main-4/INFO]: Preparing spawn area: 73%
+[07:10:21] [Server thread/INFO]: Time elapsed: 2648 ms
+[07:10:21] [Server thread/INFO]: Done (3.587s)! For help, type "help"
+RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=SERVER_SETUP
+RS_FABRIC_FULL_JAVA_SERVER_READY
+[07:10:21] [Server thread/INFO]: Unmarked chunk [32, -48] in minecraft:overworld for force loading
+[07:10:21] [Server thread/INFO]: [Not Secure] [Server] RS_FABRIC_M1_PROBE_CHUNK_UNLOADED_2
+[07:10:22] [Server thread/INFO]: Marked chunk [32, -48] in minecraft:overworld to be force loaded
+[07:10:22] [Server thread/INFO]: [Not Secure] [Server] RS_FABRIC_M1_PROBE_CHUNK_LOADED_2
+[07:10:23] [Server thread/INFO]: Phase1Smoke[/127.0.0.1:34324] logged in with entity id 257 at (-29.5, 69.0, -0.5)
+[07:10:23] [Server thread/INFO]: Phase1Smoke joined the game
+[07:10:38] [Server thread/INFO]: Phase1Smoke lost connection: Disconnected
+[07:10:38] [Server thread/INFO]: Phase1Smoke left the game
+[07:10:38] [Server thread/INFO]: M2Frag20[/127.0.0.1:32804] logged in with entity id 274 at (-32.5, 64.0, -9.5)
+[07:10:38] [Server thread/INFO]: M2Frag20 joined the game
+[07:10:53] [Server thread/INFO]: M2Frag20 lost connection: Disconnected
+[07:10:53] [Server thread/INFO]: M2Frag20 left the game
+[07:10:53] [Server thread/INFO]: M2Frag21[/127.0.0.1:60934] logged in with entity id 291 at (-30.5, 69.0, -2.5)
+[07:10:53] [Server thread/INFO]: M2Frag21 joined the game
+[07:11:08] [Server thread/INFO]: M2Frag21 lost connection: Disconnected
+[07:11:08] [Server thread/INFO]: M2Frag21 left the game
+[07:11:08] [Server thread/INFO]: /127.0.0.1:57046 lost connection: Internal Exception: io.netty.handler.codec.DecoderException: java.lang.IndexOutOfBoundsException: Index 3 out of bounds for length 3
+[07:11:08] [Server thread/INFO]: M2Bad2Cmp[/127.0.0.1:57060] logged in with entity id 327 at (-21.5, 68.0, -2.5)
+[07:11:08] [Server thread/INFO]: M2Bad2Cmp joined the game
+[07:11:13] [Server thread/INFO]: M2Bad2Cmp lost connection: Disconnected
+[07:11:13] [Server thread/INFO]: M2Bad2Cmp left the game
+[07:11:13] [Server thread/INFO]: M2Health2[/127.0.0.1:57416] logged in with entity id 339 at (-27.5, 68.0, 5.5)
+[07:11:13] [Server thread/INFO]: M2Health2 joined the game
+[07:11:28] [Server thread/INFO]: M2Health2 lost connection: Disconnected
+[07:11:28] [Server thread/INFO]: M2Health2 left the game
+[07:11:28] [Server thread/INFO]: M1Player[/127.0.0.1:44210] logged in with entity id 379 at (-32.5, 65.0, 0.5)
+[07:11:28] [Server thread/INFO]: M1Player joined the game
+[07:11:28] [Server thread/INFO]: M1Player lost connection: Disconnected
+[07:11:28] [Server thread/INFO]: M1Player left the game
+[07:11:28] [Server thread/INFO]: [Not Secure] [Server] RS_FABRIC_M1_BLOCK_PRESENT
+[07:11:28] [Server thread/WARN]: handleDisconnection() called twice
+[07:11:28] [Server thread/INFO]: Stopping the server
+[07:11:28] [Server thread/INFO]: Stopping server
+[07:11:28] [Server thread/INFO]: Saving players
+[07:11:28] [Server thread/INFO]: Saving worlds
+[07:11:29] [Server thread/INFO]: Saving chunks for level 'ServerLevel[m2-vanilla-seed0-98868eafa0d2]'/minecraft:overworld
+[07:11:31] [Server thread/INFO]: Saving chunks for level 'ServerLevel[m2-vanilla-seed0-98868eafa0d2]'/minecraft:the_nether
+[07:11:31] [Server thread/INFO]: Saving chunks for level 'ServerLevel[m2-vanilla-seed0-98868eafa0d2]'/minecraft:the_end
+[07:11:31] [Server thread/INFO]: ThreadedAnvilChunkStorage (10): All chunks are saved
+[07:11:31] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[07:11:31] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[07:11:31] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+RS Fabric class observation written: /home/nico/.cache/rs-fabric-observer-reports/installed-observer-0af35f0c82959f7f59afe3c2e62941eaa2bc1cc833b266bf3a61b2eec8ba7c13-d3c469d3-77f2-4760-9e22-fddf39ff3296.json
+RS_FABRIC_EFFECTIVE_PROPERTIES_RECEIPT_ACCEPTED protocol=authenticated-v2 loaded_digest=0b450601f563d266910b6fcb2e63662d9ee0c448df4b17265016ef0b2c17fa93 authorized_raw_digest=ef69902797ae38b4a0930ec576136c7abad1ea96fe96b4646c7a3aab26b9b67b
+RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0

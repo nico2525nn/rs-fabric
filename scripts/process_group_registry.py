@@ -5,9 +5,74 @@ from pathlib import Path
 import signal
 import stat
 import subprocess
+import time
 
 MAX_PROCESS_GROUPS = 16
 MAX_MANIFEST_BYTES = 1024
+
+
+def process_group_members(process_group_id):
+    """Return live members of a process group from the host process table."""
+    process_group_id = int(process_group_id)
+    if process_group_id <= 1:
+        raise ValueError("refusing to inspect an invalid process-group ID")
+    members = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            stat_text = (entry / "stat").read_text(encoding="ascii")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        command_end = stat_text.rfind(")")
+        if command_end < 0:
+            continue
+        fields = stat_text[command_end + 2 :].split()
+        if len(fields) < 3:
+            continue
+        try:
+            group_id = int(fields[2])
+        except ValueError:
+            continue
+        if group_id == process_group_id and fields[0] not in ("Z", "X"):
+            members.append(int(entry.name))
+    return members
+
+
+def stop_process_group(process, *, timeout=10):
+    """Terminate and reap a subprocess session, including children after leader exit."""
+    if process is None or isinstance(process.pid, bool) or process.pid <= 1:
+        raise ValueError("process must identify a separately-sessioned child")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("process-group cleanup timeout must be positive")
+    process_group_id = process.pid
+    if process_group_members(process_group_id):
+        try:
+            os.killpg(process_group_id, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process_group_members(process_group_id):
+        time.sleep(0.05)
+    if process_group_members(process_group_id):
+        try:
+            os.killpg(process_group_id, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and process_group_members(process_group_id):
+            time.sleep(0.05)
+    remaining = process_group_members(process_group_id)
+    if remaining:
+        raise TimeoutError(
+            f"process group {process_group_id} remains active: {remaining}"
+        )
+    process.wait(timeout=timeout)
 
 
 def block_termination_signals():

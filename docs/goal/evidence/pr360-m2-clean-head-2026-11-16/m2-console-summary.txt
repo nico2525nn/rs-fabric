@@ -1,0 +1,1 @@
+M2_VANILLA_MATRIX_COMPLETE java=PASS_JAVA rust=PASS_NATIVE invalid_java=PASS_JAVA invalid_rust=PASS_NATIVE protocol_match=True real_client=UNPROVEN report=/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m2-server-only-exact-clean/m2-matrix-clean-head-rerun.json

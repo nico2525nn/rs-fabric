@@ -125,7 +125,7 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
         self.assertEqual(source["DISPLAY"], ":0")
         self.assertEqual(source["WAYLAND_DISPLAY"], "wayland-0")
 
-    def test_flatpak_uses_private_x11_and_denies_host_buses_wayland_audio_and_portals(self):
+    def test_flatpak_uses_private_x11_and_denies_host_buses_wayland_audio_devices_and_portals(self):
         self.assertEqual(
             script_module.isolated_flatpak_display_options(":42"),
             (
@@ -134,13 +134,113 @@ class PrivateDisplayEnvironmentTest(unittest.TestCase):
                 "--socket=x11",
                 "--nosocket=wayland",
                 "--nosocket=pulseaudio",
+                "--nodevice=all",
                 "--no-documents-portal",
-                "--env=DISPLAY=:42",
                 "--env=QT_QPA_PLATFORM=xcb",
                 "--env=ALSOFT_DRIVERS=null",
                 "--env=SDL_AUDIODRIVER=dummy",
             ),
         )
+
+    def test_flatpak_wrapper_sets_private_display_after_sandbox_initialization(self):
+        command = script_module.flatpak_private_display_command(
+            ":42",
+            "org.prismlauncher.PrismLauncher",
+            ("/app/bin/prismlauncher", "--launch", "m1-test"),
+            pid_file=Path("/persistent/run/prism.pid"),
+        )
+
+        self.assertEqual(command[:3], ("--command=sh", "org.prismlauncher.PrismLauncher", "-c"))
+        wrapper = command[3]
+        self.assertIn('export DISPLAY="$private_display"', wrapper)
+        self.assertIn('readlink /proc/self/ns/pid', wrapper)
+        self.assertIn('printf "%s %s\\n" "$$" "$pid_namespace" > "$pid_file"', wrapper)
+        self.assertIn('exec "$@"', wrapper)
+        self.assertNotIn("--env=DISPLAY", command)
+        self.assertEqual(
+            command[4:7],
+            ("rs-fabric-private-display-wrapper", ":42", "/persistent/run/prism.pid"),
+        )
+        self.assertEqual(command[7:], ("/app/bin/prismlauncher", "--launch", "m1-test"))
+
+    def test_flatpak_wrapper_rejects_invalid_application_or_marker_arguments(self):
+        with self.assertRaisesRegex(ValueError, "application id"):
+            script_module.flatpak_private_display_command(
+                ":42", "--socket=x11", ("env",), pid_file="/run/probe.pid"
+            )
+        with self.assertRaisesRegex(ValueError, "command"):
+            script_module.flatpak_private_display_command(
+                ":42", "org.example.App", (), pid_file="/run/probe.pid"
+            )
+        with self.assertRaisesRegex(ValueError, "absolute"):
+            script_module.flatpak_private_display_command(
+                ":42", "org.example.App", ("env",), pid_file="relative.pid"
+            )
+
+    def test_process_environment_parser_and_guard_require_private_muted_runtime(self):
+        environment = script_module.parse_process_environment(
+            b"DISPLAY=:42\0ALSOFT_DRIVERS=null\0SDL_AUDIODRIVER=dummy\0"
+        )
+        self.assertEqual(
+            script_module.assert_private_process_environment(environment, ":42", ":0.0"),
+            {
+                "display": ":42",
+                "privateDisplayVerified": True,
+                "XAUTHORITY": "unset",
+                "wayland": "unset",
+                "sessionBus": "unset",
+                "audio": "muted",
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            script_module.parse_process_environment(b"MALFORMED\0")
+        with self.assertRaisesRegex(RuntimeError, "host X11 display"):
+            script_module.assert_private_process_environment(environment, ":0", ":0.0")
+        with self.assertRaisesRegex(RuntimeError, "does not match private"):
+            script_module.assert_private_process_environment(environment, ":41", ":0.0")
+        with self.assertRaisesRegex(RuntimeError, "WAYLAND_DISPLAY"):
+            script_module.assert_private_process_environment(
+                {**environment, "WAYLAND_DISPLAY": "wayland-0"}, ":42", ":0.0"
+            )
+        with self.assertRaisesRegex(RuntimeError, "OpenAL driver"):
+            script_module.assert_private_process_environment(
+                {**environment, "ALSOFT_DRIVERS": "pulse"}, ":42", ":0.0"
+            )
+
+    def test_flatpak_pid_marker_binds_the_pid_to_its_namespace_inode(self):
+        self.assertEqual(
+            script_module.parse_pid_namespace_marker("2 pid:[4026533001]\n"),
+            (2, 4026533001),
+        )
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            script_module.parse_pid_namespace_marker("2\n")
+
+    def test_reads_environment_from_the_actual_process(self):
+        environment = {
+            "DISPLAY": ":42",
+            "ALSOFT_DRIVERS": "null",
+            "SDL_AUDIODRIVER": "dummy",
+        }
+        sleep_executable = shutil.which("sleep")
+        self.assertIsNotNone(sleep_executable)
+        process = subprocess.Popen(
+            [sleep_executable, "10"],
+            env=environment,
+        )
+        try:
+            host_pid = script_module.find_host_process_id(
+                process.pid, "sleep", namespace_anchor_pid=os.getpid()
+            )
+            self.assertEqual(host_pid, process.pid)
+            report = script_module.inspect_private_process_environment(
+                host_pid, ":42", ":0.0"
+            )
+            self.assertEqual(report["pid"], host_pid)
+            self.assertEqual(report["display"], ":42")
+            self.assertTrue(report["privateDisplayVerified"])
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
 
     def test_flatpak_display_option_rejects_non_allocated_display_values(self):
         for display in (None, "", ":0.0", "wayland-0", "--socket=x11"):
