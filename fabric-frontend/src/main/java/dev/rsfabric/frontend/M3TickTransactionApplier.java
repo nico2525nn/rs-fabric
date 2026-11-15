@@ -1078,7 +1078,11 @@ public final class M3TickTransactionApplier {
                 || (sequentialActionProbe && crossTargetProbe);
         BlockPos preparedViewTarget = null;
         if (prepareSafePlayerActionView) {
-            preparedViewTarget = prepareAirPlayerActionView(world, player, configuredPreparePosition);
+            preparedViewTarget = prepareAirPlayerActionView(
+                    world,
+                    player,
+                    configuredPreparePosition,
+                    sequentialActionProbe && crossTargetProbe);
         } else if (crossTargetFixtureProbe) {
             // Re-publish the saved authoritative orientation so the protocol client can
             // derive the same exact target after the player's normal persistence reload.
@@ -1838,7 +1842,10 @@ public final class M3TickTransactionApplier {
     }
 
     private static BlockPos prepareAirPlayerActionView(
-            ServerWorld world, ServerPlayerEntity player, String configuredTargetPosition) {
+            ServerWorld world,
+            ServerPlayerEntity player,
+            String configuredTargetPosition,
+            boolean requireAirForwardCell) {
         if (!configuredTargetPosition.isEmpty()) {
             BlockPos target = parsePlayerActionPersistencePosition(configuredTargetPosition);
             if (!world.isInBuildLimit(target) || !world.getWorldBorder().contains(target)) {
@@ -1851,6 +1858,11 @@ public final class M3TickTransactionApplier {
                         "M3 fixed player-action target is not a loaded in-bounds world cell: " + target);
             }
             String dimension = M3WorldDimension.id(world);
+            if (requireAirForwardCell && !world.getBlockState(target).isAir()) {
+                throw new IllegalStateException(
+                        "M3 sequential dimension fixture refuses to overwrite a non-Air primary target: "
+                                + "position=" + target + " actual=" + world.getBlockState(target));
+            }
             if (!M3WorldDimension.OVERWORLD.equals(dimension)) {
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_CHUNK_PRELOADED dimension=%s chunk=%d,%d "
@@ -1859,10 +1871,14 @@ public final class M3TickTransactionApplier {
                         target.getX() >> 4,
                         target.getZ() >> 4);
             }
-            BlockPos playerPosition = prepareFixedPlayerActionStand(world, player, target);
+            BlockPos playerPosition = prepareFixedPlayerActionStand(
+                    world, player, target, requireAirForwardCell);
             if (playerPosition == null) {
+                String reason = requireAirForwardCell
+                        ? "M3 fixed player-action target has no safe stand with a clear forward cell for the second action: "
+                        : "M3 fixed player-action target has no safe adjacent standing position: ";
                 throw new IllegalStateException(
-                        "M3 fixed player-action target has no safe adjacent standing position: " + target);
+                        reason + target);
             }
             float yaw = recoveryViewYaw(target, playerPosition);
             Vec3d selectedEye = new Vec3d(
@@ -1871,6 +1887,26 @@ public final class M3TickTransactionApplier {
                     playerPosition.getZ() + 0.5);
             BlockPos selectedSecondary = playerActionForwardTarget(
                     target, selectedEye, cardinalLook(yaw));
+            if (requireAirForwardCell) {
+                if (!world.isChunkLoaded(selectedSecondary)
+                        || !world.isInBuildLimit(selectedSecondary)
+                        || !world.getWorldBorder().contains(selectedSecondary)
+                        || !world.getBlockState(selectedSecondary).isAir()) {
+                    throw new IllegalStateException(
+                            "M3 fixed player-action stand did not retain its exact clear forward cell: target="
+                                    + target + " forward=" + selectedSecondary);
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_PRIMARY_TARGET_CLEAR dimension=%s position=%s "
+                                + "block=minecraft:air exact_player=true%n",
+                        M3WorldDimension.id(world),
+                        target);
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_SECOND_TARGET_CLEAR dimension=%s position=%s "
+                                + "block=minecraft:air loaded=true exact_player=true%n",
+                        M3WorldDimension.id(world),
+                        selectedSecondary);
+            }
             if (Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_SIDE_VIEW_PROBE)
                     && !hasSafeDistinctSessionSideView(world, player, target, selectedSecondary)) {
                 throw new IllegalStateException(
@@ -1991,12 +2027,25 @@ public final class M3TickTransactionApplier {
     }
 
     private static BlockPos prepareFixedPlayerActionStand(
-            ServerWorld world, ServerPlayerEntity player, BlockPos target) {
+            ServerWorld world,
+            ServerPlayerEntity player,
+            BlockPos target,
+            boolean requireAirForwardCell) {
         int[][] directions = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
         double feetY = target.getY() - 1.0;
         for (int[] direction : directions) {
             int directionX = direction[0];
             int directionZ = direction[1];
+            if (requireAirForwardCell) {
+                BlockPos forwardCell = target.add(directionX, 0, directionZ);
+                if (!isWithinSameRegion(target, forwardCell)
+                        || !world.isInBuildLimit(forwardCell)
+                        || !world.getWorldBorder().contains(forwardCell)
+                        || !world.isChunkLoaded(forwardCell)
+                        || !world.getBlockState(forwardCell).isAir()) {
+                    continue;
+                }
+            }
             double playerX = target.getX() + 0.5 - directionX;
             double playerZ = target.getZ() + 0.5 - directionZ;
             BlockPos feet = BlockPos.ofFloored(playerX, feetY, playerZ);

@@ -1,3 +1,53 @@
+<a id="m3-three-dimension-authority-checkpoint-seed-independent-end-fixture-2026-11-16"></a>
+## M3 three-dimension authority checkpoint and seed-independent End fixture — 2026-11-16
+
+### Source and architecture
+
+The exact product/test head is `0bce536579b26bc623a02f47444cac3e1be298cb` / tree `cadffd5419136cc4d2ff190a20db697e6ffb1b8e`, on dedicated branch `goal/m3-three-dimension-authority-checkpoint` in `/home/nico/dev/rs-fabric-m3-production-authority`, based on `origin/main` `de7e92ccc951ad4fc8a95c8d139cb696be364337`. The changes are split into `f781690f9cefbf5023c13852d315d6b350f514f6` (Rust authority/checkpoint regression) and `0bce536579b26bc623a02f47444cac3e1be298cb` (End fixture, preflight and artifact-pin updates). `PLAN.md` and the M0–M12 plan remain unchanged; there is no architecture deviation.
+
+The Rust test `same_coordinates_in_all_vanilla_dimensions_have_distinct_cells_and_global_revisions` performs sequential Overworld, Nether, and End mutations at the same coordinates. It checks the shared world revision advances from 1 through 3, the complete checkpoint retains three distinct dimension-keyed Air cells, and durable-baseline plus checkpoint restoration preserves all three. This is unit coverage of the Rust authority map, not a live dimension-travel scenario.
+
+### End fixture root cause and correction
+
+The original End smoke used Y=50 above the spawn platform. A clean live run found `minecraft:end_stone` in its second adjacent target at `(100,50,1)`. The Java fixture stopped before overwriting that block; this revealed that the fixed Y=50 target was not seed-independent. A first corrective iteration searched the four forward directions but still found no safe adjacent cell in that generated terrain. The final fixture uses the disposable world's high End location `(100,200,0)`, checks the primary and selected secondary blocks are loaded Air before writing Glass, chooses only a cardinal view whose secondary target is in bounds, in the same MCA region, loaded, and Air, and logs both checks. Rust accepts only that exact prepare-position profile/value, and the runtime's pinned Frontend JAR digest matches the final rebuilt artifact. A changed or occupied location fails closed.
+
+The diagnostic run that exposed the generated End Stone is retained at `/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/evidence/641680561db349608ad3bf797cc8ce50/action-runtime.log` (SHA-256 `64d4d4bc08f1b78316e1e59041b7d8c245afb993460ecf1bcc49c1d8e31b8185`) and its client report at the sibling `action-client.log` (SHA-256 `dc3e1757f63030f2c274b7fd05fae52e9a92ece7b9a61373e237e464f4847e3a`). This failed attempt is diagnostic only and is not counted as a successful integration run.
+
+### Exact-head local verification
+
+All commands ran locally on the exact source tree with generated files and `TMPDIR` under `/home/nico/dev/rs-fabric-cache`; no large output was written to `/tmp` or external storage. Results:
+
+| Gate | Result |
+|---|---:|
+| `cargo fmt --all -- --check` | passed |
+| Rust default profile | 345 library passed, 1 existing ignored; 32 binary passed; 1 pre-bind integration passed; 1 CLI gate integration passed |
+| Rust `jvm-callback` profile | 441 library passed, 1 existing ignored; 55 binary passed; 1 pre-bind integration passed; 1 CLI gate integration passed |
+| `python3 -B scripts/test_phase1_smoke.py` | 105/105 passed |
+| `python3 -B scripts/test_phase4_smoke.py` | 208/208 passed |
+| `python3 -B scripts/test_m3_installed_player_session_smoke.py` | 148/148 passed |
+| `./gradlew test remapJar` | 515 JUnit tests / 67 reports; 0 failures, errors, or skips; `BUILD SUCCESSFUL` |
+| `git diff --check` | passed |
+
+Hash-bound logs are in internal cache `/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority`: Rust logs `final-head-gate-2.log` (SHA-256 `cb4b4cb4d045bb2274fcb8410b6dc8952beca99e222afa2a995443dbe43858df`) and `final-head-gate-3.log` (`0f9b35af52e7fc61d1967ad42ea0cef4e869273daea4cfce137000ac3496586b`); Phase 1, Phase 4, and M3 Python logs `final-head-gate-4.log` (`ecb17f496651e9b2567f8ab16faef91415230cbff71403b3d82cccaad41da27e`), `final-head-gate-5.log` (`4c696ae9723d2e92d1ae14f0561ad7e02ab0712d099380ff03b44220f603a398`), and `final-head-gate-6.log` (`737af03bb8f0f2a0b0c3be940b9f1b0400d0a1a1b3e451016c261ee5af3db1dc`); Gradle log `final-head-gradle-test.log` (`52fe07d6d15725df34180eba8b66082757c48a4efeaaf265dc277d3c2a6eb557`).
+
+The strict PR review found that the result JSON byte count and the two earlier recorded Y=50 diagnostic hashes did not match the files currently retained at those paths. The count and hashes below now match the files; the diagnostic contents show the expected generated-End-Stone fail-closed result and are not counted as successful verification. A follow-up integrity pass verified all 15 retained gate logs, result/console/diagnostic files, and runtime artifacts against the manifest, including every recorded byte count. Its report is `/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/verification/manifest-reconciliation-32f794a1.txt` (SHA-256 `2302987532970ccd00135192d321ca8b743d4d30cfabb68c1cf386f242ee02c2`).
+
+### Installed Minecraft / Fabric / Protocol 763 run
+
+The exact-source command rebuilt Gradle bridge/observer/native artifacts and the `jvm-callback` Rust runtime, then ran the installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server plus a headless loopback Protocol 763 client. The run used `--player-durable-sequential-break-and-reload --player-action-dimension minecraft:the_end`; `DISPLAY`, Wayland, D-Bus, PulseAudio, PipeWire, and ambient JVM override variables were unset. No Prism or Minecraft GUI/audio client was launched. No GitHub Actions were manually dispatched.
+
+Run `e5863a2eca13492c89cfbc12214ea572` completed with `M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK`. Before setup, the installed Fabric runtime logged the exact primary and secondary cells `(100,200,0)` and `(100,200,1)` as Air in `minecraft:the_end`. One Protocol 763 session broke both Glass cells sequentially. Durable receipts at sequences 321 and 357 committed world revisions 1 and 2; each corresponding packet gate released only after its receipt. Rust recorded 505 grants and Java acknowledged 505 ticks. On fresh-runtime recovery in the same world UUID `89b642eb-0a4a-434a-964a-a1d63d454813`, Rust restored the complete two-cell checkpoint at revision 2 (207 bytes); Java read both saved cells as Air without writes, and Protocol 763 Chunk Data independently reported Air/state ID 0 for both.
+
+The source-bound result JSON is `/home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/evidence/e5863a2eca13492c89cfbc12214ea572/result.json` (13,105 bytes; SHA-256 `3616a22a3332d0606d5aff42787fd8b320b09baae0715d91bd11e1e390589023`). Its runtime artifact fingerprints are: Rust `rs-fabric-runtime` 290,442,216 bytes / SHA-256 `f4db2004896df890d752f99ea23fb051384c1cdd6ca7d1d5cf78625f5ee027af`; Frontend JAR 515,434 bytes / `e5b288dbeff39be2caa9d64380d3ca55712d27308c1bde0a9b567d0ffc14bee1`; bridge JAR 114,572 bytes / `6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219`; observer JAR 314,087 bytes / `415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d`; native agent 48,328 bytes / `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`. The exact success log SHA-256 is `f91cff3358caeb4cd8e277bc5ea2d65ba59e6ec0ecb6d5618a47c7d4f64bd74c`.
+
+### Scope and remaining blocker
+
+This closes only the same-coordinate dimension-key/checkpoint regression in Rust unit coverage and the seed-sensitive End fixture used by the bounded End durable-action/recovery scenario. The live test exercises End only; it does not prove an installed player travelling among all three dimensions in one session, broad world-state authority, simultaneous world mutation, physical power-loss recovery, general Mod/Create compatibility, ordinary Rust Only/Hybrid selection, M3 Exit, performance/soak, release, or M4–M12. Java remains the physical Minecraft world writer. The user reports substantial foreground focus theft when Prism runs; this run used no GUI and makes no focus-safe claim. The M0–M12 Goal remains active.
+
+The machine-readable summary is [the accompanying evidence manifest](evidence/m3-three-dimension-authority-checkpoint-2026-11-16.json).
+
+---
+
 <a id="m3-end-durable-sequential-actions-2026-11-16"></a>
 ## M3 Vanilla End durable sequential actions and same-world recovery — 2026-11-16
 
