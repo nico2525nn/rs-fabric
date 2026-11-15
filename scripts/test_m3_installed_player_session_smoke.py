@@ -2350,6 +2350,49 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             enabled,
         )
 
+    def test_end_action_prepare_uses_the_dimension_local_spawn_platform_without_mutating_parent(self):
+        parent_environment = {
+            "JAVA_TOOL_OPTIONS": "-Dexample=retained",
+            "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION": "minecraft:the_end",
+        }
+        original_environment = parent_environment.copy()
+
+        prepared_environment = smoke.installed_player_action_prepare_environment(
+            parent_environment,
+            dimension="minecraft:the_end",
+        )
+
+        self.assertEqual(parent_environment, original_environment)
+        self.assertEqual("-Dexample=retained", prepared_environment["JAVA_TOOL_OPTIONS"])
+        self.assertEqual(
+            "minecraft:the_end",
+            prepared_environment["RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION"],
+        )
+        self.assertEqual(
+            "100,50,0",
+            prepared_environment[smoke.M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT],
+        )
+
+    def test_other_dimensions_keep_their_existing_view_selection(self):
+        environment = {"JAVA_TOOL_OPTIONS": "-Dexample=retained"}
+
+        prepared_environment = smoke.installed_player_action_prepare_environment(
+            environment,
+            dimension="minecraft:the_nether",
+        )
+
+        self.assertEqual(environment, prepared_environment)
+        self.assertIsNot(environment, prepared_environment)
+
+    def test_end_action_prepare_rejects_a_conflicting_position(self):
+        with self.assertRaisesRegex(RuntimeError, "conflicting fixed player-action prepare position"):
+            smoke.installed_player_action_prepare_environment(
+                {
+                    smoke.M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT: "10,64,10"
+                },
+                dimension="minecraft:the_end",
+            )
+
     def test_late_callback_recovery_environment_strips_probe_settings_without_mutating_parent(
         self,
     ):

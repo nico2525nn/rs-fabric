@@ -67,6 +67,8 @@ const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_
 const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
 const M3_TEST_PLAYER_ACTION_DIMENSION_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+const M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV: &str =
+    "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
 const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
 const M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV: &str =
@@ -696,6 +698,41 @@ fn m3_player_action_dimension_jvm_options(dimension: Option<&str>) -> Result<Vec
             "{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} is restricted to minecraft:the_nether or minecraft:the_end"
         )),
     }
+}
+
+fn m3_player_action_prepare_position_jvm_options(
+    dimension: Option<&str>,
+    position: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let Some(position) = position else {
+        return Ok(Vec::new());
+    };
+    if dimension != Some("minecraft:the_end") {
+        return Err(format!(
+            "{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} is restricted to the vanilla End durable action fixture"
+        ));
+    }
+
+    let coordinates = position
+        .split(',')
+        .map(str::parse::<i32>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| {
+            format!("{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} must be x,y,z integers")
+        })?;
+    if coordinates.len() != 3
+        || !(-29_999_984..=29_999_984).contains(&coordinates[0])
+        || !(-64..=319).contains(&coordinates[1])
+        || !(-29_999_984..=29_999_984).contains(&coordinates[2])
+        || format!("{},{},{}", coordinates[0], coordinates[1], coordinates[2]) != position
+    {
+        return Err(format!(
+            "{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} must be a canonical in-bounds x,y,z position"
+        ));
+    }
+    Ok(vec![format!(
+        "-Drsfabric.m3.playerActionPersistencePreparePosition={position}"
+    )])
 }
 
 fn m3_save_timing_probe_jvm_options(
@@ -3668,6 +3705,20 @@ impl JavaCallbackRuntime {
                 .transpose()?;
             jvm_options.extend(m3_player_action_dimension_jvm_options(
                 action_dimension.as_deref(),
+            )?);
+            let action_prepare_position =
+                std::env::var_os(M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV)
+                    .map(|value| {
+                        value.into_string().map_err(|_| {
+                            format!(
+                                "{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} must be valid UTF-8"
+                            )
+                        })
+                    })
+                    .transpose()?;
+            jvm_options.extend(m3_player_action_prepare_position_jvm_options(
+                action_dimension.as_deref(),
+                action_prepare_position.as_deref(),
             )?);
             let cross_target_position =
                 std::env::var_os("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION")
@@ -9025,7 +9076,8 @@ mod m3_player_action_persistence_probe_tests {
     use super::{
         m3_java_fallback_after_write_crash_jvm_options, m3_player_action_cross_target_jvm_options,
         m3_player_action_dimension_jvm_options, m3_player_action_persistence_jvm_options,
-        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
+        m3_player_action_prepare_position_jvm_options, m3_save_timing_probe_jvm_options,
+        m3_save_timing_probe_runtime_allowed,
     };
 
     #[test]
@@ -9050,6 +9102,35 @@ mod m3_player_action_persistence_probe_tests {
             assert!(
                 m3_player_action_dimension_jvm_options(Some(dimension)).is_err(),
                 "dimension {dimension:?} must not be admitted by the test-only option"
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_action_prepare_position_is_limited_to_a_canonical_end_coordinate() {
+        assert_eq!(
+            m3_player_action_prepare_position_jvm_options(None, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_player_action_prepare_position_jvm_options(
+                Some("minecraft:the_end"),
+                Some("100,50,0")
+            )
+            .unwrap(),
+            ["-Drsfabric.m3.playerActionPersistencePreparePosition=100,50,0"]
+        );
+        for (dimension, position) in [
+            (None, Some("100,50,0")),
+            (Some("minecraft:the_nether"), Some("100,50,0")),
+            (Some("minecraft:the_end"), Some("+100,50,0")),
+            (Some("minecraft:the_end"), Some("0100,50,0")),
+            (Some("minecraft:the_end"), Some("100,320,0")),
+            (Some("minecraft:the_end"), Some("100,50")),
+        ] {
+            assert!(
+                m3_player_action_prepare_position_jvm_options(dimension, position).is_err(),
+                "dimension={dimension:?}, position={position:?} must be rejected"
             );
         }
     }
