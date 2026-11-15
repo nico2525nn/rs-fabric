@@ -3,7 +3,7 @@
 
 ### Source and architecture
 
-The implementation is on dedicated worktree `/home/nico/dev/rs-fabric-m3-single-authority-bridge`, branch `goal/m3-single-authority-bridge`, based on `origin/main` commit `82dad8baeffaa909e4d2bf5bcf078c85240523a1`. The tested clean integration source was `b91fbb990090512f0b0bf907291cdf88a8baaf3b`, tree `d07b31f98c7acf4c573410bcddff9005901ad8b5`. `PLAN.md` remains authoritative and unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); the M0–M12 copy and root-owned `PLAN2.md` have matching SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. There is no architecture deviation. Java remains the physical Minecraft world writer.
+The implementation is on dedicated worktree `/home/nico/dev/rs-fabric-m3-single-authority-bridge`, branch `goal/m3-single-authority-bridge`, based on `origin/main` commit `82dad8baeffaa909e4d2bf5bcf078c85240523a1`. The tested clean integration source was `b91fbb990090512f0b0bf907291cdf88a8baaf3b`, tree `d07b31f98c7acf4c573410bcddff9005901ad8b5`. `PLAN.md` remains authoritative and unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); the M0–M12 copy and root-owned `PLAN2.md` have matching SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. There is no architecture deviation. `M3_AUTHORITY.md` identifies player-action authority by dimension+position for the supported vanilla dimension set and records that End live execution is still unproven. Java remains the physical Minecraft world writer.
 
 ### Local build and tests
 

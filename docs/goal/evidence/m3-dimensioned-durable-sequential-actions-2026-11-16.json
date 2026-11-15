@@ -13,7 +13,8 @@
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "noArchitectureDeviation": true,
-    "physicalWorldWriter": "Java"
+    "physicalWorldWriter": "Java",
+    "playerActionCellIdentity": "supported vanilla dimension plus packed position; live End execution remains unproven"
   },
   "scenario": {
     "scope": "one offline headless Protocol 763 player breaks two adjacent Vanilla Glass cells in the Nether; each action receives a separate durable receipt before its packet gate releases; a same-world restart restores both Air cells and verifies them through Java and received Chunk Data",
