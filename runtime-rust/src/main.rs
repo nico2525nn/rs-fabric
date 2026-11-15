@@ -583,7 +583,9 @@ fn validate_m3_test_probe_environment(
             ));
         }
         if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
-            if cross_target_action_profile && value == "100,50,0" {
+            if mode == M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+                && value == "100,50,0"
+            {
                 player_action_prepare_position_configured = true;
                 continue;
             }
@@ -4121,6 +4123,19 @@ mod tests {
                     "minecraft:the_end".to_string()
                 ),
                 (ACTION_PREPARE_POSITION.to_string(), "100,50,1".to_string()),
+            ]
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            java_fallback_action,
+            [
+                (CROSS_TARGET.to_string(), "1".to_string()),
+                (SAME_CELL_FALLBACK.to_string(), "1".to_string()),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string(),
+                ),
+                (ACTION_PREPARE_POSITION.to_string(), "100,50,0".to_string()),
             ]
         )
         .is_err());
