@@ -9,10 +9,13 @@
     "draft": true,
     "baseCommit": "de7e92ccc951ad4fc8a95c8d139cb696be364337",
     "remoteHeadBeforeUpdate": "83984e4af0318613195acb2014746a861a9d07a9",
-    "localHead": "3a5c06363486400cc3122e5ef1ff39f91d12ae61",
-    "localTree": "b2c7b3da49c8f992a032ed963d71e72ae11a98b3",
     "branch": "goal/flatpak-private-display-wrapper-rebased",
-    "worktree": "/home/nico/dev/rs-fabric-prism-display-isolation"
+    "worktree": "/home/nico/dev/rs-fabric-prism-display-isolation",
+    "evidenceSnapshot": {
+      "head": "1ac6cb47b3e614be4baf84a29c48358c2b3b7f06",
+      "tree": "698d3bde69b8e36b385247cf60ff1a47c2fe1f3e",
+      "role": "Exact PR head reviewed before the ledger-identity correction commit; the clean M2 matrix ran against implementation ancestor 3a5c06363486400cc3122e5ef1ff39f91d12ae61."
+    }
   },
   "architecture": {
     "sourceOfTruth": "PLAN.md",
@@ -153,19 +156,21 @@
     "knownOpenFindings": [
       "The user confirms severe Prism desktop focus theft; host compositor focus acceptance is failed and unresolved.",
       "Real M2 Prism/client compatibility has not been exercised under --nodevice=all.",
-      "Audio silence was not measured from a running client.",
-      "A fresh independent strict review of the evidence-updated exact PR head is pending."
+      "Audio silence was not measured from a running client."
     ],
     "lastIndependentReview": {
-      "reviewedHead": "3a5c06363486400cc3122e5ef1ff39f91d12ae61",
+      "reviewedHead": "1ac6cb47b3e614be4baf84a29c48358c2b3b7f06",
+      "reviewedTree": "698d3bde69b8e36b385247cf60ff1a47c2fe1f3e",
       "scoreOutOf10": 4,
       "recommendation": "KEEP_DRAFT_DO_NOT_MERGE",
-      "provenanceFindingAddressedBy": "Exact-head server-only rerun with clean source identity and committed raw evidence.",
+      "provenanceFinding": "RESOLVED_BY_EXACT_CLEAN_SOURCE_RERUN",
+      "ledgerHeadLabelFinding": "CORRECTED_IN_FOLLOWUP",
       "remainingFindings": [
         "focus acceptance",
         "M2 client compatibility",
         "audio measurement"
-      ]
+      ],
+      "nextExactHeadReviewPending": true
     }
   },
   "overallGoal": {
