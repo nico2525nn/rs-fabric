@@ -1,0 +1,2 @@
+# Keep generated transcripts byte-for-byte; formatting whitespace is tool output.
+*.log whitespace=-blank-at-eol,-blank-at-eof

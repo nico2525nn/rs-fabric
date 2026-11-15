@@ -1,0 +1,5 @@
+STATUS_OK version=1.20.1 protocol=763
+BLOCK_STATE_IN_CHUNK_RECEIVED position=(11, 65, 15) state_id=0 chunk=(0, 0) observations=1
+LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=64 spawn=(11.5, 64.0, 14.5) compression=0/compressed_packets=0 keepalive=1
+BLOCK_UPDATE_RECEIVED position=(11, 65, 15) packet_id=10 state_id=0 observations=1 packet_ids=10 state_ids=0
+INVENTORY_SYNC_RECEIVED packet_id=18 window_id=0 revision=2 slot_count=46 slot=36 item_id=764 count=1 observations=2
