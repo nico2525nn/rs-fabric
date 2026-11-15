@@ -10028,7 +10028,7 @@ def verify_offline_durable_inventory_callback_recovery(
     readback = re.fullmatch(
         re.escape(PLAYER_ACTION_PERSISTENCE_RELOADED)
         + rf"position=(?:BlockPos|class_2338)\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
-        + r"block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+        + r"block=minecraft:air state_id=0 loaded=true write=false view_match=false "
         + rf"exact_player=true player_uuid=({uuid_pattern})",
         readback_rows[0] if len(readback_rows) == 1 else "",
     )

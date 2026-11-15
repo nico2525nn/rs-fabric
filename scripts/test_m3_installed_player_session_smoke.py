@@ -2098,7 +2098,7 @@ def offline_durable_inventory_callback_recovery_evidence(action):
             "rust_disconnect=true java_close=true",
             f"{smoke.PLAYER_ACTION_PERSISTENCE_RELOADED}"
             f"position=class_2338{{x={position[0]}, y={position[1]}, z={position[2]}}} "
-            f"block=minecraft:air state_id=0 loaded=true write=false view_match=true "
+            f"block=minecraft:air state_id=0 loaded=true write=false view_match=false "
             f"exact_player=true player_uuid={player_uuid}",
             "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=inventory-callback-reload "
             f"uuid={player_uuid} packet_id={callback['clientObservedPacketId']} "
@@ -6474,6 +6474,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         valid_summary = f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=0 receipt_pending=false"
         invalid_outputs = {
+            "incorrect Air view match": reload_runtime.replace(
+                "block=minecraft:air state_id=0 loaded=true write=false view_match=false",
+                "block=minecraft:air state_id=0 loaded=true write=false view_match=true",
+                1,
+            ),
             "nonzero mutation count": reload_runtime.replace(
                 valid_summary,
                 f"{smoke.INVENTORY_CALLBACK_SUMMARY}count=1 receipt_pending=false",
