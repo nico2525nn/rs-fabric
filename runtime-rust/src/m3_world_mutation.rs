@@ -956,7 +956,7 @@ fn validate_block_state(block_id: &str, state_id: i32) -> Result<(), M3WorldMuta
 mod tests {
     use super::{
         M3PlayerActionStartObservation, M3WorldBlockAuthority, M3WorldMutationError,
-        M3_NETHER_DIMENSION, M3_OVERWORLD_DIMENSION,
+        M3_END_DIMENSION, M3_NETHER_DIMENSION, M3_OVERWORLD_DIMENSION,
     };
     use crate::m3_world_authority_checkpoint::{
         M3WorldAuthorityCheckpoint, MAX_PERSISTED_M3_WORLD_AUTHORITY_BYTES,
@@ -1221,7 +1221,7 @@ mod tests {
     }
 
     #[test]
-    fn same_coordinates_in_nether_and_overworld_have_distinct_cells_and_global_revisions() {
+    fn same_coordinates_in_all_vanilla_dimensions_have_distinct_cells_and_global_revisions() {
         let mut authority = M3WorldBlockAuthority::default();
         let first = prepare(&mut authority);
         let first_checkpoint = commit(&mut authority, &first);
@@ -1264,20 +1264,90 @@ mod tests {
         assert_eq!(second.after.revision, first.after.revision + 1);
 
         let second_checkpoint = commit(&mut authority, &second);
+
+        let end_observation = M3PlayerActionStartObservation {
+            dimension: M3_END_DIMENSION.to_owned(),
+            operation_sequence: 3,
+            idempotency_key: Uuid::from_u128(10),
+            start_packet_sequence: 12,
+            ..observation()
+        };
+        authority
+            .observe_player_action_start(end_observation, second.after.revision)
+            .unwrap();
+        let third = authority
+            .prepare_vanilla_glass_break(
+                11,
+                Uuid::from_u128(18),
+                3,
+                Uuid::from_u128(10),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                12,
+                13,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                0,
+                3,
+            )
+            .unwrap();
+        assert_eq!(third.before.dimension, M3_END_DIMENSION);
+        assert_eq!(third.before.position, first.before.position);
+        assert_eq!(third.before.revision, second.after.revision);
+        assert_eq!(third.after.revision, second.after.revision + 1);
+
+        let third_checkpoint = commit(&mut authority, &third);
         let first_checkpoint =
             M3WorldAuthorityCheckpoint::decode_persisted(&first_checkpoint).unwrap();
         let second_checkpoint =
             M3WorldAuthorityCheckpoint::decode_persisted(&second_checkpoint).unwrap();
+        let third_checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&third_checkpoint).unwrap();
         assert_eq!(first_checkpoint.cells().len(), 1);
         assert_eq!(second_checkpoint.cells().len(), 2);
-        assert!(second_checkpoint
-            .cells()
-            .iter()
-            .any(|cell| { cell.dimension == M3_OVERWORLD_DIMENSION && cell.position == POSITION }));
-        assert!(second_checkpoint
-            .cells()
-            .iter()
-            .any(|cell| { cell.dimension == M3_NETHER_DIMENSION && cell.position == POSITION }));
+        assert_eq!(third_checkpoint.world_revision(), 3);
+        assert_eq!(third_checkpoint.cells().len(), 3);
+        for dimension in [
+            M3_OVERWORLD_DIMENSION,
+            M3_NETHER_DIMENSION,
+            M3_END_DIMENSION,
+        ] {
+            assert!(third_checkpoint.cells().iter().any(|cell| {
+                cell.dimension == dimension
+                    && cell.position == POSITION
+                    && cell.block_id == "minecraft:air"
+                    && cell.block_state_id == 0
+            }));
+        }
+
+        let final_receipt = receipt(&third);
+        let mut recovered = M3WorldBlockAuthority::default();
+        recovered.restore_durable_baseline(&final_receipt).unwrap();
+        recovered
+            .restore_checkpoint(&third_checkpoint, &final_receipt)
+            .unwrap();
+        assert_eq!(recovered.durable_revision(), 3);
+        let recovered_checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&recovered.encode_checkpoint().unwrap())
+                .unwrap();
+        assert_eq!(recovered_checkpoint.cells().len(), 3);
+        for dimension in [
+            M3_OVERWORLD_DIMENSION,
+            M3_NETHER_DIMENSION,
+            M3_END_DIMENSION,
+        ] {
+            assert!(recovered_checkpoint.cells().iter().any(|cell| {
+                cell.dimension == dimension
+                    && cell.position == POSITION
+                    && cell.block_id == "minecraft:air"
+                    && cell.block_state_id == 0
+            }));
+        }
     }
 
     #[test]
