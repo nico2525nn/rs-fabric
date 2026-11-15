@@ -1,3 +1,16 @@
+<a id="m1-m2-pr360-focus-acceptance-and-local-matrix-2026-11-16"></a>
+## Latest status — M1/M2 local matrix updated; Prism focus acceptance remains failed — 2026-11-16
+
+The M0–M12 Goal remains **active**. Private [PR #360](https://github.com/nico2525nn/rs-fabric/pull/360) is still Draft and unmerged. Its rebased branch is `goal/flatpak-private-display-wrapper-rebased`, based on `origin/main` `de7e92ccc951ad4fc8a95c8d139cb696be364337`. Commit `783b64fd439a99f38eea9239687f6f42d8b436d2` fixes stale frontend JAR staging only inside the marked disposable M1 fixture; both M1 smoke paths share the guarded helper.
+
+Local verification passed: the locked Rust release build, Gradle Java 25 build/tests, and 107 focused M1/M2/Xvfb Python tests. M1's actual Minecraft 1.20.1 / Fabric Loader 0.19.5 offline loopback run completed three save/restart/reconnect cycles with `--nodevice=all`. The M2 server-only matrix passed three Rust candidate and three real Fabric Java baseline cycles, including one-byte and uneven application writes, four bounded malformed-packet cases, and post-probe health checks. M2's real client was skipped; that run does not prove M2 rendering or behavior under the tightened Flatpak permissions.
+
+The user reports that Prism still aggressively steals foreground focus. The earlier child-process `DISPLAY=:2` evidence does not observe host-compositor focus and does not override this report. Desktop focus acceptance is **failed/unresolved**; audio silence is also unverified. Keep PR #360 Draft and unmerged until these findings are closed and the updated exact head receives an independent strict review. `PLAN.md` and the architecture remain unchanged. Full details and hashes are in [the verification record](VERIFICATION.md#m1-m2-pr360-current-main-2026-11-16) and [the evidence manifest](evidence/pr360-private-xvfb-m1m2-2026-11-16.json).
+
+All commands ran locally on internal `/home/nico/dev/rs-fabric-cache`; no Actions run was dispatched and no external disk was used. The M2 server matrix launched no Prism or Minecraft GUI. No test-owned Prism/Minecraft process remains; the preexisting Xvfb `:99` was left untouched.
+
+---
+
 <a id="m3-end-durable-sequential-actions-2026-11-16"></a>
 ## Latest status — M3 End durable sequential actions and same-world recovery — PR #387 merged — 2026-11-16
 

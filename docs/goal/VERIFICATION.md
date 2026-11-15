@@ -1,3 +1,38 @@
+<a id="m1-m2-pr360-current-main-2026-11-16"></a>
+## PR #360 M1/M2 verification on current main — fixture fix, server matrix, and focus boundary — 2026-11-16
+
+Private [PR #360](https://github.com/nico2525nn/rs-fabric/pull/360) remains OPEN / Draft. The dedicated branch `goal/flatpak-private-display-wrapper-rebased` was rebased onto `origin/main` `de7e92ccc951ad4fc8a95c8d139cb696be364337`; the tested implementation is commit `783b64fd439a99f38eea9239687f6f42d8b436d2` / tree `be646a797eaf08f36a58134f580b50975a73a426`. Root `main` was not changed. `PLAN.md` remains unchanged with SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; normal launch selection and World Authority are unchanged.
+
+### Implementation correction
+
+The M1 and M2 Java baseline fixtures retained a frontend JAR from an earlier build. The smoke harness deliberately rejects a fixture JAR whose bytes differ from the newly built artifact, so repeat runs stopped before server startup. `stage_marked_frontend_fixture_mod` now checks the disposable fixture marker, mods directory, symlinks, and versioned filename before replacing only the stale `rs-fabric-frontend-0.1.0.jar`. M1's actual-client runner and the shared full-Java baseline use the same helper. The negative tests verify that an unmarked fixture, symlink, or unexpected frontend version is preserved and rejected.
+
+### Local build and focused checks
+
+| Gate | Result |
+|---|---|
+| Rust release build | `cargo build --offline --locked --manifest-path runtime-rust/Cargo.toml --release -p rs-fabric-runtime` passed. Runtime SHA-256 `7943fdf807e1180824cc6d406ce9e5f1dda10f557a1ee810fd0eefa744c67da5`. |
+| Gradle build/tests | `bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig` passed under Java 25; frontend JAR SHA-256 `c6f0f8f972869656d03659b395de8aaed481acd2e3b6a4c34f45b9fcbf192795`. |
+| Focused Python | **107/107 passed** across private Xvfb/Prism, M1 Java, M1 actual-client harness, M2 client, M2 matrix, and visual-review modules. Python compilation and `git diff --check` passed. |
+
+Build logs and the final focused test transcript are retained under `/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/logs`; the test log SHA-256 is `923c10c29eca54fc3c87c394fd4bca63cf63b2cfa72bb4c9478696664f5fddce`.
+
+### Installed-client and M2 matrix results
+
+The M1 installed-client run used offline loopback authentication against Minecraft 1.20.1 / Fabric Loader 0.19.5. Three Prism/Minecraft cycles ran with Flatpak `--nodevice=all`; Fabric/Mixin observer reports, client commands, same-world block persistence, player inventory reload, and byte-for-byte EULA preservation passed. The report is `/home/nico/dev/rs-fabric-cache/m1m2-pr360-current-main-2026-11-16/reports/m1-nodevice-all/report.json`, SHA-256 `ee17eeab465e433080fd8fc6d6973ba958345983fd4e46620c927919c0f42b67`. The M1 log SHA-256 is `d08fe9b8b9513b68ee1795be0c0b3c42ace370f73b94d667c2b6d17ac452b13d`. This is bounded compatibility evidence; its process environment does not establish desktop-focus safety.
+
+The M2 matrix used three Rust candidate and three real Fabric Java baseline server cycles at seed 0 / Protocol 763. Both candidates passed status, login, chunk streaming, keepalive, one-byte and uneven application-write profiles, four bounded malformed-packet cases, and post-probe status/login health checks. The Java baseline saved seed 0 in `level.dat`. M2's Prism/real-client path was **skipped by request**, so this run makes no M2 rendering or game-client claim. Report SHA-256 `09d6716312d378558dde10e877282a972ab4a1da5965f921f3aa4f722df41d14`; console log SHA-256 `de0bedd373853ecdae4f0f37bde612b7266c0482716584b1d999ca5eea9e7be3`. The matrix report records application write calls rather than TCP segment boundaries; terrain parity, Rust persistence, gameplay parity, and online authentication remain unproven.
+
+The M2 runner recorded source commit `766e6b67010fa74c5d4ac402a890fc1058f35cf3` plus a tracked working-tree delta SHA-256 `045b5ffcdc560717df6b1462f0b6b535343969a394dd4817ebf03066a3c03d1e`. The final implementation commit contains the same M1/M2 product code; the only subsequent source cleanup removed redundant test-only cases, then the full 107-test focused suite was rerun.
+
+### Focus acceptance and merge gate
+
+The user reports that Prism still aggressively steals foreground focus. The recorded Prism/Minecraft `DISPLAY=:2`, absent Wayland/session routes, and private Xvfb process do not inspect host-compositor focus. Treat desktop focus acceptance as **failed/unresolved** and audio silence as **unverified**; do not promote either to a pass. The M2 run deliberately skipped Prism and opened no Minecraft GUI. A process scan found no test-owned Prism/Minecraft/Xvfb process; the preexisting Xvfb `:99` was unchanged. Keep PR #360 Draft and unmerged until focus and audio findings are resolved, M2's client compatibility is covered under the device-denied configuration, and an independent strict review clears the updated exact head.
+
+All build/test caches and temp files were placed on internal `/home/nico/dev/rs-fabric-cache`; no large output was written under `/tmp`, no external disk was used, and no Actions run was dispatched. The structured [evidence manifest](evidence/pr360-private-xvfb-m1m2-2026-11-16.json) records source IDs, artifact hashes, reports, and limitations.
+
+---
+
 <a id="m3-end-durable-sequential-actions-2026-11-16"></a>
 ## M3 Vanilla End durable sequential actions and same-world recovery — 2026-11-16
 
