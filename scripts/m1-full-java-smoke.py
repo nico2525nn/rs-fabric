@@ -361,6 +361,34 @@ def stage_fixture_mod(source, mods_directory, target_name, expected_sha256=None)
     return digest
 
 
+def stage_marked_frontend_fixture_mod(source, game_directory):
+    """Refresh the frontend only in an explicitly marked disposable fixture."""
+    game_directory = Path(game_directory).resolve(strict=True)
+    marker = game_directory / FIXTURE_MARKER
+    if (
+        marker.is_symlink()
+        or not marker.is_file()
+        or marker.read_text(encoding="utf-8") != FIXTURE_MARKER_CONTENT
+    ):
+        raise RuntimeError("refusing to refresh the frontend mod outside the marked M1 fixture")
+    mods_directory = game_directory / "mods"
+    if mods_directory.is_symlink() or not mods_directory.is_dir():
+        raise RuntimeError("marked M1 fixture mods directory is missing or unsafe")
+
+    target = mods_directory / FRONTEND_MOD_FILENAME
+    for candidate in mods_directory.glob("rs-fabric-frontend-*.jar"):
+        if candidate.is_symlink() or not candidate.is_file():
+            raise RuntimeError(f"refusing unsafe frontend mod path in the M1 fixture: {candidate}")
+        if candidate.name != FRONTEND_MOD_FILENAME:
+            raise RuntimeError(f"unexpected frontend mod version in the M1 fixture: {candidate}")
+
+    source = Path(source).resolve(strict=True)
+    source_digest = sha256_file(source)
+    if target.exists() and sha256_file(target) != source_digest:
+        target.unlink()
+    return stage_fixture_mod(source, mods_directory, FRONTEND_MOD_FILENAME)
+
+
 def verify_mixin_observer_report(log_text):
     marker = "RS_FABRIC_CLASS_OBSERVATION_OUTPUT path="
     report_path = next(
@@ -584,11 +612,7 @@ def main():
         f"fabric-api-{FABRIC_API_VERSION}.jar",
         FABRIC_API_SHA256,
     )
-    frontend_sha256 = stage_fixture_mod(
-        frontend_mod_jar,
-        mods_directory,
-        FRONTEND_MOD_FILENAME,
-    )
+    frontend_sha256 = stage_marked_frontend_fixture_mod(frontend_mod_jar, game_directory)
 
     port = free_loopback_port()
     world_name = args.world_name or "goal-m1-fulljava-world"
