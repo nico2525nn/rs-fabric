@@ -274,6 +274,9 @@ public final class M3PlayerSessionBridge {
     private static int observedStartDestroyPackets;
     private static int observedStopDestroyPackets;
     private static long observedPlayerActionGeneration;
+    private static long actionTransactionCommitGeneration;
+    private static int actionTransactionCommitStartPackets;
+    private static int actionTransactionCommitStopPackets;
     private static int observedTargetStateId = -1;
     private static String observedTargetBlockId;
     private static boolean interactionWorldChangeObserved;
@@ -295,6 +298,7 @@ public final class M3PlayerSessionBridge {
             World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {}
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
+    private static boolean pendingAirTargetAbortOnly;
     private static boolean pendingJavaFallbackAction;
     private static M3PlayerActionTransaction.JavaFallbackReason pendingJavaFallbackReason;
     private static boolean pendingRustPlayerActionMutationBaseline;
@@ -690,12 +694,21 @@ public final class M3PlayerSessionBridge {
             actionReceiptPendingServer = null;
         }
         if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+            long summaryGeneration = actionTransactionCommitObserved
+                    ? actionTransactionCommitGeneration
+                    : observedPlayerActionGeneration;
+            int summaryStartPackets = actionTransactionCommitObserved
+                    ? actionTransactionCommitStartPackets
+                    : observedStartDestroyPackets;
+            int summaryStopPackets = actionTransactionCommitObserved
+                    ? actionTransactionCommitStopPackets
+                    : observedStopDestroyPackets;
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=%d start_packets=%d stop_packets=%d "
                             + "world_change=%s action_transaction_committed=%s%n",
-                    observedPlayerActionGeneration,
-                    observedStartDestroyPackets,
-                    observedStopDestroyPackets,
+                    summaryGeneration,
+                    summaryStartPackets,
+                    summaryStopPackets,
                     interactionWorldChangeObserved,
                     actionTransactionCommitObserved);
         }
@@ -772,6 +785,9 @@ public final class M3PlayerSessionBridge {
         observedStartDestroyPackets = 0;
         observedStopDestroyPackets = 0;
         observedPlayerActionGeneration = 0;
+        actionTransactionCommitGeneration = 0;
+        actionTransactionCommitStartPackets = 0;
+        actionTransactionCommitStopPackets = 0;
         observedTargetStateId = -1;
         observedTargetBlockId = null;
         interactionWorldChangeObserved = false;
@@ -793,6 +809,7 @@ public final class M3PlayerSessionBridge {
         injectedDurableCommitPropertyClear = false;
         pendingActionStart = null;
         pendingActionCommit = null;
+        pendingAirTargetAbortOnly = false;
         pendingJavaFallbackAction = false;
         pendingJavaFallbackReason = null;
         pendingRustPlayerActionMutationBaseline = false;
@@ -1836,14 +1853,45 @@ public final class M3PlayerSessionBridge {
         BlockState targetState = server.getOverworld().getBlockState(target);
         int targetStateId = Block.STATE_IDS.getRawId(targetState);
         String targetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
-        M3PlayerActionTransaction.JavaFallbackReason javaFallbackReason = targetState.isOf(Blocks.GLASS)
-                ? transactionProbe
-                                && hasPlayerBlockBreakCallbackInterest()
-                                && transaction != null
-                                && transaction.supportsJavaFallbackBreak()
-                        ? M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK
-                        : null
-                : M3PlayerActionTransaction.JavaFallbackReason.UNSUPPORTED_BLOCK_BASELINE;
+        boolean exactGlassToAirStart = transaction != null
+                && "start".equals(transaction.phase())
+                && "minecraft:glass".equals(transaction.expectedBlock())
+                && "minecraft:air".equals(transaction.resultBlock());
+        boolean possibleAirTargetAbortOnlyStart = transactionProbe
+                && start
+                && targetState.isAir()
+                && targetStateId == 0
+                && exactGlassToAirStart;
+        boolean eligibleAirTargetMutation = possibleAirTargetAbortOnlyStart
+                && isEligibleRustPlayerActionMutation(player, transaction);
+        boolean airTargetHasRustAuthority = eligibleAirTargetMutation
+                && M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server);
+        boolean airTargetAbortOnlyStart = isSafeAirTargetStartForAbortOnly(
+                transactionProbe,
+                start,
+                targetState.isAir(),
+                targetStateId,
+                exactGlassToAirStart,
+                eligibleAirTargetMutation,
+                airTargetHasRustAuthority);
+        boolean airTargetAbortOnlyCompletion = pendingAirTargetAbortOnly
+                && pendingActionStart != null
+                && pendingActionStart.sameOperation(transaction)
+                && (stop || abort)
+                && targetState.isAir()
+                && targetStateId == 0;
+        boolean airTargetAbortOnly = airTargetAbortOnlyStart || airTargetAbortOnlyCompletion;
+        M3PlayerActionTransaction.JavaFallbackReason javaFallbackReason = null;
+        if (targetState.isOf(Blocks.GLASS)) {
+            if (transactionProbe
+                    && hasPlayerBlockBreakCallbackInterest()
+                    && transaction != null
+                    && transaction.supportsJavaFallbackBreak()) {
+                javaFallbackReason = M3PlayerActionTransaction.JavaFallbackReason.PLAYER_BLOCK_BREAK_CALLBACK;
+            }
+        } else if (!airTargetAbortOnly) {
+            javaFallbackReason = M3PlayerActionTransaction.JavaFallbackReason.UNSUPPORTED_BLOCK_BASELINE;
+        }
         boolean javaFallbackCandidate = javaFallbackReason != null;
         if (javaFallbackCandidate && (!transactionProbe
                 || !isEligibleJavaFallbackPlayerAction(player, transaction)
@@ -1868,6 +1916,36 @@ public final class M3PlayerSessionBridge {
                     target);
         }
         if (start) {
+            if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
+                boolean distinctSessionAction = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
+                        || "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT));
+                if (!distinctSessionAction
+                        || generation != observedPlayerActionGeneration + 1) {
+                    throw new IllegalStateException("M3 player actions crossed Rust session generations");
+                }
+                // Rust serializes owners; retain only the last committed action's summary before admitting its peer.
+                if (shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                        distinctSessionAction,
+                        observedPlayerActionGeneration,
+                        generation,
+                        observedStartDestroyPackets,
+                        observedStopDestroyPackets,
+                        actionTransactionCommitObserved,
+                        pendingActionStart != null || pendingActionCommit != null)) {
+                    observedStartDestroyPackets = 0;
+                    observedStopDestroyPackets = 0;
+                } else if (observedStartDestroyPackets != 0 || observedStopDestroyPackets != 0) {
+                    throw new IllegalStateException(
+                            "M3 next player-action generation advanced before its predecessor committed or aborted");
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_GENERATION_ADVANCED previous_generation=%d "
+                                + "generation=%d serialized=true exact_player_uuid=%s%n",
+                        observedPlayerActionGeneration,
+                        generation,
+                        player.getUuid());
+            }
+            observedPlayerActionGeneration = generation;
             if (crossTargetProbe) {
                 if (activeCrossTargetActionPosition != null
                         || activeCrossTargetActionStarted
@@ -1892,7 +1970,7 @@ public final class M3PlayerSessionBridge {
                             RaycastContext.FluidHandling.NONE,
                             player))
                     .getBlockPos();
-            if (!lookedAt.equals(target)) {
+            if (shouldRejectPlayerActionViewTarget(!lookedAt.equals(target), airTargetAbortOnlyStart)) {
                 throw new IllegalStateException(
                         "M3 player action target is not on the bound player's six-block view ray: " + lookedAt);
             }
@@ -1902,7 +1980,18 @@ public final class M3PlayerSessionBridge {
                 pendingJavaFallbackAction = javaFallbackCandidate;
                 pendingJavaFallbackReason = javaFallbackReason;
                 pendingRustPlayerActionMutationBaseline = false;
-                if (!javaFallbackCandidate
+                pendingAirTargetAbortOnly = airTargetAbortOnlyStart;
+                if (airTargetAbortOnlyStart) {
+                    System.out.printf(
+                            "RS_FABRIC_M3_PLAYER_ACTION_STALE_TARGET_START_ABORT_ONLY generation=%d "
+                                    + "uuid=%s operation_sequence=%d position=%s observed=minecraft:air "
+                                    + "state_id=0 commit_allowed=false%n",
+                            generation,
+                            player.getUuid(),
+                            transaction.operationSequence(),
+                            target);
+                } else if (!javaFallbackCandidate
+                        && !airTargetAbortOnlyStart
                         && isEligibleRustPlayerActionMutation(player, transaction)
                         && M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server)) {
                     if (!observeRustPlayerActionStart(server, player, transaction)) {
@@ -1920,7 +2009,8 @@ public final class M3PlayerSessionBridge {
                             target,
                             observedTargetBlockId,
                             observedTargetStateId);
-                } else if (isEligibleRustPlayerActionMutation(player, transaction)) {
+                } else if (!airTargetAbortOnlyStart
+                        && isEligibleRustPlayerActionMutation(player, transaction)) {
                     System.out.printf(
                             "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=incomplete-rust-world-authority "
                                     + "position=%s%n",
@@ -1939,6 +2029,10 @@ public final class M3PlayerSessionBridge {
                         transaction.maxAgeMillis());
             }
         } else if (stop) {
+            if (pendingAirTargetAbortOnly) {
+                throw new IllegalStateException(
+                        "M3 promoted START observed Air and must be canceled by ABORT before any STOP commit");
+            }
             if (crossTargetProbe) {
                 if (!activeCrossTargetActionStarted
                         || activeCrossTargetActionStopped
@@ -2126,6 +2220,7 @@ public final class M3PlayerSessionBridge {
                 }
                 pendingActionStart = null;
                 pendingActionCommit = null;
+                pendingAirTargetAbortOnly = false;
                 pendingJavaFallbackAction = false;
                 pendingJavaFallbackReason = null;
                 pendingInventoryCallbackBaseline = null;
@@ -2159,21 +2254,6 @@ public final class M3PlayerSessionBridge {
             }
             return true;
         }
-        if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
-            boolean distinctSessionAction = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
-                    || "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT));
-            if (!distinctSessionAction
-                    || generation != observedPlayerActionGeneration + 1) {
-                throw new IllegalStateException("M3 player actions crossed Rust session generations");
-            }
-            System.out.printf(
-                    "RS_FABRIC_M3_PLAYER_ACTION_SESSION_GENERATION_ADVANCED previous_generation=%d "
-                            + "generation=%d serialized=true exact_player_uuid=%s%n",
-                    observedPlayerActionGeneration,
-                    generation,
-                    player.getUuid());
-        }
-        observedPlayerActionGeneration = generation;
         if (action.equals("START_DESTROY_BLOCK")) {
             observedStartDestroyPackets++;
         } else {
@@ -3234,6 +3314,45 @@ public final class M3PlayerSessionBridge {
         return transactionProbe && transactionPresent;
     }
 
+    static boolean shouldResetCompletedPlayerActionPacketsForNextGeneration(
+            boolean distinctSessionAction,
+            long previousGeneration,
+            long generation,
+            int startPackets,
+            int stopPackets,
+            boolean committed,
+            boolean pendingAction) {
+        return distinctSessionAction
+                && previousGeneration > 0
+                && generation == previousGeneration + 1
+                && startPackets == 1
+                && stopPackets == 1
+                && committed
+                && !pendingAction;
+    }
+
+    static boolean isSafeAirTargetStartForAbortOnly(
+            boolean transactionProbe,
+            boolean start,
+            boolean airTarget,
+            int stateId,
+            boolean exactGlassToAirStart,
+            boolean eligibleRustMutation,
+            boolean rustWorldAuthorityAvailable) {
+        return transactionProbe
+                && start
+                && airTarget
+                && stateId == 0
+                && exactGlassToAirStart
+                && eligibleRustMutation
+                && rustWorldAuthorityAvailable;
+    }
+
+    static boolean shouldRejectPlayerActionViewTarget(
+            boolean lookedAtDifferentTarget, boolean exactAbortOnlyAirStart) {
+        return lookedAtDifferentTarget && !exactAbortOnlyAirStart;
+    }
+
     private static boolean durablePlayerActionSnapshotMatches(
             M3WorldCommitPersistentState.Snapshot snapshot,
             M3PlayerActionTransaction transaction,
@@ -3676,6 +3795,9 @@ public final class M3PlayerSessionBridge {
             }
             snapshotTransaction = transaction;
             actionTransactionCommitObserved = true;
+            actionTransactionCommitGeneration = transaction.sessionGeneration();
+            actionTransactionCommitStartPackets = observedStartDestroyPackets;
+            actionTransactionCommitStopPackets = observedStopDestroyPackets;
             pendingActionCommit = null;
             pendingActionDeadlineNanos = 0;
             if (Boolean.getBoolean(INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY)

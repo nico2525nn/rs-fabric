@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-11-15T14:26:10.067Z" hostname="nico" time="0.014">
+  <properties/>
+  <testcase name="transactionReceiptProbePublishesAbortAcknowledgementsIndependentOfDurability()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.004"/>
+  <testcase name="completedActionPacketsResetOnlyAtTheNextSerializedSessionGeneration()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.001"/>
+  <testcase name="worldCommitDispatchDistinguishesNoReservationFromFailure()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.0"/>
+  <testcase name="callbackInterestTracksOnlyPhasesThatCanRunDuringASuccessfulBreak()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.008"/>
+  <testcase name="sameCellJavaFallbackToolIsAcceptedOnlyForItsExactOptInFixture()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.0"/>
+  <testcase name="onlyAnExactAbortOnlyAirStartMayMissTheCurrentViewRay()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.0"/>
+  <testcase name="promotedAirTargetCanOnlyBeHeldForItsExactGlassBreakAbort()" classname="dev.rsfabric.frontend.M3PlayerSessionBridgeTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
