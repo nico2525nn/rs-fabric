@@ -41,6 +41,36 @@ final class M3PlayerActionTransactionTest {
     }
 
     @Test
+    void bindsBothPacketsToTheSameSupportedDimensionAndRejectsModdedDimensions() {
+        M3PlayerActionTransaction netherStart = M3PlayerActionTransaction.decode(
+                encoded("start", 1).replace("|minecraft:overworld|", "|minecraft:the_nether|"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(1, true));
+        M3PlayerActionTransaction netherStop = M3PlayerActionTransaction.decode(
+                encoded("stop", 2).replace("|minecraft:overworld|", "|minecraft:the_nether|"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(2, false));
+        assertEquals("minecraft:the_nether", netherStart.dimension());
+        assertTrue(netherStart.sameOperation(netherStop));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        encoded("start", 1).replace("|minecraft:overworld|", "|example:mod_dimension|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true)));
+    }
+
+    @Test
     void allowsJavaFallbackOnlyForAnUnsupportedNonAirBreakBaseline() {
         M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
                 encoded("start", 1), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(1, true));

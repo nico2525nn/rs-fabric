@@ -48,6 +48,9 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
+    private static final String PLAYER_ACTION_DIMENSION = "rsfabric.m3.playerActionDimension";
+    private static final String PLAYER_ACTION_DURABLE_RECOVERY =
+            "rsfabric.m3.playerActionDurableCommitRecovery";
     private static final String PLAYER_ACTION_PERSISTENCE_INITIAL_CRASH_VIEW_RESET =
             "rsfabric.m3.testPlayerActionPersistenceInitialCrashViewReset";
     private static final String PLAYER_ACTION_PERSISTENCE_PREPARE_POSITION =
@@ -112,7 +115,8 @@ public final class M3TickTransactionApplier {
     private static final Map<String, M3WorldOwnership.Assignment> FIRST_WORLD_OWNER_ASSIGNMENTS = new TreeMap<>();
     private static long JAVA_WORLD_DOMAIN_WORLD_TICKS;
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
-    private record InitialPlayerActionBaselineFixture(ServerPlayerEntity player, BlockPos target) {}
+    private record InitialPlayerActionBaselineFixture(
+            ServerWorld world, ServerPlayerEntity player, BlockPos target) {}
     private record DistinctSessionPlayerView(
             UUID playerUuid,
             double x,
@@ -815,7 +819,11 @@ public final class M3TickTransactionApplier {
         boolean distinctSessionProbe = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROBE);
         boolean concurrentActionStartOverlapProbe = "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP));
         boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
+        String configuredActionDimension = System.getProperty(PLAYER_ACTION_DIMENSION);
         if (!interactionProbe && persistenceMode.isEmpty()) {
+            if (configuredActionDimension != null) {
+                throw new IllegalStateException("M3 player-action dimension is restricted to an admitted test profile");
+            }
             return;
         }
         if (!persistenceMode.isEmpty()
@@ -853,6 +861,22 @@ public final class M3TickTransactionApplier {
                 persistenceMode.equals("reload")
                         || persistenceMode.equals("reload-air")
                         || persistenceMode.equals("reload-gold");
+        String actionDimension = configuredActionDimension == null
+                ? M3WorldDimension.OVERWORLD
+                : configuredActionDimension;
+        if (!M3WorldDimension.isSupported(actionDimension)
+                || (!M3WorldDimension.OVERWORLD.equals(actionDimension)
+                        && (!crossTargetProbe
+                                || (!sequentialActionProbe && !crossTargetReloadProbe)
+                                || (sequentialActionProbe
+                                        && (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                                                || !Boolean.getBoolean(
+                                                        "rsfabric.m3.playerActionTransactionProbe")))
+                                || (crossTargetReloadProbe
+                                        && !Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY))))) {
+            throw new IllegalStateException(
+                    "M3 non-Overworld player actions require the exact durable sequential Nether/End test profile");
+        }
         if (crossTargetProbe
                 && !sequentialActionProbe
                 && !sameCellJavaFallbackProbe
@@ -901,16 +925,30 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException(
                     "M3 cross-target fixture probe requires the durable player-action persistence probe");
         }
+        ServerWorld world = M3WorldDimension.resolve(server, actionDimension);
         if (server == null
+                || world == null
                 || player == null
                 || !server.isOnThread()
-                || player.getWorld() != server.getOverworld()
                 || player.networkHandler == null
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
             throw new IllegalStateException(
-                    "M3 player-interaction target requires the exact live Rust-bound overworld player");
+                    "M3 player-interaction target requires the exact live Rust-bound player and supported dimension");
         }
-        ServerWorld world = server.getOverworld();
+        if (player.getWorld() != world) {
+            player.teleport(world, player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
+        }
+        if (player.getWorld() != world
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
+            throw new IllegalStateException(
+                    "M3 test player could not enter its exact dimension while retaining the Rust-bound player object");
+        }
+        if (!M3WorldDimension.OVERWORLD.equals(actionDimension)) {
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension=%s exact_server_world=true "
+                            + "exact_player=true rust_session_retained=true test_profile=true%n",
+                    actionDimension);
+        }
         if (distinctSessionProbe) {
             if (!persistenceMode.equals("seed")
                     || !crossTargetProbe
@@ -1550,7 +1588,7 @@ public final class M3TickTransactionApplier {
         if (server == null
                 || !server.isOnThread()
                 || world == null
-                || world != server.getOverworld()
+                || !M3WorldDimension.isSupported(M3WorldDimension.id(world))
                 || target == null
                 || player == null
                 || player.getWorld() != world
@@ -1564,14 +1602,15 @@ public final class M3TickTransactionApplier {
                     "M3 initial player-action baseline is not the exact live Glass target of a durable session");
         }
         InitialPlayerActionBaselineFixture previous = INITIAL_PLAYER_ACTION_BASELINES.putIfAbsent(
-                server, new InitialPlayerActionBaselineFixture(player, target.toImmutable()));
+                server, new InitialPlayerActionBaselineFixture(world, player, target.toImmutable()));
         if (previous != null) {
             throw new IllegalStateException("M3 initial player-action baseline is already queued for this server");
         }
         System.out.printf(
-                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_QUEUED position=%d,%d,%d "
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_QUEUED dimension=%s position=%d,%d,%d "
                         + "block=minecraft:glass after_tick_ack=true before_action=true exact_player=true "
                         + "player_uuid=%s%n",
+                M3WorldDimension.id(world),
                 target.getX(),
                 target.getY(),
                 target.getZ(),
@@ -1592,7 +1631,7 @@ public final class M3TickTransactionApplier {
         InitialPlayerActionBaselineFixture initialPlayerActionBaseline =
                 INITIAL_PLAYER_ACTION_BASELINES.remove(server);
         if (initialPlayerActionBaseline != null) {
-            ServerWorld world = server.getOverworld();
+            ServerWorld world = initialPlayerActionBaseline.world();
             ServerPlayerEntity player = initialPlayerActionBaseline.player();
             BlockPos target = initialPlayerActionBaseline.target();
             if (world == null
@@ -1600,6 +1639,7 @@ public final class M3TickTransactionApplier {
                     || world != player.getWorld()
                     || player.networkHandler == null
                     || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                    || !M3WorldDimension.isSupported(M3WorldDimension.id(world))
                     || !world.isChunkLoaded(target)
                     || !world.isInBuildLimit(target)
                     || !world.getWorldBorder().contains(target)
@@ -1721,7 +1761,8 @@ public final class M3TickTransactionApplier {
                 || !isWithinSameRegion(fixture.receiptTarget(), target)
                 || sameChunk(fixture.receiptTarget(), target)
                 || !world.getBlockState(target).isAir()
-                || M3WorldCommitPersistentState.isWorldAuthorityCellTracked(server, target)
+                || M3WorldCommitPersistentState.isWorldAuthorityCellTracked(
+                        server, M3WorldDimension.id(world), target)
                 || !M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server)) {
             throw new IllegalStateException("M3 initial-crash recovery fixture lost its exact untracked live target");
         }
@@ -1837,6 +1878,20 @@ public final class M3TickTransactionApplier {
             return target;
         }
         BlockPos originalPosition = player.getBlockPos();
+        String dimension = M3WorldDimension.id(world);
+        if (!M3WorldDimension.OVERWORLD.equals(dimension)) {
+            world.getChunk(originalPosition.getX() >> 4, originalPosition.getZ() >> 4);
+            if (!world.isChunkLoaded(originalPosition)) {
+                throw new IllegalStateException(
+                        "M3 dimension player-action fixture could not load the exact player's target chunk");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_CHUNK_PRELOADED dimension=%s chunk=%d,%d "
+                            + "loaded=true exact_player=true test_profile=true%n",
+                    dimension,
+                    originalPosition.getX() >> 4,
+                    originalPosition.getZ() >> 4);
+        }
         double eyeHeight = player.getStandingEyeHeight();
         float[] candidateYaws = {0.0F, 90.0F, 180.0F, -90.0F};
         for (int radius = 0; radius <= 64; radius++) {
@@ -2049,7 +2104,8 @@ public final class M3TickTransactionApplier {
                             || !world.isInBuildLimit(target)
                             || !world.getWorldBorder().contains(target)
                             || !world.getBlockState(target).isAir()
-                            || M3WorldCommitPersistentState.isWorldAuthorityCellTracked(world.getServer(), target)) {
+                            || M3WorldCommitPersistentState.isWorldAuthorityCellTracked(
+                                    world.getServer(), M3WorldDimension.id(world), target)) {
                         continue;
                     }
                     BlockPos playerPosition = positionPlayerForPrimaryTarget(world, player, target);

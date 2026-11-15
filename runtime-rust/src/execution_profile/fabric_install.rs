@@ -51,13 +51,15 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // exact START/STOP fallback replan, test-only shared view for concurrent action starts,
 // matched-ABORT clearing of observed START accounting before the next serialized generation,
 // and durable-receipt promotion with an Air-target START restricted to ABORT without requiring
-// its now-stale target to remain the player's current view-ray hit;
-// the bridge digest binds the generation-scoped bounded mailboxes used by the M3 Rust-to-Fabric
-// session transport.
+// its now-stale target to remain the player's current view-ray hit, and the exact vanilla
+// dimension binding, explicit player-chunk loading, and dimension-local durable region force/readback
+// for Nether and End actions, including the pre-mutation Glass baseline force/readback;
+// the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
+// permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "4d00ae3936552606986138012102805407ac7b3979d7964038c39feee799d576";
+    "3e27f92246132cd26f9136d8e567f0c9185183c68ff9297b7a68a08eb8a29cf0";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce";
+    "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -859,7 +861,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "4d00ae3936552606986138012102805407ac7b3979d7964038c39feee799d576"
+            "3e27f92246132cd26f9136d8e567f0c9185183c68ff9297b7a68a08eb8a29cf0"
         );
     }
 
@@ -867,7 +869,7 @@ mod tests {
     fn pins_the_reviewed_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
+            "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
         );
     }
 

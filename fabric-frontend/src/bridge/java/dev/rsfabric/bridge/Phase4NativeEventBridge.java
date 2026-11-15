@@ -483,8 +483,8 @@ public final class Phase4NativeEventBridge {
     }
 
     /** Consumes the permit association paired with the inbound packet currently being dispatched. */
-    public static String takeM3PlayerActionPermit(long generation) {
-        return M3_PLAYER_SESSION.pollActionPermit(generation);
+    public static String takeM3PlayerActionPermit(long generation, String dimension) {
+        return M3_PLAYER_SESSION.pollActionPermit(generation, dimension);
     }
 
     /** Acknowledges a transaction-matched ABORT after the Java player handler consumes it. */

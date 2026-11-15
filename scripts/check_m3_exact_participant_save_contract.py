@@ -61,30 +61,66 @@ def main() -> None:
     require_ordered(
         receipt,
         (
-            "forceWorldCommitArtifactsForReceipt(",
-            "participant.forcedReceiptParticipantFile",
-            "participant.forcedReceiptRegionFile",
+            "!expected.encode().equals(participant.forcedIntentReceipt)",
+            "ServerWorld world = M3WorldDimension.resolve(server, expected.dimension())",
+            "M3UnsafeWorldSaveGuard.shouldDeferWorldSaveReplay(server, world)",
+            "requireLiveWorldMatches(server, position, expected)",
+            "return acceptPersistedMarkerReceiptAfterExactSave(server, participant, expected, globalFlush)",
+            "scheduleReceiptParticipantReadback(server, participant, expected, globalFlush)",
+        ),
+        "exact dimension live-state and chunk-save proof before durable receipt",
+    )
+
+    persisted_readback_start = persistence.index(
+        "private static boolean acceptPersistedMarkerReceiptAfterExactSave("
+    )
+    persisted_readback_end = persistence.index("private static void scheduleReceiptParticipantReadback(", persisted_readback_start)
+    persisted_readback = persistence[persisted_readback_start:persisted_readback_end]
+    require_ordered(
+        persisted_readback,
+        (
             "M3WorldCommitPersistentState persisted = readPersistedState(server)",
             "hasExactCommittedReceipt(persisted, expected)",
-            '"recordM3WorldDurableReceipt"',
-            '"receipt_scope=exact_participant_artifacts completion_scope=overworld_storage_io_barrier "',
-            '"whole_world_flush_required=false global_flush=%s "',
-            '"overworld_storage_io_barrier_completed=true exact_marker_chunk_forced=true "',
-            '"participant_and_region_forced=true "',
-            '"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s',
+            "participant.encodedWorldAuthorityCheckpoint.equals(",
+            "acceptDurableReceiptAfterParticipantReadback(server, participant, expected, globalFlush)",
         ),
-        "durable participant receipt after the shared Overworld storage barrier",
+        "participant readback includes the exact receipt and world-authority checkpoint",
     )
-    marker_start = receipt.index('"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s')
-    marker_end = receipt.index('%n",', marker_start)
-    marker = receipt[marker_start:marker_end]
+
+    durable_ack_start = persistence.index(
+        "private static void acceptDurableReceiptAfterParticipantReadback("
+    )
+    durable_ack_end = persistence.index(
+        "public static boolean acknowledgeAfterAsynchronousExactChunkWrite(", durable_ack_start
+    )
+    durable_ack = persistence[durable_ack_start:durable_ack_end]
+    require_ordered(
+        durable_ack,
+        (
+            '"recordM3WorldDurableReceipt"',
+            '"receipt_scope=exact_participant_artifacts completion_scope=dimension_storage_io_barrier "',
+            '"whole_world_flush_required=false global_flush=%s "',
+            '"dimension_storage_io_barrier_completed=true exact_marker_chunk_forced=true "',
+            '"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s',
+            "releaseDurablePlayerActionOutbound(server, expected)",
+        ),
+        "durable receipt and packet release after exact participant and dimension region proofs",
+    )
+    marker_start = durable_ack.index('"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s')
+    marker_end = durable_ack.index('durable=true"', marker_start) + len('durable=true"')
+    marker = durable_ack[marker_start:marker_end]
     require(
         "global_flush=%s" in marker
         and "global_flush=false" not in marker
         and "participant_wal_cleared=true" in marker
         and "participant_pending_wal=true" not in marker
         and "flush=true" not in marker,
-        "durable receipt log distinguishes its shared storage barrier from exact forced artifacts",
+        "durable receipt records the actual save flush flag and exact forced artifacts",
+    )
+    require(
+        "M3WorldDimension.regionFile(server, world, new ChunkPos(position))" in persistence
+        and "M3WorldDimension.regionFile(server, world, chunk.getPos())" in persistence,
+        "region force and readback resolve the exact snapshot dimension",
     )
     require(
         "public static boolean acknowledgeAfterSuccessfulExactSave(MinecraftServer server, boolean globalFlush)" in receipt
@@ -209,15 +245,25 @@ def main() -> None:
         ),
         "the asynchronous exact region force/readback completes before its durable receipt is acknowledged",
     )
-    receipt_start = persistence.index("private static void forceWorldCommitArtifactsForReceipt(")
-    receipt_end = persistence.index("\n    private Snapshot committedSnapshot(", receipt_start)
-    receipt = persistence[receipt_start:receipt_end]
+    chunk_commit_start = persistence.index("public static void recordSuccessfulChunkSave(")
+    chunk_commit_end = persistence.index("\n    /** Restores a monotonic baseline", chunk_commit_start)
+    chunk_commit = persistence[chunk_commit_start:chunk_commit_end]
+    require_ordered(
+        chunk_commit,
+        (
+            "!M3WorldDimension.matches(world, pending.dimension())",
+            "!pending.encode().equals(state.forcedIntentReceipt)",
+            "!pending.encode().equals(state.forcedRegionReadbackReceipt)",
+            "if (chunk.needsSaving())",
+            "state.encodedCommittedReceipt = state.encodedPendingReceipt",
+            "state.pendingReceiptParticipantCandidate = encodeParticipantCandidate(state)",
+        ),
+        "only the exact dimension chunk with matching intent and force proofs advances the participant",
+    )
     require(
-        "participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT" in receipt
-        and "forceFileAndParent(markerRegionPath" not in receipt
-        and "participant.forcedRegionReceipt" in receipt
-        and "participant.forcedRegionReadbackReceipt" in receipt,
-        "receipt reuses the final worker's exact region force/readback proof instead of fsyncing the region synchronously",
+        "forceCompletedRegionArtifact(Path path)" in persistence
+        and "M3WorldDimension.regionFile(server, world, chunk.getPos())" in persistence,
+        "bounded durability worker forces the exact dimension region artifact",
     )
     print("PASS: M3 receipt waits for StorageIoWorker and bounded off-thread region force/readback")
 

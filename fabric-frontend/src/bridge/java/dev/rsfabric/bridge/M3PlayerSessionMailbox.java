@@ -217,6 +217,32 @@ final class M3PlayerSessionMailbox {
         return permit;
     }
 
+    /** Binds the action sidecar to the exact vanilla dimension of the Java player handler. */
+    synchronized String pollActionPermit(long generation, String dimension) {
+        String permit = pollActionPermit(generation);
+        if (permit == null) {
+            return null;
+        }
+        if (!isSupportedActionDimension(dimension)) {
+            throw new IllegalStateException("M3 player action reached an unsupported dimension: " + dimension);
+        }
+        String[] fields = permit.split("\\|", -1);
+        if (fields.length < 21
+                || !"RSFM".equals(fields[0])
+                || !("2".equals(fields[1]) || "3".equals(fields[1]) || "4".equals(fields[1]))
+                || !"763".equals(fields[2])) {
+            throw new IllegalStateException("M3 player-action sidecar has an unsupported dimension-binding envelope");
+        }
+        fields[9] = dimension;
+        return String.join("|", fields);
+    }
+
+    private static boolean isSupportedActionDimension(String dimension) {
+        return "minecraft:overworld".equals(dimension)
+                || "minecraft:the_nether".equals(dimension)
+                || "minecraft:the_end".equals(dimension);
+    }
+
     /** Records a transaction-matched ABORT after Java has consumed it in the player handler. */
     synchronized boolean acknowledgeActionAbortConsumed(
             long generation, long operationSequence, String idempotencyKey) {

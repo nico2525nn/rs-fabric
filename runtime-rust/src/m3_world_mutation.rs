@@ -9,7 +9,17 @@ use crate::m3_world_commit::M3WorldCommitReceipt;
 
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
 const MAX_RESOURCE_KEY_BYTES: usize = 256;
+pub(crate) const M3_OVERWORLD_DIMENSION: &str = "minecraft:overworld";
+pub(crate) const M3_NETHER_DIMENSION: &str = "minecraft:the_nether";
+pub(crate) const M3_END_DIMENSION: &str = "minecraft:the_end";
 pub(crate) const M3_PLAYER_BLOCK_BREAK_CALLBACK_ID: &str = "rsfabric:player-block-break-after";
+
+pub(crate) fn is_supported_m3_dimension(dimension: &str) -> bool {
+    matches!(
+        dimension,
+        M3_OVERWORLD_DIMENSION | M3_NETHER_DIMENSION | M3_END_DIMENSION
+    )
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct M3PlayerActionStartObservation {
@@ -126,7 +136,7 @@ impl M3WorldBlockAuthority {
             }
             _ => false,
         };
-        if observation.dimension != "minecraft:overworld"
+        if !is_supported_m3_dimension(&observation.dimension)
             || observation.start_packet_sequence == u32::MAX
             || !supported_baseline
         {
@@ -181,7 +191,7 @@ impl M3WorldBlockAuthority {
     }
 
     /// Computes the only mutation this bounded owner currently supports: a verified,
-    /// empty-hand Survival break of the exact observed Overworld glass block.
+    /// empty-hand Survival break of the exact observed vanilla-dimension glass block.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare_vanilla_glass_break(
         &mut self,
@@ -615,7 +625,7 @@ impl M3WorldBlockAuthority {
         validate_position(receipt.position())?;
         let (block_id, block_state_id) = receipt.after_block();
         validate_block_state(block_id, block_state_id)?;
-        if receipt.dimension() != "minecraft:overworld" || self.pending.is_some() {
+        if !is_supported_m3_dimension(receipt.dimension()) || self.pending.is_some() {
             return Err(M3WorldMutationError::UnsupportedTransition);
         }
         Ok(M3WorldBlockState {
@@ -838,7 +848,7 @@ impl M3WorldBlockAuthority {
     ) -> Result<(), M3WorldMutationError> {
         if self.pending.is_some()
             || self.start.is_some()
-            || receipt.dimension() != "minecraft:overworld"
+            || !is_supported_m3_dimension(receipt.dimension())
             || receipt.revision() != self.applied_world_revision.checked_add(1).unwrap_or(0)
             || receipt.revision() <= self.durable_world_revision
         {
@@ -944,7 +954,10 @@ fn validate_block_state(block_id: &str, state_id: i32) -> Result<(), M3WorldMuta
 
 #[cfg(test)]
 mod tests {
-    use super::{M3PlayerActionStartObservation, M3WorldBlockAuthority, M3WorldMutationError};
+    use super::{
+        M3PlayerActionStartObservation, M3WorldBlockAuthority, M3WorldMutationError,
+        M3_NETHER_DIMENSION, M3_OVERWORLD_DIMENSION,
+    };
     use crate::m3_world_authority_checkpoint::{
         M3WorldAuthorityCheckpoint, MAX_PERSISTED_M3_WORLD_AUTHORITY_BYTES,
     };
@@ -1205,6 +1218,66 @@ mod tests {
             .record_applied_receipt(&receipt(&mutation))
             .unwrap();
         assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn same_coordinates_in_nether_and_overworld_have_distinct_cells_and_global_revisions() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let first = prepare(&mut authority);
+        let first_checkpoint = commit(&mut authority, &first);
+        assert_eq!(first.after.dimension, M3_OVERWORLD_DIMENSION);
+
+        let nether_observation = M3PlayerActionStartObservation {
+            dimension: M3_NETHER_DIMENSION.to_owned(),
+            operation_sequence: 2,
+            idempotency_key: Uuid::from_u128(9),
+            start_packet_sequence: 10,
+            ..observation()
+        };
+        authority
+            .observe_player_action_start(nether_observation, first.after.revision)
+            .unwrap();
+        let second = authority
+            .prepare_vanilla_glass_break(
+                10,
+                Uuid::from_u128(8),
+                2,
+                Uuid::from_u128(9),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                10,
+                11,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                0,
+                2,
+            )
+            .unwrap();
+        assert_eq!(second.before.dimension, M3_NETHER_DIMENSION);
+        assert_eq!(second.before.position, first.before.position);
+        assert_eq!(second.before.revision, first.after.revision);
+        assert_eq!(second.after.revision, first.after.revision + 1);
+
+        let second_checkpoint = commit(&mut authority, &second);
+        let first_checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&first_checkpoint).unwrap();
+        let second_checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&second_checkpoint).unwrap();
+        assert_eq!(first_checkpoint.cells().len(), 1);
+        assert_eq!(second_checkpoint.cells().len(), 2);
+        assert!(second_checkpoint
+            .cells()
+            .iter()
+            .any(|cell| { cell.dimension == M3_OVERWORLD_DIMENSION && cell.position == POSITION }));
+        assert!(second_checkpoint
+            .cells()
+            .iter()
+            .any(|cell| { cell.dimension == M3_NETHER_DIMENSION && cell.position == POSITION }));
     }
 
     #[test]

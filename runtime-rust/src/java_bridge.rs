@@ -66,6 +66,7 @@ const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
 const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
+const M3_TEST_PLAYER_ACTION_DIMENSION_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
 const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
 const M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV: &str =
@@ -680,6 +681,19 @@ fn m3_player_action_persistence_jvm_options(
         )),
         (Some(_), _) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-air-readback`, `reload-glass`, `reload-glass-readback`, `reload-gold`, `reload-gold-readback`, `reload-stone`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
+        )),
+    }
+}
+
+fn m3_player_action_dimension_jvm_options(dimension: Option<&str>) -> Result<Vec<String>, String> {
+    match dimension {
+        None => Ok(Vec::new()),
+        Some("minecraft:the_nether" | "minecraft:the_end") => Ok(vec![format!(
+            "-Drsfabric.m3.playerActionDimension={}",
+            dimension.expect("matched Some")
+        )]),
+        Some(_) => Err(format!(
+            "{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} is restricted to minecraft:the_nether or minecraft:the_end"
         )),
     }
 }
@@ -3644,6 +3658,16 @@ impl JavaCallbackRuntime {
                 std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
                 action_persistence_mode.as_deref(),
                 action_persistence_position.as_deref(),
+            )?);
+            let action_dimension = std::env::var_os(M3_TEST_PLAYER_ACTION_DIMENSION_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
+            jvm_options.extend(m3_player_action_dimension_jvm_options(
+                action_dimension.as_deref(),
             )?);
             let cross_target_position =
                 std::env::var_os("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION")
@@ -9000,9 +9024,35 @@ mod m3_player_persistence_probe_tests {
 mod m3_player_action_persistence_probe_tests {
     use super::{
         m3_java_fallback_after_write_crash_jvm_options, m3_player_action_cross_target_jvm_options,
-        m3_player_action_persistence_jvm_options, m3_save_timing_probe_jvm_options,
-        m3_save_timing_probe_runtime_allowed,
+        m3_player_action_dimension_jvm_options, m3_player_action_persistence_jvm_options,
+        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
     };
+
+    #[test]
+    fn action_dimension_jvm_option_is_limited_to_vanilla_nether_and_end() {
+        assert_eq!(
+            m3_player_action_dimension_jvm_options(None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_player_action_dimension_jvm_options(Some("minecraft:the_nether")).unwrap(),
+            ["-Drsfabric.m3.playerActionDimension=minecraft:the_nether"]
+        );
+        assert_eq!(
+            m3_player_action_dimension_jvm_options(Some("minecraft:the_end")).unwrap(),
+            ["-Drsfabric.m3.playerActionDimension=minecraft:the_end"]
+        );
+        for dimension in [
+            "minecraft:overworld",
+            "example:dimension",
+            "Minecraft:the_nether",
+        ] {
+            assert!(
+                m3_player_action_dimension_jvm_options(Some(dimension)).is_err(),
+                "dimension {dimension:?} must not be admitted by the test-only option"
+            );
+        }
+    }
 
     #[test]
     fn java_fallback_after_write_crash_is_scoped_to_its_exact_profile() {
