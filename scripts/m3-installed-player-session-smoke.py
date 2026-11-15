@@ -12365,7 +12365,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         or owner_intent.group(1) != promoted_intent.group(1)
         or owner_intent.group(2) != promoted_intent.group(2)
         or owner_intent.group(3) != "1"
-        or owner_intent.group(4).lower() != identities[owner]["uuid"]
+        or owner_intent.group(5).lower() != identities[owner]["uuid"]
         or promoted_intent.group(4).lower() != identities[promoted]["uuid"]
         or int(promoted_intent.group(5)) != target[0]
         or int(promoted_intent.group(6)) != target[1]
@@ -12469,7 +12469,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         or tuple(map(int, abort_authorized.groups()[4:7])) != target
         or java_abort_consumed.group(1).lower() != identities[promoted]["uuid"]
         or java_abort_consumed.group(2).lower() != promoted_intent.group(3).lower()
-        or tuple(map(int, java_abort_consumed.groups()[3:6])) != target
+        or tuple(map(int, java_abort_consumed.groups()[2:5])) != target
         or not any(owner_release_pattern.fullmatch(row) for row in _marker_lines(
             runtime_output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED "
         ))
