@@ -7,7 +7,7 @@
     "tree": "d07b31f98c7acf4c573410bcddff9005901ad8b5",
     "baseCommit": "82dad8baeffaa909e4d2bf5bcf078c85240523a1",
     "workingTreeCleanAtIntegrationStart": true,
-    "privatePullRequest": "pending independent review"
+    "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/386 (open as of 2026-11-16)"
   },
   "architecture": {
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -116,7 +116,7 @@
   "integration": {
     "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE PYTHONDONTWRITEBYTECODE=1 python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --skip-build --player-durable-sequential-break-and-reload --player-action-dimension minecraft:the_nether",
     "result": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
-    "hostedActionsDispatched": false,
+    "hostedActionsManuallyDispatched": false,
     "prismOrMinecraftGuiLaunched": false,
     "displayAudioEnvironmentStripped": true,
     "resultJson": {
@@ -183,6 +183,18 @@
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
       }
+    },
+    "pullRequestTriggeredChecks": {
+      "phase4SmokeSelection": {
+        "conclusion": "success",
+        "durationSeconds": 13,
+        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43746503755"
+      },
+      "worldAuthorityPlatform": {
+        "conclusion": "cancelled before completion; not counted as pass",
+        "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/43746503734",
+        "reason": "minimize Actions usage after equivalent local Linux filters were run"
+      }
     }
   },
   "focusAcceptance": "Not demonstrated: Prism is not launched because the user reports it steals foreground focus.",
@@ -193,5 +205,42 @@
     "This does not prove physical power-loss recovery, long-duration soak, or M3 Exit.",
     "Performance and public release acceptance remain open.",
     "M4–M12 acceptance remains open."
-  ]
+  ],
+  "independentReview": {
+    "head": "3e433b1339d9213511e46c4d36dd7ad7d7b332a7",
+    "tree": "2c675862d5d724fa53e3edd6bd82a1e89debf8a9",
+    "base": "82dad8baeffaa909e4d2bf5bcf078c85240523a1",
+    "scoreOutOf10": 9,
+    "actionableP0P3Findings": 0,
+    "mergeReadiness": "ready for this bounded slice"
+  },
+  "postPullRequestLocalRustVerification": {
+    "sourceHead": "3e433b1339d9213511e46c4d36dd7ad7d7b332a7",
+    "host": "Linux; internal /home/nico/dev Cargo target; offline dependencies",
+    "tests": [
+      {
+        "command": "cargo test --locked --offline -p rs-fabric-runtime world_authority",
+        "passed": 37,
+        "failed": 0,
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-authority-default.log",
+        "sha256": "bbc0568df77734eac4e22284b32b1c17dcee562860b11ac3cff9c9620a7308ba"
+      },
+      {
+        "command": "cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback world_authority",
+        "passed": 39,
+        "failed": 0,
+        "breakdown": {"library": 38, "binary": 1},
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-authority-jvm-callback.log",
+        "sha256": "58c6dafcbc6ce15e62a120769de336d1060afe52bc81395566d2aebe3643cf90"
+      },
+      {
+        "command": "cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback world_directory_tests",
+        "passed": 6,
+        "failed": 0,
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-directory-jvm-callback.log",
+        "sha256": "66efff27024cfe8160636016c856d12ebf5eca6cbf003ca20ebcdca39f3bebe7"
+      }
+    ],
+    "crossOsCoverage": "not verified; the PR-triggered macOS, Ubuntu, and Windows matrix was cancelled before completion"
+  }
 }

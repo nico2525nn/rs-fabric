@@ -9,6 +9,20 @@ The implementation is on dedicated worktree `/home/nico/dev/rs-fabric-m3-single-
 
 The frontend `test remapJar` build passed with 53 Gradle tasks (28 executed, 25 up-to-date), Java 25 running Gradle and the Java 17 project toolchain. Rust M3 world-mutation tests passed 20/20; the exact frontend-artifact `fabric_install` prebind suite passed 15/15, including stale-artifact rejection; `cargo fmt --all -- --check` passed. At the exact integration commit, Phase 1 Python passed **105/105**, Phase 4 Python **208/208**, the M3 installed-session suite **145/145**, Python syntax parsing, and `git diff --check`. Per-suite transcripts and hashes, implementation artifact identities, and the live run result are in the [source-bound evidence manifest](evidence/m3-dimensioned-durable-sequential-actions-2026-11-16.json).
 
+### PR #386 and local equivalents for automatic checks
+
+Private [PR #386](https://github.com/nico2525nn/rs-fabric/pull/386) was opened at `3e433b1339d9213511e46c4d36dd7ad7d7b332a7`, tree `2c675862d5d724fa53e3edd6bd82a1e89debf8a9`. Independent exact-head review scored **9/10**, found no actionable P0–P3 findings, and marked this bounded slice merge-ready. No merge has occurred.
+
+PR creation automatically started the path-filtered Phase 4 smoke workflow; it passed in 13 seconds. It also started the world-authority three-OS matrix. To honor the request to minimize Actions use, that matrix was canceled before completion and is **not counted as a pass**. No workflow was manually dispatched. The same Rust test commands were run locally on Linux against the same PR source, using the persistent internal Cargo target:
+
+| Local command filter | Result | Retained transcript |
+|---|---:|---|
+| `cargo test --locked --offline -p rs-fabric-runtime world_authority` | **37 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-authority-default.log`, SHA-256 `bbc0568df77734eac4e22284b32b1c17dcee562860b11ac3cff9c9620a7308ba` |
+| `cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback world_authority` | **38 library + 1 binary passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-authority-jvm-callback.log`, SHA-256 `58c6dafcbc6ce15e62a120769de336d1060afe52bc81395566d2aebe3643cf90` |
+| `cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback world_directory_tests` | **6 passed** | `/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification/pr386-rust-local/world-directory-jvm-callback.log`, SHA-256 `66efff27024cfe8160636016c856d12ebf5eca6cbf003ca20ebcdca39f3bebe7` |
+
+These local Linux runs cover the workflow's test filters on this host; they do not claim that the canceled macOS and Windows jobs passed.
+
 ### Headless installed Minecraft run
 
 The local command was:
@@ -21,11 +35,11 @@ Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 returned `M3_INSTALLED_OF
 
 During diagnosis, a run before the explicit dirty mark left revision 2 without a region serialization; the exact target chunk is now marked dirty before its normal save is requested. The first post-fix reload run exposed an omitted Nether dimension on the reload client, and the next exposed an overly narrow CLI argument check. Both root causes were fixed and covered; the final exact-source run above completed server-side and client-side readback. These failed attempts remain in internal evidence storage and are not counted as passes.
 
-No GitHub Actions job, Prism process, Minecraft GUI, or audio process was launched. The user reports Prism steals foreground focus, so this evidence makes no focus-safe GUI claim. All large outputs and temporary files remained on internal `/home/nico/dev` storage; no external disk or `/tmp` was used.
+No GitHub Actions workflow was manually dispatched. PR-triggered checks and the canceled matrix are recorded above. No Prism process, Minecraft GUI, or audio process was launched. The user reports Prism steals foreground focus, so this evidence makes no focus-safe GUI claim. All large outputs and temporary files remained on internal `/home/nico/dev` storage; no external disk or `/tmp` was used.
 
 ### Review and limits
 
-The local branch is awaiting independent exact-head strict review; no PR has been pushed and no merge has occurred yet. This closes only the verified vanilla Nether two-action durability and same-world restart slice. It does not prove physical power-loss recovery, M3 Exit, broad Fabric/Mixin/Create compatibility, performance improvement, long-duration stability, public release readiness, or M4–M12 acceptance. Keep the M0–M12 Goal active.
+The pre-ledger PR head received independent exact-head strict review at 9/10 with zero actionable P0–P3 findings; the PR is private and open, and no merge has occurred. The final merge review must bind to the resulting exact PR head, including this ledger-only update. This closes only the verified vanilla Nether two-action durability and same-world restart slice. It does not prove physical power-loss recovery, M3 Exit, broad Fabric/Mixin/Create compatibility, performance improvement, long-duration stability, public release readiness, or M4–M12 acceptance. Keep the M0–M12 Goal active.
 
 <a id="m3-concurrent-action-start-timeout-review-fix-2026-11-15"></a>
 ## M3 deferred START identity and retained baseline — exact review-fix verification — 2026-11-15
