@@ -3684,6 +3684,22 @@ def verify_login_and_chunks(
         }
 
 
+def validate_player_action_dimension_context(
+    dimension,
+    *,
+    break_block_position,
+    expected_block_in_chunk,
+):
+    if (
+        dimension != "minecraft:overworld"
+        and break_block_position is None
+        and expected_block_in_chunk is None
+    ):
+        raise SystemExit(
+            "--m3-player-action-dimension requires --m3-break-block or --expect-block-in-chunk"
+        )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
@@ -3766,7 +3782,10 @@ def main():
         "--m3-player-action-dimension",
         choices=tuple(MINECRAFT_1_20_1_DIMENSION_BOUNDS),
         default="minecraft:overworld",
-        help="vanilla dimension used to decode auto-selected M3 action Chunk Data (default: Overworld)",
+        help=(
+            "vanilla dimension used to decode M3 action targets and explicit Chunk Data state checks "
+            "(default: Overworld)"
+        ),
     )
     parser.add_argument(
         "--m3-break-ready-file",
@@ -4047,8 +4066,11 @@ def main():
                 raise SystemExit("--m3-place-block must be auto or an x,y,z integer triple") from error
             if len(place_block_position) != 3:
                 raise SystemExit("--m3-place-block must be auto or an x,y,z integer triple")
-    if args.m3_player_action_dimension != "minecraft:overworld" and break_block_position is None:
-        raise SystemExit("--m3-player-action-dimension requires --m3-break-block")
+    validate_player_action_dimension_context(
+        args.m3_player_action_dimension,
+        break_block_position=break_block_position,
+        expected_block_in_chunk=expected_block_in_chunk,
+    )
     try:
         if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= 30.0:
             raise ValueError("hold-open duration must be between zero and 30 seconds")

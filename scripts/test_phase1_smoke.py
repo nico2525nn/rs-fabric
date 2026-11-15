@@ -339,6 +339,25 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                     phase1.decode_chunk_target_block_state(packet, position, dimension),
                 )
 
+    def test_non_overworld_dimension_is_valid_for_reload_chunk_state_checks(self):
+        with self.assertRaisesRegex(
+            SystemExit,
+            "--m3-player-action-dimension requires --m3-break-block or --expect-block-in-chunk",
+        ):
+            phase1.validate_player_action_dimension_context(
+                "minecraft:the_nether",
+                break_block_position=None,
+                expected_block_in_chunk=None,
+            )
+
+        self.assertIsNone(
+            phase1.validate_player_action_dimension_context(
+                "minecraft:the_nether",
+                break_block_position=None,
+                expected_block_in_chunk=(-3, 129, 45, 0),
+            )
+        )
+
     def test_auto_target_selection_decodes_nether_chunk_sections(self):
         position = (0, 129, 3)
         chunk = test_chunk_packet(
