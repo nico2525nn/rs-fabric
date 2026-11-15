@@ -2249,6 +2249,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 self.assertEqual(PLAYER_UUID, match.group(1))
                 self.assertEqual(("-183", "73", "-204"), match.groups()[1:4])
 
+    def test_durable_receipt_idempotency_key_belongs_only_to_the_committed_owner(self):
+        self.assertTrue(smoke.m3_receipt_matches_owner_action_only("owner", "OWNER", "promoted"))
+        self.assertFalse(smoke.m3_receipt_matches_owner_action_only("promoted", "owner", "PROMOTED"))
+        self.assertFalse(smoke.m3_receipt_matches_owner_action_only("owner", "owner", "owner"))
+
     def test_stone_placement_intent_parser_matches_runtime_position_field(self):
         intent = (
             f"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={WORLD_ID} epoch={EPOCH} "

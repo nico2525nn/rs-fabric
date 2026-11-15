@@ -134,6 +134,11 @@ def m3_stale_target_start_abort_only_pattern(*, uuid_pattern, generation, operat
     )
 
 
+def m3_receipt_matches_owner_action_only(receipt_idempotency_key, owner_idempotency_key, promoted_idempotency_key):
+    receipt_key = receipt_idempotency_key.lower()
+    return receipt_key == owner_idempotency_key.lower() and receipt_key != promoted_idempotency_key.lower()
+
+
 def _one_player_identity(output, marker, label):
     rows = [line for line in output.splitlines() if line.startswith(marker)]
     if len(rows) != 1:
@@ -12349,13 +12354,14 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
     owner_world_sequence = int(owner_receipt_accepted.group(2))
     owner_durable_revision = int(owner_receipt_accepted.group(3))
     if (
-        owner_receipt_accepted.group(1).lower() != owner_intent.group(4).lower()
+        not m3_receipt_matches_owner_action_only(
+            owner_receipt_accepted.group(1), owner_intent.group(4), promoted_intent.group(3)
+        )
         or durable_receipt.group(1).lower() != owner_intent.group(1).lower()
         or owner_world_sequence != int(durable_receipt.group(2))
         or owner_durable_revision != int(durable_receipt.group(3))
         or tuple(map(int, durable_receipt.groups()[3:6])) != target
         or tuple(map(int, owner_gate_release.groups()[1:4])) != target
-        or owner_receipt_accepted.group(1).lower() != promoted_intent.group(3).lower()
         or owner_intent.group(1) != promoted_intent.group(1)
         or owner_intent.group(2) != promoted_intent.group(2)
         or owner_intent.group(3) != "1"
