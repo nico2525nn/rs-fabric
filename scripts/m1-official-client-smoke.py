@@ -439,10 +439,9 @@ def main():
         f"fabric-api-{smoke.FABRIC_API_VERSION}.jar",
         smoke.FABRIC_API_SHA256,
     )
-    frontend_sha256 = smoke.stage_fixture_mod(
+    frontend_sha256 = smoke.stage_marked_frontend_fixture_mod(
         artifacts / smoke.FRONTEND_MOD_FILENAME,
-        mods_directory,
-        smoke.FRONTEND_MOD_FILENAME,
+        game_directory,
     )
 
     port = smoke.free_loopback_port()
