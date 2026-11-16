@@ -272,7 +272,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 "hostDisplayExposed": False,
                 **acceptance,
                 "runtimeLog": {"path": runtime_log.name, "sha256": sha256(runtime_log)},
-                "xvfbLog": {"path": xvfb_log.name, "sha256": sha256(xvfb_log)},
             }
     except BaseException as error:
         failure = error
@@ -312,6 +311,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         raise failure
     assert result is not None
     result["clientLog"] = {"path": client_log_copy.name, "sha256": sha256(client_log_copy)}
+    # The private X server can append its shutdown record, so hash only after
+    # stop_private_xvfb() has returned and the log is no longer changing.
+    result["xvfbLog"] = {"path": xvfb_log.name, "sha256": sha256(xvfb_log)}
     result["fixtureRemoved"] = True
     report_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
