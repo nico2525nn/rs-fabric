@@ -109,7 +109,7 @@
     "protocolVersion": 763,
     "headless": true,
     "loopbackOnly": true,
-    "onlineMode": true,
+    "onlineMode": false,
     "sessionAuthenticationOwner": "loopback-offline-test-only",
     "rconListener": "disabled",
     "queryListener": "disabled",
@@ -142,7 +142,7 @@
     "keepAliveResponses": 1,
     "rustTickGrants": 369,
     "javaTickAcknowledgements": 369,
-    "worldAuthority": "Java",
+    "worldAuthority": "java",
     "rustWorldDomainMask": 0,
     "javaWorldDomainMask": 2047,
     "runtimeExitCode": 0,
@@ -172,23 +172,32 @@
     "artifacts": {
       "rustRuntime": {
         "bytes": 290450632,
-        "sha256": "71fb07e809610b500bd0980d50fa473138616540fe1b8e7b07fe2749428def19"
+        "sha256": "71fb07e809610b500bd0980d50fa473138616540fe1b8e7b07fe2749428def19",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target/debug/rs-fabric-runtime"
       },
       "frontendJar": {
         "bytes": 520644,
-        "sha256": "f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2"
+        "sha256": "f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2",
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/frontendJar.jar"
       },
       "bridgeJar": {
         "bytes": 114572,
-        "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
+        "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/bridgeJar.jar"
       },
       "observerAgentJar": {
         "bytes": 314087,
-        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/observerAgentJar.jar"
       },
       "worldAuthorityNativeAgent": {
         "bytes": 48328,
-        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/worldAuthorityNativeAgent.so"
       }
     },
     "ambientDisplayAudioAndJvmOverridesStripped": true,
@@ -206,6 +215,13 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/cargo.log",
         "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
       }
+    },
+    "artifactArchive": {
+      "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts",
+      "nonRustArtifactCount": 4,
+      "totalBytes": 997631,
+      "allArchivedSha256AndByteCountsMatchOriginals": true,
+      "rustRuntimeCopied": false
     }
   },
   "focusAcceptance": {
@@ -218,7 +234,7 @@
     "note": "The user reports that Prism materially steals foreground focus. No GUI was launched for this verification; headless evidence does not satisfy GUI focus acceptance."
   },
   "review": {
-    "status": "pending independent exact-head review after source-binding correction",
+    "status": "pending independent exact-head review after evidence metadata corrections",
     "mergeAllowedBeforeZeroActionableFindings": false
   },
   "scope": "One headless Protocol 763 session kept the same Rust generation and exact Java ServerPlayerEntity connected while the installed Fabric server teleported that player from the Overworld to the Nether and then the End. The client decoded both Protocol 763 Respawn packets in order, answered KeepAlive, and stayed connected through clean session close. This proves these bounded vanilla server-side dimension transitions only; it does not prove portal routing, arbitrary Mod dimension compatibility, Rust world mutation, or M3 Exit. Prism and the Minecraft GUI were not launched.",
@@ -231,6 +247,19 @@
       "actionableFindings": 1,
       "finding": "P3: player_session_dimension_travel was omitted from source_revision_for_profile(), so its result lacked sourceRevision despite the ledger binding it to the source.",
       "resolutionCommit": "1200875e04b01b7e44c70d21bae7a190581ed48a",
+      "followUpReviewRequired": true
+    },
+    {
+      "pullRequest": 391,
+      "reviewedHead": "4094eecd96df87e5b0341a680d8484d08fe099e7",
+      "reviewedTree": "b599fbc0e95fe7a1bf7684faaabe23db86bcebc8",
+      "scoreOutOf10": 6,
+      "actionableFindings": 2,
+      "findings": [
+        "P3: onlineMode and worldAuthority duplicated fields disagreed with the exact source-bound result JSON.",
+        "P3: the PR body overstated that all compiled artifacts were retained under the evidence cache."
+      ],
+      "resolution": "The manifest fields now match the raw result; all 26 source/session/world comparisons and artifact/log hashes and sizes were checked. The four small Java/native artifacts were archived by verified SHA-256 copies, and the PR body now states the actual retention paths.",
       "followUpReviewRequired": true
     }
   ]
