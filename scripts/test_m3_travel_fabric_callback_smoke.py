@@ -1,6 +1,7 @@
 import gzip
 import importlib.util
 from pathlib import Path
+import subprocess
 import struct
 import sys
 import tempfile
@@ -98,6 +99,22 @@ class M3TravelFabricCallbackSmokeTest(unittest.TestCase):
             SMOKE.verify_action_runtime(action_runtime_log(sequence="312"))
         with self.assertRaisesRegex(RuntimeError, "exact callback action"):
             SMOKE.verify_action_runtime(action_runtime_log(world_id="different-world"))
+
+    def test_runner_rejects_skip_build_option(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS / "m3-travel-fabric-callback-smoke.py"),
+                "--server-directory",
+                str(SCRIPTS / "unused-server-fixture"),
+                "--skip-build",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(2, result.returncode)
+        self.assertIn("unrecognized arguments: --skip-build", result.stderr)
 
     def test_reads_saved_player_dimension_from_compressed_nbt(self):
         dimension = b"minecraft:the_end"

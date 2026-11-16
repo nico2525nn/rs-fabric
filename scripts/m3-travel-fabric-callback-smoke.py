@@ -443,7 +443,6 @@ def main():
         "--jdk17-home", type=Path, default=ROOT.parent / "rs-fabric-cache" / "toolchains" / "jdk-17"
     )
     parser.add_argument("--gradle-jdk-home", type=Path, default=Path("/usr/lib/jvm/java-25-openjdk-amd64"))
-    parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--keep-fixture", action="store_true")
     args = parser.parse_args()
 
@@ -498,27 +497,26 @@ def main():
     )
     processes = []
     try:
-        if not args.skip_build:
-            run_logged(
-                [
-                    str(FRONTEND / "gradlew"),
-                    "--no-daemon", "--console=plain", "--warning-mode=all",
-                    f"-Dorg.gradle.java.home={gradle_jdk}",
-                    f"-Dorg.gradle.java.installations.paths={jdk17}",
-                    "bridgeJar", "observerAgentJar", "compileWorldAuthorityFdNativeAgent", "remapJar",
-                ],
-                FRONTEND,
-                environment,
-                gradle_log,
-                1200,
-            )
-            run_logged(
-                ["cargo", "build", "--locked", "--features", "jvm-callback", "-p", "rs-fabric-runtime"],
-                ROOT,
-                environment,
-                cargo_log,
-                1200,
-            )
+        run_logged(
+            [
+                str(FRONTEND / "gradlew"),
+                "--no-daemon", "--console=plain", "--warning-mode=all",
+                f"-Dorg.gradle.java.home={gradle_jdk}",
+                f"-Dorg.gradle.java.installations.paths={jdk17}",
+                "bridgeJar", "observerAgentJar", "compileWorldAuthorityFdNativeAgent", "remapJar",
+            ],
+            FRONTEND,
+            environment,
+            gradle_log,
+            1200,
+        )
+        run_logged(
+            ["cargo", "build", "--locked", "--features", "jvm-callback", "-p", "rs-fabric-runtime"],
+            ROOT,
+            environment,
+            cargo_log,
+            1200,
+        )
         for artifact in (runtime, frontend_jar):
             if not artifact.is_file():
                 raise RuntimeError(f"required built artifact is missing: {artifact}")
