@@ -3015,17 +3015,19 @@ def verify_login_and_chunks(
                     total_response_body_bytes,
                     max_response_packet_count,
                 )
-                if packet_id == PLAYER_RESPAWN_S2C_PACKET_ID:
+                if packet_id == PLAYER_RESPAWN_S2C_PACKET_ID and expected_respawn_dimensions is not None:
                     respawn = decode_player_respawn_dimension(body)
                     dimension = respawn["dimension"]
-                    if expected_respawn_dimensions is not None:
-                        index = len(respawn_dimensions)
-                        if index >= len(expected_respawn_dimensions) or dimension != expected_respawn_dimensions[index]:
-                            raise ValueError(
-                                "Protocol 763 Respawn dimension did not match the admitted travel sequence: "
-                                f"index={index} observed={dimension} expected="
-                                f"{expected_respawn_dimensions[index] if index < len(expected_respawn_dimensions) else 'none'}"
-                            )
+                    index = len(respawn_dimensions)
+                    if (
+                        index >= len(expected_respawn_dimensions)
+                        or dimension != expected_respawn_dimensions[index]
+                    ):
+                        raise ValueError(
+                            "Protocol 763 Respawn dimension did not match the admitted travel sequence: "
+                            f"index={index} observed={dimension} expected="
+                            f"{expected_respawn_dimensions[index] if index < len(expected_respawn_dimensions) else 'none'}"
+                        )
                     respawn_dimensions.append(dimension)
                     print(
                         "PLAYER_RESPAWN_DIMENSION_OBSERVED "
