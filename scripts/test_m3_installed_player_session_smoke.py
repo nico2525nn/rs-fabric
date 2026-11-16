@@ -3349,6 +3349,31 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "differs from its verified build artifact"):
                 smoke.inventory_probe_mod_artifacts(build_artifact, fixture_mods.parent, root / "evidence")
 
+    def test_streamed_marker_wait_finds_evidence_outside_the_recent_log_tail(self):
+        marker = "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+
+        class RunningProcess:
+            returncode = None
+
+            def poll(self):
+                return None
+
+        with tempfile.TemporaryDirectory() as directory:
+            log_path = Path(directory) / "runtime.log"
+            marker_bytes = marker.encode("ascii")
+            boundary_prefix = b"x" * (64 * 1024 - 8)
+            log_path.write_bytes(boundary_prefix + marker_bytes + b"x" * (512 * 1024))
+            self.assertNotIn(marker, smoke.read_recent(log_path))
+
+            self.assertIsNone(
+                smoke.wait_for_markers_in_log(
+                    RunningProcess(),
+                    log_path,
+                    [marker],
+                    timeout=1,
+                )
+            )
+
     def test_verified_source_revision_records_clean_commit_and_rejects_untracked_changes(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             repository = Path(temporary_directory)

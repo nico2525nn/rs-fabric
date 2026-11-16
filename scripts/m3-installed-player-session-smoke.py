@@ -4464,6 +4464,46 @@ def wait_for_markers(process, log_path, markers, timeout):
     raise TimeoutError(f"runtime did not emit {markers} within {timeout} seconds:\n{read_recent(log_path)}")
 
 
+def wait_for_markers_in_log(process, log_path, markers, timeout):
+    """Find durable evidence markers even when high-volume output has evicted the log tail."""
+    marker_bytes = tuple(marker.encode("utf-8") for marker in markers)
+    if not marker_bytes or any(not marker for marker in marker_bytes):
+        raise ValueError("streamed runtime marker wait requires non-empty marker strings")
+    missing = set(marker_bytes)
+    overlap_limit = max(map(len, marker_bytes)) - 1
+    log_path = Path(log_path)
+    deadline = time.monotonic() + timeout
+    while not log_path.is_file():
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"runtime exited with {process.returncode} before log {log_path.name} was created"
+            )
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"runtime log {log_path.name} was not created within {timeout} seconds")
+        time.sleep(0.1)
+
+    overlap = b""
+    with log_path.open("rb") as log:
+        while True:
+            chunk = log.read(64 * 1024)
+            if chunk:
+                sample = overlap + chunk
+                missing.difference_update({marker for marker in missing if marker in sample})
+                if not missing:
+                    return
+                overlap = sample[-overlap_limit:] if overlap_limit else b""
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"runtime exited with {process.returncode} before markers {markers}:\n"
+                    f"{read_recent(log_path)}"
+                )
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"runtime did not emit {markers} within {timeout} seconds:\n{read_recent(log_path)}"
+                )
+            time.sleep(0.1)
+
+
 def wait_for_control_file(path, expected_content, timeout, *, client_process, runtime_log):
     path = Path(path)
     deadline = time.monotonic() + timeout
@@ -4605,7 +4645,7 @@ def run_protocol_client_after_durable_baseline(
                 client_process=client_process,
                 runtime_log=client_log,
             )
-            wait_for_markers(
+            wait_for_markers_in_log(
                 runtime_process,
                 runtime_log,
                 [PLAYER_ACTION_BASELINE_PREPARED],
