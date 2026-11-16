@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -31,6 +32,7 @@ DIMENSIONS = ("minecraft:overworld", "minecraft:the_nether")
 ACTION_MODE = "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke"
 RECOVERY_MODE = "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload"
 PARTICIPANT_RELATIVE_PATH = Path("data") / "rsfabric_m3_world_commit.dat"
+PARTICIPANT_MAX_BYTES = 64 * 1024
 
 
 def load_module(name, path):
@@ -113,7 +115,8 @@ def _world_root_from_fixture(fixture):
 
 
 def _read_participant(phase4, participant):
-    if participant.is_symlink() or not participant.is_file() or participant.stat().st_size > 64 * 1024:
+    participant = Path(participant)
+    if participant.is_symlink() or not participant.is_file() or participant.stat().st_size > PARTICIPANT_MAX_BYTES:
         raise ValueError(f"participant file is not a bounded regular file: {participant}")
     root = phase4.read_compressed_nbt(participant)
     if (
@@ -138,7 +141,116 @@ def _read_participant(phase4, participant):
     return data
 
 
-def capture_pending_first_receipt(phase4, fixture, crash_target):
+def snapshot_participant(phase4, participant, evidence_directory, evidence_root, filename):
+    participant = Path(participant)
+    evidence_directory = Path(evidence_directory)
+    evidence_root = Path(evidence_root)
+    if (
+        participant.is_symlink()
+        or not participant.is_file()
+        or participant.stat().st_size > PARTICIPANT_MAX_BYTES
+    ):
+        raise ValueError(f"participant snapshot source is not a bounded regular file: {participant}")
+    if Path(filename).name != filename or filename not in {
+        "participant-before-restart.dat",
+        "participant-after-restart.dat",
+    }:
+        raise ValueError(f"participant snapshot filename is not allowlisted: {filename}")
+    if evidence_root.is_symlink() or evidence_directory.is_symlink():
+        raise ValueError("participant snapshot evidence path must not traverse a symbolic link")
+    resolved_root = evidence_root.resolve(strict=True)
+    resolved_directory = evidence_directory.resolve(strict=True)
+    if not resolved_directory.is_relative_to(resolved_root) or not resolved_directory.is_dir():
+        raise ValueError("participant snapshot evidence directory escaped its task-owned evidence root")
+    destination = resolved_directory / filename
+    if destination.is_symlink() or destination.exists():
+        raise ValueError(f"participant snapshot destination already exists or is unsafe: {destination}")
+    content = participant.read_bytes()
+    if len(content) > PARTICIPANT_MAX_BYTES:
+        raise ValueError("participant snapshot source grew beyond the 64 KiB bound")
+    with destination.open("xb") as output:
+        output.write(content)
+    parsed_snapshot = _read_participant(phase4, destination)
+    if parsed_snapshot != _read_participant(phase4, participant):
+        raise ValueError("retained participant snapshot does not parse identically to the source file")
+    return {
+        "path": str(destination),
+        "bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+
+def cleanup_task_fixture(fixture, fixtures_root, task_owned, marker_name, marker_text):
+    if fixture is None:
+        return
+    fixture = Path(fixture)
+    fixtures_root = Path(fixtures_root)
+    if fixture.is_symlink() or fixtures_root.is_symlink():
+        raise ValueError("refusing to clean a task fixture through a symbolic link")
+    if not fixture.exists():
+        return
+    resolved_root = fixtures_root.resolve(strict=True)
+    resolved_fixture = fixture.resolve(strict=True)
+    if (
+        resolved_fixture.parent != resolved_root
+        or resolved_fixture == resolved_root
+        or not resolved_fixture.is_dir()
+    ):
+        raise ValueError(f"refusing to clean a fixture outside the exact task-owned root: {resolved_fixture}")
+    marker = resolved_fixture / marker_name
+    marked = (
+        marker.is_file()
+        and not marker.is_symlink()
+        and marker.read_text(encoding="ascii") == marker_text
+    )
+    if not marked and not task_owned:
+        raise ValueError(f"refusing to clean an unmarked fixture not created by this runner: {resolved_fixture}")
+    shutil.rmtree(resolved_fixture)
+    if resolved_fixture.exists() or resolved_fixture.is_symlink():
+        raise RuntimeError(f"task-owned fixture could not be removed safely: {resolved_fixture}")
+
+
+def tracked_copy_fixture(
+    copy_function,
+    source,
+    destination,
+    frontend_jar,
+    java_port,
+    run_id,
+    fixtures_root,
+    state,
+    marker_name,
+    marker_text,
+):
+    destination = Path(destination)
+    fixtures_root = Path(fixtures_root)
+    if destination.is_symlink() or destination.exists() or fixtures_root.is_symlink():
+        raise ValueError(f"task fixture destination already exists or is unsafe: {destination}")
+    resolved_root = fixtures_root.resolve(strict=True)
+    if destination.parent.resolve(strict=True) != resolved_root:
+        raise ValueError(f"task fixture destination is outside the exact fixture root: {destination}")
+    if destination.name != run_id or not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise ValueError("task fixture name does not match the generated run identity")
+    state["fixture"] = destination
+    state["fixtureOwned"] = True
+    state["evidenceDirectory"] = resolved_root.parent / "evidence" / run_id
+    try:
+        return copy_function(source, destination, frontend_jar, java_port, run_id)
+    except BaseException:
+        cleanup_task_fixture(
+            destination,
+            resolved_root,
+            task_owned=True,
+            marker_name=marker_name,
+            marker_text=marker_text,
+        )
+        state["fixture"] = None
+        state["fixtureOwned"] = False
+        state["evidenceDirectory"] = None
+        raise
+
+
+def capture_pending_first_receipt(phase4, fixture, crash_target, evidence_directory, evidence_root):
     world_root = _world_root_from_fixture(fixture)
     identity_path = world_root / ".rs-fabric-world-identity.json"
     participant = world_root / PARTICIPANT_RELATIVE_PATH
@@ -176,12 +288,20 @@ def capture_pending_first_receipt(phase4, fixture, crash_target):
         raise ValueError(
             "pre-restart participant is not the exact uncommitted first End receipt with no prior authority checkpoint"
         )
+    participant_snapshot = snapshot_participant(
+        phase4,
+        participant,
+        evidence_directory,
+        evidence_root,
+        "participant-before-restart.dat",
+    )
     return {
         "worldRoot": world_root,
         "participantPath": participant,
         "receipt": data["pending_receipt"],
         "receiptFields": pending,
         "participantSha256": hashlib.sha256(participant.read_bytes()).hexdigest(),
+        "participantSnapshot": participant_snapshot,
         "worldId": identity["world_id"],
         "sequence": int(pending[5]),
         "revision": int(pending[6]),
@@ -285,7 +405,7 @@ def verify_recovery_log(server_log, target, pending, baselines):
     }
 
 
-def verify_committed_participant(phase4, pending):
+def verify_committed_participant(phase4, pending, evidence_directory, evidence_root):
     data = _read_participant(phase4, pending["participantPath"])
     committed = phase4.m3_persisted_receipt_fields(data.get("committed_receipt"))
     if (
@@ -297,7 +417,17 @@ def verify_committed_participant(phase4, pending):
         or not data.get("world_authority_checkpoint")
     ):
         raise ValueError("restart did not durably promote the exact WAL and clear its pending participant fields")
-    return hashlib.sha256(pending["participantPath"].read_bytes()).hexdigest()
+    participant_snapshot = snapshot_participant(
+        phase4,
+        pending["participantPath"],
+        evidence_directory,
+        evidence_root,
+        "participant-after-restart.dat",
+    )
+    return {
+        "sha256": hashlib.sha256(pending["participantPath"].read_bytes()).hexdigest(),
+        "snapshot": participant_snapshot,
+    }
 
 
 def parse_args():
@@ -317,12 +447,24 @@ def main():
     args = parse_args()
     smoke = load_module("m3_end_callback_region_crash_recovery_smoke", BASE_SMOKE)
     phase4 = load_module("m3_phase4_smoke_for_nbt_verification", PHASE4)
-    state = {"target": None, "baselines": None, "pending": None, "fixture": None, "recovery": None}
+    state = {
+        "target": None,
+        "baselines": None,
+        "pending": None,
+        "fixture": None,
+        "fixtureOwned": False,
+        "evidenceDirectory": None,
+        "recovery": None,
+    }
     original_popen = smoke.subprocess.Popen
     original_crash_verifier = smoke.verify_crash_cut
     original_restart_verifier = smoke.verify_restart
+    original_copy_fixture = smoke.TRAVEL.copy_fixture
     original_subprocess = smoke.subprocess
     original_argv = sys.argv
+    cache_root = args.cache_root.resolve()
+    fixtures_root = cache_root / "fixtures"
+    evidence_root = cache_root / "evidence"
 
     def audited_crash_verifier(action_log):
         target = original_crash_verifier(action_log)
@@ -340,6 +482,20 @@ def main():
         )
         return dimension
 
+    def audited_copy_fixture(source, destination, frontend_jar, java_port, run_id):
+        return tracked_copy_fixture(
+            original_copy_fixture,
+            source,
+            destination,
+            frontend_jar,
+            java_port,
+            run_id,
+            fixtures_root,
+            state,
+            smoke.TRAVEL.FIXTURE_MARKER,
+            smoke.TRAVEL.FIXTURE_MARKER_TEXT,
+        )
+
     def intercepted_popen(command, *positional, **keywords):
         arguments = [str(part) for part in command]
         environment = dict(keywords.get("env") or os.environ)
@@ -350,7 +506,8 @@ def main():
             fixture = fixture.resolve(strict=True)
             if not fixture.is_relative_to((cache_root / "fixtures").resolve()):
                 raise ValueError("action runtime fixture is outside the task-owned cache")
-            state["fixture"] = fixture
+            if state["fixture"] != fixture or not state["fixtureOwned"]:
+                raise RuntimeError("action runtime fixture differs from the tracked task-owned copy")
             environment[CAPTURE_ENV] = "1"
             keywords["env"] = environment
         elif RECOVERY_MODE in arguments:
@@ -362,8 +519,15 @@ def main():
                 raise ValueError("recovery runtime fixture is outside the task-owned cache")
             if state["target"] is None or state["baselines"] is None:
                 raise RuntimeError("recovery started before the action's exact crash and dimension baselines were verified")
-            state["fixture"] = fixture
-            state["pending"] = capture_pending_first_receipt(phase4, fixture, state["target"])
+            if state["fixture"] != fixture or not state["fixtureOwned"]:
+                raise RuntimeError("recovery runtime fixture differs from the tracked task-owned copy")
+            state["pending"] = capture_pending_first_receipt(
+                phase4,
+                fixture,
+                state["target"],
+                state["evidenceDirectory"],
+                evidence_root,
+            )
             environment[EXPECTATIONS_ENV] = encode_expectations(state["baselines"])
             keywords["env"] = environment
         return original_popen(command, *positional, **keywords)
@@ -389,7 +553,7 @@ def main():
     smoke.subprocess = Proxy()
     smoke.verify_crash_cut = audited_crash_verifier
     smoke.verify_restart = audited_restart_verifier
-    cache_root = args.cache_root.resolve()
+    smoke.TRAVEL.copy_fixture = audited_copy_fixture
     cache_root.mkdir(parents=True, exist_ok=True)
     argv = [
         str(BASE_SMOKE),
@@ -427,12 +591,22 @@ def main():
             or base_result.get("workingTreeClean") is not True
         ):
             raise RuntimeError("underlying End callback smoke report is not bound to this exact clean source")
-        final_participant_sha = verify_committed_participant(phase4, state["pending"])
+        final_participant = verify_committed_participant(
+            phase4,
+            state["pending"],
+            state["evidenceDirectory"],
+            evidence_root,
+        )
         fixture = state["fixture"]
-        smoke.TRAVEL.cleanup_fixture(fixture)
-        if fixture.exists() or fixture.is_symlink():
-            raise RuntimeError(f"task-owned recovery fixture could not be removed safely: {fixture}")
+        cleanup_task_fixture(
+            fixture,
+            fixtures_root,
+            task_owned=state["fixtureOwned"],
+            marker_name=smoke.TRAVEL.FIXTURE_MARKER,
+            marker_text=smoke.TRAVEL.FIXTURE_MARKER_TEXT,
+        )
         state["fixture"] = None
+        state["fixtureOwned"] = False
         result = {
             "schema": 1,
             "result": "passed",
@@ -453,13 +627,15 @@ def main():
             },
             "preRestartParticipant": {
                 "sha256": state["pending"]["participantSha256"],
+                "snapshot": state["pending"]["participantSnapshot"],
                 "committedReceiptAbsent": True,
                 "pendingAndRollbackWalMatchAction": True,
                 "priorAuthorityCheckpointAbsent": True,
             },
             "recovery": {
                 **state["recovery"],
-                "committedParticipantSha256": final_participant_sha,
+                "committedParticipantSha256": final_participant["sha256"],
+                "committedParticipantSnapshot": final_participant["snapshot"],
                 "walCleared": True,
                 "protocol763EndGoldAfterRestart": True,
                 "taskOwnedFixtureRemoved": True,
@@ -476,10 +652,15 @@ def main():
         smoke.subprocess = original_subprocess
         smoke.verify_crash_cut = original_crash_verifier
         smoke.verify_restart = original_restart_verifier
+        smoke.TRAVEL.copy_fixture = original_copy_fixture
         if state["fixture"] is not None and state["fixture"].exists():
-            smoke.TRAVEL.cleanup_fixture(state["fixture"])
-            if state["fixture"].exists() or state["fixture"].is_symlink():
-                raise RuntimeError(f"task-owned recovery fixture could not be removed safely: {state['fixture']}")
+            cleanup_task_fixture(
+                state["fixture"],
+                fixtures_root,
+                task_owned=state["fixtureOwned"],
+                marker_name=smoke.TRAVEL.FIXTURE_MARKER,
+                marker_text=smoke.TRAVEL.FIXTURE_MARKER_TEXT,
+            )
 
 
 if __name__ == "__main__":
