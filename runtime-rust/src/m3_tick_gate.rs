@@ -690,6 +690,22 @@ impl<'world> M3TickGate<'world> {
         )
     }
 
+    #[cfg(any(test, feature = "jvm-callback"))]
+    pub(crate) fn pending_rust_player_action_mutation_dimension(
+        &self,
+        tick_sequence: u64,
+    ) -> Option<String> {
+        let state = lock_state(&self.state);
+        let active = state.active_player_action.as_ref()?;
+        if active.tick_sequence != tick_sequence || !active.rust_world_mutation {
+            return None;
+        }
+        state
+            .world_block_authority
+            .pending_dimension_for_tick(tick_sequence)
+            .map(str::to_owned)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn begin_player_action_world_commit_inner(
         &self,

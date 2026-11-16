@@ -901,6 +901,13 @@ impl M3WorldBlockAuthority {
     pub(crate) fn current(&self) -> Option<&M3WorldBlockState> {
         self.current.as_ref()
     }
+
+    pub(crate) fn pending_dimension_for_tick(&self, tick_sequence: u64) -> Option<&str> {
+        self.pending
+            .as_ref()
+            .filter(|mutation| mutation.tick_sequence == tick_sequence)
+            .map(|mutation| mutation.before.dimension.as_str())
+    }
 }
 
 #[cfg(any(test, feature = "jvm-callback"))]
@@ -1060,6 +1067,41 @@ mod tests {
                 1,
             )
             .unwrap()
+    }
+
+    #[test]
+    fn pending_mutation_dimension_comes_from_the_observed_cell() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mut start = observation();
+        start.dimension = super::M3_NETHER_DIMENSION.into();
+        authority.observe_player_action_start(start, 0).unwrap();
+        authority
+            .prepare_vanilla_glass_break(
+                9,
+                Uuid::from_u128(8),
+                1,
+                Uuid::from_u128(3),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                6,
+                7,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                0,
+                1,
+            )
+            .unwrap();
+
+        assert_eq!(
+            authority.pending_dimension_for_tick(9),
+            Some(super::M3_NETHER_DIMENSION)
+        );
+        assert_eq!(authority.pending_dimension_for_tick(10), None);
     }
 
     fn receipt(mutation: &super::M3WorldBlockMutation) -> M3WorldCommitReceipt {
