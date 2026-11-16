@@ -18,7 +18,11 @@
     "draft": true,
     "merged": false,
     "exactTestedHead": "cd1f0e412726873644ec6fa85ef2e9578ec7f2ac",
-    "currentState": "open draft; not merged"
+    "stateAtEvidenceCapture": {
+      "state": "open",
+      "draft": true,
+      "merged": false
+    }
   },
   "architecture": {
     "canonicalPlan": "PLAN.md",
@@ -279,7 +283,13 @@
   "reviewFindingsResolution": {
     "preAndPostParticipantNbtSnapshots": "retained outside the disposable fixture, parsed back against the source, and SHA-256 linked in the result and manifest",
     "partialFixtureCopyFailure": "destination is tracked before copy; only the exact generated task-owned fixture is removed if copying fails",
-    "finalExactHeadReview": "pending after the follow-up cleanup-ledger update is pushed",
+    "finalExactHeadReview": {
+      "head": "d64da52cbe86a527b843b3efa33a3a3aaaa7925c",
+      "tree": "6301a049367de173d38edd0e3138781c8a38e56b",
+      "score": "9/10",
+      "actionableFindings": 0,
+      "recommendation": "merge"
+    },
     "cleanupLedgerMismatch": {
       "reviewedHead": "1c561eb312e87d5b2a3cb0c9cc9febbb07112d24",
       "score": "8/10",
