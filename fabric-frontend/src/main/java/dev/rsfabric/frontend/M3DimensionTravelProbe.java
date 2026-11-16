@@ -42,6 +42,7 @@ final class M3DimensionTravelProbe {
         openActiveWorldIntervals.clear();
         activityServer = null;
         lastActivitySampledTick = 0;
+        M3DimensionScopedRecoveryProbe.reset();
     }
 
     static void reportWorldActivityAtStop(MinecraftServer server) {
@@ -101,6 +102,9 @@ final class M3DimensionTravelProbe {
             if (!DIMENSIONS[0].equals(initialDimension)) {
                 throw new IllegalStateException(
                         "M3 dimension travel probe must begin in the Overworld: " + initialDimension);
+            }
+            if (isDurableEndActionProfile()) {
+                M3DimensionScopedRecoveryProbe.captureOtherDimensionBaseline(server);
             }
             activeProbe = new Probe(server, generation, player, tickSequence);
             printStep(0, "none", initialDimension, tickSequence, generation, player);

@@ -70,6 +70,10 @@ const M3_TEST_PLAYER_ACTION_DIMENSION_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTI
 const M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
 const M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV: &str =
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
+const M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV: &str =
+    "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE";
+const M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV: &str =
+    "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS";
 const M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
 const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
@@ -748,6 +752,108 @@ fn m3_player_action_prepare_position_jvm_options(
     }
     Ok(vec![format!(
         "-Drsfabric.m3.playerActionPersistencePreparePosition={position}"
+    )])
+}
+
+fn m3_dimension_scoped_recovery_capture_jvm_options(
+    enabled: Option<&str>,
+    exact_end_travel_profile: bool,
+    action_dimension: Option<&str>,
+    dimension_travel: Option<&str>,
+    prepare_position: Option<&str>,
+) -> Result<Vec<String>, String> {
+    match enabled {
+        None => Ok(Vec::new()),
+        Some("1")
+            if exact_end_travel_profile
+                && action_dimension == Some("minecraft:the_end")
+                && dimension_travel == Some("overworld-nether-end")
+                && prepare_position.is_some()
+                && m3_player_action_prepare_position_jvm_options(
+                    action_dimension,
+                    prepare_position,
+                )
+                .is_ok() =>
+        {
+            Ok(vec!["-Drsfabric.m3.testDimensionScopedRecovery=true".into()])
+        }
+        Some(_) => Err(format!(
+            "{M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV} requires the exact dimension-travel End action profile"
+        )),
+    }
+}
+
+fn m3_dimension_scoped_recovery_expectations_jvm_options(
+    expectations: Option<&str>,
+    exact_end_gold_recovery_profile: bool,
+    action_dimension: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let Some(expectations) = expectations else {
+        return Ok(Vec::new());
+    };
+    if !exact_end_gold_recovery_profile
+        || action_dimension != Some("minecraft:the_end")
+        || expectations.len() > 512
+    {
+        return Err(format!(
+            "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} requires a bounded End recovery profile"
+        ));
+    }
+    let mut entries = expectations.split(',');
+    for dimension in ["minecraft:overworld", "minecraft:the_nether"] {
+        let entry = entries.next().ok_or_else(|| {
+            format!("{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} is incomplete")
+        })?;
+        let (received_dimension, cell) = entry.split_once('=').ok_or_else(|| {
+            format!("{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} is malformed")
+        })?;
+        if received_dimension != dimension {
+            return Err(format!(
+                "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} must use canonical dimension order"
+            ));
+        }
+        let (block, state_id) = cell.split_once('|').ok_or_else(|| {
+            format!("{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} has a malformed cell")
+        })?;
+        let Some((namespace, path)) = block.split_once(':') else {
+            return Err(format!(
+                "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} has an invalid block ID"
+            ));
+        };
+        if namespace.is_empty()
+            || path.is_empty()
+            || !namespace.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte)
+            })
+            || !path.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_./-".contains(&byte)
+            })
+        {
+            return Err(format!(
+                "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} has a noncanonical block ID"
+            ));
+        }
+        let parsed_state_id = state_id.parse::<u32>().map_err(|_| {
+            format!("{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} has an invalid state ID")
+        })?;
+        if parsed_state_id.to_string() != state_id {
+            return Err(format!(
+                "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} has a noncanonical state ID"
+            ));
+        }
+        if parsed_state_id > i32::MAX as u32 {
+            return Err(format!(
+                "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} state ID exceeds Java's bound"
+            ));
+        }
+    }
+    if entries.next().is_some() {
+        return Err(format!(
+            "{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} has extra dimensions"
+        ));
+    }
+    Ok(vec![format!(
+        "-Drsfabric.m3.dimensionScopedRecoveryExpectations={expectations}"
     )])
 }
 
@@ -3805,6 +3911,63 @@ impl JavaCallbackRuntime {
             jvm_options.extend(m3_player_action_prepare_position_jvm_options(
                 action_dimension.as_deref(),
                 action_prepare_position.as_deref(),
+            )?);
+            let dimension_travel_sequence = std::env::var_os(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)
+                .map(|value| value.into_string())
+                .transpose()
+                .map_err(|_| {
+                    format!("{M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV} must be valid UTF-8")
+                })?;
+            let dimension_scoped_capture =
+                std::env::var_os(M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV)
+                    .map(|value| value.into_string())
+                    .transpose()
+                    .map_err(|_| {
+                        format!(
+                            "{M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV} must be valid UTF-8"
+                        )
+                    })?;
+            let exact_end_dimension_travel_capture_profile = m3_player_session_runtime_probe
+                && m3_player_action_transaction_probe
+                && m3_player_action_durable_commit_probe
+                && m3_player_fabric_mod_mutation
+                && !m3_player_inventory_callback_probe
+                && !m3_player_inventory_callback_reload
+                && !m3_player_action_target_prepare
+                && m3_player_action_reload_position.is_none()
+                && !durable_startup_recovery
+                && action_dimension.as_deref() == Some("minecraft:the_end")
+                && dimension_travel_sequence.as_deref() == Some("overworld-nether-end");
+            jvm_options.extend(m3_dimension_scoped_recovery_capture_jvm_options(
+                dimension_scoped_capture.as_deref(),
+                exact_end_dimension_travel_capture_profile,
+                action_dimension.as_deref(),
+                dimension_travel_sequence.as_deref(),
+                action_prepare_position.as_deref(),
+            )?);
+            let dimension_scoped_expectations = std::env::var_os(
+                M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV,
+            )
+            .map(|value| value.into_string())
+            .transpose()
+            .map_err(|_| {
+                format!("{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} must be valid UTF-8")
+            })?;
+            let exact_end_gold_recovery_profile = durable_startup_recovery
+                && m3_player_session_runtime_probe
+                && !m3_player_action_transaction_probe
+                && !m3_player_inventory_callback_probe
+                && !m3_player_inventory_callback_reload
+                && m3_player_persistence_verify_empty
+                && m3_player_action_reload_position.is_some()
+                && m3_player_action_reload_expectation == M3PlayerActionReloadExpectation::Gold
+                && m3_player_session_authorization
+                    .as_ref()
+                    .is_some_and(|authorization| !authorization.expected_online_mode);
+            jvm_options.extend(m3_dimension_scoped_recovery_expectations_jvm_options(
+                dimension_scoped_expectations.as_deref(),
+                exact_end_gold_recovery_profile,
+                action_dimension.as_deref(),
             )?);
             let cross_target_position =
                 std::env::var_os("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION")
@@ -9159,6 +9322,8 @@ mod m3_player_persistence_probe_tests {
 #[cfg(test)]
 mod m3_player_action_persistence_probe_tests {
     use super::{
+        m3_dimension_scoped_recovery_capture_jvm_options,
+        m3_dimension_scoped_recovery_expectations_jvm_options,
         m3_java_fallback_after_write_crash_jvm_options, m3_player_action_cross_target_jvm_options,
         m3_player_action_dimension_jvm_options, m3_player_action_persistence_jvm_options,
         m3_player_action_prepare_position_jvm_options, m3_player_dimension_travel_jvm_options,
@@ -9241,6 +9406,113 @@ mod m3_player_action_persistence_probe_tests {
                 "dimension={dimension:?}, position={position:?} must be rejected"
             );
         }
+    }
+
+    #[test]
+    fn dimension_scoped_recovery_capture_is_limited_to_the_exact_end_travel_profile() {
+        assert_eq!(
+            m3_dimension_scoped_recovery_capture_jvm_options(None, false, None, None, None)
+                .unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_dimension_scoped_recovery_capture_jvm_options(
+                Some("1"),
+                true,
+                Some("minecraft:the_end"),
+                Some("overworld-nether-end"),
+                Some("100,200,0"),
+            )
+            .unwrap(),
+            ["-Drsfabric.m3.testDimensionScopedRecovery=true"]
+        );
+        for (dimension, travel, position) in [
+            (
+                Some("minecraft:the_nether"),
+                Some("overworld-nether-end"),
+                Some("100,200,0"),
+            ),
+            (
+                Some("minecraft:the_end"),
+                Some("overworld-end-nether"),
+                Some("100,200,0"),
+            ),
+            (
+                Some("minecraft:the_end"),
+                Some("overworld-nether-end"),
+                None,
+            ),
+            (
+                Some("minecraft:the_end"),
+                Some("overworld-nether-end"),
+                Some("0100,200,0"),
+            ),
+        ] {
+            assert!(m3_dimension_scoped_recovery_capture_jvm_options(
+                Some("1"),
+                true,
+                dimension,
+                travel,
+                position,
+            )
+            .is_err());
+        }
+        assert!(m3_dimension_scoped_recovery_capture_jvm_options(
+            Some("true"),
+            true,
+            Some("minecraft:the_end"),
+            Some("overworld-nether-end"),
+            Some("100,200,0"),
+        )
+        .is_err());
+        assert!(m3_dimension_scoped_recovery_capture_jvm_options(
+            Some("1"),
+            false,
+            Some("minecraft:the_end"),
+            Some("overworld-nether-end"),
+            Some("100,200,0"),
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn dimension_scoped_recovery_expectations_are_vanilla_only_and_canonical() {
+        let expectations =
+            "minecraft:overworld=minecraft:air|0,minecraft:the_nether=minecraft:stone|1";
+        assert_eq!(
+            m3_dimension_scoped_recovery_expectations_jvm_options(
+                Some(expectations),
+                true,
+                Some("minecraft:the_end"),
+            )
+            .unwrap(),
+            [format!(
+                "-Drsfabric.m3.dimensionScopedRecoveryExpectations={expectations}"
+            )]
+        );
+        assert_eq!(
+            m3_dimension_scoped_recovery_expectations_jvm_options(None, false, None).unwrap(),
+            Vec::<String>::new()
+        );
+        for (dimension, value) in [
+            (Some("minecraft:the_nether"), expectations),
+            (Some("minecraft:the_end"), "minecraft:the_nether=minecraft:air|0,minecraft:overworld=minecraft:air|0"),
+            (Some("minecraft:the_end"), "minecraft:overworld=minecraft:air|00,minecraft:the_nether=minecraft:air|0"),
+            (Some("minecraft:the_end"), "minecraft:overworld=minecraft:air|-1,minecraft:the_nether=minecraft:air|0"),
+            (Some("minecraft:the_end"), "minecraft:overworld=minecraft:air|0,minecraft:the_nether=Modded:block|1"),
+            (Some("minecraft:the_end"), "minecraft:overworld=minecraft:air|0,minecraft:the_nether=minecraft:air|0,extra=minecraft:air|0"),
+        ] {
+            assert!(
+                m3_dimension_scoped_recovery_expectations_jvm_options(Some(value), true, dimension)
+                    .is_err()
+            );
+        }
+        assert!(m3_dimension_scoped_recovery_expectations_jvm_options(
+            Some(expectations),
+            false,
+            Some("minecraft:the_end"),
+        )
+        .is_err());
     }
 
     #[test]

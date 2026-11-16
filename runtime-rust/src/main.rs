@@ -456,6 +456,10 @@ fn validate_m3_test_probe_environment(
     const PLAYER_DIMENSION_TRAVEL_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
     const PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
+    const DIMENSION_SCOPED_RECOVERY_CAPTURE_ENVIRONMENT: &str =
+        "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE";
+    const DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENVIRONMENT: &str =
+        "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS";
     const SAME_CELL_JAVA_FALLBACK_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
     const JAVA_FALLBACK_AFTER_WRITE_CRASH_ENVIRONMENT: &str =
@@ -480,6 +484,12 @@ fn validate_m3_test_probe_environment(
         mode,
         M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. }
     );
+    let exact_first_end_gold_recovery_profile = matches!(
+        mode,
+        M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+            position: (100, 200, 0)
+        }
+    );
     let cross_target_recovery_profile = matches!(
         mode,
         M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery { .. }
@@ -494,6 +504,8 @@ fn validate_m3_test_probe_environment(
     let mut player_action_dimension: Option<String> = None;
     let mut player_dimension_travel_configured = false;
     let mut player_action_prepare_position_configured = false;
+    let mut dimension_scoped_recovery_capture_configured = false;
+    let mut dimension_scoped_recovery_expectations_configured = false;
     let mut same_cell_java_fallback_configured = false;
 
     for (name, value) in environment {
@@ -637,6 +649,24 @@ fn validate_m3_test_probe_environment(
                 "{PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT} is restricted to the fixed vanilla End action fixture position 100,200,0"
             ));
         }
+        if name == DIMENSION_SCOPED_RECOVERY_CAPTURE_ENVIRONMENT {
+            if durable_fabric_callback_after_travel_profile && value == "1" {
+                dimension_scoped_recovery_capture_configured = true;
+                continue;
+            }
+            return Err(format!(
+                "{DIMENSION_SCOPED_RECOVERY_CAPTURE_ENVIRONMENT}=1 is restricted to the exact first-End callback action profile"
+            ));
+        }
+        if name == DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENVIRONMENT {
+            if exact_first_end_gold_recovery_profile && !value.is_empty() && value.len() <= 512 {
+                dimension_scoped_recovery_expectations_configured = true;
+                continue;
+            }
+            return Err(format!(
+                "{DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENVIRONMENT} is restricted to the bounded first-End Gold recovery profile"
+            ));
+        }
         #[cfg(feature = "jvm-callback")]
         if name == M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV
             && matches!(
@@ -770,6 +800,22 @@ fn validate_m3_test_probe_environment(
     {
         return Err(format!(
             "{PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT} requires {PLAYER_ACTION_DIMENSION_ENVIRONMENT}=minecraft:the_end"
+        ));
+    }
+    if dimension_scoped_recovery_capture_configured
+        && (!player_dimension_travel_configured
+            || player_action_dimension.as_deref() != Some("minecraft:the_end")
+            || !player_action_prepare_position_configured)
+    {
+        return Err(format!(
+            "{DIMENSION_SCOPED_RECOVERY_CAPTURE_ENVIRONMENT} requires the exact first End action coordinates and travel profile"
+        ));
+    }
+    if dimension_scoped_recovery_expectations_configured
+        && player_action_dimension.as_deref() != Some("minecraft:the_end")
+    {
+        return Err(format!(
+            "{DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENVIRONMENT} requires an End Gold recovery profile"
         ));
     }
     Ok(())
@@ -4392,6 +4438,8 @@ mod tests {
         const ACTION_DIMENSION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
         const CROSS_TARGET: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
         const REGION_CRASH: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
+        const CAPTURE: &str = "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE";
+        const EXPECTATIONS: &str = "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS";
         let exact = [(
             DIMENSION_TRAVEL.to_string(),
             "overworld-nether-end".to_string(),
@@ -4433,6 +4481,44 @@ mod tests {
             callback_region_crash.clone(),
         )
         .is_ok());
+        let capture_environment = callback_region_crash
+            .iter()
+            .cloned()
+            .chain(std::iter::once((CAPTURE.to_string(), "1".to_string())))
+            .collect::<Vec<_>>();
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel,
+            capture_environment.clone(),
+        )
+        .is_ok());
+        let mut wrong_capture_value = capture_environment.clone();
+        wrong_capture_value
+            .iter_mut()
+            .find(|(name, _)| name == CAPTURE)
+            .unwrap()
+            .1 = "true".to_string();
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel,
+            wrong_capture_value,
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+            capture_environment.clone(),
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel,
+            [
+                exact[0].clone(),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string(),
+                ),
+                (CAPTURE.to_string(), "1".to_string()),
+            ],
+        )
+        .is_err());
         assert!(validate_m3_test_probe_environment(
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
             callback_region_crash,
@@ -4482,6 +4568,54 @@ mod tests {
                     ACTION_DIMENSION.to_string(),
                     "minecraft:the_nether".to_string()
                 ),
+            ],
+        )
+        .is_err());
+        let first_end_gold_recovery =
+            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                position: (100, 200, 0),
+            };
+        let exact_expectations =
+            "minecraft:overworld=minecraft:air|0,minecraft:the_nether=minecraft:air|0";
+        assert!(validate_m3_test_probe_environment(
+            first_end_gold_recovery,
+            [
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string(),
+                ),
+                (EXPECTATIONS.to_string(), exact_expectations.to_string()),
+            ],
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                position: (101, 200, 0),
+            },
+            [
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string(),
+                ),
+                (EXPECTATIONS.to_string(), exact_expectations.to_string()),
+            ],
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                position: (100, 200, 0),
+            },
+            [(EXPECTATIONS.to_string(), exact_expectations.to_string())],
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            first_end_gold_recovery,
+            [
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string(),
+                ),
+                (EXPECTATIONS.to_string(), "".to_string()),
             ],
         )
         .is_err());

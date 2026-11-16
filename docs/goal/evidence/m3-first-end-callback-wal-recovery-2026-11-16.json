@@ -1,0 +1,300 @@
+{
+  "schema": 1,
+  "goal": "RS-Fabric M0-M12 long-term completion",
+  "milestone": "M3 first End callback receipt WAL recovery",
+  "result": "passed",
+  "source": {
+    "base": "2a3f24e39c9594078027657bb8c7797d71f7615a",
+    "commit": "cd1f0e412726873644ec6fa85ef2e9578ec7f2ac",
+    "tree": "753dbd01a6e561c1cbd0e9e42fd94bd463137799",
+    "branch": "goal/m3-end-callback-wal-reconciliation",
+    "worktree": "/home/nico/dev/rs-fabric-m3-dimension-scoped-authority",
+    "workingTreeClean": true
+  },
+  "pullRequest": {
+    "number": 400,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/400",
+    "privateRepository": true,
+    "draft": true,
+    "merged": false,
+    "exactTestedHead": "cd1f0e412726873644ec6fa85ef2e9578ec7f2ac",
+    "stateAtEvidenceCapture": {
+      "state": "open",
+      "draft": true,
+      "merged": false
+    }
+  },
+  "architecture": {
+    "canonicalPlan": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "planChanged": false,
+    "javaRemainsPhysicalMinecraftWriter": true,
+    "ordinaryLaunchBehaviorChanged": false
+  },
+  "server": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "authentication": "offline loopback test fixture",
+    "client": "headless Protocol 763 test harness; not the official Mojang client",
+    "guiLaunched": false,
+    "actionsManuallyDispatched": false
+  },
+  "action": {
+    "worldId": "1ca0c788-53d5-4cde-9094-aadeaa2c2500",
+    "sequence": 217,
+    "revision": 1,
+    "dimension": "minecraft:the_end",
+    "position": [
+      100,
+      200,
+      0
+    ],
+    "before": {
+      "block": "minecraft:glass",
+      "stateId": 519
+    },
+    "after": {
+      "block": "minecraft:gold_block",
+      "stateId": 2091
+    },
+    "playerTravel": [
+      "minecraft:overworld",
+      "minecraft:the_nether",
+      "minecraft:the_end"
+    ],
+    "sameJavaPlayerObject": true,
+    "sameNetworkHandler": true,
+    "sameRustGeneration": true
+  },
+  "beforeRestart": {
+    "forcedEndRegionFileAndDirectory": true,
+    "haltExitCode": 76,
+    "participantPromotionHadNotOccurred": true,
+    "committedReceiptAbsent": true,
+    "pendingAndRollbackReceiptsMatchAction": true,
+    "priorCompleteRustAuthorityCheckpointAbsent": true,
+    "participantSha256": "1631ec698e703049f3e41db8279178384a790af275ff0bc811d75db7c577075c",
+    "participantSnapshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/9f7f165dda004c389b05bc7a9228bc71/participant-before-restart.dat",
+      "bytes": 345,
+      "sha256": "1631ec698e703049f3e41db8279178384a790af275ff0bc811d75db7c577075c"
+    }
+  },
+  "afterRestart": {
+    "sameWorldId": true,
+    "sameSequence": 217,
+    "sameRevision": 1,
+    "sameDimension": "minecraft:the_end",
+    "samePosition": [
+      100,
+      200,
+      0
+    ],
+    "sameDigest": "87d5d8ed638b723bfe62a994fb22ea36c84214b917593f7e9d883cfd68eddbea",
+    "walPromoted": true,
+    "regionAndParticipantForcedAndReadBack": true,
+    "pendingWalCleared": true,
+    "completeCheckpoint": {
+      "revision": 1,
+      "cells": 1,
+      "bytes": 171
+    },
+    "overworldSamePosition": {
+      "block": "minecraft:air",
+      "stateId": 0,
+      "unchanged": true
+    },
+    "netherSamePosition": {
+      "block": "minecraft:air",
+      "stateId": 0,
+      "unchanged": true
+    },
+    "protocol763EndGoldReadback": {
+      "block": "minecraft:gold_block",
+      "stateId": 2091
+    },
+    "committedParticipantSha256": "2d106259dc3286d5989a806403d6ec48ecb567cfd8f68fd09a008ef9881c6460",
+    "committedParticipantSnapshot": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/9f7f165dda004c389b05bc7a9228bc71/participant-after-restart.dat",
+      "bytes": 417,
+      "sha256": "2d106259dc3286d5989a806403d6ec48ecb567cfd8f68fd09a008ef9881c6460"
+    },
+    "taskOwnedFixtureRemoved": true
+  },
+  "reports": {
+    "walRecovery": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/first-receipt-end-wal-recovery-6d9da11fb13a4001a9754ffeeece8f3f.json",
+      "bytes": 2808,
+      "sha256": "8ab01ba6aabe3c6511e666dbb0e12a423ddca1b5240a2af227d1b274a4e3e30f"
+    },
+    "baseSmoke": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/9f7f165dda004c389b05bc7a9228bc71/result.json",
+      "bytes": 1126,
+      "sha256": "11ed30d54a39cd19d820f4115cb7a999394eb2f24ffb183c155a6415562de454",
+      "acceptanceChanged": false
+    },
+    "baseSmokeSourceSha256": "81ea09298cd1ec935d25a78b9429df3bfbbc84977d76635a66f5f8a3ef7622be",
+    "actionRuntimeSha256": "bff6e11ca616ee8f824aa3dd3f85e37b395115babadea5fb91ec22475f9e433b",
+    "frontendJarSha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
+    "successfulRunDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/9f7f165dda004c389b05bc7a9228bc71",
+    "participantSnapshots": [
+      {
+        "name": "participant-before-restart.dat",
+        "bytes": 345,
+        "sha256": "1631ec698e703049f3e41db8279178384a790af275ff0bc811d75db7c577075c"
+      },
+      {
+        "name": "participant-after-restart.dat",
+        "bytes": 417,
+        "sha256": "2d106259dc3286d5989a806403d6ec48ecb567cfd8f68fd09a008ef9881c6460"
+      }
+    ],
+    "logs": [
+      {
+        "name": "action-runtime.log",
+        "bytes": 579383,
+        "sha256": "bcd7471548f8cd69dd3b74b10d492c7b911c69d8640a3e7a820fb420bfaba7ab"
+      },
+      {
+        "name": "action-client.log",
+        "bytes": 2496,
+        "sha256": "e7a4d53b358b5d9dad657e58462554d56d8824b0f1acdea9637a97b5db621e21"
+      },
+      {
+        "name": "recovery-runtime.log",
+        "bytes": 30336,
+        "sha256": "301b5116beb7e5672c4091a729e3251ae5ac177776577c294c58127e0ea31367"
+      },
+      {
+        "name": "recovery-client.log",
+        "bytes": 133,
+        "sha256": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0"
+      },
+      {
+        "name": "gradle.log",
+        "bytes": 1711,
+        "sha256": "8c8af51d326ce07385210b88c5496d638696be5a15625718c1934fed17a22e18"
+      },
+      {
+        "name": "cargo.log",
+        "bytes": 10886,
+        "sha256": "230dea134a227121e1fb3dcbb2589492225c93e839d51de4078edf29c9e67f76"
+      }
+    ]
+  },
+  "localVerification": {
+    "cargoJvmCallback": {
+      "libraryPassed": 444,
+      "libraryIgnoredExisting": 1,
+      "binaryPassed": 57,
+      "integrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/cargo-jvm-callback-final.log",
+      "sha256": "84f2fb3d381990d8d44c8e407e24bbb79ef46bf2c05be9471265b4f49db41730"
+    },
+    "gradleTestRemapJar": {
+      "tests": 518,
+      "reports": 68,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/gradle-test-remap-final.log",
+      "logSha256": "36d612dc5715c7fef5573da29b8382b48f91683ee7c7499557be74fcdcdd0736",
+      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/junit-xml-results.zip",
+      "junitArchiveSha256": "4092b44992272ec27d55a44ef05f606d5eeac7261f3cf7144bf0b550bf024ca5",
+      "junitFileManifest": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/junit-xml-files.json",
+      "junitFileManifestSha256": "5ee4742f02b770a4a2c0822ba5837e1c67970fef2f50504ecc05638544c54754"
+    },
+    "m3Python": {
+      "passed": 182,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/m3-python-review-fix.log",
+      "sha256": "2fabf879abf66b8d05cf44e7333e21cea7c1a000fa1049870b81d6c003bf7892",
+      "sourceRevision": "cd1f0e412726873644ec6fa85ef2e9578ec7f2ac"
+    },
+    "phase1Python": {
+      "passed": 109,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/phase1-python-review-fix.log",
+      "sha256": "c902a12c5444b761eb2e96a2caebd30273810650dbce517bc4c733a4dd6e2dcf"
+    },
+    "phase4Python": {
+      "passed": 208,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/phase4-python-review-fix.log",
+      "sha256": "bdf51bda873a572ffb5bd3d8e5aefbc2fcb3c737b9af44e9ba61b00325023041"
+    },
+    "focusedWalRunnerTests": {
+      "passed": 7,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/focused-wal-runner-review-fix.log",
+      "sha256": "ba52f7b27d72fd3328e8b2d973473ebc35343197b20e35a87155047bf21ce682"
+    },
+    "rustFormatting": "passed on preceding implementation; no Rust files changed in this review fix",
+    "gitDiffCheck": "passed",
+    "exactSourceCargoBuild": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/9f7f165dda004c389b05bc7a9228bc71/cargo.log",
+      "sha256": "230dea134a227121e1fb3dcbb2589492225c93e839d51de4078edf29c9e67f76"
+    },
+    "exactSourceGradleBuild": {
+      "result": "passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/9f7f165dda004c389b05bc7a9228bc71/gradle.log",
+      "sha256": "8c8af51d326ce07385210b88c5496d638696be5a15625718c1934fed17a22e18"
+    },
+    "scriptOnlyReviewFix": "The cd1f0e41 change alters only the standalone Python runner/tests; Java and Rust sources are unchanged from the preceding 518-test Gradle and 444-library/57-binary jvm-callback test runs.",
+    "cleanup": {
+      "record": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/cleanup-review-fix.json",
+      "sha256": "338ecde7b4578a193db744c1e1f3d0e2ef8af3989ac9eab65709f8b06c8c7d89",
+      "followUpLog": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/python-cache-followup-clean.log",
+      "followUpLogSha256": "a2781704a2ff72f58c9e544f16abe5ee2874f911db510cbef2cf1494535d5133",
+      "followUpRemovedFiles": 4,
+      "followUpRemovedBytes": 1087357
+    }
+  },
+  "preparationFailures": [
+    {
+      "cause": "The test-only environment variables were not in the installed M3 profile allowlist; narrowly scoped exact-profile checks and regressions were added.",
+      "actionRuntimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/a518797976ab4db2912d0ae1fe7792f2/action-runtime.log",
+      "logBytes": 164,
+      "logSha256": "9099c72af24dcd1290cde0daac745444f75bffe10694c45abc3689d8c667d621"
+    },
+    {
+      "cause": "The newly built frontend artifact was not yet the pinned M3 hash; the pin was updated to the exact artifact and the pin regression/build passed.",
+      "actionRuntimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/3952770619f340d7b9b6884fcb9604c1/action-runtime.log",
+      "logBytes": 530,
+      "logSha256": "3a993cb209484691e951aae87c92718fa586d6db82d83bda918287b6b5caabef"
+    }
+  ],
+  "scopeLimits": [
+    "This is one first End receipt recovery cut only and does not claim M3 Exit.",
+    "The client is a headless Protocol 763 test harness, not the official Mojang client.",
+    "No broad arbitrary-mod Fabric/Mixin/Create compatibility, performance, soak, release, or M0-M12 completion is claimed."
+  ],
+  "automaticActionsRun": {
+    "id": "43887313728",
+    "event": "pull_request",
+    "conclusion": "cancelled",
+    "jobs": {
+      "macOS": "success",
+      "Ubuntu": "success",
+      "Windows": "cancelled"
+    },
+    "manuallyDispatched": false,
+    "note": "Windows was cancelled after equivalent local verification passed; the automatic run is not counted as a full matrix pass."
+  },
+  "reviewFindingsResolution": {
+    "preAndPostParticipantNbtSnapshots": "retained outside the disposable fixture, parsed back against the source, and SHA-256 linked in the result and manifest",
+    "partialFixtureCopyFailure": "destination is tracked before copy; only the exact generated task-owned fixture is removed if copying fails",
+    "finalExactHeadReview": {
+      "head": "d64da52cbe86a527b843b3efa33a3a3aaaa7925c",
+      "tree": "6301a049367de173d38edd0e3138781c8a38e56b",
+      "score": "9/10",
+      "actionableFindings": 0,
+      "recommendation": "merge"
+    },
+    "cleanupLedgerMismatch": {
+      "reviewedHead": "1c561eb312e87d5b2a3cb0c9cc9febbb07112d24",
+      "score": "8/10",
+      "finding": "Four ignored Python bytecode files remained in the dedicated worktree despite cleanup wording.",
+      "resolution": "Removed all four remaining files, deleted scripts/__pycache__, and recorded names, byte counts, and hashes."
+    }
+  }
+}
