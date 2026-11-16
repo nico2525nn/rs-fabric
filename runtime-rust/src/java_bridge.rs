@@ -70,6 +70,8 @@ const M3_TEST_PLAYER_ACTION_DIMENSION_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTI
 const M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
 const M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV: &str =
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
+const M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV: &str =
+    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
 const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
 const M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV: &str =
@@ -2929,6 +2931,13 @@ impl JavaCallbackRuntime {
                     .into(),
             );
         }
+        let action_dimension = std::env::var_os(M3_TEST_PLAYER_ACTION_DIMENSION_ENV)
+            .map(|value| {
+                value.into_string().map_err(|_| {
+                    format!("{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} must be valid UTF-8")
+                })
+            })
+            .transpose()?;
         let mut launch = crate::execution_profile::inspect_m3_embedded_fabric_installation(
             server_directory,
             java_online_mode,
@@ -2938,7 +2947,29 @@ impl JavaCallbackRuntime {
                 .ok()
                 .as_deref(),
         )?;
+        let durable_end_dimension_travel_profile = !dimension_travel_options.is_empty()
+            && !java_online_mode
+            && player_action_transaction_probe
+            && durable_player_action
+            && !player_inventory_callback_probe
+            && !player_action_target_prepare
+            && player_action_reload_position.is_none()
+            && !player_inventory_callback_reload
+            && !player_block_placement_probe
+            && player_action_seed_position.is_none()
+            && !player_fabric_mod_mutation_probe
+            && !player_fabric_callback_after_write_crash
+            && !playerdata_after_force_before_region_crash
+            && !playerdata_after_vanilla_backup_crash
+            && !durable_startup_recovery
+            && action_dimension.as_deref() == Some("minecraft:the_end")
+            && std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).as_deref() == Ok("1")
+            && std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
         if !dimension_travel_options.is_empty()
+            && !durable_end_dimension_travel_profile
             && (java_online_mode
                 || player_action_transaction_probe
                 || player_inventory_callback_probe
@@ -2947,7 +2978,7 @@ impl JavaCallbackRuntime {
                 || durable_startup_recovery)
         {
             return Err(
-                "M3 dimension travel probe requires an isolated offline transport-only player session"
+                "M3 dimension travel probe requires an isolated offline transport-only session or the exact durable End-action profile"
                     .into(),
             );
         }
@@ -3763,8 +3794,7 @@ impl JavaCallbackRuntime {
                     })
                     .transpose()?;
             jvm_options.extend(m3_player_action_cross_target_jvm_options(
-                std::env::var("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE").as_deref()
-                    == Ok("1"),
+                std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).as_deref() == Ok("1"),
                 cross_target_position.as_deref(),
                 std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).as_deref() == Ok("1"),
             )?);

@@ -1,3 +1,45 @@
+<a id="m3-travel-durable-sequential-actions-2026-11-16"></a>
+## M3 same-player dimension travel, two durable End actions, and same-world recovery — exact-source local proof — 2026-11-16
+
+### Source and architecture
+
+The product/test head is `ab09a9e8eb5e2237a6913e8ea539075320de7a37` / tree `37ddaa826bf2b464b3c3c6f5d1ad50f56f5e2f96`, on dedicated branch `goal/m3-single-cell-transaction` in `/home/nico/dev/rs-fabric-m3-single-cell-transaction`. It is based on `origin/main` `e77343285a97301613d83d476ecbd6cf939733a6`. The six commits keep this bounded integration in one revertible PR: live durable actions after dimension travel, the matching frontend digest pin, same-dimension action scoping, streamed high-volume log markers, exact deferred Java player-removal replay, and the per-tick activity trace needed to validate Vanilla's idle timeout across travel.
+
+`PLAN.md` remains the architecture source (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); `docs/goal/MASTER_PLAN.md` is unchanged (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`). There is no architecture deviation. Java remains the physical Minecraft world writer; Rust owns the recorded revision and durable action receipt.
+
+The first rerun after dimension travel reached the two durable actions but was rejected by a static world-domain expectation. That expectation treated each non-current dimension as idle for the full run, although the player and forced chunks had kept Overworld and Nether active earlier. The correction records every acknowledged tick's exact `ServerWorld` activity intervals using Vanilla's player/forced-chunk reset condition, then derives the permitted entity and block-entity calls from each uninterrupted idle gap (at most 300). The verifier checks interval bounds, ordering, transition alignment, sampled-tick count, and exact aggregate domain counts. This resolves the cause without weakening count comparisons.
+
+### Exact-source local verification
+
+All build outputs and temporary files were placed under internal `/home/nico/dev` storage. The integration runner bound its result to the clean source commit/tree above. No hosted Actions workflow was manually dispatched at this local verification stage.
+
+| Gate | Result | Transcript |
+|---|---:|---|
+| M3 installed-session Python | 156/156 passed | `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/m3-python.log`, SHA-256 `184ffa31f8ccae62eae75bad0c2b5658d158ba20cee8a0ba651ec1da907e8452` |
+| Phase 1 Python | 109/109 passed | `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/phase1-python.log`, SHA-256 `0fc541ab96d12730dffdd43053975357d98c7d2faa9fdc14d7987758e5edd0ac` |
+| Gradle frontend test/build rerun | 515 tests / 67 XML reports; zero failures, errors, or skips; 53 tasks executed; `BUILD SUCCESSFUL` | `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle.log`, SHA-256 `95d4b862a72df09d7ae5298108255885d03667dce565178c24fc0dcb12b56efe` |
+| Rust frontend artifact-digest pin | 1/1 passed | `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-pin.log`, SHA-256 `5bb6800b8f8dec8aa818de4f69e1add76fd7ed0d61fef345e514e612f079b38a` |
+| Rust formatting | passed | `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/rustfmt.log` (empty successful output) |
+| `git diff --check` | passed | Rechecked after the evidence and progress updates |
+
+The frontend Mod JAR rebuilt to SHA-256 `307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427` (525,039 bytes); the Rust startup pin and its regression test match this exact artifact. The Rust runtime, bridge, observer agent, and native agent hashes are recorded in the [machine-readable evidence manifest](evidence/m3-player-dimension-travel-durable-actions-2026-11-16.json).
+
+### Installed Minecraft / Fabric / Protocol 763 run
+
+Headless run `84d6e166d99a49a8859f82dff10d0a25` completed with runtime exit 0 on the exact clean source head. It used the installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server and one loopback Protocol 763 client. Ambient display, audio, desktop-bus, and JVM override variables were removed. Rust generation 1 and the same Java player object, UUID, and network handler remained bound as the server moved the player Overworld → Nether → End at acknowledged tick sequences 46, 66, and 86. The client received the matching Nether and End Respawn packets. Rust grants and Java acknowledgements matched at 669/669.
+
+The exact activity trace was Overworld ticks 46–66, Nether 67–86, and End 87–669. It matched the emitted per-dimension domains: entity and block-entity calls were 366/366 in Overworld, 386/386 in Nether, and 669/669 in End; all other recorded domains matched the 669 acknowledged server ticks. On close, the Java player count was still 1; the exact UUID-matched deferred removal replay completed before session completion.
+
+After travel, the same connection broke End Glass at `(100,200,0)` and `(100,200,1)`. Each action independently committed Glass state 519 → Air state 0, revision 1 / durable sequence 309 and revision 2 / durable sequence 508. Each matching durable receipt was accepted before its packet gate released. A fresh runtime reopened the same saved world, restored revision 2 with two cells, and read both as Air without writes; Protocol 763 Chunk Data independently reported state ID 0 for both positions. The terminal result is captured in `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/result.json` (16,318 bytes; SHA-256 `87091c7be1346eb43e8dad8ba606f000b537d40d723c642060b420dda0be5add`). Runtime, client, observer, recovery, and artifact hashes are listed in the evidence manifest.
+
+### Review, focus, and scope
+
+Private [PR #393](https://github.com/nico2525nn/rs-fabric/pull/393) was opened as a draft at head `b2d05fc0d17500872864a3686d5efa011b4a2e91` / tree `491e3b16cb813d0f19b339befdfaf5b4f0f59e02`, based on `e77343285a97301613d83d476ecbd6cf939733a6`. GitHub reported no status checks or Actions runs at that snapshot. Independent review of exact head `738773bf9aafe8a15603d710d2a3d7a7c08ef452` / tree `9090edbf532df47461a30f8eee95ae35374472a4` scored **8/10 with zero actionable P0–P3 findings**. The one PR-description evidence wording issue found during review was corrected before the final result. This docs-only review-ledger update creates a new head, which must receive its own final exact-head review before merge. The long-term M0–M12 Goal remains active. This evidence closes only the bounded live vanilla travel → two durable End actions → same-world reload path. It does not prove online authentication, portal routing policy, arbitrary Fabric/Mixin/Create behavior, power-loss recovery, full M3 Exit, performance/soak/release, or any later phase.
+
+The user reported again that Prism severely steals foreground focus. Prism and the Minecraft GUI were not launched for this work, and no focus-safe behavior is claimed. All server/client verification remained headless.
+
+---
+
 <a id="m3-live-player-dimension-travel-2026-11-16"></a>
 ## M3 same-player live Overworld → Nether → End dimension travel — private PR #391 merged — 2026-11-16
 

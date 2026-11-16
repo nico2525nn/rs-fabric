@@ -689,6 +689,7 @@ public final class M3PlayerSessionBridge {
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
+        M3DimensionTravelProbe.reportWorldActivityAtStop(server);
         M3TickTransactionApplier.clearInitialCrashRecoveryFixture(server);
         if (actionReceiptPendingServer == server) {
             M3WorldTimeSaveFence.reject(server, "server-stopped-with-unresolved-player-action-receipt");
@@ -4088,6 +4089,14 @@ public final class M3PlayerSessionBridge {
             return;
         }
         M3DimensionTravelProbe.afterAcknowledgedTick(server, sequence, boundGeneration, boundPlayer);
+    }
+
+    /** Prepares the durable End action only after the completed travel tick releases its save fence. */
+    public static void afterM3TickPostCommit(MinecraftServer server, long sequence) {
+        if (System.getProperty("rsfabric.m3.testDimensionTravelSequence") == null) {
+            return;
+        }
+        M3DimensionTravelProbe.afterPostCommitTick(server, sequence, boundGeneration, boundPlayer);
     }
 
     /** Admits the post-ACK save-fence release if no callback failure has already been published. */
