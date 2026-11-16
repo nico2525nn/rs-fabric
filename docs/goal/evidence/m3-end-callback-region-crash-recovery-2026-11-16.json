@@ -202,7 +202,7 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/398",
     "state": "open",
     "draft": true,
-    "status": "exact-head follow-up review pending",
+    "status": "code/evidence candidate reviewed; final documentation-only exact-head review pending",
     "firstIndependentStrictReview": {
       "head": "5f1630fb6c53a1ad4e5b39e360d827a69f3f12d0",
       "tree": "e52e1399e6d4b0c0a27db6c4e0ead7acb4b08d97",
@@ -219,6 +219,15 @@
           "status": "fixed by retaining a SHA-256-indexed JUnit XML archive for the rerun."
         }
       ]
+    },
+    "followupIndependentStrictReview": {
+      "head": "cdd4b08cfe4f165adf2ec81c8e8737a6a85e2577",
+      "tree": "2400cf1e4a49f34f2fd2090a0ffed949e855316e",
+      "base": "bccf097a4e0ea7896f183ee3ad0a6d29bd123c86",
+      "score": "9/10",
+      "actionableFindings": [],
+      "recommendation": "approve for merge",
+      "reviewScope": "cumulative PR diff, callback-path assertion fix, JUnit archive/count, exact-source live evidence, hash manifest, and PLAN architecture"
     }
   }
 }
