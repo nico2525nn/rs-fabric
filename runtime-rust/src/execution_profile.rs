@@ -4039,6 +4039,29 @@ mod tests {
 
     use crate::test_support::TestDirectory;
 
+    #[cfg(target_os = "linux")]
+    fn acquire_world_authority_after_child_reaped(
+        world_root: &Path,
+    ) -> crate::world_authority::WorldAuthorityLease {
+        // Another parallel test can briefly inherit the authority fd between
+        // fork and exec. Keep production acquisition fail-closed, but allow
+        // this test-only reacquisition to wait for that child descriptor to
+        // close after the supervised child has been reaped.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match crate::world_authority::WorldAuthorityLease::acquire(world_root) {
+                Ok(lease) => return lease,
+                Err(error)
+                    if error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY")
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => panic!("world authority remained busy after child reap: {error}"),
+            }
+        }
+    }
+
     use super::classpath_content_sha256_for_entries;
     #[cfg(target_os = "linux")]
     use super::expected_world_authority_native_agent;
@@ -4589,8 +4612,7 @@ mod tests {
             Some(libc::ECHILD),
             "spawned child was not reaped by the supervisor"
         );
-        let reacquired = WorldAuthorityLease::acquire(&world_root)
-            .expect("reader attachment failure released authority after the child was reaped");
+        let reacquired = acquire_world_authority_after_child_reaped(&world_root);
         drop(reacquired);
     }
 
@@ -4703,8 +4725,7 @@ mod tests {
             "unwind cleanup did not reap the child"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root)
-            .expect("world authority should release only after unwind cleanup reaps the child");
+        let reacquired = acquire_world_authority_after_child_reaped(&world_root);
         drop(reacquired);
     }
 
@@ -4784,9 +4805,7 @@ mod tests {
             "readiness failure did not reap the child"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root).expect(
-            "the lease should release only after the child is gracefully stopped and reaped",
-        );
+        let reacquired = acquire_world_authority_after_child_reaped(&world_root);
         drop(reacquired);
     }
 
