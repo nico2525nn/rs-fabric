@@ -1,3 +1,32 @@
+<a id="m3-end-callback-region-crash-recovery-2026-11-16"></a>
+## M3 End callback recovery after forced region write and restart — 2026-11-16
+
+### Source, architecture, and scope
+
+The tested source is commit `ed844a1995a8c94ded15be08c2a15c4e0623fd8c` / tree `49d837ab6f8e7b3df1c37ea91b88dd495a2275c7`, on dedicated branch `goal/m3-end-callback-recovery` and worktree `/home/nico/dev/rs-fabric-m3-end-callback-recovery`, based on `origin/main` `bccf097a4e0ea7896f183ee3ad0a6d29bd123c86`. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Neither plan was changed. Java remains the physical Minecraft writer; Rust authorizes this bounded action and restores its state. There is no architecture deviation.
+
+The new `scripts/m3-end-callback-region-crash-recovery-smoke.py` is a standalone runner that imports only fixture/lifecycle helpers from the existing M3 runner; it does not modify or extend the existing End-Gold smoke. The specific acceptance is a real Fabric callback route followed by End Gold after restart. This closes one recovery cut only. It does not assert WAL promotion/clearing after restart, same-coordinate blocks in other dimensions, M3 Exit, broad compatibility, power-loss recovery, performance, soak, or release.
+
+### Local builds and tests
+
+All gates ran locally on `/home/nico/dev`; hosted Actions were not manually dispatched.
+
+| Gate | Result | Retained transcript |
+|---|---:|---|
+| Gradle `clean test remapJar` | **516 tests / 67 XML reports**, zero failures, errors, or skips; 54 tasks executed; **BUILD SUCCESSFUL** | `/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/3580da7cbe1b4c1ebf497ff5fa799551/gradle-test-remap.log`, SHA-256 `fa4448b8d83f048d636d8183c905e0bba46d4d01bc425d530a15c918d82bc230` |
+| Rust `jvm-callback` test suite | **442 library passed** (one existing ignored), **57 binary**, **1 integration**, **1 doctest**; no failures | `cargo-test.log`, SHA-256 `4ffcef126a757dcfc10cd2704d36c642ef0f20491cbc479b65b7b936057861cd` |
+| New runner assertion tests | **2/2 passed** | `python-focused-tests.log`, SHA-256 `a6707d4eff38012da33ddc34bc6dc076a3b17151cfc9aef223c8790cbe64c3da` |
+| Formatting, syntax, whitespace | `cargo fmt --all -- --check`, Python `py_compile`, and `git diff --check` passed | Commands and retained evidence are indexed in the manifest |
+| Exact-source integration build | The standalone runner rebuilt Gradle artifacts and the Rust `jvm-callback` runtime before starting the server | `gradle.log`, SHA-256 `9f43f9039af701591cbf419d1bb17b6f9c5182cc3c1e8336d82cb57abb8d912a`; `cargo.log`, SHA-256 `f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710` |
+
+### Real server path and restart readback
+
+The headless run used Minecraft 1.20.1, Fabric Loader 0.19.5, and Protocol 763. One Java player object, network handler, and Rust generation traversed Overworld → Nether → End. The live Fabric callback staged `minecraft:gold_block` at End `(100,200,0)`, sequence 313 / revision 1. The server log shows the exact End target, completed region storage batch, region-file force, region-directory force, and injected process halt with exit 76 while `participant_commit_recorded=false`.
+
+The same world UUID `202ac80e-eae7-427d-afc4-be8922221fad` was reopened by the recovery runtime. Saved playerdata placed the player in `minecraft:the_end`; Protocol 763 reported End Chunk Data block state 2091 at `(100,200,0)`. Result JSON: `/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/3580da7cbe1b4c1ebf497ff5fa799551/result.json`, SHA-256 `26ab45df6d543e8dc49ea4c695fa5020032f400d21fdefbfde9f132bcfde9745`. The action runtime log SHA-256 is `525a717e0acd9daf2c0c709d0a6332786563d4f727d272a12891bcb72af0034d`; recovery runtime log SHA-256 is `bb14fa5ac914103a51c01fc1134c0db8b76142f1c899ffba0151d05c39dcfd6e`; client logs and artifact hashes are in the [machine-readable evidence manifest](evidence/m3-end-callback-region-crash-recovery-2026-11-16.json).
+
+The source-bound result recorded runtime SHA-256 `9b954e72241a642dee3e9a8abd6139a3d09e491b4019e0be3f4cf1b674e35451` and frontend JAR SHA-256 `e76fdd458db985f18c36476dc3454a4ffe836da24868290e0ef371a73f5e7839`. Root `main` was not modified. This test does not claim participant-WAL promotion state after restart or any M3 Exit condition; the M0–M12 Goal remains active.
+
 <a id="m3-travel-fabric-callback-end-gold-2026-11-16"></a>
 ## M3 Fabric callback after dimension travel — durable End Gold after normal server restart — 2026-11-16
 

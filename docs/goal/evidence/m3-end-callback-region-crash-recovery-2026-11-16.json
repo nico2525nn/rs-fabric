@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "scope": "M3 real Fabric End callback path and End Gold readback after injected region-force crash and restart",
+  "goalStatus": "active",
+  "source": {
+    "branch": "goal/m3-end-callback-recovery",
+    "worktree": "/home/nico/dev/rs-fabric-m3-end-callback-recovery",
+    "base": "bccf097a4e0ea7896f183ee3ad0a6d29bd123c86",
+    "commit": "ed844a1995a8c94ded15be08c2a15c4e0623fd8c",
+    "tree": "49d837ab6f8e7b3df1c37ea91b88dd495a2275c7",
+    "workingTreeCleanAtLiveRun": true
+  },
+  "runner": {
+    "path": "scripts/m3-end-callback-region-crash-recovery-smoke.py",
+    "sha256": "ea44c9850260b7a3c08bb1a6ee612750a0c7d8a0bfb9d53fbcd9a8118161b5c7",
+    "assertionTestPath": "scripts/test_m3_end_callback_region_crash_recovery_smoke.py",
+    "assertionTestSha256": "16d45118f83bad6c7b67b134d588c5f876319db7d9d1db2292f2fd38a62b66ea"
+  },
+  "architecture": {
+    "canonicalPlan": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "deviation": false,
+    "worldWriter": "Java",
+    "rustRole": "bounded action authorization and runtime recovery for the verified callback path"
+  },
+  "acceptance": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "worldId": "202ac80e-eae7-427d-afc4-be8922221fad",
+    "playerName": "M3Callback",
+    "playerUuid": "f9695741-3d8d-38a9-8d5f-9e706436b83e",
+    "travel": {
+      "dimensions": ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"],
+      "samePlayerObject": true,
+      "sameNetworkHandler": true,
+      "sameRustGeneration": true
+    },
+    "callback": {
+      "dimension": "minecraft:the_end",
+      "position": [100, 200, 0],
+      "block": "minecraft:gold_block",
+      "stateId": 2091,
+      "sequence": 313,
+      "revision": 1
+    },
+    "crashCut": {
+      "regionStorageBatchCompleted": true,
+      "regionFileForce": true,
+      "regionDirectoryForce": true,
+      "processExit": 76,
+      "participantCommitRecorded": false
+    },
+    "restart": {
+      "sameWorldIdentity": true,
+      "savedPlayerDimension": "minecraft:the_end",
+      "protocol763EndChunkDataGold": true,
+      "observedStateId": 2091
+    },
+    "acceptanceLimits": [
+      "The post-restart assertion is End Gold in Protocol 763 Chunk Data from the same world.",
+      "Post-restart WAL promotion/clearing is not asserted by this runner.",
+      "This does not close M3 Exit or any M0-M12 phase."
+    ]
+  },
+  "artifacts": {
+    "runtimeSha256": "9b954e72241a642dee3e9a8abd6139a3d09e491b4019e0be3f4cf1b674e35451",
+    "frontendJarSha256": "e76fdd458db985f18c36476dc3454a4ffe836da24868290e0ef371a73f5e7839"
+  },
+  "liveEvidence": {
+    "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/3580da7cbe1b4c1ebf497ff5fa799551",
+    "result": {
+      "path": "result.json",
+      "sha256": "26ab45df6d543e8dc49ea4c695fa5020032f400d21fdefbfde9f132bcfde9745"
+    },
+    "actionRuntimeLog": {
+      "path": "action-runtime.log",
+      "sha256": "525a717e0acd9daf2c0c709d0a6332786563d4f727d272a12891bcb72af0034d"
+    },
+    "recoveryRuntimeLog": {
+      "path": "recovery-runtime.log",
+      "sha256": "bb14fa5ac914103a51c01fc1134c0db8b76142f1c899ffba0151d05c39dcfd6e"
+    },
+    "actionClientLog": {
+      "path": "action-client.log",
+      "sha256": "5e833b2c71766150ff11e3311b833fd41eb5ee91f94710cd216866ab781245f3"
+    },
+    "recoveryClientLog": {
+      "path": "recovery-client.log",
+      "sha256": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0"
+    },
+    "localTestLogs": {
+      "gradleTestRemap": {
+        "path": "gradle-test-remap.log",
+        "sha256": "fa4448b8d83f048d636d8183c905e0bba46d4d01bc425d530a15c918d82bc230"
+      },
+      "cargoTest": {
+        "path": "cargo-test.log",
+        "sha256": "4ffcef126a757dcfc10cd2704d36c642ef0f20491cbc479b65b7b936057861cd"
+      },
+      "pythonFocusedTests": {
+        "path": "python-focused-tests.log",
+        "sha256": "a6707d4eff38012da33ddc34bc6dc076a3b17151cfc9aef223c8790cbe64c3da"
+      },
+      "runnerGradleBuild": {
+        "path": "gradle.log",
+        "sha256": "9f43f9039af701591cbf419d1bb17b6f9c5182cc3c1e8336d82cb57abb8d912a"
+      },
+      "runnerCargoBuild": {
+        "path": "cargo.log",
+        "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710"
+      }
+    }
+  },
+  "localVerification": {
+    "gradle": {"tests": 516, "reports": 67, "failures": 0, "errors": 0, "skipped": 0},
+    "rustJvmCallback": {"libraryPassed": 442, "existingIgnored": 1, "binaryPassed": 57, "integrationPassed": 1, "doctestPassed": 1, "failures": 0},
+    "pythonRunnerAssertions": {"passed": 2, "failures": 0},
+    "cargoFmt": "passed",
+    "pythonCompile": "passed",
+    "gitDiffCheck": "passed",
+    "hostedActionsManuallyDispatched": false
+  },
+  "limits": [
+    "No post-restart WAL promotion/clearing assertion is made.",
+    "No claim of M3 Exit, broad Fabric/Mixin/Create compatibility, power-loss guarantees, performance, soak, release, or any M0-M12 phase exit."
+  ]
+}
