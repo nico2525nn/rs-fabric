@@ -6935,6 +6935,14 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
                 result_block_state_id as i32,
             ) {
                 Ok(revision) => {
+                    let Some(dimension) = gate
+                        .pending_rust_player_action_mutation_dimension(tick_sequence as u64)
+                    else {
+                        callbacks.fail(
+                            "M3 Rust player-action mutation lost its exact observed dimension".into(),
+                        );
+                        return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+                    };
                     println!(
                         "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} start_packet_sequence={} completion_packet_sequence={}",
                         tick_sequence,
@@ -6955,13 +6963,14 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
                         )
                     };
                     println!(
-                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass intermediate_after=minecraft:air intermediate_state_id=0 after={} after_state_id={} writer={}",
+                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension={} position={x},{y},{z} before=minecraft:glass intermediate_after=minecraft:air intermediate_state_id=0 after={} after_state_id={} writer={}",
                         tick_sequence,
                         revision,
                         operation_sequence,
                         idempotency_key,
                         generation,
                         player_uuid,
+                        dimension,
                         result_block_id,
                         result_block_state_id,
                         writer,
@@ -7102,6 +7111,14 @@ extern "system" fn m3_begin_rust_player_block_placement_world_mutation<'local>(
                 result_block_state_id,
             ) {
                 Ok(revision) => {
+                    let Some(dimension) = gate
+                        .pending_rust_player_action_mutation_dimension(tick_sequence as u64)
+                    else {
+                        callbacks.fail(
+                            "M3 Rust block-placement mutation lost its exact observed dimension".into(),
+                        );
+                        return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+                    };
                     println!(
                         "RS_FABRIC_M3_PLAYER_BLOCK_PLACEMENT_WORLD_COMMIT_BEGUN tick_sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} packet_sequence={}",
                         tick_sequence,
@@ -7113,13 +7130,14 @@ extern "system" fn m3_begin_rust_player_block_placement_world_mutation<'local>(
                         packet_sequence,
                     );
                     println!(
-                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension=minecraft:overworld position={x},{y},{z} before=minecraft:air intermediate_after=minecraft:air intermediate_state_id=0 after=minecraft:stone after_state_id={} writer=vanilla-interact-block",
+                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension={} position={x},{y},{z} before=minecraft:air intermediate_after=minecraft:air intermediate_state_id=0 after=minecraft:stone after_state_id={} writer=vanilla-interact-block",
                         tick_sequence,
                         revision,
                         operation_sequence,
                         idempotency_key,
                         generation,
                         player_uuid,
+                        dimension,
                         result_block_state_id,
                     );
                     Ok(revision as jlong)

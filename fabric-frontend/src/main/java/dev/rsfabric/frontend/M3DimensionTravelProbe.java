@@ -284,29 +284,12 @@ final class M3DimensionTravelProbe {
                 || server.getPlayerManager().getPlayer(probe.player.getUuid()) != probe.player
                 || !(probe.player.getWorld() instanceof ServerWorld world)
                 || !expectedDimension.equals(M3WorldDimension.id(world))
-                || !receipt.worldId().equals(transaction.worldId())
-                || !receipt.epoch().equals(transaction.epoch())
-                || !receipt.idempotencyKey().equals(transaction.idempotencyKey())
+                || !matchesDurableDimensionActionReceipt(receiptIndex, receipt, transaction)
                 || (probe.durableDimensionActionWorldId != null
-                        && !probe.durableDimensionActionWorldId.equals(receipt.worldId()))
-                || receipt.revision() != receiptIndex + 1
-                || !receipt.dimension().equals(expectedDimension)
-                || receipt.x() != PLAYER_ACTION_POSITION.getX()
-                || receipt.y() != PLAYER_ACTION_POSITION.getY()
-                || receipt.z() != PLAYER_ACTION_POSITION.getZ()
-                || !"minecraft:glass".equals(receipt.beforeBlockId())
-                || receipt.beforeBlockStateId() != 519
-                || !"minecraft:air".equals(receipt.afterBlockId())
-                || receipt.afterBlockStateId() != 0
-                || !"stop".equals(transaction.phase())
-                || !transaction.dimension().equals(expectedDimension)
-                || transaction.x() != PLAYER_ACTION_POSITION.getX()
-                || transaction.y() != PLAYER_ACTION_POSITION.getY()
-                || transaction.z() != PLAYER_ACTION_POSITION.getZ()
-                || !"minecraft:glass".equals(transaction.expectedBlock())
-                || !"minecraft:air".equals(transaction.resultBlock())) {
+                        && !probe.durableDimensionActionWorldId.equals(receipt.worldId()))) {
             throw new IllegalStateException(
-                    "M3 dimension-action receipt does not match the exact ordered dimension/coordinate mutation");
+                    "M3 dimension-action receipt does not match the exact ordered dimension/coordinate mutation: "
+                            + describeDimensionActionReceipt(receiptIndex, expectedDimension, receipt, transaction));
         }
         probe.durableDimensionActionWorldId = receipt.worldId();
         probe.durableDimensionActionReceipts++;
@@ -334,6 +317,64 @@ final class M3DimensionTravelProbe {
                     PLAYER_ACTION_POSITION.getY(),
                     PLAYER_ACTION_POSITION.getZ());
         }
+    }
+
+    static boolean matchesDurableDimensionActionReceipt(
+            int receiptIndex,
+            M3WorldCommitPersistentState.Snapshot receipt,
+            M3PlayerActionTransaction transaction) {
+        if (receiptIndex < 0
+                || receiptIndex >= PLAYER_ACTION_DIMENSIONS.length
+                || receipt == null
+                || transaction == null) {
+            return false;
+        }
+        String expectedDimension = PLAYER_ACTION_DIMENSIONS[receiptIndex];
+        long expectedRevision = receiptIndex + 1L;
+        // Snapshot.idempotencyKey is the tick key. The player's action key is a separate identity;
+        // M3PlayerSessionBridge validates the exact candidate and its transaction before this hook.
+        return receipt.worldId().equals(transaction.worldId())
+                && receipt.epoch().equals(transaction.epoch())
+                && receipt.revision() == expectedRevision
+                && receipt.dimension().equals(expectedDimension)
+                && receipt.x() == PLAYER_ACTION_POSITION.getX()
+                && receipt.y() == PLAYER_ACTION_POSITION.getY()
+                && receipt.z() == PLAYER_ACTION_POSITION.getZ()
+                && "minecraft:glass".equals(receipt.beforeBlockId())
+                && receipt.beforeBlockStateId() == 519
+                && "minecraft:air".equals(receipt.afterBlockId())
+                && receipt.afterBlockStateId() == 0
+                && transaction.operationSequence() == expectedRevision
+                && "stop".equals(transaction.phase())
+                && transaction.dimension().equals(expectedDimension)
+                && transaction.x() == PLAYER_ACTION_POSITION.getX()
+                && transaction.y() == PLAYER_ACTION_POSITION.getY()
+                && transaction.z() == PLAYER_ACTION_POSITION.getZ()
+                && "minecraft:glass".equals(transaction.expectedBlock())
+                && "minecraft:air".equals(transaction.resultBlock());
+    }
+
+    private static String describeDimensionActionReceipt(
+            int receiptIndex,
+            String expectedDimension,
+            M3WorldCommitPersistentState.Snapshot receipt,
+            M3PlayerActionTransaction transaction) {
+        String receiptDescription = receipt == null
+                ? "null"
+                : "world_id=" + receipt.worldId() + ",epoch=" + receipt.epoch() + ",tick_key="
+                        + receipt.idempotencyKey() + ",revision=" + receipt.revision() + ",dimension="
+                        + receipt.dimension() + ",position=" + receipt.x() + "," + receipt.y() + "," + receipt.z()
+                        + ",before=" + receipt.beforeBlockId() + ":" + receipt.beforeBlockStateId() + ",after="
+                        + receipt.afterBlockId() + ":" + receipt.afterBlockStateId();
+        String transactionDescription = transaction == null
+                ? "null"
+                : "world_id=" + transaction.worldId() + ",epoch=" + transaction.epoch() + ",action_key="
+                        + transaction.idempotencyKey() + ",operation_sequence=" + transaction.operationSequence()
+                        + ",dimension=" + transaction.dimension() + ",position=" + transaction.x() + ","
+                        + transaction.y() + "," + transaction.z() + ",phase=" + transaction.phase()
+                        + ",before=" + transaction.expectedBlock() + ",after=" + transaction.resultBlock();
+        return "index=" + receiptIndex + ",expected_dimension=" + expectedDimension + ",receipt={"
+                + receiptDescription + "},transaction={" + transactionDescription + "}";
     }
 
     /**

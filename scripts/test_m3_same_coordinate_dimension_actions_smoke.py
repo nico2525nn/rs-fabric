@@ -29,6 +29,11 @@ def action_log():
         sequence = 100 + index
         rows.extend(
             [
+                f"{SMOKE.MUTATION_PREPARED}sequence={sequence} revision={index} operation_sequence={index} "
+                f"idempotency_key={PLAYER_ID} generation=1 player_uuid={PLAYER_ID} dimension={dimension} "
+                "position=100,100,0 before=minecraft:glass intermediate_after=minecraft:air "
+                "intermediate_state_id=0 after=minecraft:air after_state_id=0 "
+                "writer=vanilla-setter-adapter",
                 f"{SMOKE.ACTION_RECEIPT}dimension={dimension} position=100,100,0 revision={index} "
                 f"receipt_count={index} same_world=true rust_receipt=true",
                 f"{SMOKE.RECEIPT_SCOPE}sequence={sequence} revision={index} "
@@ -123,6 +128,16 @@ class SameCoordinateDimensionActionSmokeTests(unittest.TestCase):
         output = action_log().replace(
             "dimension=minecraft:the_nether position=100,100,0 after=",
             "dimension=minecraft:the_end position=100,100,0 after=",
+            1,
+        )
+
+        with self.assertRaisesRegex(ValueError, "durable dimension action"):
+            SMOKE.verify_action_runtime(output, client_report())
+
+    def test_rejects_rust_mutation_prepared_for_the_wrong_dimension(self):
+        output = action_log().replace(
+            "dimension=minecraft:the_nether position=100,100,0 before=minecraft:glass",
+            "dimension=minecraft:overworld position=100,100,0 before=minecraft:glass",
             1,
         )
 

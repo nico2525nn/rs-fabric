@@ -29,6 +29,7 @@ TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY "
 TRAVEL_COMPLETE = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
 ACTION_RECEIPT = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_RECEIPT "
 ACTIONS_COMPLETE = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTIONS_COMPLETE "
+MUTATION_PREPARED = "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED "
 DURABLE_RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
 RECEIPT_SCOPE = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE "
 GATE_RELEASE = "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED "
@@ -97,13 +98,19 @@ def verify_action_runtime(output, client_report):
     travel_markers = marker_lines(output, TRAVEL_COMPLETE)
     action_markers = marker_lines(output, ACTION_RECEIPT)
     complete_markers = marker_lines(output, ACTIONS_COMPLETE)
+    mutation_markers = marker_lines(output, MUTATION_PREPARED)
     receipt_markers = marker_lines(output, DURABLE_RECEIPT)
     scope_markers = marker_lines(output, RECEIPT_SCOPE)
     release_markers = marker_lines(output, GATE_RELEASE)
     if not (
         len(world_markers) == 1
         and len(travel_markers) == len(complete_markers) == 1
-        and len(action_markers) == len(receipt_markers) == len(scope_markers) == len(release_markers) == 2
+        and len(action_markers)
+        == len(mutation_markers)
+        == len(receipt_markers)
+        == len(scope_markers)
+        == len(release_markers)
+        == 2
     ):
         raise ValueError("server logs do not contain exactly two ordered dimension receipts and travel completion")
     travel = marker_fields(travel_markers[0], TRAVEL_COMPLETE)
@@ -130,6 +137,7 @@ def verify_action_runtime(output, client_report):
     accepted_actions = []
     for index, dimension in enumerate(DIMENSIONS):
         action = marker_fields(action_markers[index], ACTION_RECEIPT)
+        mutation = marker_fields(mutation_markers[index], MUTATION_PREPARED)
         receipt = marker_fields(receipt_markers[index], DURABLE_RECEIPT)
         scope = marker_fields(scope_markers[index], RECEIPT_SCOPE)
         release = marker_fields(release_markers[index], GATE_RELEASE)
@@ -141,6 +149,16 @@ def verify_action_runtime(output, client_report):
             or action.get("receipt_count") != expected_revision
             or action.get("same_world") != "true"
             or action.get("rust_receipt") != "true"
+            or mutation.get("revision") != expected_revision
+            or mutation.get("operation_sequence") != expected_revision
+            or mutation.get("dimension") != dimension
+            or mutation.get("position") != POSITION_TEXT
+            or mutation.get("before") != "minecraft:glass"
+            or mutation.get("intermediate_after") != "minecraft:air"
+            or mutation.get("intermediate_state_id") != "0"
+            or mutation.get("after") != "minecraft:air"
+            or mutation.get("after_state_id") != "0"
+            or mutation.get("writer") != "vanilla-setter-adapter"
             or receipt.get("revision") != expected_revision
             or receipt.get("dimension") != dimension
             or receipt.get("position") != POSITION_TEXT
