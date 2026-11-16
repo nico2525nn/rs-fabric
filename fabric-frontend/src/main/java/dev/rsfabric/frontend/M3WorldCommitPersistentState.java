@@ -2093,6 +2093,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 state.refreshWorldAuthorityCellIndex(server);
             }
         }
+        M3DimensionScopedRecoveryProbe.verifyOtherDimensionsAfterRecovery(server, snapshot);
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d checkpoint_present=%s digest=%s%n",
