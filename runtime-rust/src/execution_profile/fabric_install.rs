@@ -63,11 +63,12 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // End actions only after the initial Glass baseline is forced and read back. The
 // exact one-cell Fabric callback profile binds the Glass-to-Gold callback implementation
 // to that same traveled session; the separate headless smoke verifies Fabric restart and
-// Protocol 763 Chunk Data readback;
+// Protocol 763 Chunk Data readback; the post-region-force crash probe is also pinned to its
+// exact dimension-scoped callback target and the End Gold durable-recovery readback gate;
 // the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
 // permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "1a947355e01394f4ab14b7dad73e4bba629631674353f396a9e134ae29defb00";
+    "e76fdd458db985f18c36476dc3454a4ffe836da24868290e0ef371a73f5e7839";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -871,7 +872,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "1a947355e01394f4ab14b7dad73e4bba629631674353f396a9e134ae29defb00"
+            "e76fdd458db985f18c36476dc3454a4ffe836da24868290e0ef371a73f5e7839"
         );
     }
 

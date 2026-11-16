@@ -380,6 +380,7 @@ enum M3InstalledPlayerSessionMode {
     OnlineVerifySavedGlass { position: (i32, i32, i32) },
     OnlineVerifySavedGold { position: (i32, i32, i32) },
     OnlineVerifySavedGoldDurableRecovery { position: (i32, i32, i32) },
+    VerifySavedEndGoldDurableRecovery { position: (i32, i32, i32) },
     VerifySavedGlassDurableRecovery { position: (i32, i32, i32) },
     VerifySavedJavaOwnerGoldDurableRecovery { position: (i32, i32, i32) },
     VerifySavedSequentialAirDurableRecovery { position: (i32, i32, i32) },
@@ -459,6 +460,7 @@ fn validate_m3_test_probe_environment(
         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
     const JAVA_FALLBACK_AFTER_WRITE_CRASH_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_CRASH_AFTER_JAVA_FALLBACK_WRITE";
+    const CHUNK_REGION_WRITE_CRASH_ENVIRONMENT: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
     const SAVE_TIMING_PROBE_ENVIRONMENT: &str = "RS_FABRIC_M3_SAVE_TIMING_PROBE";
 
     let allows_offline_inventory_durability_probes =
@@ -474,6 +476,10 @@ fn validate_m3_test_probe_environment(
     );
     let durable_fabric_callback_after_travel_profile =
         mode == M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel;
+    let durable_end_gold_recovery_profile = matches!(
+        mode,
+        M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. }
+    );
     let cross_target_recovery_profile = matches!(
         mode,
         M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery { .. }
@@ -580,6 +586,7 @@ fn validate_m3_test_probe_environment(
             if ((cross_target_action_profile || cross_target_recovery_profile)
                 && matches!(value.as_str(), "minecraft:the_nether" | "minecraft:the_end"))
                 || (durable_fabric_callback_after_travel_profile && value == "minecraft:the_end")
+                || (durable_end_gold_recovery_profile && value == "minecraft:the_end")
             {
                 player_action_dimension_configured = true;
                 player_action_dimension = Some(value);
@@ -603,6 +610,17 @@ fn validate_m3_test_probe_environment(
             }
             return Err(format!(
                 "{PLAYER_DIMENSION_TRAVEL_ENVIRONMENT} is restricted to the transport-only session or exact durable End-action fixture"
+            ));
+        }
+        if name == CHUNK_REGION_WRITE_CRASH_ENVIRONMENT
+            && durable_fabric_callback_after_travel_profile
+            && value == "1"
+        {
+            continue;
+        }
+        if name == CHUNK_REGION_WRITE_CRASH_ENVIRONMENT {
+            return Err(format!(
+                "{CHUNK_REGION_WRITE_CRASH_ENVIRONMENT}=1 is restricted to the durable End Fabric-callback profile"
             ));
         }
         if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
@@ -706,7 +724,8 @@ fn validate_m3_test_probe_environment(
     if player_action_dimension_configured
         && !(cross_target_action_profile
             || cross_target_recovery_profile
-            || durable_fabric_callback_after_travel_profile)
+            || durable_fabric_callback_after_travel_profile
+            || durable_end_gold_recovery_profile)
     {
         return Err(format!(
             "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} requires an exact sequential player-action profile"
@@ -737,6 +756,13 @@ fn validate_m3_test_probe_environment(
     {
         return Err(format!(
             "the durable Fabric callback profile requires exact Overworld-to-Nether-to-End travel and an End action"
+        ));
+    }
+    if durable_end_gold_recovery_profile
+        && player_action_dimension.as_deref() != Some("minecraft:the_end")
+    {
+        return Err(format!(
+            "the End Gold durable recovery profile requires {PLAYER_ACTION_DIMENSION_ENVIRONMENT}=minecraft:the_end"
         ));
     }
     if player_action_prepare_position_configured
@@ -822,6 +848,7 @@ fn m3_installed_profile_requires_durable_player_action_startup_recovery(
         M3InstalledPlayerSessionMode::OnlineVerifySavedAirDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::VerifySavedAirReadbackOnly { .. }
             | M3InstalledPlayerSessionMode::VerifySavedGlassReadbackOnly { .. }
+            | M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::OnlineVerifySavedGoldDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::OnlineVerifySavedAirAndInventoryDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::VerifySavedAirAndInventoryDurableRecovery { .. }
@@ -952,6 +979,7 @@ fn parse_runtime_command(
         | Some("--m3-player-action-online-glass-smoke-reload")
         | Some("--m3-player-action-online-gold-smoke-reload")
         | Some("--m3-player-action-online-gold-durable-recovery-smoke-reload")
+        | Some("--m3-player-action-offline-end-gold-durable-recovery-smoke-reload")
         | Some("--m3-player-inventory-callback-online-smoke-reload")
         | Some("--m3-player-inventory-callback-online-durable-recovery-smoke-reload")
         | Some("--m3-player-inventory-callback-offline-durable-recovery-smoke-reload")
@@ -1254,6 +1282,24 @@ fn parse_runtime_command(
                         },
                     });
                 }
+                Some("--m3-player-action-offline-end-gold-durable-recovery-smoke-reload") => {
+                    let server_directory = arguments.next().ok_or_else(|| {
+                        "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload requires an installed Fabric server directory".to_string()
+                    })?;
+                    let position = arguments.next().ok_or_else(|| {
+                        "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload requires the saved End block position x,y,z".to_string()
+                    })?;
+                    if arguments.next().is_some() {
+                        return Err("--m3-player-action-offline-end-gold-durable-recovery-smoke-reload accepts one server directory and one saved block position".into());
+                    }
+                    reject_installed_m3_jvm_settings()?;
+                    return Ok(RuntimeCommand::M3InstalledPlayerSession {
+                        server_directory: std::path::PathBuf::from(server_directory),
+                        mode: M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                            position: parse_m3_player_action_position(&position)?,
+                        },
+                    });
+                }
                 Some("--m3-player-action-java-owner-gold-durable-recovery-smoke-reload") => {
                     let server_directory = arguments.next().ok_or_else(|| {
                         "--m3-player-action-java-owner-gold-durable-recovery-smoke-reload requires an installed Fabric server directory".to_string()
@@ -1451,7 +1497,7 @@ fn parse_runtime_command(
             })
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-sequential-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <primary x,y,z>`, `--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-glass-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-offline-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-glass-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-air-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-sequential-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <primary x,y,z>`, `--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-glass-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-offline-end-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-offline-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-glass-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-air-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
@@ -1583,6 +1629,7 @@ fn start_optional_java_runtime(
                 | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedGlassReadbackOnly { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedGlassDurableRecovery { .. }
+                | M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedStoneDurableRecovery { .. }
@@ -1611,6 +1658,9 @@ fn start_optional_java_runtime(
                 rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Gold
             }
             M3InstalledPlayerSessionMode::OnlineVerifySavedGoldDurableRecovery { .. } => {
+                rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Gold
+            }
+            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. } => {
                 rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Gold
             }
             M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery { .. } => {
@@ -1665,6 +1715,7 @@ fn start_optional_java_runtime(
             | M3InstalledPlayerSessionMode::VerifySavedAirReadbackOnly { position }
             | M3InstalledPlayerSessionMode::VerifySavedGlass { position }
             | M3InstalledPlayerSessionMode::VerifySavedGlassReadbackOnly { position }
+            | M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { position }
             | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { position }
             | M3InstalledPlayerSessionMode::OnlineVerifySavedAir { position }
             | M3InstalledPlayerSessionMode::OnlineVerifySavedAirDurableRecovery { position }
@@ -1713,6 +1764,9 @@ fn start_optional_java_runtime(
             }
             M3InstalledPlayerSessionMode::OnlineVerifySavedGoldDurableRecovery { .. } => {
                 "online-authenticated-gold-durable-recovery"
+            }
+            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. } => {
+                "offline-end-gold-durable-recovery"
             }
             M3InstalledPlayerSessionMode::OnlineVerifySavedAirAndInventory { .. } => {
                 "online-authenticated-saved-air-and-player-inventory-readback"
@@ -3591,6 +3645,7 @@ fn preflight_m3_player_session(
             | M3InstalledPlayerSessionMode::VerifySavedAirReadbackOnly { .. }
             | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
             | M3InstalledPlayerSessionMode::VerifySavedGlassReadbackOnly { .. }
+            | M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::VerifySavedGlassDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery { .. }
             | M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery { .. }
@@ -3976,6 +4031,9 @@ mod tests {
             M3InstalledPlayerSessionMode::VerifySavedGlassDurableRecovery {
                 position: (1, 2, 3),
             },
+            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                position: (1, 2, 3),
+            },
             M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery {
                 position: (1, 2, 3),
             },
@@ -4333,6 +4391,7 @@ mod tests {
         const DIMENSION_TRAVEL: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
         const ACTION_DIMENSION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
         const CROSS_TARGET: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
+        const REGION_CRASH: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
         let exact = [(
             DIMENSION_TRAVEL.to_string(),
             "overworld-nether-end".to_string(),
@@ -4354,6 +4413,31 @@ mod tests {
             ],
         )
         .is_ok());
+        let callback_region_crash = [
+            (
+                DIMENSION_TRAVEL.to_string(),
+                "overworld-nether-end".to_string(),
+            ),
+            (
+                ACTION_DIMENSION.to_string(),
+                "minecraft:the_end".to_string(),
+            ),
+            (
+                "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION".to_string(),
+                "100,200,0".to_string(),
+            ),
+            (REGION_CRASH.to_string(), "1".to_string()),
+        ];
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel,
+            callback_region_crash.clone(),
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+            callback_region_crash,
+        )
+        .is_err());
         assert!(validate_m3_test_probe_environment(
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
             [
@@ -4910,6 +4994,13 @@ mod tests {
             super::m3_installed_profile_requires_durable_player_action_startup_recovery(
                 M3InstalledPlayerSessionMode::OnlineVerifySavedGoldDurableRecovery {
                     position: (1, 80, -2),
+                }
+            )
+        );
+        assert!(
+            super::m3_installed_profile_requires_durable_player_action_startup_recovery(
+                M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                    position: (100, 200, 0),
                 }
             )
         );
@@ -5882,6 +5973,54 @@ mod tests {
                 java_owner_gold_mode
             )
         );
+
+        let end_gold_reload = parse_runtime_command(
+            [
+                "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload".into(),
+                "/srv/fabric".into(),
+                "100,200,0".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        let end_gold_mode =
+            super::M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                position: (100, 200, 0),
+            };
+        assert!(matches!(
+            end_gold_reload,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery {
+                    position: (100, 200, 0),
+                },
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+        assert!(!super::m3_installed_profile_uses_online_auth(end_gold_mode));
+        assert!(!super::m3_installed_profile_java_online_mode(end_gold_mode));
+        assert!(super::m3_installed_profile_offline_auth(end_gold_mode, Some("1")).unwrap());
+        assert!(
+            super::m3_installed_profile_requires_durable_player_action_startup_recovery(
+                end_gold_mode
+            )
+        );
+        assert!(validate_m3_test_probe_environment(
+            end_gold_mode,
+            [(
+                "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION".to_string(),
+                "minecraft:the_end".to_string(),
+            )]
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(end_gold_mode, []).is_err());
+        assert!(validate_m3_test_probe_environment(
+            end_gold_mode,
+            [(
+                "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION".to_string(),
+                "minecraft:the_nether".to_string(),
+            )]
+        )
+        .is_err());
 
         let sequential_recovery_reload = parse_runtime_command(
             [

@@ -72,9 +72,14 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
             fail("completed-write-crash-probe-not-on-server-thread");
             return true;
         }
-        ServerWorld world = server.getOverworld();
-        BlockPos commitPosition = M3WorldCommitPersistentState.pendingCommitPosition(server);
-        if (world == null || commitPosition == null || !world.isChunkLoaded(commitPosition)) {
+        M3WorldCommitPersistentState.Snapshot pending =
+                M3WorldCommitPersistentState.pendingCommitSnapshot(server);
+        if (pending == null) {
+            return false;
+        }
+        ServerWorld world = M3WorldDimension.resolve(server, pending.dimension());
+        BlockPos commitPosition = new BlockPos(pending.x(), pending.y(), pending.z());
+        if (world == null || !world.isChunkLoaded(commitPosition)) {
             return false;
         }
         ChunkPos chunkPos = new ChunkPos(commitPosition);
@@ -98,11 +103,31 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         if (!Boolean.getBoolean(PROPERTY)) {
             return;
         }
-        if (server == null || !server.isOnThread()
+        if (server == null || !server.isOnThread()) {
+            fail("completed-write-crash-probe-is-not-on-the-server-thread");
+            return;
+        }
+        M3WorldCommitPersistentState.Snapshot pending =
+                M3WorldCommitPersistentState.pendingCommitSnapshot(server);
+        if (pending == null
+                || !M3WorldDimension.matches(world, pending.dimension())
                 || !M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
             fail("completed-write-crash-probe-is-not-on-the-exact-pending-commit-chunk");
             return;
         }
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_CRASH_TARGET world_id=%s sequence=%d revision=%d "
+                        + "dimension=%s position=%d,%d,%d before=%s after=%s digest=%s%n",
+                pending.worldId(),
+                pending.sequence(),
+                pending.revision(),
+                pending.dimension(),
+                pending.x(),
+                pending.y(),
+                pending.z(),
+                pending.beforeBlockId(),
+                pending.afterBlockId(),
+                pending.digest());
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
                         + "region_file_force=true region_directory_force=true "
