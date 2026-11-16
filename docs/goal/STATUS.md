@@ -9,6 +9,12 @@ Local verification passed: Gradle **515/515** tests across 67 XML reports; Rust 
 
 Cleanup after the final source-bound integration removed 3,166 task Cargo files (Cargo reported **2.6 GiB**), cleaned the Gradle project build, removed the dedicated **526 MB** Gradle user cache, and removed task temporary/Python caches. The exact observer report was copied into retained evidence before deleting its generated cache copy. Build outputs and temporary files stayed on internal `/home/nico/dev`; retained task evidence is about 22 MiB. The M0–M12 Goal remains active. This slice does not claim M3 Exit, broad Fabric/Mixin/Create compatibility, power-loss recovery, performance, soak, release, or any phase exit.
 
+### M3 execution approach correction
+
+Treat the PR #395 End-Gold path as closed: do not repeat dimension-travel, callback, or restart variants unless an explicit remaining M3 Exit criterion requires them. Select each next implementation from a direct mapping between an unmet M3 Exit clause and its current production-code boundary, then keep the code change, focused regression, small source-bound real-server check, and evidence update in one reviewable vertical slice. Reuse exact-source logs already bound by hashes; supplementary telemetry is not promoted into a smoke pass condition. After two preparation stalls, switch to the smallest dedicated runner. Keep hosted Actions undispatched and run equivalent local gates.
+
+The next M3 code target is the gap between the opt-in Overworld `TIME` owner probe and a profile-pinned server tick path. Connect only that existing Rust-owned time domain to the actual Fabric tick admission path, keep `FULL_JAVA` as the ordinary default and all other domains/dimensions Java-owned, and prove the saved time and callback ordering across a normal restart before widening ownership. The End-Gold acceptance and M0–M12 architecture are unchanged.
+
 ---
 
 <a id="m3-travel-durable-sequential-actions-2026-11-16"></a>
