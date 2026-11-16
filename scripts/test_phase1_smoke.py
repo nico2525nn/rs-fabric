@@ -171,6 +171,58 @@ def chunk_login_frames(target_position, target_state):
 
 
 class Phase1ProbeHelpersTest(unittest.TestCase):
+    def test_default_login_smoke_tolerates_bounded_modded_dimension_respawn(self):
+        def protocol_string(value):
+            encoded = value.encode("utf-8")
+            return phase1.encode_varint(len(encoded)) + encoded
+
+        body = (
+            phase1.encode_varint(phase1.PLAYER_RESPAWN_S2C_PACKET_ID)
+            + protocol_string("modded:moon_type")
+            + protocol_string("modded:moon")
+            + b"\x00" * 15
+        )
+        frame = phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+        frames = valid_login_response_frames()
+        frames.insert(3, frame)
+
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def setsockopt(self, *_args):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        fake_socket = ScriptedSocket(b"".join(frames))
+        with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                username="ModdedRespawn",
+                require_fixed_spawn=False,
+            )
+
+        self.assertGreater(result["loginSuccessPackets"], 0)
+        self.assertEqual([], result["respawnDimensions"])
+
     def test_play_packet_id_three_is_not_confused_with_login_set_compression(self):
         class BytesSocket:
             def __init__(self, incoming):
@@ -2829,6 +2881,48 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             phase1.decode_varint(b"\xff\xff\xff\xff\x10")
         with self.assertRaisesRegex(ValueError, "non-canonical"):
             phase1.decode_varint(b"\x80\x00")
+
+    def test_player_respawn_decoder_reads_exact_protocol_763_dimension_identity(self):
+        def protocol_string(value):
+            encoded = value.encode("utf-8")
+            return phase1.encode_varint(len(encoded)) + encoded
+
+        payload = (
+            phase1.encode_varint(phase1.PLAYER_RESPAWN_S2C_PACKET_ID)
+            + protocol_string("minecraft:the_nether")
+            + protocol_string("minecraft:the_nether")
+            + b"\x00" * 15
+        )
+        self.assertEqual(
+            {
+                "dimensionType": "minecraft:the_nether",
+                "dimension": "minecraft:the_nether",
+            },
+            phase1.decode_player_respawn_dimension(payload),
+        )
+
+        with self.assertRaisesRegex(ValueError, "expected Protocol 763"):
+            phase1.decode_player_respawn_dimension(
+                phase1.encode_varint(60) + payload[len(phase1.encode_varint(65)) :]
+            )
+        with self.assertRaisesRegex(ValueError, "unsupported dimension identifier"):
+            phase1.decode_player_respawn_dimension(
+                phase1.encode_varint(65)
+                + protocol_string("minecraft:overworld")
+                + protocol_string("modded:moon")
+                + b"\x00" * 15
+            )
+        with self.assertRaisesRegex(ValueError, "unsupported dimension-type identifier"):
+            phase1.decode_player_respawn_dimension(
+                phase1.encode_varint(65)
+                + protocol_string("modded:dimension_type")
+                + protocol_string("minecraft:the_nether")
+                + b"\x00" * 15
+            )
+        with self.assertRaisesRegex(ValueError, "valid UTF-8"):
+            phase1.decode_protocol_string(b"\x01\xff")
+        with self.assertRaisesRegex(ValueError, "outside its enclosing packet bound"):
+            phase1.decode_protocol_string(phase1.encode_varint(513))
 
     def test_read_exact_rejects_unbounded_frame_size_before_receiving(self):
         class NoReadSocket:

@@ -25,6 +25,7 @@ MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 MAX_PENDING_AUTO_BLOCK_UPDATES = 16_384
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 CHUNK_DELTA_UPDATE_PACKET_ID = 67  # Pinned NetworkState.PLAY clientbound registry.
+PLAYER_RESPAWN_S2C_PACKET_ID = 65  # Minecraft 1.20.1 Yarn PlayerRespawnS2CPacket / Protocol 763.
 FRAGMENTATION_PROFILES = ("one-byte", "uneven")
 FRAGMENTATION_WRITE_DELAY_SECONDS = 0.001
 FRAGMENTATION_UNEVEN_WRITE_SIZES = (1, 2, 5, 3, 8, 1, 13)
@@ -94,6 +95,32 @@ def decode_varint(data, offset=0):
                 value -= 1 << 32
             return value, offset
     raise ValueError("VarInt too long")
+
+
+def decode_protocol_string(data, offset=0, *, maximum_bytes=512):
+    length, offset = decode_varint(data, offset)
+    if length < 0 or length > maximum_bytes or offset + length > len(data):
+        raise ValueError("Protocol string length is outside its enclosing packet bound")
+    try:
+        value = data[offset : offset + length].decode("utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        raise ValueError("Protocol string is not valid UTF-8") from error
+    return value, offset + length
+
+
+def decode_player_respawn_dimension(packet_body):
+    packet_id, offset = decode_varint(packet_body)
+    if packet_id != PLAYER_RESPAWN_S2C_PACKET_ID:
+        raise ValueError(f"expected Protocol 763 Player Respawn packet, got {packet_id}")
+    dimension_type, offset = decode_protocol_string(packet_body, offset)
+    dimension, offset = decode_protocol_string(packet_body, offset)
+    if dimension not in MINECRAFT_1_20_1_DIMENSION_BOUNDS:
+        raise ValueError(f"Player Respawn used an unsupported dimension identifier: {dimension!r}")
+    if dimension_type not in MINECRAFT_1_20_1_DIMENSION_BOUNDS:
+        raise ValueError(f"Player Respawn used an unsupported dimension-type identifier: {dimension_type!r}")
+    if offset + 8 > len(packet_body):
+        raise ValueError("Player Respawn packet is truncated before its world seed")
+    return {"dimensionType": dimension_type, "dimension": dimension}
 
 
 def decode_varlong(data, offset=0):
@@ -2563,6 +2590,7 @@ def verify_login_and_chunks(
     break_block_select_hotbar_slot=None,
     break_block_forward=False,
     player_action_dimension="minecraft:overworld",
+    expected_respawn_dimensions=None,
     allow_abrupt_disconnect=False,
     disconnect_after_stop_ms=None,
     allow_second_action_handoff_failure_disconnect=False,
@@ -2595,6 +2623,13 @@ def verify_login_and_chunks(
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
+    if expected_respawn_dimensions is not None and tuple(expected_respawn_dimensions) != (
+        "minecraft:the_nether",
+        "minecraft:the_end",
+    ):
+        raise ValueError(
+            "the installed M3 dimension-travel probe requires the exact Nether-then-End Respawn sequence"
+        )
     expect_block_update_from_spawn = expect_block_update == "auto"
     auto_expected_block_update = expect_block_update_from_spawn
     if expect_block_update_from_spawn:
@@ -2842,6 +2877,7 @@ def verify_login_and_chunks(
         second_break_block_position = None
         packets = []
         packet_counts = collections.Counter()
+        respawn_dimensions = []
         response_packet_count = 0
         settings_sent = False
         login_state_complete = False
@@ -2979,6 +3015,26 @@ def verify_login_and_chunks(
                     total_response_body_bytes,
                     max_response_packet_count,
                 )
+                if packet_id == PLAYER_RESPAWN_S2C_PACKET_ID and expected_respawn_dimensions is not None:
+                    respawn = decode_player_respawn_dimension(body)
+                    dimension = respawn["dimension"]
+                    index = len(respawn_dimensions)
+                    if (
+                        index >= len(expected_respawn_dimensions)
+                        or dimension != expected_respawn_dimensions[index]
+                    ):
+                        raise ValueError(
+                            "Protocol 763 Respawn dimension did not match the admitted travel sequence: "
+                            f"index={index} observed={dimension} expected="
+                            f"{expected_respawn_dimensions[index] if index < len(expected_respawn_dimensions) else 'none'}"
+                        )
+                    respawn_dimensions.append(dimension)
+                    print(
+                        "PLAYER_RESPAWN_DIMENSION_OBSERVED "
+                        f"index={len(respawn_dimensions) - 1} dimension={dimension} "
+                        f"dimension_type={respawn['dimensionType']}",
+                        flush=True,
+                    )
                 if expect_block_update_from_spawn:
                     for update in decode_block_updates(body):
                         if len(pending_auto_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
@@ -3212,6 +3268,10 @@ def verify_login_and_chunks(
                 and packet_counts[35]
                 and compression_ready
                 and keep_alive_responses
+                and (
+                    expected_respawn_dimensions is None
+                    or tuple(respawn_dimensions) == tuple(expected_respawn_dimensions)
+                )
                 and spawn_position is not None
                 and settings_sent
                 and (expect_block_update is None or block_updates)
@@ -3290,6 +3350,12 @@ def verify_login_and_chunks(
             assert compression_packets, "Set Compression missing"
             assert compressed_packets, "no compressed packet frame received"
         assert keep_alive_responses, "no Keep Alive response sent"
+        if expected_respawn_dimensions is not None:
+            assert tuple(respawn_dimensions) == tuple(expected_respawn_dimensions), (
+                "the exact Protocol 763 dimension-travel Respawn sequence was not received: "
+                f"observed={respawn_dimensions} expected={expected_respawn_dimensions} "
+                f"packet_counts={dict(packet_counts)}"
+            )
         assert settings_sent, "Client Information packet was not accepted for Game Join"
         if expect_block_update is not None:
             assert block_updates, (
@@ -3657,6 +3723,7 @@ def verify_login_and_chunks(
             "loginPluginRequests": login_plugin_requests,
             "compressedPackets": compressed_packets,
             "keepAliveResponses": keep_alive_responses,
+            "respawnDimensions": respawn_dimensions,
             "chunkDataPackets": len(chunk_coordinates),
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
@@ -3785,6 +3852,15 @@ def main():
         help=(
             "vanilla dimension used to decode M3 action targets and explicit Chunk Data state checks "
             "(default: Overworld)"
+        ),
+    )
+    parser.add_argument(
+        "--expect-respawn-dimensions",
+        choices=tuple(MINECRAFT_1_20_1_DIMENSION_BOUNDS),
+        nargs="+",
+        help=(
+            "require the exact Protocol 763 Player Respawn dimension sequence for the isolated "
+            "M3 Overworld-to-Nether-to-End session fixture"
         ),
     )
     parser.add_argument(
@@ -4071,6 +4147,13 @@ def main():
         break_block_position=break_block_position,
         expected_block_in_chunk=expected_block_in_chunk,
     )
+    if args.expect_respawn_dimensions is not None and args.expect_respawn_dimensions != [
+        "minecraft:the_nether",
+        "minecraft:the_end",
+    ]:
+        raise SystemExit(
+            "--expect-respawn-dimensions is restricted to minecraft:the_nether minecraft:the_end in that order"
+        )
     try:
         if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= 30.0:
             raise ValueError("hold-open duration must be between zero and 30 seconds")
@@ -4362,6 +4445,7 @@ def main():
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             break_block_forward=args.m3_break_block_forward,
             player_action_dimension=args.m3_player_action_dimension,
+            expected_respawn_dimensions=args.expect_respawn_dimensions,
             break_ready_file=args.m3_break_ready_file,
             break_release_file=args.m3_break_release_file,
             break_expect_disconnect_before_stop=args.m3_break_expect_disconnect_before_stop,

@@ -450,6 +450,7 @@ fn validate_m3_test_probe_environment(
     const CROSS_TARGET_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION";
     const PLAYER_ACTION_DIMENSION_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+    const PLAYER_DIMENSION_TRAVEL_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
     const PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
     const SAME_CELL_JAVA_FALLBACK_ENVIRONMENT: &str =
@@ -580,6 +581,16 @@ fn validate_m3_test_probe_environment(
             }
             return Err(format!(
                 "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} is restricted to the durable sequential action and recovery profiles and the vanilla Nether or End"
+            ));
+        }
+        if name == PLAYER_DIMENSION_TRAVEL_ENVIRONMENT {
+            if mode == M3InstalledPlayerSessionMode::TransportOnly
+                && value == "overworld-nether-end"
+            {
+                continue;
+            }
+            return Err(format!(
+                "{PLAYER_DIMENSION_TRAVEL_ENVIRONMENT} is restricted to the transport-only Overworld-to-Nether-to-End fixture"
             ));
         }
         if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
@@ -4217,6 +4228,37 @@ mod tests {
             [(CROSS_TARGET.to_string(), "1".to_string())]
         )
         .is_err());
+    }
+
+    #[test]
+    fn installed_m3_dimension_travel_probe_is_transport_only_and_exact() {
+        const DIMENSION_TRAVEL: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
+        let exact = [(
+            DIMENSION_TRAVEL.to_string(),
+            "overworld-nether-end".to_string(),
+        )];
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::TransportOnly,
+            exact.clone(),
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+            exact.clone(),
+        )
+        .is_err());
+        for value in [
+            "overworld-end-nether",
+            "minecraft:overworld,minecraft:the_nether,minecraft:the_end,",
+            "overworld-nether",
+            "modded-dimension",
+        ] {
+            assert!(validate_m3_test_probe_environment(
+                M3InstalledPlayerSessionMode::TransportOnly,
+                [(DIMENSION_TRAVEL.to_string(), value.to_string())],
+            )
+            .is_err());
+        }
     }
 
     #[test]
