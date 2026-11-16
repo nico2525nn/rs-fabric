@@ -20,6 +20,8 @@ WORLD_READY = "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
 TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY "
 ACTION_PREPARED = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
 TRAVEL_COMPLETE = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
+CALLBACK_AUTHORIZED = "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED "
+FABRIC_MUTATION = "RS_FABRIC_M3_FABRIC_MOD_MUTATION "
 STAGED = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "
 REGION_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
 CRASH_TARGET = "RS_FABRIC_M3_REGION_WRITE_CRASH_TARGET "
@@ -60,28 +62,81 @@ def marker_fields(log, marker, description):
     return fields
 
 
+def callback_authorization_fields(log):
+    marker = CALLBACK_AUTHORIZED
+    description = "Rust-authorized Fabric callback write"
+    body = marker_line(log, marker, description).partition(marker)[2]
+    fields = {}
+    state_ids = []
+    for token in body.split():
+        key, separator, value = token.partition("=")
+        if not separator:
+            raise ValueError(f"malformed {description} marker field: {token}")
+        if key == "state_id":
+            state_ids.append(value)
+        elif key in fields:
+            raise ValueError(f"duplicate {description} marker field: {key}")
+        else:
+            fields[key] = value
+    if len(state_ids) != 2:
+        raise ValueError(f"expected before and after state IDs in {description} marker")
+    fields["before_state_id"], fields["after_state_id"] = state_ids
+    return fields
+
+
 def verify_crash_cut(log):
-    travel = marker_line(log, TRAVEL_COMPLETE, "Overworld-to-Nether-to-End travel")
+    travel = marker_fields(log, TRAVEL_COMPLETE, "Overworld-to-Nether-to-End travel")
     if not all(
-        value in travel
-        for value in (
-            "dimensions=minecraft:overworld,minecraft:the_nether,minecraft:the_end",
-            "same_player_object=true",
-            "same_network_handler=true",
-            "same_rust_generation=true",
+        travel.get(key) == value
+        for key, value in (
+            ("dimensions", "minecraft:overworld,minecraft:the_nether,minecraft:the_end"),
+            ("same_player_object", "true"),
+            ("same_network_handler", "true"),
+            ("same_rust_generation", "true"),
         )
     ):
         raise ValueError("the same live Rust player session did not reach the End")
 
+    authorized = callback_authorization_fields(log)
+    mutation_line = marker_line(log, FABRIC_MUTATION, "Fabric player-break callback mutation")
+    mutation = marker_fields(log, FABRIC_MUTATION, "Fabric player-break callback mutation")
     staged = marker_fields(log, STAGED, "staged End callback receipt")
     completed = marker_fields(log, REGION_COMPLETED, "forced End region write")
     target = marker_fields(log, CRASH_TARGET, "End crash target")
     halt = marker_fields(log, CRASH_HALT, "post-force crash halt")
     position = ",".join(map(str, POSITION))
+    fabric_position = f"class_2338{{x={POSITION[0]}, y={POSITION[1]}, z={POSITION[2]}}}"
     if (
-        staged.get("dimension") != "minecraft:the_end"
+        authorized.get("sequence") != staged.get("sequence")
+        or authorized.get("world_id") != target.get("world_id")
+        or authorized.get("dimension") != "minecraft:the_end"
+        or authorized.get("position") != position
+        or authorized.get("callback") != "rsfabric:player-block-break-after"
+        or authorized.get("before") != "minecraft:air"
+        or authorized.get("before_state_id") != "0"
+        or authorized.get("after") != "minecraft:gold_block"
+        or authorized.get("after_state_id") != str(GOLD_STATE_ID)
+        or authorized.get("one_shot") != "true"
+        or mutation.get("event") != "PlayerBlockBreakEvents.AFTER"
+        or mutation.get("generation") != travel.get("generation")
+        or mutation.get("uuid") != travel.get("player_uuid")
+        or mutation.get("dimension") != "minecraft:the_end"
+        or fabric_position not in mutation_line
+        or mutation.get("from") != "minecraft:glass"
+        or mutation.get("from_state_id") != "519"
+        or mutation.get("to") != "minecraft:gold_block"
+        or mutation.get("to_state_id") != str(GOLD_STATE_ID)
+        or mutation.get("exact_player") != "true"
+        or mutation.get("exact_world") != "true"
+        or mutation.get("server_thread") != "true"
+        or mutation.get("callback_block_entity") != "none"
+        or staged.get("rust_accepted") != "true"
+        or staged.get("dimension") != "minecraft:the_end"
         or staged.get("position") != position
+        or staged.get("before") != "minecraft:glass"
+        or staged.get("before_state_id") != "519"
         or staged.get("after") != "minecraft:gold_block"
+        or staged.get("after_state_id") != str(GOLD_STATE_ID)
         or staged.get("revision") != "1"
         or staged.get("durable") != "false"
         or target.get("dimension") != "minecraft:the_end"
@@ -101,6 +156,9 @@ def verify_crash_cut(log):
     ordered = [
         log.index(marker_line(log, marker, description))
         for marker, description in (
+            (TRAVEL_COMPLETE, "Overworld-to-Nether-to-End travel"),
+            (CALLBACK_AUTHORIZED, "Rust-authorized Fabric callback write"),
+            (FABRIC_MUTATION, "Fabric player-break callback mutation"),
             (STAGED, "staged End callback receipt"),
             (REGION_COMPLETED, "forced End region write"),
             (CRASH_TARGET, "End crash target"),
@@ -376,6 +434,8 @@ def main():
             "block": "minecraft:gold_block",
             "protocol": 763,
             "stateId": GOLD_STATE_ID,
+            "rustCallbackWriteAuthorized": True,
+            "fabricCallbackMutationObserved": True,
             "forcedRegionCrashThenRestart": True,
             "endGoldObservedAfterRestart": True,
             "playerDimensionAfterRestart": dimension,
