@@ -1245,6 +1245,160 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             output.getvalue(),
         )
 
+    def test_dimension_travel_discards_old_dimension_targets_before_sequential_action(self):
+        spawn = (0.5, 64.0, 0.5)
+        overworld_target = (0, 65, 2)
+        nether_target = (0, 65, 3)
+        end_target = (0, 65, 4)
+        end_second_target = (0, 65, 5)
+
+        def protocol_string(value):
+            encoded = value.encode("utf-8")
+            return phase1.encode_varint(len(encoded)) + encoded
+
+        def compressed_packet(packet_id, payload=b""):
+            body = phase1.encode_varint(packet_id) + payload
+            return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+
+        def respawn(dimension):
+            return compressed_packet(
+                phase1.PLAYER_RESPAWN_S2C_PACKET_ID,
+                protocol_string(dimension) + protocol_string(dimension) + b"\x00" * 15,
+            )
+
+        def player_position(teleport_id):
+            payload = (
+                struct.pack(">dddffB", *spawn, 0.0, 0.0, 0)
+                + phase1.encode_varint(teleport_id)
+            )
+            return compressed_packet(60, payload)
+
+        def block_update(position, state_id):
+            return compressed_packet(
+                phase1.BLOCK_UPDATE_PACKET_ID,
+                phase1.encoded_block_position(position) + phase1.encode_varint(state_id),
+            )
+
+        def compressed_end_chunk(position, state_id):
+            chunk_body = test_chunk_packet(
+                position,
+                state_id,
+                "indirect",
+                dimension="minecraft:the_end",
+            )
+            return phase1.packet(
+                phase1.encode_varint(len(chunk_body)) + zlib.compress(chunk_body)
+            )
+
+        base_frames = valid_login_response_frames()
+        end_chunk_coordinates = phase1.expected_chunks_around(spawn)
+        end_target_chunk = (end_target[0] // 16, end_target[2] // 16)
+        end_chunks = [
+            compressed_end_chunk(
+                end_target if coordinates == end_target_chunk else (coordinates[0] * 16, 65, coordinates[1] * 16),
+                519 if coordinates == end_target_chunk else 0,
+            )
+            for coordinates in end_chunk_coordinates
+        ]
+        frames = base_frames[:3] + [
+            player_position(1),
+            block_update(overworld_target, 519),
+            block_update((0, 65, 3), 519),
+            respawn("minecraft:the_nether"),
+            player_position(2),
+            block_update(nether_target, 519),
+            block_update((0, 65, 4), 519),
+            respawn("minecraft:the_end"),
+            player_position(3),
+            *end_chunks,
+            block_update(end_target, 519),
+            block_update(end_second_target, 519),
+            base_frames[-1],
+        ]
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(b"".join(frames))
+        fake_socket.sent = []
+
+        def recv(count):
+            data = bytes(fake_socket.incoming[:count])
+            del fake_socket.incoming[:count]
+            return data
+
+        fake_socket.recv.side_effect = recv
+        fake_socket.settimeout = mock.Mock()
+        fake_socket.sendall.side_effect = lambda data: fake_socket.sent.append(data)
+        actions = []
+
+        def capture_action(
+            _sock,
+            position,
+            _spawn_position,
+            expected_initial_state_id,
+            _timeout,
+            _compression_enabled,
+            _compression_threshold,
+            _max_response_packet_count,
+            initial_block_updates,
+            **_kwargs,
+        ):
+            actions.append(
+                {
+                    "position": position,
+                    "initialStateId": expected_initial_state_id,
+                    "initialBlockUpdates": initial_block_updates,
+                }
+            )
+            return {
+                "position": list(position),
+                "initialStateId": expected_initial_state_id,
+                "finalStateId": 0,
+                "packetsObserved": 3,
+                "additionalBlockUpdates": [
+                    {
+                        "position": list(end_second_target),
+                        "updates": [
+                            {
+                                "packetId": phase1.BLOCK_UPDATE_PACKET_ID,
+                                "position": end_second_target,
+                                "stateId": 519,
+                            }
+                        ],
+                    }
+                ],
+            }
+
+        output = io.StringIO()
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket),
+            mock.patch.object(phase1, "perform_m3_player_block_break", side_effect=capture_action),
+            redirect_stdout(output),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expected_respawn_dimensions=["minecraft:the_nether", "minecraft:the_end"],
+                player_action_dimension="minecraft:the_end",
+                break_block_position="auto",
+                break_block_state_id="auto",
+                break_second_block=True,
+            )
+
+        self.assertEqual(
+            ["minecraft:the_nether", "minecraft:the_end"],
+            result["respawnDimensions"],
+        )
+        self.assertEqual([end_target, end_second_target], [action["position"] for action in actions])
+        self.assertEqual([519, 519], [action["initialStateId"] for action in actions])
+        self.assertEqual(
+            1,
+            output.getvalue().count("M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "),
+            "stale Overworld and Nether targets must never be selected for the End action",
+        )
+
     def test_single_auto_break_uses_nearest_non_air_server_update_on_view_ray(self):
         spawn = (0.5, 64.0, 0.5)
         target = (0, 65, 3)
