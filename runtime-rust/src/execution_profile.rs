@@ -4589,7 +4589,7 @@ mod tests {
             Some(libc::ECHILD),
             "spawned child was not reaped by the supervisor"
         );
-        let reacquired = WorldAuthorityLease::acquire(&world_root)
+        let reacquired = acquire_world_authority_after_child_reap(&world_root)
             .expect("reader attachment failure released authority after the child was reaped");
         drop(reacquired);
     }
@@ -4703,7 +4703,7 @@ mod tests {
             "unwind cleanup did not reap the child"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root)
+        let reacquired = acquire_world_authority_after_child_reap(&world_root)
             .expect("world authority should release only after unwind cleanup reaps the child");
         drop(reacquired);
     }
@@ -4784,7 +4784,7 @@ mod tests {
             "readiness failure did not reap the child"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root).expect(
+        let reacquired = acquire_world_authority_after_child_reap(&world_root).expect(
             "the lease should release only after the child is gracefully stopped and reaped",
         );
         drop(reacquired);
