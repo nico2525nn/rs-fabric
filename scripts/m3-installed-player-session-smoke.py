@@ -10754,6 +10754,7 @@ def verify_m3_world_domain_ownership(
     label,
     interrupted_action_failure=False,
     active_player_dimension="minecraft:overworld",
+    dimension_travel_activity=None,
 ):
     """Correlate the configured Rust/Java time owner with the emitted per-domain map."""
     ready_rows = _marker_lines(
@@ -10778,6 +10779,32 @@ def verify_m3_world_domain_ownership(
         "minecraft:the_end": (0, 2047),
         "minecraft:the_nether": (0, 2047),
     }
+    if dimension_travel_activity is not None:
+        if (
+            not isinstance(dimension_travel_activity, dict)
+            or set(dimension_travel_activity) != {"sampledTicks", "activityRanges"}
+            or not isinstance(dimension_travel_activity["sampledTicks"], int)
+            or isinstance(dimension_travel_activity["sampledTicks"], bool)
+            or not isinstance(dimension_travel_activity["activityRanges"], dict)
+            or set(dimension_travel_activity["activityRanges"]) != set(expected_owners)
+        ):
+            raise RuntimeError(f"{label} dimension-travel world-activity evidence is malformed")
+        for dimension, ranges in dimension_travel_activity["activityRanges"].items():
+            if not isinstance(ranges, list):
+                raise RuntimeError(f"{label} {dimension} activity intervals are malformed")
+            previous_end = 0
+            for interval in ranges:
+                if (
+                    not isinstance(interval, list)
+                    or len(interval) != 2
+                    or any(not isinstance(tick, int) or isinstance(tick, bool) for tick in interval)
+                    or interval[0] < 1
+                    or interval[1] < interval[0]
+                    or interval[1] > dimension_travel_activity["sampledTicks"]
+                    or interval[0] <= previous_end
+                ):
+                    raise RuntimeError(f"{label} {dimension} activity intervals are invalid")
+                previous_end = interval[1]
     if active_player_dimension not in expected_owners:
         raise RuntimeError(f"{label} has an unsupported active player dimension")
     if ready is None:
@@ -10939,12 +10966,32 @@ def verify_m3_world_domain_ownership(
         "block_entities",
         "entity_management",
     )
-    # Pinned vanilla 1.20.1 skips entity and block-entity calls in dimensions without an active
-    # player after 300 idle ticks.
+    # Vanilla runs entity domains for 300 consecutive idle ticks. The dimension-travel probe
+    # records the exact player/forced-chunk activity intervals used to reset that counter.
+    def expected_entity_domain_calls(activity_ranges):
+        sampled_ticks = dimension_travel_activity["sampledTicks"]
+        next_tick = 1
+        calls = 0
+        for start_tick, end_tick in activity_ranges:
+            calls += min(start_tick - next_tick, 300)
+            calls += end_tick - start_tick + 1
+            next_tick = end_tick + 1
+        if next_tick <= sampled_ticks:
+            calls += min(sampled_ticks - next_tick + 1, 300)
+        return calls
+
     expected_domain_counts = {
         f"{dimension}/{domain_name}": (
-            min(expected_ticks, 300)
-            if dimension != active_player_dimension and domain_name in {"entities", "block_entities"}
+            (
+                expected_entity_domain_calls(dimension_travel_activity["activityRanges"][dimension])
+                if dimension_travel_activity is not None
+                else (
+                    min(expected_ticks, 300)
+                    if dimension != active_player_dimension
+                    else expected_ticks
+                )
+            )
+            if domain_name in {"entities", "block_entities"}
             else expected_ticks
         )
         for dimension in dimensions
@@ -10970,6 +11017,10 @@ def verify_m3_world_domain_ownership(
         or int(summary.group(3)) != expected_ticks
         or fallback != expected_fallback
         or parsed_owners != expected_owners
+        or (
+            dimension_travel_activity is not None
+            and dimension_travel_activity["sampledTicks"] != expected_ticks
+        )
         or domain is None
         or int(domain.group(1)) != expected_ticks
         or int(domain.group(2)) != expected_ticks * len(dimensions)
@@ -10986,7 +11037,7 @@ def verify_m3_world_domain_ownership(
         raise RuntimeError(
             f"{label} Rust World Time owner map, Java fallback, or per-dimension domain counts diverged"
         )
-    return {
+    result = {
         "worldAuthority": "java-per-domain",
         "worldTimeAuthority": "rust-overworld-java-other-dimensions",
         "ticks": expected_ticks,
@@ -10995,6 +11046,9 @@ def verify_m3_world_domain_ownership(
         "otherDimensionsUseJavaTimeFallback": True,
         "markerBlockWrites": 0,
     }
+    if dimension_travel_activity is not None:
+        result["dimensionTravelActivity"] = dimension_travel_activity
+    return result
 
 
 def verify_clean_m3_session(output, client_output, *, label, properties_sha256, java_port):
@@ -11678,6 +11732,71 @@ def verify_m3_dimension_travel_session(
             f"grants={grants} acks={acknowledgements} tick_summaries={tick_summaries} "
             f"retired={retired_counts} complete={complete_counts}"
         )
+    activity_rows = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_WORLD_ACTIVITY "
+    )
+    activity_match = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_WORLD_ACTIVITY sampled_ticks=(\d+) dimensions=3 "
+        r"activity_ranges=([^ ]+)",
+        activity_rows[0] if len(activity_rows) == 1 else "",
+    )
+    if activity_match is None or int(activity_match.group(1)) != grants:
+        raise RuntimeError(
+            "M3 dimension travel lacks one exact per-tick ServerWorld idle-timeout activity trace"
+        )
+
+    def parse_activity_ranges(encoded):
+        values = {}
+        for item in encoded.split("|"):
+            dimension, equals, encoded_ranges = item.partition("=")
+            if not equals or not dimension or dimension in values or not encoded_ranges:
+                raise RuntimeError("M3 dimension travel has malformed activity intervals")
+            if encoded_ranges == "none":
+                values[dimension] = []
+                continue
+            intervals = []
+            for encoded_interval in encoded_ranges.split(","):
+                interval_match = re.fullmatch(r"(\d+)-(\d+)", encoded_interval)
+                if interval_match is None:
+                    raise RuntimeError("M3 dimension travel has malformed activity intervals")
+                intervals.append([int(interval_match.group(1)), int(interval_match.group(2))])
+            values[dimension] = intervals
+        return values
+
+    activity_ranges = parse_activity_ranges(activity_match.group(2))
+    if set(activity_ranges) != set(expected_dimensions):
+        raise RuntimeError("M3 dimension travel activity trace does not cover exactly its three dimensions")
+    if any(
+        not isinstance(interval, list)
+        or len(interval) != 2
+        or interval[0] < 1
+        or interval[1] < interval[0]
+        or interval[1] > grants
+        or (index and interval[0] <= activity_ranges[dimension][index - 1][1])
+        for dimension in expected_dimensions
+        for index, interval in enumerate(activity_ranges[dimension])
+    ):
+        raise RuntimeError("M3 dimension travel activity trace has an invalid idle-timeout interval")
+    first_active_ticks = {
+        dimension: activity_ranges[dimension][0][0] if activity_ranges[dimension] else 0
+        for dimension in expected_dimensions
+    }
+    last_active_ticks = {
+        dimension: activity_ranges[dimension][-1][1] if activity_ranges[dimension] else 0
+        for dimension in expected_dimensions
+    }
+    if (
+        first_active_ticks[expected_dimensions[0]] > parsed_steps[0]["tickSequence"]
+        or last_active_ticks[expected_dimensions[0]] < parsed_steps[1]["tickSequence"]
+        or first_active_ticks[expected_dimensions[1]] > parsed_steps[1]["tickSequence"] + 1
+        or last_active_ticks[expected_dimensions[1]] < parsed_steps[2]["tickSequence"]
+        or first_active_ticks[expected_dimensions[2]] > parsed_steps[2]["tickSequence"] + 1
+    ):
+        raise RuntimeError("M3 dimension travel activity trace is not aligned with its exact transitions")
+    dimension_travel_activity = {
+        "sampledTicks": grants,
+        "activityRanges": activity_ranges,
+    }
     if any(
         marker in runtime_output
         for marker in (
@@ -11778,6 +11897,7 @@ def verify_m3_dimension_travel_session(
         "sameNetworkHandler": True,
         "javaPlayerCountAtClose": int(closed_player_count),
         "javaPlayerRemovalReplayedAfterClose": closed_player_count == "1",
+        "worldActivity": dimension_travel_activity,
         "protocol763Respawns": expected_respawns,
         "rustTickGrants": grants,
         "javaTickAcks": acknowledgements,
@@ -17401,6 +17521,11 @@ def main():
                 output,
                 label="installed runtime",
                 active_player_dimension=player_action_dimension,
+                dimension_travel_activity=(
+                    dimension_travel_evidence["worldActivity"]
+                    if dimension_travel_evidence is not None
+                    else None
+                ),
             )
         if (
             not offline_durable_receipt_failure_profile
