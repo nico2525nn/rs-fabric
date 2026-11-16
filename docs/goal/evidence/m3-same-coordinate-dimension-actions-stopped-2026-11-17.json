@@ -39,10 +39,23 @@
   },
   "localVerification": {
     "rustFormat": "passed",
-    "rustJvmCallback": "445 library passed, 1 pre-existing ignored; 57 binary passed; 1 integration passed; 1 doctest passed",
-    "focusedPython": "11/11 passed",
-    "gradle": "53 actionable tasks succeeded; 519 JUnit tests in 69 reports; 0 failures, errors, or skips",
+    "rustJvmCallback": "Command output recorded 445 library passed, 1 pre-existing ignored; 57 binary passed; 1 integration passed; 1 doctest passed. Raw test stdout was not retained and the totals are not independently auditable from preserved artifacts.",
+    "focusedPython": "Command output recorded 11/11 passed. Raw test stdout was not retained and the total is not independently auditable from preserved artifacts.",
+    "gradle": "Command output and then-present XML reports recorded 53 actionable tasks and 519 tests in 69 reports with 0 failures, errors, or skips. Test tasks were UP-TO-DATE in the final invocation. JUnit XML was not retained and the total is not independently auditable from preserved artifacts.",
     "diffCheck": "passed"
+  },
+  "testArtifactRetention": {
+    "retained": [
+      "Gradle build log",
+      "Cargo build log",
+      "runtime startup log"
+    ],
+    "notRetained": [
+      "Gradle JUnit XML reports",
+      "Cargo test stdout",
+      "focused Python test stdout"
+    ],
+    "limitation": "Test totals are historical command-output records and cannot be independently audited from the retained files."
   },
   "hostedActions": {
     "runs": 0,

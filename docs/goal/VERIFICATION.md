@@ -5,14 +5,14 @@ Private [PR #402](https://github.com/nico2525nn/rs-fabric/pull/402) was closed w
 
 | Gate | Result |
 |---|---|
-| Rust formatting and `cargo test --locked --offline --features jvm-callback -p rs-fabric-runtime` | Passed: 445 library tests, 1 pre-existing ignored; 57 binary tests; 1 integration test; 1 doctest. |
-| Focused Python tests | 11/11 passed. |
-| Gradle `test remapJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent` | 53 actionable tasks succeeded; 519 tests in 69 JUnit XML reports, zero failures/errors/skips. Existing Gradle test outputs were up-to-date in this invocation. |
+| Rust formatting and `cargo test --locked --offline --features jvm-callback -p rs-fabric-runtime` | The command output recorded a pass: 445 library tests, 1 pre-existing ignored; 57 binary tests; 1 integration test; 1 doctest. Rust test stdout was not retained, so these totals are not independently auditable from the preserved files. |
+| Focused Python tests | The command output recorded 11/11 passing. Python stdout was not retained, so this total is not independently auditable from the preserved files. |
+| Gradle `test remapJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent` | The command output and then-present XML reports recorded 519 tests in 69 reports, zero failures/errors/skips; 53 actionable tasks succeeded. Existing Gradle test tasks were up-to-date in the final invocation. The JUnit XML was removed with the task worktree, so the total is not independently auditable from the preserved files. |
 | Exact-head server start | **Failed closed before server readiness.** The generated Frontend JAR hash `d1492ac350ea6da81b735785320e33550f1438f70206200b9a93c98bc3070018` did not match the Rust M3 pre-bind pin `04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3`. The Protocol 763 client was not started, no player connected, and no world mutation or restart was attempted. |
 | Hosted Actions | No run. The source commit used `[skip ci]`; local results are not represented as hosted checks. |
 | Cleanup | The generated fixture was removed. The task cache was 4.2 GB and was removed after three small logs were retained. No Prism/Minecraft GUI or audio client was launched. |
 
-The initial offline build preparation used a newly created empty Gradle home and could not resolve dependencies; retrying with the existing `/home/nico/.gradle` cache succeeded. The subsequent exact-head startup exposed the artifact pin mismatch. No further setup or retry was made. PR #402 remains closed and unmerged; this result proves no new product behavior and does not replace PR #401.
+The initial offline build preparation used a newly created empty Gradle home and could not resolve dependencies; retrying with the existing `/home/nico/.gradle` cache succeeded. The subsequent exact-head startup exposed the artifact pin mismatch. No further setup or retry was made. During cleanup, only the Gradle build log, Cargo build log, and runtime startup log were retained; the Gradle JUnit XML and Cargo/Python test stdout were removed with generated build output. The counts above are console-recorded historical results, not archived test evidence. PR #402 remains closed and unmerged; this result proves no new product behavior and does not replace PR #401.
 
 Reproduction command for the stopped attempt:
 
