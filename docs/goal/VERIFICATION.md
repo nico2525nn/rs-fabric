@@ -1,3 +1,35 @@
+<a id="m3-same-coordinate-dimension-actions-stopped-2026-11-17"></a>
+## M3 same-coordinate dimension-action follow-up stopped before server readiness — 2026-11-17
+
+Private [PR #402](https://github.com/nico2525nn/rs-fabric/pull/402) was closed without merge. Its source commit `a077bc7ffdcf4602a1d24b1339e8a4cee671b66b` / tree `35a72de36a6a87f3927fcce0ad81b6d4a9bfb95a` was based on merged PR #401 commit `bfcfd45a6082afa263f47030a4e00c20abedf342`. `PLAN.md` did not change. The experiment attempted to exercise two durable actions at the same coordinates in Nether and End, then verify checkpoint recovery. This extra acceptance was stopped after two preparation failures in accordance with the bounded-preparation rule; it is not needed to claim the already-merged PR #401 route + End Gold restart acceptance.
+
+| Gate | Result |
+|---|---|
+| Rust formatting and `cargo test --locked --offline --features jvm-callback -p rs-fabric-runtime` | The command output recorded a pass: 445 library tests, 1 pre-existing ignored; 57 binary tests; 1 integration test; 1 doctest. Rust test stdout was not retained, so these totals are not independently auditable from the preserved files. |
+| Focused Python tests | The command output recorded 11/11 passing. Python stdout was not retained, so this total is not independently auditable from the preserved files. |
+| Gradle `test remapJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent` | The command output and then-present XML reports recorded 519 tests in 69 reports, zero failures/errors/skips; 53 actionable tasks succeeded. Existing Gradle test tasks were up-to-date in the final invocation. The JUnit XML was removed with the task worktree, so the total is not independently auditable from the preserved files. |
+| Exact-head server start | **Failed closed before server readiness.** The generated Frontend JAR hash `d1492ac350ea6da81b735785320e33550f1438f70206200b9a93c98bc3070018` did not match the Rust M3 pre-bind pin `04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3`. The Protocol 763 client was not started, no player connected, and no world mutation or restart was attempted. |
+| Hosted Actions | No run. The source commit used `[skip ci]`; local results are not represented as hosted checks. |
+| Cleanup | The generated fixture was removed. The task cache was 4.2 GB and was removed after three small logs were retained. No Prism/Minecraft GUI or audio client was launched. |
+
+The initial offline build preparation used a newly created empty Gradle home and could not resolve dependencies; retrying with the existing `/home/nico/.gradle` cache succeeded. The subsequent exact-head startup exposed the artifact pin mismatch. No further setup or retry was made. During cleanup, only the Gradle build log, Cargo build log, and runtime startup log were retained; the Gradle JUnit XML and Cargo/Python test stdout were removed with generated build output. The counts above are console-recorded historical results, not archived test evidence. PR #402 remains closed and unmerged; this result proves no new product behavior and does not replace PR #401.
+
+Reproduction command for the stopped attempt:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR \
+  -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE \
+  PYTHONDONTWRITEBYTECODE=1 python3 -B \
+  scripts/m3-same-coordinate-dimension-actions-smoke.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture
+```
+
+The bounded retained logs are under `/home/nico/dev/rs-fabric-cache/m3-dimension-action-pivot-2026-11-17/`: `gradle.log` SHA-256 `9cc8c3af2da6139fa12c9a32dde41fcd0716502f3aca947819c098107d18b975`, `cargo-build.log` SHA-256 `299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887`, and `action-runtime.log` SHA-256 `c7de07ceebef9cca2e17f0c59b6e274ac0d726b276e5a5aa788f467912ae5d31`. Structured result: [attempt manifest](evidence/m3-same-coordinate-dimension-actions-stopped-2026-11-17.json).
+
+The requested minimal callback-route plus End Gold-after-restart result remains proven by merged [PR #401](https://github.com/nico2525nn/rs-fabric/pull/401); this stopped experiment does not close M3 Exit or any M0–M12 phase.
+
+---
+
 <a id="m3-focused-end-gold-restart-check-2026-11-17"></a>
 ## M3 focused End Gold restart check — private PR #401 — 2026-11-17
 
@@ -5,7 +37,7 @@
 
 The new standalone `scripts/m3-end-gold-restart-check.py` invokes the existing installed-server region-crash/restart harness without editing or extending it. The outer verifier accepts only the live Rust-authorized Fabric callback path and the Protocol 763 End Gold read after restart; it does not add WAL promotion or cross-dimension persistence requirements. It also computes and records SHA-256 for the bounded report, and verifies the evidence path and clean source identity. No runtime or frontend production code changed; `PLAN.md` remains the architecture source and its hash is unchanged. The M0–M12 Goal and M3 Exit remain active.
 
-The script and its focused verifier tests are on dedicated branch `goal/m3-live-dimension-key-actions`, pushed to the private repository, and opened as Draft [PR #401](https://github.com/nico2525nn/rs-fabric/pull/401). Implementation commit `09242d9151540252eb5d04316a02e542745a69a8` / tree `f373a3f1554af1215b029dd349cfcce50acac972` passed the local installed-server run. The first independent review of prior head `3062f900ee25ccb7f6ec941b89f483ef12006561` scored 5/10 with one P2: the wrapper indirectly required WAL and other-dimension checks beyond the requested acceptance. The wrapper was changed to use `m3-end-callback-region-crash-recovery-smoke.py`; focused tests and the full local runtime run then passed on the updated implementation commit. Review of head `8dae04f1ad02509001bd0eb009be2d294d60fe19` scored 7/10 and found one P3 wording mismatch about hash comparison. The wording now states that the CLI computes and records SHA-256 for its bounded report. This follow-up changes only progress/evidence documentation. The corrected PR description now accurately says the runner and tests share one implementation commit, with evidence docs in separate commits. Independent strict review of implementation/evidence head `b7c604014e12c6a7510de92df89ca29f1daa7da4` scored 9/10 with zero actionable P0–P3 findings. The documentation-only review record is pending its own exact-head review.
+The script and its focused verifier tests are on dedicated branch `goal/m3-live-dimension-key-actions`, pushed to the private repository, and initially opened as Draft [PR #401](https://github.com/nico2525nn/rs-fabric/pull/401). Implementation commit `09242d9151540252eb5d04316a02e542745a69a8` / tree `f373a3f1554af1215b029dd349cfcce50acac972` passed the local installed-server run. The first independent review of prior head `3062f900ee25ccb7f6ec941b89f483ef12006561` scored 5/10 with one P2: the wrapper indirectly required WAL and other-dimension checks beyond the requested acceptance. The wrapper was changed to use `m3-end-callback-region-crash-recovery-smoke.py`; focused tests and the full local runtime run then passed on the updated implementation commit. Review of head `8dae04f1ad02509001bd0eb009be2d294d60fe19` scored 7/10 and found one P3 wording mismatch about hash comparison. The wording now states that the CLI computes and records SHA-256 for its bounded report. This follow-up changes only progress/evidence documentation. The corrected PR description now accurately says the runner and tests share one implementation commit, with evidence docs in separate commits. Independent strict review of implementation/evidence head `b7c604014e12c6a7510de92df89ca29f1daa7da4` scored 9/10 with zero actionable P0–P3 findings. The exact final documentation head `22afb528cedb9fa3695216fe35c875219e4eae31` later passed independent review at 9/10 with zero actionable findings and was squash-merged as `bfcfd45a6082afa263f47030a4e00c20abedf342` with the reviewed tree.
 
 ### Local verification
 
