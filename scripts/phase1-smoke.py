@@ -2695,11 +2695,10 @@ def verify_login_and_chunks(
     if break_ready_file is not None and (
         break_block_position is None
         or placement_action
-        or break_second_block
         or break_second_same_block
         or reject_duplicate_start
     ):
-        raise ValueError("M3 player-action barrier requires one isolated block-break action")
+        raise ValueError("M3 player-action barrier requires a block-break action without a same-cell fallback")
     if acknowledged_abort_handoff and (
         break_block_position is None
         or placement_action
@@ -2894,6 +2893,10 @@ def verify_login_and_chunks(
                 or action_target_position != "auto"
                 or spawn_position is None
                 or spawn_rotation is None
+                or (
+                    expected_respawn_dimensions is not None
+                    and tuple(respawn_dimensions) != tuple(expected_respawn_dimensions)
+                )
             ):
                 return False
             selected = select_m3_player_action_target_from_server_updates(
@@ -3029,6 +3032,20 @@ def verify_login_and_chunks(
                             f"{expected_respawn_dimensions[index] if index < len(expected_respawn_dimensions) else 'none'}"
                         )
                     respawn_dimensions.append(dimension)
+                    if auto_player_action_target:
+                        # Chunk and block observations are dimension-scoped. Drop the old
+                        # dimension's candidates and wait for the final Respawn plus its
+                        # authoritative position before selecting a target for a live action.
+                        spawn_position = None
+                        spawn_rotation = None
+                        action_target_position = "auto"
+                        if break_block_position is not None:
+                            break_block_position = "auto"
+                        second_break_block_position = None
+                        player_action_block_updates.clear()
+                        player_action_second_block_updates.clear()
+                        pending_player_action_observations.clear()
+                        pending_player_action_chunk_data_bytes = 0
                     print(
                         "PLAYER_RESPAWN_DIMENSION_OBSERVED "
                         f"index={len(respawn_dimensions) - 1} dimension={dimension} "
@@ -4205,7 +4222,6 @@ def main():
         )
     if args.m3_break_ready_file is not None and (
         break_block_position is None
-        or args.m3_break_second_block_forward
         or args.m3_break_same_block_after_java_update
         or args.m3_break_reject_duplicate_start
         or args.m3_break_allow_abrupt_disconnect
@@ -4214,7 +4230,7 @@ def main():
         or args.m3_break_fallback_second_action_allow_abrupt_disconnect
         or place_block_position is not None
     ):
-        raise SystemExit("M3 player-action barrier requires one isolated block-break action")
+        raise SystemExit("M3 player-action barrier requires a break without same-cell fallback or disconnect probes")
     if place_block_position is not None:
         if break_block_state_id is not None or break_block_position is not None:
             raise SystemExit("--m3-place-block cannot be combined with block-break arguments")

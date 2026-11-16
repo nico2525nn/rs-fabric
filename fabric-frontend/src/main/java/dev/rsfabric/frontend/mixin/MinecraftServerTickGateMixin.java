@@ -276,6 +276,18 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
+        try {
+            M3PlayerSessionBridge.afterM3TickPostCommit(server, sequence);
+        } catch (RuntimeException error) {
+            M3WorldTimeSaveFence.reject(server, sequence, "dimension-travel-action-prepare-failed");
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_FAILED sequence=%d error=%s message=%s%n",
+                    sequence,
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+            stop(false);
+            return;
+        }
         M3ChunkSerializerFailureProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerQueuedCrashProbe.afterAcknowledgedTick(server);
     }
