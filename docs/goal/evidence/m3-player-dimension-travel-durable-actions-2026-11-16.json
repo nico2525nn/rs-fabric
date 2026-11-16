@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-16",
+  "source": {
+    "branch": "goal/m3-single-cell-transaction",
+    "worktree": "/home/nico/dev/rs-fabric-m3-single-cell-transaction",
+    "commit": "ab09a9e8eb5e2237a6913e8ea539075320de7a37",
+    "tree": "37ddaa826bf2b464b3c3c6f5d1ad50f56f5e2f96",
+    "baseCommit": "e77343285a97301613d83d476ecbd6cf939733a6",
+    "planPath": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanPath": "docs/goal/MASTER_PLAN.md",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "noArchitectureDeviation": true,
+    "physicalWorldWriter": "Java",
+    "workingTreeCleanAtIntegration": true,
+    "commits": [
+      {
+        "commit": "c03989beced6deebe0c64216dbae8f005b307794",
+        "tree": "aaff9e23a4af1896b679d678900dea1cc7fd798b",
+        "subject": "Add durable End actions after M3 dimension travel"
+      },
+      {
+        "commit": "1be911cee1b16af737ba50d1e6856ca692933686",
+        "tree": "adad934656d0a6d2cfeadb0b9d5615d78a8d23b2",
+        "subject": "Update pinned M3 frontend artifact digest"
+      },
+      {
+        "commit": "42e7cf92c73841fe7328ec9f221d84a7aefa0c52",
+        "tree": "69b6c1ec7072174c4e053972fccf6395d2518af9",
+        "subject": "Scope M3 action targets to the current dimension"
+      },
+      {
+        "commit": "29ea8751f118ad60185cb722bb01ccacc5c39e76",
+        "tree": "ee21164bcf3761163ad37f907ee05f68fdef90b8",
+        "subject": "Stream M3 evidence log markers"
+      },
+      {
+        "commit": "6700e233014d9e4a175702e0d9576147b6fa13df",
+        "tree": "b968613e391da2c59aa3822009cee055b488656d",
+        "subject": "Verify deferred M3 player removal replay"
+      },
+      {
+        "commit": "ab09a9e8eb5e2237a6913e8ea539075320de7a37",
+        "tree": "37ddaa826bf2b464b3c3c6f5d1ad50f56f5e2f96",
+        "subject": "Trace exact M3 dimension activity windows"
+      }
+    ],
+    "privatePullRequest": "pending"
+  },
+  "localVerification": {
+    "host": "Linux; TMPDIR and build outputs on internal /home/nico/dev storage",
+    "hostedActionsManuallyDispatched": false,
+    "gates": [
+      {
+        "name": "M3 installed-session Python",
+        "command": "PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_m3_installed_player_session_smoke",
+        "result": "156/156 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/m3-python.log",
+        "sha256": "184ffa31f8ccae62eae75bad0c2b5658d158ba20cee8a0ba651ec1da907e8452"
+      },
+      {
+        "name": "Phase 1 Python",
+        "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_phase1_smoke",
+        "result": "109/109 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/phase1-python.log",
+        "sha256": "0fc541ab96d12730dffdd43053975357d98c7d2faa9fdc14d7987758e5edd0ac"
+      },
+      {
+        "name": "Gradle frontend clean test and artifact build",
+        "command": "./gradlew --offline --no-daemon --max-workers=2 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar test",
+        "result": "515 JUnit tests across 67 reports; zero failures, errors, or skips; BUILD SUCCESSFUL",
+        "rerunLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle.log",
+        "rerunLogSha256": "95d4b862a72df09d7ae5298108255885d03667dce565178c24fc0dcb12b56efe"
+      },
+      {
+        "name": "Rust frontend artifact digest pin",
+        "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime pins_the_reviewed_m3_frontend_mod_artifact_digest",
+        "result": "1/1 passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-pin.log",
+        "sha256": "5bb6800b8f8dec8aa818de4f69e1add76fd7ed0d61fef345e514e612f079b38a"
+      },
+      {
+        "name": "Rust formatting",
+        "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check",
+        "result": "passed",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/rustfmt.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "Commit and diff whitespace checks",
+        "result": "passed"
+      }
+    ]
+  },
+  "installedMinecraftIntegration": {
+    "runId": "84d6e166d99a49a8859f82dff10d0a25",
+    "sourceCommit": "ab09a9e8eb5e2237a6913e8ea539075320de7a37",
+    "sourceTree": "37ddaa826bf2b464b3c3c6f5d1ad50f56f5e2f96",
+    "result": "success; runtimeExitCode=0",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocolVersion": 763,
+    "headless": true,
+    "bind": "loopback",
+    "ambientDisplayAudioAndJvmOverridesStripped": true,
+    "dimensions": ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"],
+    "sameRustGeneration": 1,
+    "sameJavaPlayerObject": true,
+    "sameNetworkHandler": true,
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "transitionTicks": [46, 66, 86],
+    "rustGrants": 669,
+    "javaAcknowledgements": 669,
+    "close": {
+      "playerCountBeforeDeferredRemovalReplay": 1,
+      "exactPlayerRemovalReplayed": true
+    },
+    "dimensionActivityTrace": {
+      "sampledTicks": 669,
+      "activityRanges": {
+        "minecraft:overworld": [[46, 66]],
+        "minecraft:the_nether": [[67, 86]],
+        "minecraft:the_end": [[87, 669]]
+      },
+      "worldDomainCountsMatchedVanillaIdleTimeout": true
+    },
+    "durableEndActions": [
+      {
+        "position": [100, 200, 0],
+        "from": "minecraft:glass",
+        "to": "minecraft:air",
+        "revision": 1,
+        "durableSequence": 309,
+        "separateReceiptAcceptedBeforePacketGateRelease": true
+      },
+      {
+        "position": [100, 200, 1],
+        "from": "minecraft:glass",
+        "to": "minecraft:air",
+        "revision": 2,
+        "durableSequence": 508,
+        "separateReceiptAcceptedBeforePacketGateRelease": true
+      }
+    ],
+    "sameWorldRecovery": {
+      "freshRuntime": true,
+      "sameWorld": true,
+      "checkpointRevision": 2,
+      "checkpointCellCount": 2,
+      "bothCellsReadAsAirWithoutWrite": true,
+      "protocol763ChunkDataStateIdZeroForBoth": true
+    },
+    "resultJson": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/result.json",
+      "bytes": 16318,
+      "sha256": "87091c7be1346eb43e8dad8ba606f000b537d40d723c642060b420dda0be5add"
+    },
+    "logs": {
+      "runtime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/action-runtime.log",
+        "bytes": 2320918,
+        "sha256": "14e51e45a3ea7ab6acb327d34802536b4dbfd4e553f77d8454fba9b9487d3973"
+      },
+      "clientReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/action-client-report.json",
+        "bytes": 35390,
+        "sha256": "3f1b574c514b506aacfef05f4fd7475de2053bc403478f26da554f1b6666e581"
+      },
+      "observerReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/observer-report.json",
+        "bytes": 1396913,
+        "sha256": "57efeb87fef208d7f891f3601245cb47c52b2cbb2de2aea4eac1466627eab245"
+      },
+      "recoveryRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-runtime.log",
+        "bytes": 28855,
+        "sha256": "9b7bfcf47624a7b5453e9a2c8884dea8f8a9ae23a2b8a785e993165e777928cf"
+      },
+      "recoveryClientReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-client-report.json",
+        "bytes": 15459,
+        "sha256": "7b18370473ad33ff6c9b8ceef21f2238149397f0482c2db3a1011e6e8d6a8e1b"
+      },
+      "recoveryObserverReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-observer-report.json",
+        "bytes": 1369642,
+        "sha256": "fa8bbcc331519b1f6a1faf603f702060aaf590b3b9d6cb65a9d0e184ecc9ec90"
+      }
+    },
+    "artifacts": {
+      "frontendJar": {
+        "bytes": 525039,
+        "sha256": "307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427"
+      },
+      "bridgeJar": {
+        "bytes": 114572,
+        "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
+      },
+      "observerAgentJar": {
+        "bytes": 314087,
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+      },
+      "worldAuthorityNativeAgent": {
+        "bytes": 48328,
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      },
+      "rustRuntime": {
+        "bytes": 290460840,
+        "sha256": "95c50552aa2d3f4f8f53c7a8a524d5583567229dff5e483ee78cf85112b796e2"
+      }
+    }
+  },
+  "focusAcceptance": {
+    "status": "unresolved",
+    "userReportsSeverePrismFocusTheft": true,
+    "prismLaunched": false,
+    "minecraftGuiLaunched": false,
+    "focusSafeBehaviorDemonstrated": false
+  },
+  "scope": "One headless offline Protocol 763 client retained one Rust generation, one Java player, and its network handler through Overworld → Nether → End. The same connection then committed two separate durable vanilla End Glass→Air actions. A fresh runtime and client Chunk Data verified both cells as saved Air in the same world. Java remained the physical Minecraft writer. This bounded scenario does not establish general portal behavior, arbitrary Fabric/Mixin/Create compatibility, power-loss recovery, online authentication, M3 Exit, performance/soak/release, or any M0–M12 phase exit."
+}
