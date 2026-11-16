@@ -11,10 +11,10 @@ use std::{
 };
 
 use bevy_app::prelude::{App, PreUpdate};
-use bevy_ecs::prelude::*;
+use bevy_ecs::{prelude::*, world::Command};
 use uuid::Uuid;
 use valence::{
-    client::{Client, ClientMarker, Ip, Properties, SpawnClientsSet, Username},
+    client::{Client, ClientMarker, DisconnectClient, Ip, Properties, SpawnClientsSet, Username},
     event_loop::{EventLoopPlugin, EventLoopPostUpdate, PacketEvent},
     network::{NetworkPlugin, NetworkSettings},
     prelude::IntoSystemConfigs,
@@ -25,6 +25,7 @@ use valence::{
             PlayerInteractBlockC2s,
         },
         profile::Property,
+        text::IntoText,
         Packet,
     },
     CompressionThreshold, ServerPlugin, ServerSettings, UniqueId,
@@ -1127,6 +1128,9 @@ fn run_on_app_profile(
             return Err(failure);
         }
         if runtime.phase4_server_stopped() {
+            if session_limit.is_none() {
+                close_persistent_sessions_after_java_stop(app, runtime)?;
+            }
             // The Java bridge has already asked Minecraft to stop after this
             // failed session. Read its generation-scoped failure once at the
             // terminal boundary instead of polling JNI on every transport loop.
@@ -3568,6 +3572,126 @@ fn handle_rust_disconnect(app: &mut App, runtime: &JavaCallbackRuntime) -> Resul
             "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation={generation} dropped_java_frames={dropped_outbound_frames} dropped_java_bytes={dropped_outbound_bytes} dropped_rust_frames={dropped_inbound_frames} dropped_rust_bytes={dropped_inbound_bytes}"
         );
     }
+    Ok(())
+}
+
+fn close_persistent_sessions_after_java_stop(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+) -> Result<(), String> {
+    let (sessions, unopened_generations) = {
+        let state = app.world().resource::<M3PlayerTransportState>();
+        (
+            state
+                .active
+                .values()
+                .map(|active| (active.generation, active.client_entity, active.java_opened))
+                .collect::<Vec<_>>(),
+            state
+                .active
+                .values()
+                .filter(|active| !active.java_opened)
+                .map(|active| active.generation)
+                .collect::<Vec<_>>(),
+        )
+    };
+    let retired_sessions = sessions.len();
+
+    for (generation, client_entity, java_opened) in &sessions {
+        let mut world = app.world_mut();
+        if world.get::<Client>(*client_entity).is_some() {
+            DisconnectClient {
+                client: *client_entity,
+                reason: "The backing Fabric server stopped.".into_text(),
+            }
+            .apply(&mut world);
+        }
+        if world.despawn(*client_entity) {
+            println!(
+                "RS_FABRIC_M3_RUST_TRANSPORT_STOP_CLIENT_DISCONNECTED generation={generation} java_opened={java_opened}"
+            );
+        }
+    }
+
+    for generation in unopened_generations {
+        retire_unopened_session_after_java_stop(app, generation)?;
+    }
+
+    // The Java server's SERVER_STOPPED callback has already closed every bound
+    // embedded player session. Dropping each Valence Client above flushes a
+    // Disconnect packet and closes the Rust-side connection; this existing
+    // path then observes that removal and verifies Java's matching close.
+    handle_rust_disconnect(app, runtime)?;
+    retire_closed_session(app, runtime)?;
+
+    let (active_sessions_after_stop, completed_sessions_after_stop) = {
+        let state = app.world().resource::<M3PlayerTransportState>();
+        (state.active.len(), state.completed_session_count)
+    };
+    if active_sessions_after_stop != 0 {
+        return Err(format!(
+            "M3 Java server stopped with {active_sessions_after_stop} Rust player sessions not retired"
+        ));
+    }
+    for (generation, _, java_opened) in sessions {
+        if java_opened {
+            println!(
+                "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED generation={generation} java_opened=true rust_disconnect=true java_close=true"
+            );
+        }
+    }
+    println!(
+        "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE retired_sessions={retired_sessions} completed_sessions={completed_sessions_after_stop}"
+    );
+    Ok(())
+}
+
+fn retire_unopened_session_after_java_stop(app: &mut App, generation: u64) -> Result<(), String> {
+    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+    let Some(active) = state.active.get(&generation) else {
+        return Err(format!(
+            "unopened M3 Rust generation {generation} disappeared during Java shutdown"
+        ));
+    };
+    if active.java_opened || active.rust_disconnected {
+        return Err(format!(
+            "M3 Rust generation {generation} changed lifecycle while retiring an unopened session"
+        ));
+    }
+    if state.action_owner_generation == Some(generation)
+        || state
+            .pending_action_abort_acknowledgement
+            .is_some_and(|pending| pending.expected.generation == generation)
+    {
+        return Err(format!(
+            "unopened M3 Rust generation {generation} retained an action barrier during Java shutdown"
+        ));
+    }
+
+    let active = state
+        .active
+        .get(&generation)
+        .expect("unopened M3 generation was checked above");
+    let remaining_inbound_bytes = state
+        .inbound_bytes
+        .checked_sub(active.inbound_bytes)
+        .ok_or_else(|| {
+            "M3 inbound byte count underflowed while closing an unopened session".to_string()
+        })?;
+    let remaining_outbound_bytes = state
+        .outbound_pending_bytes
+        .checked_sub(active.outbound_pending_bytes)
+        .ok_or_else(|| {
+            "M3 outbound byte count underflowed while closing an unopened session".to_string()
+        })?;
+
+    state.active.remove(&generation);
+    let deferred_frames = discard_deferred_generation(&mut state, generation);
+    state.inbound_bytes = remaining_inbound_bytes;
+    state.outbound_pending_bytes = remaining_outbound_bytes;
+    println!(
+        "RS_FABRIC_M3_RUST_TRANSPORT_STOP_UNOPENED_SESSION_RETIRED generation={generation} deferred_frames={deferred_frames}"
+    );
     Ok(())
 }
 
