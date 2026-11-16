@@ -5,9 +5,9 @@
   "pullRequest": {
     "number": 395,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/395",
-    "state": "open",
-    "draft": true,
-    "independentStrictReview": "passed 9/10 on exact head a9a22658cab9da18adec22d2de4f3ac9eebeca22; this review-result ledger commit awaits exact-head check",
+    "state": "merged",
+    "draft": false,
+    "independentStrictReview": "passed 9/10 with zero actionable P0-P3 findings on exact reviewed head a52a832b926e2490fc500095bf2bd2892a743186",
     "firstIndependentStrictReview": {
       "head": "8ff623da4e10964d0d1aca52e117e56d0ada7e17",
       "score": "5/10",
@@ -78,15 +78,24 @@
       "finalReviewOfLedgerRecordingCommit": "pending"
     },
     "latestExactHeadReview": {
-      "head": "a9a22658cab9da18adec22d2de4f3ac9eebeca22",
-      "tree": "f8121068480edb102dae3b58b69c644f7a70b423",
+      "head": "a52a832b926e2490fc500095bf2bd2892a743186",
+      "tree": "f37aabe47181b46b499bfaeddb31b5515ad60c9f",
       "base": "cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296",
       "score": "9/10",
       "actionableFindings": [],
       "recommendation": "approve for merge",
       "reviewScope": "exact cumulative PR diff, final ledger, complete Actions ledger, source-bound integration evidence and hashes",
-      "reviewResultCommit": "this docs-only commit",
-      "finalReviewOfReviewResultCommit": "pending"
+      "reviewResultCommit": "a52a832b926e2490fc500095bf2bd2892a743186",
+      "finalReviewOfReviewResultCommit": "passed"
+    },
+    "merge": {
+      "commit": "95c6572fbe839593d606afe6a2f9ef20d46656e4",
+      "mergedAt": "2026-11-16T09:31:16Z",
+      "method": "squash",
+      "mergeTree": "f37aabe47181b46b499bfaeddb31b5515ad60c9f",
+      "reviewedHeadTree": "f37aabe47181b46b499bfaeddb31b5515ad60c9f",
+      "treeMatchesReviewedHead": true,
+      "remoteTopicBranchDeleted": true
     }
   },
   "source": {
