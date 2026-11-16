@@ -2904,6 +2904,60 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertIn("minecraft:the_end/entities=300", domain_summary)
         self.assertIn("minecraft:the_nether/entities=550", domain_summary)
 
+    def test_dimension_travel_world_activity_bounds_each_vanilla_idle_entity_domain(self):
+        evidence = rust_time_world_ownership_evidence(
+            ticks=475,
+            active_player_dimension="minecraft:the_end",
+        )
+        evidence = evidence.replace("minecraft:overworld/entities=300", "minecraft:overworld/entities=366")
+        evidence = evidence.replace(
+            "minecraft:overworld/block_entities=300", "minecraft:overworld/block_entities=366"
+        )
+        evidence = evidence.replace("minecraft:the_nether/entities=300", "minecraft:the_nether/entities=386")
+        evidence = evidence.replace(
+            "minecraft:the_nether/block_entities=300", "minecraft:the_nether/block_entities=386"
+        )
+        activity = {
+            "sampledTicks": 475,
+            "activityRanges": {
+                "minecraft:overworld": [[1, 66]],
+                "minecraft:the_end": [[84, 475]],
+                "minecraft:the_nether": [[64, 86]],
+            },
+        }
+
+        result = smoke.verify_m3_world_domain_ownership(
+            evidence,
+            label="dimension-travel world activity fixture",
+            active_player_dimension="minecraft:the_end",
+            dimension_travel_activity=activity,
+        )
+
+        self.assertEqual(activity, result["dimensionTravelActivity"])
+
+        divergent = evidence.replace("minecraft:the_nether/entities=386", "minecraft:the_nether/entities=385")
+        with self.assertRaisesRegex(RuntimeError, "domain counts diverged"):
+            smoke.verify_m3_world_domain_ownership(
+                divergent,
+                label="dimension-travel domain count mismatch",
+                active_player_dimension="minecraft:the_end",
+                dimension_travel_activity=activity,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "minecraft:the_nether activity intervals are invalid"):
+            smoke.verify_m3_world_domain_ownership(
+                evidence,
+                label="dimension-travel overlapping activity intervals",
+                active_player_dimension="minecraft:the_end",
+                dimension_travel_activity={
+                    **activity,
+                    "activityRanges": {
+                        **activity["activityRanges"],
+                        "minecraft:the_nether": [[64, 86], [86, 100]],
+                    },
+                },
+            )
+
     def test_interrupted_late_callback_tick_retains_exact_java_world_and_rust_time_owners(self):
         evidence = interrupted_rust_time_world_ownership_evidence()
 
@@ -8217,6 +8271,8 @@ class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
                 "java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
                 "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 required_sessions=1 "
                 f"generations={generation} rust_grants=41 java_acks=41 failure=None",
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_WORLD_ACTIVITY sampled_ticks=41 dimensions=3 "
+                "activity_ranges=minecraft:overworld=1-21|minecraft:the_end=41-41|minecraft:the_nether=21-41",
             )
         )
         client_output = "\n".join(

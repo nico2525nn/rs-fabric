@@ -5,6 +5,11 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
 /** Test-only server-thread probe for one Rust-bound player crossing the three vanilla dimensions. */
 final class M3DimensionTravelProbe {
     private static final String SEQUENCE_PROPERTY = "rsfabric.m3.testDimensionTravelSequence";
@@ -24,11 +29,38 @@ final class M3DimensionTravelProbe {
     private static final String PLAYER_ACTION_DIMENSION_PROPERTY = "rsfabric.m3.playerActionDimension";
 
     private static Probe activeProbe;
+    private static final Map<String, List<ActivityInterval>> activeWorldTickIntervals = new TreeMap<>();
+    private static final Map<String, Long> openActiveWorldIntervals = new TreeMap<>();
+    private static MinecraftServer activityServer;
+    private static long lastActivitySampledTick;
 
     private M3DimensionTravelProbe() {}
 
     static void reset() {
         activeProbe = null;
+        activeWorldTickIntervals.clear();
+        openActiveWorldIntervals.clear();
+        activityServer = null;
+        lastActivitySampledTick = 0;
+    }
+
+    static void reportWorldActivityAtStop(MinecraftServer server) {
+        if (System.getProperty(SEQUENCE_PROPERTY) == null) {
+            return;
+        }
+        if (server == null || activityServer != server || lastActivitySampledTick <= 0
+                || activeWorldTickIntervals.isEmpty()
+                || !activeWorldTickIntervals.keySet().containsAll(openActiveWorldIntervals.keySet())) {
+            throw new IllegalStateException(
+                    "M3 dimension travel did not capture exact loaded-world idle-timeout activity");
+        }
+        String activityRanges = encodeActivityRanges();
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_WORLD_ACTIVITY sampled_ticks=%d dimensions=%d "
+                        + "activity_ranges=%s%n",
+                lastActivitySampledTick,
+                activeWorldTickIntervals.size(),
+                activityRanges);
     }
 
     static void afterAcknowledgedTick(
@@ -48,6 +80,7 @@ final class M3DimensionTravelProbe {
             throw new IllegalStateException(
                     "M3 dimension travel probe requires its exact tick-gated transport-only or durable End-action profile");
         }
+        recordWorldActivity(server, tickSequence);
         if (player == null) {
             if (activeProbe != null && !activeProbe.completed) {
                 throw new IllegalStateException("M3 dimension travel lost its bound Java player session");
@@ -260,6 +293,54 @@ final class M3DimensionTravelProbe {
                 generation,
                 player.getUuid());
     }
+
+    private static void recordWorldActivity(MinecraftServer server, long tickSequence) {
+        if ((activityServer != null && activityServer != server)
+                || (lastActivitySampledTick == 0 && tickSequence != 1)
+                || (lastActivitySampledTick != 0 && tickSequence != lastActivitySampledTick + 1)) {
+            throw new IllegalStateException(
+                    "M3 dimension travel world-activity samples changed server or skipped an acknowledged tick");
+        }
+        activityServer = server;
+        for (ServerWorld world : server.getWorlds()) {
+            String dimension = M3WorldDimension.id(world);
+            if (dimension == null || dimension.isBlank()) {
+                throw new IllegalStateException("M3 dimension travel sampled an unidentified ServerWorld");
+            }
+            activeWorldTickIntervals.computeIfAbsent(dimension, ignored -> new ArrayList<>());
+            boolean active = !world.getPlayers().isEmpty() || !world.getForcedChunks().isEmpty();
+            if (active) {
+                openActiveWorldIntervals.putIfAbsent(dimension, tickSequence);
+            } else {
+                Long startTick = openActiveWorldIntervals.remove(dimension);
+                if (startTick != null) {
+                    activeWorldTickIntervals.get(dimension)
+                            .add(new ActivityInterval(startTick, tickSequence - 1));
+                }
+            }
+        }
+        lastActivitySampledTick = tickSequence;
+    }
+
+    private static String encodeActivityRanges() {
+        return activeWorldTickIntervals.entrySet().stream()
+                .map(entry -> {
+                    List<ActivityInterval> intervals = new ArrayList<>(entry.getValue());
+                    Long openStart = openActiveWorldIntervals.get(entry.getKey());
+                    if (openStart != null) {
+                        intervals.add(new ActivityInterval(openStart, lastActivitySampledTick));
+                    }
+                    String encoded = intervals.isEmpty()
+                            ? "none"
+                            : intervals.stream()
+                                    .map(interval -> interval.startTick() + "-" + interval.endTick())
+                                    .collect(java.util.stream.Collectors.joining(","));
+                    return entry.getKey() + "=" + encoded;
+                })
+                .collect(java.util.stream.Collectors.joining("|"));
+    }
+
+    private record ActivityInterval(long startTick, long endTick) {}
 
     private static final class Probe {
         private final MinecraftServer server;

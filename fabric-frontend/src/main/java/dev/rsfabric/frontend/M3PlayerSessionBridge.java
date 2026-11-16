@@ -689,6 +689,7 @@ public final class M3PlayerSessionBridge {
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
+        M3DimensionTravelProbe.reportWorldActivityAtStop(server);
         M3TickTransactionApplier.clearInitialCrashRecoveryFixture(server);
         if (actionReceiptPendingServer == server) {
             M3WorldTimeSaveFence.reject(server, "server-stopped-with-unresolved-player-action-receipt");

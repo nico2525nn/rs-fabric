@@ -64,7 +64,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
 // permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "fd5395a8288ee6276d4d6e16e6e9d034a1176efa2273079fa70d6367b7e6d362";
+    "307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -868,7 +868,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "fd5395a8288ee6276d4d6e16e6e9d034a1176efa2273079fa70d6367b7e6d362"
+            "307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427"
         );
     }
 
