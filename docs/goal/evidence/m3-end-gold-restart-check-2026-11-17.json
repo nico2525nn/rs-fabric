@@ -4,67 +4,78 @@
   "repository": "nico2525nn/rs-fabric",
   "pullRequest": 401,
   "branch": "goal/m3-live-dimension-key-actions",
-  "implementationCommit": "832f3db0a7c9b0426d22d2da49bcec732b01dda9",
-  "testedSourceCommit": "bb1f5dbcc94543ff91948fb9812eea970f855eeb",
-  "testedTree": "04be21957399f8d9100e57f6177ef54bceb12780",
+  "implementationCommit": "09242d9151540252eb5d04316a02e542745a69a8",
+  "testedSourceCommit": "09242d9151540252eb5d04316a02e542745a69a8",
+  "testedTree": "f373a3f1554af1215b029dd349cfcce50acac972",
   "baseCommit": "11b87b03f20cd1f1374ac4e0c7fc780ecb1dddb9",
   "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
   "runner": {
     "path": "scripts/m3-end-gold-restart-check.py",
-    "sha256": "2324f2123244b8095af146af6229fd799245e5bf8aa7ffb20edc4c8ceddbb5a1",
+    "sha256": "1a6c512fdfe64c5a1895f04da58ce00524f9bb6531246601871e146764dff57f",
     "productionCodeChanged": false
   },
   "acceptance": {
     "result": "passed",
     "dimension": "minecraft:the_end",
-    "position": [100, 200, 0],
-    "before": "minecraft:glass",
+    "position": [
+      100,
+      200,
+      0
+    ],
     "after": "minecraft:gold_block",
     "stateId": 2091,
-    "worldId": "d1a7b235-c318-4c82-b891-0db6374f1487",
-    "receiptSequence": 246,
-    "revision": 1,
+    "worldId": "406647e8-427d-4971-83b9-ce00ee06f58e",
+    "receiptSequence": 239,
     "forcedRegionWriteRecoveryCut": true,
     "sameWorldRestart": true,
     "protocol763EndGoldAfterRestart": true,
     "fixtureRemoved": true
   },
   "localVerification": {
-    "focusedPythonTests": "7/7 passed",
+    "focusedPythonTests": "4/4 passed",
     "wrapperSyntaxAndHelp": "passed",
-    "reportVerifier": "accept and reject cases passed",
-    "gradleBuildTasks": "20 up-to-date",
-    "cargoJvmCallbackBuild": "passed in 0.18 seconds"
+    "gradleBuildTasks": "20 passed",
+    "cargoJvmCallbackBuild": "passed in 1 minute 15 seconds"
   },
   "hostedActions": {
     "runs": 0,
     "reason": "commit uses [skip ci] to conserve the configured Actions time budget"
   },
+  "review": {
+    "firstReviewHead": "3062f900ee25ccb7f6ec941b89f483ef12006561",
+    "firstReviewScore": "5/10",
+    "finding": "P2: prior wrapper imposed WAL and cross-dimension checks beyond the requested acceptance",
+    "correction": "invoke the smaller region-crash/restart harness and verify only callback route plus End Gold after restart",
+    "finalExactHeadReview": "pending"
+  },
   "artifacts": {
     "root": "/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
     "runnerLog": {
-      "path": "logs/m3-end-gold-restart-d75fd6769fd1409ba647ba656c60c11b.log",
-      "sha256": "ac931ece8e311f7b91f9700c1ec7f9845100f4900c8da09c1b27b00e5200e6db"
+      "path": "logs/m3-end-gold-restart-30a165bdc94044a79c2ab24a99403473.log",
+      "sha256": "56633f6838e0f3f806c4f441f552f4a0775af0a39990b6eb1fb954b9335ab83d"
     },
-    "summaryReport": {
-      "path": "evidence/first-receipt-end-wal-recovery-65c94ebd4b05478ca4b8aa820a04400b.json",
-      "sha256": "be2b567728c5458f03bc4593d968e8b59a23b9cb830eecf8ef53ddb9d13827d5"
-    },
-    "runDirectory": "evidence/8737ced48491428e91966b340ba73498",
+    "runDirectory": "evidence/62533b2b4bc74815a2078d8d43f0f62a",
     "files": {
-      "gradle.log": "75a82b9bcf47f0a35811f66a08fa52e805c9f8b56c10c72ec659872d4a6769a4",
-      "cargo.log": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887",
-      "action-runtime.log": "40292f9c5a0d49bc09362974a815636ba68ac465c2aa6f7cc9ec0ecdc9df9825",
-      "action-client.log": "9816dbc45bfb256fb1f22e890ddf4507c59a7779f32475c1784bba9e66b767ba",
-      "recovery-runtime.log": "16c4f926280d89629d3270d13956350127db295ecdb2f5f225a419ef1b99841b",
+      "gradle.log": "1800de10b70d94190dc6ad1b8fb2a6da2f9192ccff7310f9ea54685ef8ca4efc",
+      "cargo.log": "0f7282069486cf9fb2b81e47a176071d64de9e2cdd64aae6dbbf95a6ec59716d",
+      "action-runtime.log": "e9873332db76d056a7dce8df1a62119a9eb8acd71d38f0a1f7ae54f3f3e3bd35",
+      "action-client.log": "d840091ca58e586e3ad036b3bc76ed13462c3419c258426ae2b2551973e793a9",
+      "recovery-runtime.log": "08f363908e141c94c308e05ac4890fecbb9f762fa7a8a67023f60ad7eaac0500",
       "recovery-client.log": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0",
-      "participant-before-restart.dat": "26bf9ee70f0d8f2b1a10a8be01d46e395bf496ed8834570d05c3b3a3c61e4337",
-      "participant-after-restart.dat": "f76a604616b0697cec975d507633d0e639f706ad5a4a0555cd9b6265ec2e1b7d"
+      "result.json": "c518cfac96daffdbf25e3232375e4127935382387452f3476c962fddc68a7f65"
+    },
+    "serverReport": {
+      "path": "evidence/62533b2b4bc74815a2078d8d43f0f62a/result.json",
+      "sha256": "c518cfac96daffdbf25e3232375e4127935382387452f3476c962fddc68a7f65"
     }
   },
   "limitations": [
     "This verifies one M3 callback recovery route and End Gold readback after restart only.",
     "It does not satisfy M3 Exit or any M0-M12 phase exit.",
-    "Independent exact-head review remains pending."
-  ]
+    "The final independent exact-head review remains pending."
+  ],
+  "unitTests": {
+    "path": "scripts/test_m3_end_gold_restart_check.py",
+    "sha256": "6a99130a2080aa22c97dff9afb2a2d7f8539400ada5455372d1540161b500cee"
+  }
 }
