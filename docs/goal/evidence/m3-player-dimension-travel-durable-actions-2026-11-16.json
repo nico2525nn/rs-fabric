@@ -48,6 +48,17 @@
     ],
     "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/393"
   },
+  "pullRequest": {
+    "number": 393,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/393",
+    "repositoryVisibility": "private",
+    "state": "open",
+    "draft": true,
+    "initialHeadCommit": "b2d05fc0d17500872864a3686d5efa011b4a2e91",
+    "initialHeadTree": "491e3b16cb813d0f19b339befdfaf5b4f0f59e02",
+    "baseCommit": "e77343285a97301613d83d476ecbd6cf939733a6",
+    "statusChecks": []
+  },
   "localVerification": {
     "host": "Linux; TMPDIR and build outputs on internal /home/nico/dev storage",
     "hostedActionsManuallyDispatched": false,
