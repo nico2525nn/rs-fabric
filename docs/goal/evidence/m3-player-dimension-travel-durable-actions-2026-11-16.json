@@ -52,21 +52,37 @@
     "number": 393,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/393",
     "repositoryVisibility": "private",
-    "state": "open",
-    "draft": true,
+    "state": "merged",
+    "draft": false,
     "initialHeadCommit": "b2d05fc0d17500872864a3686d5efa011b4a2e91",
     "initialHeadTree": "491e3b16cb813d0f19b339befdfaf5b4f0f59e02",
     "baseCommit": "e77343285a97301613d83d476ecbd6cf939733a6",
-    "statusChecks": []
+    "statusChecks": [],
+    "finalHeadCommit": "3b3a76fc3e72feea4f241bbea30c7dc052cbb13",
+    "finalHeadTree": "18f6353cf5f99065089bad888c7994be93113287",
+    "mergeCommit": "76b355e0d9d582be22bab24896f8eb4cbc77f503",
+    "mergeTree": "18f6353cf5f99065089bad888c7994be93113287",
+    "mergedAt": "2026-11-16T05:10:59Z",
+    "workflowRuns": []
   },
   "independentReview": {
-    "reviewedHead": "738773bf9aafe8a15603d710d2a3d7a7c08ef452",
-    "reviewedTree": "9090edbf532df47461a30f8eee95ae35374472a4",
+    "reviewedHead": "3b3a76fc3e72feea4f241bbea30c7dc052cbb13",
+    "reviewedTree": "18f6353cf5f99065089bad888c7994be93113287",
     "baseCommit": "e77343285a97301613d83d476ecbd6cf939733a6",
     "scoreOutOf10": 8,
     "actionableP0P3Findings": 0,
-    "recommendation": "merge this bounded slice after strict review of the docs-only review-ledger update"
+    "recommendation": "merge this bounded slice"
   },
+  "priorIndependentReviews": [
+    {
+      "reviewedHead": "738773bf9aafe8a15603d710d2a3d7a7c08ef452",
+      "reviewedTree": "9090edbf532df47461a30f8eee95ae35374472a4",
+      "baseCommit": "e77343285a97301613d83d476ecbd6cf939733a6",
+      "scoreOutOf10": 8,
+      "actionableP0P3Findings": 0,
+      "followUp": "The PR-description Gradle evidence wording was corrected before final-head review."
+    }
+  ],
   "localVerification": {
     "host": "Linux; TMPDIR and build outputs on internal /home/nico/dev storage",
     "hostedActionsManuallyDispatched": false,
@@ -110,7 +126,13 @@
         "name": "Commit and diff whitespace checks",
         "result": "passed"
       }
-    ]
+    ],
+    "gradleJUnitArchive": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/junit-results.zip",
+      "bytes": 51122,
+      "sha256": "e2485c127f95ce84e55b4cb3a53f2c230fd2c33e11bf940e89c3621210e06524",
+      "reports": 67
+    }
   },
   "installedMinecraftIntegration": {
     "runId": "84d6e166d99a49a8859f82dff10d0a25",
@@ -210,19 +232,23 @@
     "artifacts": {
       "frontendJar": {
         "bytes": 525039,
-        "sha256": "307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427"
+        "sha256": "307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427",
+        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-frontend-0.1.0.jar"
       },
       "bridgeJar": {
         "bytes": 114572,
-        "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
+        "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
+        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-bridge.jar"
       },
       "observerAgentJar": {
         "bytes": 314087,
-        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
+        "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
+        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-frontend-agent.jar"
       },
       "worldAuthorityNativeAgent": {
         "bytes": 48328,
-        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/librs-fabric-world-authority.so"
       },
       "rustRuntime": {
         "bytes": 290460840,
@@ -237,5 +263,48 @@
     "minecraftGuiLaunched": false,
     "focusSafeBehaviorDemonstrated": false
   },
-  "scope": "One headless offline Protocol 763 client retained one Rust generation, one Java player, and its network handler through Overworld → Nether → End. The same connection then committed two separate durable vanilla End Glass→Air actions. A fresh runtime and client Chunk Data verified both cells as saved Air in the same world. Java remained the physical Minecraft writer. This bounded scenario does not establish general portal behavior, arbitrary Fabric/Mixin/Create compatibility, power-loss recovery, online authentication, M3 Exit, performance/soak/release, or any M0–M12 phase exit."
+  "scope": "One headless offline Protocol 763 client retained one Rust generation, one Java player, and its network handler through Overworld → Nether → End. The same connection then committed two separate durable vanilla End Glass→Air actions. A fresh runtime and client Chunk Data verified both cells as saved Air in the same world. Java remained the physical Minecraft writer. This bounded scenario does not establish general portal behavior, arbitrary Fabric/Mixin/Create compatibility, power-loss recovery, online authentication, M3 Exit, performance/soak/release, or any M0–M12 phase exit.",
+  "cleanup": {
+    "record": "docs/goal/evidence/m3-pr393-post-merge-cleanup-2026-11-16.txt",
+    "storage": "internal /home/nico/dev; no external disk or large /tmp output",
+    "successfulCargoClean": {
+      "target": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/cargo-target",
+      "removedFiles": 4489,
+      "cargoReported": "3.6GiB",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean.log",
+      "logSha256": "ff091375ca21882eaacb3b686ae07ca02c03752d0a1abeafd287e597add5e274"
+    },
+    "successfulGradleClean": {
+      "projectBuildOutputsCleaned": true,
+      "preCleanSizeRetained": false,
+      "result": "BUILD SUCCESSFUL",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle-clean.log",
+      "logSha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
+    },
+    "remainingCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/cargo-target",
+      "bytes": 4241981106,
+      "cleanStatus": "left intact; cargo clean refused because no valid CACHEDIR.TAG was present",
+      "refusalTranscript": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean-root-target.log",
+      "refusalTranscriptBytes": 228,
+      "refusalTranscriptSha256": "fe195f35da22e06f60078ca6282549f6af6339532b761a4173508b6a64e31e52"
+    },
+    "remainingGradleUserHome": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home",
+      "bytes": 527837920,
+      "cleanStatus": "left intact after command review rejected recursive removal",
+      "reviewDecision": "rm -f style commands are not permitted. Use a safer approach",
+      "filesystemTranscriptRetained": false
+    },
+    "currentCacheSnapshot": {
+      "capturedAt": "2026-11-16T05:33:56.407154+00:00",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/post-merge-cache-snapshot-2026-11-16.log",
+      "bytes": 529,
+      "sha256": "258eb5d9acf7986dbdbd93c3ed0129e2e3cd344746ebe14c1234e5641fe08ee8",
+      "remainingCargoTargetBytes": 4241981106,
+      "remainingGradleUserHomeBytes": 527837920,
+      "freeBytes": 93615587328,
+      "historicalPreCleanSnapshotRetained": false
+    }
+  }
 }
