@@ -8201,8 +8201,13 @@ class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
                 "transitions=2 same_player_object=true same_network_handler=true "
                 f"same_rust_generation=true generation={generation} player_uuid={player_uuid} "
                 "exact_server_player=true",
-                f"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players=0 "
+                f"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players=1 "
                 "reason=Rust_transport_closed",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation={generation} "
+                f"uuid={player_uuid} username=M3Installed rust_packets_to_java=40 "
+                "java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=42 uuid={player_uuid} "
+                "mounted=false vehicle=none",
                 "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
                 "rust_grants=41 java_acks=41 failure=None rust_clock_opportunities=41 "
                 "clock_matched_grants=41 minimum_grant_interval_micros=50000 "
@@ -8253,6 +8258,46 @@ class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
         self.assertEqual(41, result["javaTickAcks"])
         self.assertTrue(result["sameJavaPlayerObject"])
         self.assertTrue(result["sameNetworkHandler"])
+        self.assertEqual(1, result["javaPlayerCountAtClose"])
+        self.assertTrue(result["javaPlayerRemovalReplayedAfterClose"])
+
+    def test_dimension_travel_requires_one_ordered_uuid_matched_player_removal_replay(self):
+        runtime_output, client_output, client_report = self.evidence()
+        removal_line = (
+            f"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=42 uuid={self.player_uuid} "
+            "mounted=false vehicle=none"
+        )
+        with self.assertRaisesRegex(RuntimeError, "deferred Java player removal"):
+            smoke.verify_m3_dimension_travel_session(
+                runtime_output.replace(removal_line + "\n", ""),
+                client_output,
+                client_report,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "deferred Java player removal"):
+            smoke.verify_m3_dimension_travel_session(
+                runtime_output.replace(
+                    removal_line,
+                    removal_line.replace(self.player_uuid, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+                ),
+                client_output,
+                client_report,
+            )
+
+        reordered = runtime_output.replace(
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Rust_transport_closed\n"
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 "
+            f"uuid={self.player_uuid} username=M3Installed rust_packets_to_java=40 "
+            "java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true\n"
+            + removal_line,
+            removal_line
+            + "\nRS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Rust_transport_closed\n"
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 "
+            f"uuid={self.player_uuid} username=M3Installed rust_packets_to_java=40 "
+            "java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+        )
+        with self.assertRaisesRegex(RuntimeError, "were reordered"):
+            smoke.verify_m3_dimension_travel_session(reordered, client_output, client_report)
 
     def test_dimension_travel_rejects_reordered_respawns_and_changed_java_player(self):
         runtime_output, client_output, client_report = self.evidence()
@@ -8295,7 +8340,7 @@ class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "session lifecycle"):
             smoke.verify_m3_dimension_travel_session(
                 runtime_output.replace(
-                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Rust_transport_closed\n",
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Rust_transport_closed\n",
                     "",
                 ),
                 client_output,

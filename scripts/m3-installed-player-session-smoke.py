@@ -11570,17 +11570,33 @@ def verify_m3_dimension_travel_session(
         rf"uuid={re.escape(player_uuid)} username=M3Installed players=1 "
     )
     closed_pattern = re.compile(
-        rf"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players=0 "
+        rf"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players=(0|1) "
         r"reason=Rust_transport_closed"
     )
     complete_pattern = re.compile(
         rf"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} "
         rf"uuid={re.escape(player_uuid)} username=M3Installed "
+        r"rust_packets_to_java=(\d+) java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
+        r"rust_disconnect=true java_close=true"
+    )
+    retired_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation={generation} "
+        rf"uuid={re.escape(player_uuid)} username=M3Installed "
+        r"rust_packets_to_java=(\d+) java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
+        r"rust_disconnect=true java_close=true"
+    )
+    player_removal_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=(\d+) "
+        rf"uuid={re.escape(player_uuid)} mounted=\S+ vehicle=\S+"
     )
     opened = [line for line in runtime_output.splitlines() if opened_pattern.match(line)]
     bound = [line for line in runtime_output.splitlines() if bound_pattern.match(line)]
     closed = [line for line in runtime_output.splitlines() if closed_pattern.match(line)]
     session_complete = [line for line in runtime_output.splitlines() if complete_pattern.match(line)]
+    session_retired = [line for line in runtime_output.splitlines() if retired_pattern.match(line)]
+    player_removals = [
+        line for line in runtime_output.splitlines() if player_removal_pattern.fullmatch(line)
+    ]
     travel_complete = [
         line
         for line in runtime_output.splitlines()
@@ -11605,26 +11621,62 @@ def verify_m3_dimension_travel_session(
         for line in runtime_output.splitlines()
         if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session ")
     ]
-    if not all((len(opened) == 1, len(bound) == 1, len(closed) == 1, len(session_complete) == 1, len(travel_complete) == 1)):
+    if not all((
+        len(opened) == 1,
+        len(bound) == 1,
+        len(closed) == 1,
+        len(session_retired) == 1,
+        len(session_complete) == 1,
+        len(travel_complete) == 1,
+    )):
         raise RuntimeError(
             "M3 dimension travel did not preserve exactly one complete Rust/Java session lifecycle: "
-            f"opened={opened} bound={bound} closed={closed} complete={session_complete} "
+            f"opened={opened} bound={bound} closed={closed} retired={session_retired} "
+            f"complete={session_complete} "
             f"travel_complete={travel_complete}"
         )
     if len(summaries) != 1 or summaries[0] is None:
         raise RuntimeError(f"M3 dimension travel Rust session summary is missing or malformed: {summaries}")
     grants, acknowledgements = map(int, summaries[0].groups())
+    closed_player_count = closed_pattern.fullmatch(closed[0]).group(1)
+    matching_player_removals = [
+        line for line in player_removals if player_removal_pattern.fullmatch(line)
+    ]
+    if closed_player_count == "1":
+        if len(matching_player_removals) != 1:
+            raise RuntimeError(
+                "M3 dimension travel deferred Java player removal without one exact UUID-matched replay: "
+                f"player_uuid={player_uuid} removals={matching_player_removals}"
+            )
+        lifecycle_order = [closed[0], session_retired[0], matching_player_removals[0], session_complete[0]]
+    else:
+        if matching_player_removals:
+            raise RuntimeError(
+                "M3 dimension travel replayed Java player removal after a zero-player close: "
+                f"player_uuid={player_uuid} removals={matching_player_removals}"
+            )
+        lifecycle_order = [closed[0], session_retired[0], session_complete[0]]
+    lifecycle_positions = [runtime_output.index(marker) for marker in lifecycle_order]
+    if lifecycle_positions != sorted(lifecycle_positions):
+        raise RuntimeError(
+            "M3 dimension travel Java player close, removal, and Rust session retirement were reordered: "
+            f"markers={lifecycle_order}"
+        )
+    retired_counts = tuple(map(int, retired_pattern.fullmatch(session_retired[0]).groups()))
+    complete_counts = tuple(map(int, complete_pattern.fullmatch(session_complete[0]).groups()))
     if (
         len(tick_summaries) != 1
         or tick_summaries[0] is None
         or tuple(map(int, tick_summaries[0].groups())) != (grants, acknowledgements)
         or grants != acknowledgements
         or grants < 41
-        or session_complete[0].find("rust_disconnect=true java_close=true") < 0
+        or retired_counts != complete_counts
+        or any(count <= 0 for count in complete_counts)
     ):
         raise RuntimeError(
             "M3 dimension travel did not preserve exactly one clean, matching Rust/Java tick session: "
-            f"grants={grants} acks={acknowledgements} tick_summaries={tick_summaries}"
+            f"grants={grants} acks={acknowledgements} tick_summaries={tick_summaries} "
+            f"retired={retired_counts} complete={complete_counts}"
         )
     if any(
         marker in runtime_output
@@ -11724,6 +11776,8 @@ def verify_m3_dimension_travel_session(
         "sameRustPlayerSession": True,
         "sameJavaPlayerObject": True,
         "sameNetworkHandler": True,
+        "javaPlayerCountAtClose": int(closed_player_count),
+        "javaPlayerRemovalReplayedAfterClose": closed_player_count == "1",
         "protocol763Respawns": expected_respawns,
         "rustTickGrants": grants,
         "javaTickAcks": acknowledgements,
