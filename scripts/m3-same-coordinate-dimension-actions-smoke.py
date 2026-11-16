@@ -2,6 +2,7 @@
 """Verify durable same-coordinate Nether and End actions on one real Fabric server."""
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -15,7 +16,11 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "fabric-frontend"
-CACHE_DEFAULT = ROOT.parent / "rs-fabric-cache" / "goal-m3-same-coordinate-dimension-actions"
+CACHE_DEFAULT = ROOT.parent / "rs-fabric-cache" / "goal-m3-dimension-keyed-recovery"
+RUST_FRONTEND_PIN_SOURCE = ROOT / "runtime-rust" / "src" / "execution_profile" / "fabric_install.rs"
+RUST_FRONTEND_PIN_PATTERN = re.compile(
+    r'(?m)^const PINNED_M3_FRONTEND_MOD_SHA256: &str =\s*"([0-9a-f]{64})";'
+)
 DIMENSIONS = ("minecraft:the_nether", "minecraft:the_end")
 POSITION = (100, 100, 0)
 POSITION_TEXT = ",".join(map(str, POSITION))
@@ -57,6 +62,34 @@ def marker_fields(line, marker):
             raise ValueError(f"malformed or duplicate {marker.strip()} field: {token}")
         fields[key] = value
     return fields
+
+
+def pinned_frontend_mod_sha256(pin_source=RUST_FRONTEND_PIN_SOURCE):
+    source = Path(pin_source).read_text(encoding="utf-8")
+    matches = RUST_FRONTEND_PIN_PATTERN.findall(source)
+    if len(matches) != 1:
+        raise ValueError(
+            "Rust source must define exactly one lowercase 64-hex M3 frontend artifact pin"
+        )
+    return matches[0]
+
+
+def frontend_artifact_pin_preflight(frontend_jar, pin_source=RUST_FRONTEND_PIN_SOURCE):
+    artifact = Path(frontend_jar)
+    if not artifact.is_file():
+        raise ValueError(f"rebuilt M3 frontend artifact is missing: {artifact}")
+    expected = pinned_frontend_mod_sha256(pin_source)
+    digest = hashlib.sha256()
+    with artifact.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    actual = digest.hexdigest()
+    if actual != expected:
+        raise RuntimeError(
+            "rebuilt M3 frontend artifact does not match the Rust pre-bind pin: "
+            f"expected {expected}, found {actual} ({artifact})"
+        )
+    return {"expectedSha256": expected, "actualSha256": actual, "matched": True}
 
 
 def verify_action_runtime(output, client_report):
@@ -314,6 +347,25 @@ def main():
                 "--no-daemon", "--offline", "--console=plain", "--warning-mode=all", "--max-workers=2",
                 f"-Dorg.gradle.java.home={gradle_jdk}",
                 f"-Dorg.gradle.java.installations.paths={jdk17}",
+                "remapJar",
+            ],
+            FRONTEND,
+            environment,
+            evidence / "frontend-preflight-gradle.log",
+            600,
+        )
+        pin_preflight = frontend_artifact_pin_preflight(frontend_jar)
+        print(
+            "M3_FRONTEND_ARTIFACT_PIN_PREFLIGHT_OK "
+            f"expected_sha256={pin_preflight['expectedSha256']} "
+            f"actual_sha256={pin_preflight['actualSha256']}"
+        )
+        smoke.run_logged(
+            [
+                str(FRONTEND / "gradlew"),
+                "--no-daemon", "--offline", "--console=plain", "--warning-mode=all", "--max-workers=2",
+                f"-Dorg.gradle.java.home={gradle_jdk}",
+                f"-Dorg.gradle.java.installations.paths={jdk17}",
                 "test", "remapJar", "bridgeJar", "observerAgentJar", "compileWorldAuthorityFdNativeAgent",
             ],
             FRONTEND,
@@ -328,8 +380,8 @@ def main():
             evidence / "cargo-build.log",
             1200,
         )
-        if not runtime.is_file() or not frontend_jar.is_file() or not bridge_jar.is_file():
-            raise RuntimeError("the Rust runtime or pinned Fabric artifacts were not built")
+        if not runtime.is_file() or not bridge_jar.is_file():
+            raise RuntimeError("the Rust runtime or pinned Fabric bridge artifact was not built")
 
         action_port, java_port = reserve_port(), reserve_port()
         while java_port == action_port:
@@ -460,6 +512,7 @@ def main():
                 "frontendJarSha256": smoke.sha256(frontend_jar),
                 "bridgeJarSha256": smoke.sha256(bridge_jar),
             },
+            "frontendArtifactPinPreflight": pin_preflight,
             "evidenceDirectory": str(evidence),
         }
         report_path = evidence / "result.json"
