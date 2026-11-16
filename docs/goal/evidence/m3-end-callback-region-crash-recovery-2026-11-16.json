@@ -200,9 +200,9 @@
   "pullRequest": {
     "number": 398,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/398",
-    "state": "open",
-    "draft": true,
-    "status": "code/evidence candidate reviewed; final documentation-only exact-head review pending",
+    "state": "merged",
+    "draft": false,
+    "status": "squash-merged after exact-head independent strict review",
     "firstIndependentStrictReview": {
       "head": "5f1630fb6c53a1ad4e5b39e360d827a69f3f12d0",
       "tree": "e52e1399e6d4b0c0a27db6c4e0ead7acb4b08d97",
@@ -228,6 +228,48 @@
       "actionableFindings": [],
       "recommendation": "approve for merge",
       "reviewScope": "cumulative PR diff, callback-path assertion fix, JUnit archive/count, exact-source live evidence, hash manifest, and PLAN architecture"
+    },
+    "merge": {
+      "commit": "f5f844a3c0bf32b484dbf929714e7d525c8441c1",
+      "mergedAt": "2026-11-16T12:28:48Z",
+      "method": "squash",
+      "reviewedHead": "f4e80ab2465960cd0c7878fd97f2a13434f19a66",
+      "reviewedTree": "1394f2f6d430d3929dd6220b63faea27b700f7a5",
+      "mergeTree": "1394f2f6d430d3929dd6220b63faea27b700f7a5",
+      "treeMatchesReviewedHead": true,
+      "remoteTopicBranchDeleted": true
+    },
+    "finalIndependentStrictReview": {
+      "head": "f4e80ab2465960cd0c7878fd97f2a13434f19a66",
+      "tree": "1394f2f6d430d3929dd6220b63faea27b700f7a5",
+      "base": "bccf097a4e0ea7896f183ee3ad0a6d29bd123c86",
+      "score": "9/10",
+      "actionableFindings": [],
+      "recommendation": "approve for merge"
     }
+  },
+  "cleanup": {
+    "cargoCleanupRuns": [
+      {
+        "removedFiles": 4489,
+        "reported": "3.5 GiB",
+        "target": "task-specific cargo target"
+      },
+      {
+        "removedFiles": 3650,
+        "reported": "3.2 GiB",
+        "target": "task-specific cargo target after exact-source rerun"
+      }
+    ],
+    "gradleProjectClean": true,
+    "taskTmpPycacheAndFixturesRemoved": true,
+    "taskEvidenceRetained": true,
+    "taskCacheSizeAfterCleanup": "7.6 MiB",
+    "mergedTaskWorktreeRemoved": true,
+    "mergedTaskLocalBranchRemoved": true,
+    "mergedTaskRemoteBranchDeleted": true,
+    "otherDirtyWorktreesPreserved": true,
+    "rootMainWorkingTreeModified": false,
+    "storage": "internal /home/nico/dev only"
   }
 }
