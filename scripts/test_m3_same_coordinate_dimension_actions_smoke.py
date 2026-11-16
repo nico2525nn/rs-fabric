@@ -84,6 +84,24 @@ def recovery_log():
 
 
 class SameCoordinateDimensionActionSmokeTests(unittest.TestCase):
+    def test_removes_only_the_generated_empty_gradle_log(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            frontend = Path(temp_dir) / "frontend"
+            generated_log = frontend / "logs" / "latest.log"
+            self.assertFalse(SMOKE.remove_empty_gradle_log(frontend))
+
+            generated_log.parent.mkdir(parents=True)
+            generated_log.write_bytes(b"")
+            self.assertTrue(SMOKE.remove_empty_gradle_log(frontend))
+            self.assertFalse(generated_log.exists())
+            self.assertFalse(generated_log.parent.exists())
+
+            generated_log.parent.mkdir(parents=True)
+            generated_log.write_text("unexpected log contents", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "preserving it"):
+                SMOKE.remove_empty_gradle_log(frontend)
+            self.assertEqual("unexpected log contents", generated_log.read_text(encoding="utf-8"))
+
     def test_frontend_pin_preflight_accepts_only_the_rust_pinned_jar(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
