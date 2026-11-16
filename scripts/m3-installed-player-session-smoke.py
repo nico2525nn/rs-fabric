@@ -3810,6 +3810,7 @@ def source_revision_for_profile(repository, args):
         "online_auth_durable_fabric_callback_after_write_crash_and_reload",
         "player_durable_inventory_callback_region_force_failure_and_reload",
         "player_durable_inventory_callback_participant_force_failure_and_reload",
+        "player_session_dimension_travel",
     )
     if any(getattr(args, name, False) for name in source_bound_profiles):
         return verified_source_revision(repository)
