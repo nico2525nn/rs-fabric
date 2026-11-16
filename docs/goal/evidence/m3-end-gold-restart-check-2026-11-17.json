@@ -5,8 +5,8 @@
   "pullRequest": 401,
   "branch": "goal/m3-live-dimension-key-actions",
   "implementationCommit": "832f3db0a7c9b0426d22d2da49bcec732b01dda9",
-  "testedSourceCommit": "eebcb48ba94166fc041cecbe516485633d077785",
-  "testedTree": "07ecef989e017747f4738076074f3ac07cef75e6",
+  "testedSourceCommit": "bb1f5dbcc94543ff91948fb9812eea970f855eeb",
+  "testedTree": "04be21957399f8d9100e57f6177ef54bceb12780",
   "baseCommit": "11b87b03f20cd1f1374ac4e0c7fc780ecb1dddb9",
   "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
   "runner": {
@@ -21,8 +21,8 @@
     "before": "minecraft:glass",
     "after": "minecraft:gold_block",
     "stateId": 2091,
-    "worldId": "a8958d95-d617-4ab6-b22f-e674762ac96c",
-    "receiptSequence": 219,
+    "worldId": "d1a7b235-c318-4c82-b891-0db6374f1487",
+    "receiptSequence": 246,
     "revision": 1,
     "forcedRegionWriteRecoveryCut": true,
     "sameWorldRestart": true,
@@ -33,8 +33,8 @@
     "focusedPythonTests": "7/7 passed",
     "wrapperSyntaxAndHelp": "passed",
     "reportVerifier": "accept and reject cases passed",
-    "gradleBuildTasks": 20,
-    "cargoJvmCallbackBuild": "passed"
+    "gradleBuildTasks": "20 up-to-date",
+    "cargoJvmCallbackBuild": "passed in 0.18 seconds"
   },
   "hostedActions": {
     "runs": 0,
@@ -43,28 +43,28 @@
   "artifacts": {
     "root": "/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
     "runnerLog": {
-      "path": "logs/m3-end-gold-restart-c955cc8c3d734d8a83fe089d88c1df60.log",
-      "sha256": "79ff7cb628e035fd178ab654d545c5f0415b0dae29c542d5c4da86b2d3cbb5e0"
+      "path": "logs/m3-end-gold-restart-d75fd6769fd1409ba647ba656c60c11b.log",
+      "sha256": "ac931ece8e311f7b91f9700c1ec7f9845100f4900c8da09c1b27b00e5200e6db"
     },
     "summaryReport": {
-      "path": "evidence/first-receipt-end-wal-recovery-556ffe203b014c7ba5674355be85b89a.json",
-      "sha256": "ed3bc65703d233caa3339e60798004a40e78f9bbc5e57e907d41a82c0467317b"
+      "path": "evidence/first-receipt-end-wal-recovery-65c94ebd4b05478ca4b8aa820a04400b.json",
+      "sha256": "be2b567728c5458f03bc4593d968e8b59a23b9cb830eecf8ef53ddb9d13827d5"
     },
-    "runDirectory": "evidence/431fc818a8b34b64b9a04cb5b7389554",
+    "runDirectory": "evidence/8737ced48491428e91966b340ba73498",
     "files": {
-      "gradle.log": "07ec7cd521f46c775b18cd58a758a1ef6db9871a760b93d1e400738dadbabaad",
-      "cargo.log": "8a22b7b37aebfff8ca1caa244a5af41d782149d7ccd1dae8d25ca7e199b6d747",
-      "action-runtime.log": "f588de6d10fa4dac756e394f33ae47b477485184cf50bdf49c9a22bc9119a749",
-      "action-client.log": "08851935be61e95b322c5e6a8e8c517c80a5bde5604be4ef4fd9a366e512a5fb",
-      "recovery-runtime.log": "67733e1c2e5a1b9334f95a24e54d43eb695c5b8e7af073b9479e697d6632cf9a",
+      "gradle.log": "75a82b9bcf47f0a35811f66a08fa52e805c9f8b56c10c72ec659872d4a6769a4",
+      "cargo.log": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887",
+      "action-runtime.log": "40292f9c5a0d49bc09362974a815636ba68ac465c2aa6f7cc9ec0ecdc9df9825",
+      "action-client.log": "9816dbc45bfb256fb1f22e890ddf4507c59a7779f32475c1784bba9e66b767ba",
+      "recovery-runtime.log": "16c4f926280d89629d3270d13956350127db295ecdb2f5f225a419ef1b99841b",
       "recovery-client.log": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0",
-      "participant-before-restart.dat": "bfcdcac4380165fbd4a0e8786c1da501fe65bd2fc57dbb933a77ff8ad35eaaeb",
-      "participant-after-restart.dat": "0fd1ea3abdbe39026be4a1b18082dca678952ceca156e558dbfcee0bdb0a004a"
+      "participant-before-restart.dat": "26bf9ee70f0d8f2b1a10a8be01d46e395bf496ed8834570d05c3b3a3c61e4337",
+      "participant-after-restart.dat": "f76a604616b0697cec975d507633d0e639f706ad5a4a0555cd9b6265ec2e1b7d"
     }
   },
   "limitations": [
     "This verifies one M3 callback recovery route and End Gold readback after restart only.",
     "It does not satisfy M3 Exit or any M0-M12 phase exit.",
-    "Independent exact-head review and a final PR-head rerun remain pending."
+    "Independent exact-head review remains pending."
   ]
 }
