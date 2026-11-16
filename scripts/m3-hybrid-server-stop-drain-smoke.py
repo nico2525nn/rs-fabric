@@ -198,7 +198,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         with runtime_log.open("wb") as runtime_output:
             runtime_process = subprocess.Popen(
                 [str(runtime_binary), "--m3-hybrid-server", str(fixture), "2"],
-                cwd=REPOSITORY,
+                cwd=fixture,
                 env={
                     "HOME": str(Path.home()),
                     "PATH": "/usr/bin:/bin",
