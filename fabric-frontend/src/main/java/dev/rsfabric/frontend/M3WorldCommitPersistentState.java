@@ -3411,9 +3411,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 Block.STATE_IDS.getRawId(glass));
     }
 
+    static Snapshot pendingCommitSnapshot(MinecraftServer server) {
+        requireServerThread(server, "inspect the pending M3 commit snapshot");
+        return state(server).pendingSnapshot();
+    }
+
     static BlockPos pendingCommitPosition(MinecraftServer server) {
-        requireServerThread(server, "inspect the pending M3 commit position");
-        Snapshot pending = state(server).pendingSnapshot();
+        Snapshot pending = pendingCommitSnapshot(server);
         return pending == null ? null : new BlockPos(pending.x(), pending.y(), pending.z());
     }
 

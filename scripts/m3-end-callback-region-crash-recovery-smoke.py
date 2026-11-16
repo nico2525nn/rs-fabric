@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Run the End callback crash cut and verify End Gold after a real restart."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / "fabric-frontend"
+CACHE_DEFAULT = ROOT.parent / "rs-fabric-cache" / "goal-m3-end-callback-recovery"
+POSITION = (100, 200, 0)
+GOLD_STATE_ID = 2091
+WORLD_READY = "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY "
+TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY "
+ACTION_PREPARED = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+TRAVEL_COMPLETE = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
+STAGED = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "
+REGION_COMPLETED = "RS_FABRIC_M3_REGION_WRITE_COMPLETED "
+CRASH_TARGET = "RS_FABRIC_M3_REGION_WRITE_CRASH_TARGET "
+CRASH_HALT = "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT "
+
+
+def load_travel_helpers():
+    import importlib.util
+
+    path = ROOT / "scripts" / "m3-travel-fabric-callback-smoke.py"
+    spec = importlib.util.spec_from_file_location("m3_travel_fabric_callback_smoke", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot load the shared installed-server smoke helpers")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+TRAVEL = load_travel_helpers()
+
+
+def verify_crash_cut(log):
+    travel = TRAVEL.one_line(log, TRAVEL_COMPLETE, "Overworld-to-Nether-to-End travel")
+    if not all(
+        value in travel
+        for value in (
+            "dimensions=minecraft:overworld,minecraft:the_nether,minecraft:the_end",
+            "same_player_object=true",
+            "same_network_handler=true",
+            "same_rust_generation=true",
+        )
+    ):
+        raise ValueError("the same live Rust player session did not reach the End")
+
+    staged = TRAVEL.marker_fields(log, STAGED, "staged End callback receipt")
+    completed = TRAVEL.marker_fields(log, REGION_COMPLETED, "forced End region write")
+    target = TRAVEL.marker_fields(log, CRASH_TARGET, "End crash target")
+    halt = TRAVEL.marker_fields(log, CRASH_HALT, "post-force crash halt")
+    position = ",".join(map(str, POSITION))
+    if (
+        staged.get("dimension") != "minecraft:the_end"
+        or staged.get("position") != position
+        or staged.get("after") != "minecraft:gold_block"
+        or staged.get("revision") != "1"
+        or staged.get("durable") != "false"
+        or target.get("dimension") != "minecraft:the_end"
+        or target.get("position") != position
+        or target.get("sequence") != staged.get("sequence")
+        or target.get("revision") != "1"
+        or target.get("after") != "minecraft:gold_block"
+        or completed.get("chunk_x") != str(POSITION[0] >> 4)
+        or completed.get("chunk_z") != str(POSITION[2] >> 4)
+        or completed.get("region_file_force") != "true"
+        or completed.get("region_directory_force") != "true"
+        or halt.get("exit") != "76"
+        or halt.get("participant_commit_recorded") != "false"
+    ):
+        raise ValueError("the real End callback did not stop after region force and before receipt promotion")
+
+    ordered = [
+        log.index(TRAVEL.one_line(log, marker, description))
+        for marker, description in (
+            (STAGED, "staged End callback receipt"),
+            (REGION_COMPLETED, "forced End region write"),
+            (CRASH_TARGET, "End crash target"),
+            (CRASH_HALT, "post-force crash halt"),
+        )
+    ]
+    if ordered != sorted(ordered):
+        raise ValueError("the crash did not follow the region force and precede receipt promotion")
+    return target
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server-directory", type=Path, required=True)
+    parser.add_argument("--cache-root", type=Path, default=CACHE_DEFAULT)
+    parser.add_argument(
+        "--jdk17-home", type=Path, default=ROOT.parent / "rs-fabric-cache" / "toolchains" / "jdk-17"
+    )
+    parser.add_argument("--gradle-jdk-home", type=Path, default=Path("/usr/lib/jvm/java-25-openjdk-amd64"))
+    parser.add_argument("--keep-fixture", action="store_true")
+    args = parser.parse_args()
+    if os.name != "posix":
+        raise SystemExit("the End recovery proof requires Linux")
+
+    source_identity = TRAVEL.clean_source_identity()
+    source = args.server_directory.resolve(strict=True)
+    cache = args.cache_root.resolve()
+    cache.mkdir(parents=True, exist_ok=True)
+    temp = cache / "tmp"
+    temp.mkdir(parents=True, exist_ok=True)
+    run_id = uuid.uuid4().hex
+    evidence = cache / "evidence" / run_id
+    evidence.mkdir(parents=True)
+    fixture = cache / "fixtures" / run_id
+    fixture.parent.mkdir(parents=True, exist_ok=True)
+    cargo_target = cache / "cargo-target"
+    runtime = cargo_target / "debug" / "rs-fabric-runtime"
+    frontend_jar = FRONTEND / "build" / "libs" / "rs-fabric-frontend-0.1.0.jar"
+    jdk17 = args.jdk17_home.resolve(strict=True)
+    gradle_jdk = args.gradle_jdk_home.resolve(strict=True)
+
+    environment = os.environ.copy()
+    for key in list(environment):
+        if key.startswith("RS_FABRIC_M3_TEST_"):
+            environment.pop(key)
+    for key in (
+        "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH",
+        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE",
+        "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK",
+        "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN",
+        "RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE",
+        "RS_FABRIC_UNKNOWN_CALLBACK_WORLD_WRITE",
+        "CLASSPATH",
+        "JAVA_TOOL_OPTIONS",
+        "JDK_JAVA_OPTIONS",
+        "_JAVA_OPTIONS",
+    ):
+        environment.pop(key, None)
+    environment.update(
+        {
+            "TMPDIR": str(temp),
+            "PYTHONPYCACHEPREFIX": str(cache / "pycache"),
+            "GRADLE_USER_HOME": str(Path.home() / ".gradle"),
+            "CARGO_TARGET_DIR": str(cargo_target),
+            "RS_FABRIC_JDK17_HOME": str(jdk17),
+            "RS_FABRIC_GRADLE_JDK_HOME": str(gradle_jdk),
+            "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str((FRONTEND / "build" / "libs").resolve()),
+            "PATH": str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", ""),
+        }
+    )
+
+    processes = []
+    try:
+        TRAVEL.run_logged(
+            [
+                str(FRONTEND / "gradlew"), "--no-daemon", "--console=plain", "--warning-mode=all",
+                f"-Dorg.gradle.java.home={gradle_jdk}", f"-Dorg.gradle.java.installations.paths={jdk17}",
+                "bridgeJar", "observerAgentJar", "compileWorldAuthorityFdNativeAgent", "remapJar",
+            ],
+            FRONTEND,
+            environment,
+            evidence / "gradle.log",
+            1200,
+        )
+        TRAVEL.run_logged(
+            ["cargo", "build", "--locked", "--features", "jvm-callback", "-p", "rs-fabric-runtime"],
+            ROOT,
+            environment,
+            evidence / "cargo.log",
+            1200,
+        )
+        if not runtime.is_file() or not frontend_jar.is_file():
+            raise RuntimeError("the exact-source runtime or frontend artifact was not built")
+
+        action_port, java_port = TRAVEL.reserve_port(), TRAVEL.reserve_port()
+        while action_port == java_port:
+            java_port = TRAVEL.reserve_port()
+        TRAVEL.copy_fixture(source, fixture, frontend_jar, java_port, run_id)
+        action_env = environment.copy()
+        action_env.update(
+            {
+                "RS_FABRIC_BIND": f"127.0.0.1:{action_port}",
+                "RS_FABRIC_OFFLINE_AUTH": "1",
+                "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL": "overworld-nether-end",
+                "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION": "minecraft:the_end",
+                "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION": ",".join(map(str, POSITION)),
+                "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH": "1",
+            }
+        )
+        action_log = evidence / "action-runtime.log"
+        with action_log.open("wb") as log:
+            action_runtime = subprocess.Popen(
+                [
+                    str(runtime),
+                    "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke",
+                    str(fixture),
+                ],
+                cwd=fixture,
+                env=action_env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        processes.append(action_runtime)
+        TRAVEL.wait_for_log(action_log, action_runtime, (WORLD_READY, TRANSPORT_READY), 240, "End action runtime")
+
+        ready, release = evidence / "action-ready", evidence / "action-release"
+        client_log = evidence / "action-client.log"
+        client_command = [
+            sys.executable, str(ROOT / "scripts" / "phase1-smoke.py"), "--host", "127.0.0.1",
+            "--port", str(action_port), "--timeout", "120", "--username", "M3Callback",
+            "--allow-variable-spawn", "--allow-uncompressed", "--fabric-server-budget",
+            "--m3-break-block", "auto", "--m3-break-block-state-id", "auto",
+            "--m3-break-final-state-id", str(GOLD_STATE_ID), "--m3-player-action-dimension", "minecraft:the_end",
+            "--expect-respawn-dimensions", "minecraft:the_nether", "minecraft:the_end",
+            "--m3-break-ready-file", str(ready), "--m3-break-release-file", str(release),
+        ]
+        with client_log.open("wb") as log:
+            action_client = subprocess.Popen(
+                client_command, cwd=fixture, env=environment, stdout=log, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        processes.append(action_client)
+        TRAVEL.wait_for_file(ready, action_client, 180, "End callback client")
+        TRAVEL.wait_for_log(action_log, action_runtime, (ACTION_PREPARED,), 180, "End callback preparation")
+        release.write_text("release\n", encoding="ascii")
+        if action_client.wait(timeout=180) != 0:
+            raise RuntimeError(f"End callback client failed: {TRAVEL.read_log(client_log)[-4000:]}")
+        if action_runtime.wait(timeout=300) != 76:
+            raise RuntimeError(f"runtime missed the forced-region crash cut: {TRAVEL.read_log(action_log)[-5000:]}")
+
+        action_text = TRAVEL.read_log(client_log)
+        if not any(
+            marker in action_text
+            for marker in ("M3_PLAYER_BLOCK_BREAK_OK ", "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT ")
+        ):
+            raise ValueError("Protocol 763 client did not complete the End block-action path")
+        crash_target = verify_crash_cut(TRAVEL.read_log(action_log))
+        world = TRAVEL.marker_fields(TRAVEL.read_log(action_log), WORLD_READY, "action world identity")
+        if world.get("world_id") != crash_target.get("world_id"):
+            raise ValueError("the forced End block does not belong to the action world")
+
+        player_uuid = next(
+            part.partition("=")[2]
+            for part in TRAVEL.one_line(TRAVEL.read_log(action_log), TRAVEL_COMPLETE, "End travel").split()
+            if part.startswith("player_uuid=")
+        )
+        recovery_port = TRAVEL.reserve_port()
+        recovery_env = environment.copy()
+        recovery_env.update(
+            {
+                "RS_FABRIC_BIND": f"127.0.0.1:{recovery_port}",
+                "RS_FABRIC_OFFLINE_AUTH": "1",
+                "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION": "minecraft:the_end",
+            }
+        )
+        recovery_log = evidence / "recovery-runtime.log"
+        with recovery_log.open("wb") as log:
+            recovery_runtime = subprocess.Popen(
+                [
+                    str(runtime), "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload",
+                    str(fixture), ",".join(map(str, POSITION)),
+                ],
+                cwd=fixture,
+                env=recovery_env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        processes.append(recovery_runtime)
+        TRAVEL.wait_for_log(
+            recovery_log, recovery_runtime, (WORLD_READY, TRANSPORT_READY), 240, "End recovery runtime"
+        )
+        recovery_report = evidence / "recovery-client-report.json"
+        recovery_client_log = evidence / "recovery-client.log"
+        with recovery_client_log.open("wb") as log:
+            recovery_client = subprocess.Popen(
+                [
+                    sys.executable, str(ROOT / "scripts" / "phase1-smoke.py"), "--host", "127.0.0.1",
+                    "--port", str(recovery_port), "--timeout", "120", "--username", "M3Callback",
+                    "--allow-variable-spawn", "--m3-player-action-dimension", "minecraft:the_end",
+                    "--expect-block-in-chunk",
+                    f"{POSITION[0]},{POSITION[1]},{POSITION[2]}:{GOLD_STATE_ID}", "--report", str(recovery_report),
+                ],
+                cwd=ROOT,
+                env=environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        processes.append(recovery_client)
+        if recovery_client.wait(timeout=180) != 0:
+            raise RuntimeError(f"restarted Protocol 763 client failed: {TRAVEL.read_log(recovery_client_log)[-4000:]}")
+        if recovery_runtime.wait(timeout=300) != 0:
+            raise RuntimeError(f"recovery runtime did not stop cleanly: {TRAVEL.read_log(recovery_log)[-5000:]}")
+
+        dimension = TRAVEL.verify_reload(
+            recovery_log, recovery_report, crash_target["world_id"], world["level"], player_uuid, fixture
+        )
+        if TRAVEL.clean_source_identity() != source_identity:
+            raise RuntimeError("source worktree changed during the End recovery proof")
+        result = {
+            "schema": 1,
+            "result": "passed",
+            **source_identity,
+            "worldId": crash_target["world_id"],
+            "sequence": int(crash_target["sequence"]),
+            "dimension": "minecraft:the_end",
+            "position": list(POSITION),
+            "block": "minecraft:gold_block",
+            "protocol": 763,
+            "stateId": GOLD_STATE_ID,
+            "forcedRegionCrashThenRestart": True,
+            "endGoldObservedAfterRestart": True,
+            "playerDimensionAfterRestart": dimension,
+            "runtimeSha256": TRAVEL.sha256(runtime),
+            "frontendJarSha256": TRAVEL.sha256(frontend_jar),
+            "actionClientLogSha256": TRAVEL.sha256(client_log),
+            "recoveryClientReportSha256": TRAVEL.sha256(recovery_report),
+            "evidenceDirectory": str(evidence),
+        }
+        result_path = evidence / "result.json"
+        result_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        print(f"M3_END_CALLBACK_REGION_CRASH_RECOVERY_OK report={result_path}")
+    finally:
+        for process in reversed(processes):
+            TRAVEL.terminate_runtime(process)
+        if not args.keep_fixture:
+            TRAVEL.cleanup_fixture(fixture)
+
+
+if __name__ == "__main__":
+    main()
