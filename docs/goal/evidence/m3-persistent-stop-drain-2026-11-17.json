@@ -19,8 +19,8 @@
   },
   "source": {
     "base_commit": "a5edfe6eb09c1739c4df2e142abd059171d79ab3",
-    "tested_commit": "eb3ded8d30d5a4a59fc98a1c3c1292e6a6b16094",
-    "tested_tree": "da39a5c1eccb16fd1baea2d0ccb8dabcc6cfd2ad",
+    "tested_commit": "977c5c2056ae60a69a464cd5e2a7ba3cf0a7b25e",
+    "tested_tree": "58577347a2688b69a98d7f20f979717a56f3ef83",
     "runtime_shutdown_fix_commit": "5dbb3805d86c4eeff5b92f10dd66afa8085f79e0",
     "runtime_shutdown_source_blob": "5936bfa7e35d97bdc479cfca9f8c8d55aedf8404",
     "report_hash_order_fix_commit": "507d5070e0e24b663cb59a21ae65610544d079df",
@@ -30,10 +30,11 @@
     "relevant_blobs": {
       "runtime_rust_main": "6ab96132a441246b58824ba63f18ff1fe738f734",
       "runtime_rust_m3_player_transport": "5936bfa7e35d97bdc479cfca9f8c8d55aedf8404",
-      "runtime_rust_execution_profile_test": "c5bce8dc64a6ff9dfaae7f00bee157eb03d2834c",
+      "runtime_rust_execution_profile_test": "0814b953575d39d0bf1066899461f3cbbbeb673b",
       "stop_drain_smoke": "d35edc12682df37c0815a1485c6fbac6f6e1d679",
       "stop_drain_test": "79af451d64937d8bfeff14e04ebab0b7babef043"
-    }
+    },
+    "retry_helper_deduplication_commit": "977c5c2056ae60a69a464cd5e2a7ba3cf0a7b25e"
   },
   "acceptance_scope": "When a real client has an active Rust Valence session and the embedded Java Fabric server stops, save the world cleanly, disconnect and retire the Rust session, complete with matching Rust tick grants and Java acknowledgements, and exit successfully.",
   "runtime": {
@@ -78,7 +79,7 @@
       "report_sha256": "96aea599b6ff39e02cff18949b62274b4b3255550a23fc25a4fc9698ff785525"
     },
     "full_workspace_verification": {
-      "validation_commit": "eb3ded8d30d5a4a59fc98a1c3c1292e6a6b16094",
+      "validation_commit": "977c5c2056ae60a69a464cd5e2a7ba3cf0a7b25e",
       "rust_default": {
         "command": "cargo test --locked -p rs-fabric-runtime --quiet",
         "result": "passed",
@@ -100,8 +101,8 @@
           "failed": 0
         },
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-stop-drain-final-serialized.log",
-          "sha256": "595c1d912b9cd20310d85eacf9f68e52f71f3fe2c7ae1ad5c55040a979b01470"
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-default-dedup-final.log",
+          "sha256": "f410d872a05e9ae077160488de2fdb463f45f9d38580cbb7ca71aed7c7284465"
         }
       },
       "rust_jvm_callback": {
@@ -125,8 +126,8 @@
           "failed": 0
         },
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-jvm-stop-drain-postfix.log",
-          "sha256": "1e978c9816a474e7719ddb9b0c554b0879690b18cd0a77ac42e22e66e0f97ff3"
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-jvm-dedup-final.log",
+          "sha256": "48cf6777994d6dfbec4e82cc56a812970aa62bf95628f02a617f297c5d62500f"
         }
       },
       "clippy": {
@@ -134,8 +135,8 @@
         "result": "passed",
         "note": "Warnings remain in unchanged code; correctness, suspicious, and unsafe-op gates pass.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-clippy-stop-drain-postfix.log",
-          "sha256": "039ec263204ae45737eb2c418e0f2e70f960e6fedcaef89276ede988b4365cf9"
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-clippy-dedup-final.log",
+          "sha256": "b95246a9a7424775905cf019fa756878827f9267168e47e51da5bf7efb0fb587"
         }
       },
       "runtime_build": {
@@ -143,15 +144,15 @@
         "result": "passed",
         "binary_sha256": "96be8b0ac883e07385b175346c0b21026ccfe30c99943ab5ef06c29ecf37c8e8",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-build-jvm-stop-drain-postfix.log",
-          "sha256": "2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a"
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-build-dedup-final.log",
+          "sha256": "32d47f791eadf1ea833d9f8c84fbfea5cab1f438e113e93be05bd5b908e1c2ac"
         }
       },
       "format": "cargo fmt --all -- --check passed",
       "initial_concurrent_default_attempt": {
         "result": "failed_one_existing_child_authority_reacquisition_test",
         "observation": "The child was reaped but an immediate reacquisition observed the authority lock as busy while default and jvm-callback suites were running concurrently.",
-        "followup": "Added a test-only one-second retry for busy reacquisition after confirmed child reap. Production WorldAuthorityLease acquisition remains fail-closed. The isolated test passed, then both full suites passed concurrently.",
+        "followup": "Consolidated all affected assertions on the existing test-only one-second busy retry after confirmed child reap. Production WorldAuthorityLease acquisition remains fail-closed. The isolated test passed, then both full suites passed concurrently.",
         "log": {
           "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-stop-drain-final.log",
           "sha256": "1f0b7ae389d39a115de81a8322dd68c8f32eed3984193ece34212796f6a1e775"
