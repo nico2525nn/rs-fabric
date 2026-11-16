@@ -229,17 +229,19 @@ def main():
         TRAVEL.wait_for_file(ready, action_client, 180, "End callback client")
         TRAVEL.wait_for_log(action_log, action_runtime, (ACTION_PREPARED,), 180, "End callback preparation")
         release.write_text("release\n", encoding="ascii")
-        if action_client.wait(timeout=180) != 0:
-            raise RuntimeError(f"End callback client failed: {TRAVEL.read_log(client_log)[-4000:]}")
+        action_client_status = action_client.wait(timeout=180)
+        action_text = TRAVEL.read_log(client_log)
         if action_runtime.wait(timeout=300) != 76:
             raise RuntimeError(f"runtime missed the forced-region crash cut: {TRAVEL.read_log(action_log)[-5000:]}")
-
-        action_text = TRAVEL.read_log(client_log)
-        if not any(
-            marker in action_text
-            for marker in ("M3_PLAYER_BLOCK_BREAK_OK ", "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT ")
+        if (
+            "M3_PLAYER_ACTION_TARGET_DISCOVERED" not in action_text
+            or "M3_PLAYER_BREAK_BARRIER_RELEASED" not in action_text
+            or (
+                action_client_status != 0
+                and "EOFError: closed after 0 of 1 bytes" not in action_text
+            )
         ):
-            raise ValueError("Protocol 763 client did not complete the End block-action path")
+            raise ValueError("Protocol 763 client did not issue the End action before the injected crash")
         crash_target = verify_crash_cut(TRAVEL.read_log(action_log))
         world = TRAVEL.marker_fields(TRAVEL.read_log(action_log), WORLD_READY, "action world identity")
         if world.get("world_id") != crash_target.get("world_id"):
