@@ -860,8 +860,11 @@ public final class M3TickTransactionApplier {
         String actionDimension = configuredActionDimension == null
                 ? M3WorldDimension.OVERWORLD
                 : configuredActionDimension;
+        boolean durableEndTravelAction = sequentialActionProbe
+                && M3WorldDimension.END.equals(actionDimension)
+                && M3DimensionTravelProbe.isDurableEndActionProfile();
         boolean dimensionActionPreparePosition = sequentialActionProbe
-                && crossTargetProbe
+                && (crossTargetProbe || durableEndTravelAction)
                 && M3WorldDimension.END.equals(actionDimension)
                 && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe");
@@ -873,14 +876,17 @@ public final class M3TickTransactionApplier {
         }
         if (!M3WorldDimension.isSupported(actionDimension)
                 || (!M3WorldDimension.OVERWORLD.equals(actionDimension)
-                        && (!crossTargetProbe
-                                || (!sequentialActionProbe && !crossTargetReloadProbe)
-                                || (sequentialActionProbe
-                                        && (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
-                                                || !Boolean.getBoolean(
-                                                        "rsfabric.m3.playerActionTransactionProbe")))
-                                || (crossTargetReloadProbe
-                                        && !Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY))))) {
+                        && !((crossTargetProbe
+                                        && (sequentialActionProbe || crossTargetReloadProbe)
+                                        && (!sequentialActionProbe
+                                                || (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                                                        && Boolean.getBoolean(
+                                                                "rsfabric.m3.playerActionTransactionProbe")))
+                                        && (!crossTargetReloadProbe
+                                                || Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY)))
+                                || (durableEndTravelAction
+                                        && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                                        && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe"))))) {
             throw new IllegalStateException(
                     "M3 non-Overworld player actions require the exact durable sequential Nether/End test profile");
         }
@@ -1078,7 +1084,7 @@ public final class M3TickTransactionApplier {
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
         boolean prepareSafePlayerActionView = persistenceMode.equals("prepare")
-                || (sequentialActionProbe && crossTargetProbe);
+                || (sequentialActionProbe && (crossTargetProbe || durableEndTravelAction));
         BlockPos preparedViewTarget = null;
         if (prepareSafePlayerActionView) {
             preparedViewTarget = prepareAirPlayerActionView(
