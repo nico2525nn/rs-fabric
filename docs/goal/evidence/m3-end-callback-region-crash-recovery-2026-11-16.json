@@ -249,18 +249,7 @@
     }
   },
   "cleanup": {
-    "cargoCleanupRuns": [
-      {
-        "removedFiles": 4489,
-        "reported": "3.5 GiB",
-        "target": "task-specific cargo target"
-      },
-      {
-        "removedFiles": 3650,
-        "reported": "3.2 GiB",
-        "target": "task-specific cargo target after exact-source rerun"
-      }
-    ],
+    "taskCargoTargetAbsent": true,
     "gradleProjectClean": true,
     "taskTmpPycacheAndFixturesRemoved": true,
     "taskEvidenceRetained": true,
