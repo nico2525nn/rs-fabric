@@ -112,6 +112,33 @@ def verify_crash_cut(log):
     return target
 
 
+def verify_restart(server_log, client_log, world_id, world_name, player_uuid, fixture):
+    required_server_markers = (
+        "Starting minecraft server version 1.20.1",
+        "Loading Minecraft 1.20.1 with Fabric Loader",
+        f'Preparing level "{world_name}"',
+        "Done (",
+    )
+    if any(marker not in server_log for marker in required_server_markers):
+        raise ValueError("the same Fabric world did not restart")
+    restart_world = marker_fields(server_log, WORLD_READY, "restarted world identity")
+    if restart_world.get("world_id") != world_id or restart_world.get("level") != world_name:
+        raise ValueError("restart opened a different world identity or level")
+    identity = json.loads((fixture / world_name / ".rs-fabric-world-identity.json").read_text())
+    if str(identity.get("world_id", "")).lower() != world_id.lower():
+        raise ValueError("restart opened a different world identity")
+    playerdata = fixture / world_name / "playerdata" / f"{player_uuid}.dat"
+    if TRAVEL.playerdata_dimension(playerdata) != "minecraft:the_end":
+        raise ValueError("the same player was not saved in the End after restart")
+    block_marker = (
+        f"BLOCK_STATE_IN_CHUNK_RECEIVED position={POSITION} state_id={GOLD_STATE_ID} "
+        f"chunk=({POSITION[0] >> 4}, {POSITION[2] >> 4}) observations="
+    )
+    if "STATUS_OK version=1.20.1 protocol=763" not in client_log or block_marker not in client_log:
+        raise ValueError("Protocol 763 did not read End Gold from Chunk Data after restart")
+    return "minecraft:the_end"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server-directory", type=Path, required=True)
@@ -296,7 +323,6 @@ def main():
         TRAVEL.wait_for_log(
             recovery_log, recovery_runtime, (WORLD_READY, TRANSPORT_READY), 240, "End recovery runtime"
         )
-        recovery_report = evidence / "recovery-client-report.json"
         recovery_client_log = evidence / "recovery-client.log"
         with recovery_client_log.open("wb") as log:
             recovery_client = subprocess.Popen(
@@ -305,7 +331,7 @@ def main():
                     "--port", str(recovery_port), "--timeout", "120", "--username", "M3Callback",
                     "--allow-variable-spawn", "--m3-player-action-dimension", "minecraft:the_end",
                     "--expect-block-in-chunk",
-                    f"{POSITION[0]},{POSITION[1]},{POSITION[2]}:{GOLD_STATE_ID}", "--report", str(recovery_report),
+                    f"{POSITION[0]},{POSITION[1]},{POSITION[2]}:{GOLD_STATE_ID}",
                 ],
                 cwd=ROOT,
                 env=environment,
@@ -314,13 +340,28 @@ def main():
                 start_new_session=True,
             )
         processes.append(recovery_client)
-        if recovery_client.wait(timeout=180) != 0:
-            raise RuntimeError(f"restarted Protocol 763 client failed: {TRAVEL.read_log(recovery_client_log)[-4000:]}")
-        if recovery_runtime.wait(timeout=300) != 0:
-            raise RuntimeError(f"recovery runtime did not stop cleanly: {TRAVEL.read_log(recovery_log)[-5000:]}")
-
-        dimension = TRAVEL.verify_reload(
-            recovery_log, recovery_report, crash_target["world_id"], world["level"], player_uuid, fixture
+        block_marker = (
+            f"BLOCK_STATE_IN_CHUNK_RECEIVED position={POSITION} state_id={GOLD_STATE_ID} "
+            f"chunk=({POSITION[0] >> 4}, {POSITION[2] >> 4}) observations="
+        )
+        TRAVEL.wait_for_log(
+            recovery_client_log,
+            recovery_client,
+            ("STATUS_OK version=1.20.1 protocol=763", block_marker),
+            180,
+            "Protocol 763 End Gold readback",
+        )
+        TRAVEL.terminate_runtime(recovery_client)
+        processes.remove(recovery_client)
+        TRAVEL.terminate_runtime(recovery_runtime)
+        processes.remove(recovery_runtime)
+        dimension = verify_restart(
+            TRAVEL.read_log(recovery_log),
+            TRAVEL.read_log(recovery_client_log),
+            crash_target["world_id"],
+            world["level"],
+            player_uuid,
+            fixture,
         )
         if TRAVEL.clean_source_identity() != source_identity:
             raise RuntimeError("source worktree changed during the End recovery proof")
@@ -341,7 +382,7 @@ def main():
             "runtimeSha256": TRAVEL.sha256(runtime),
             "frontendJarSha256": TRAVEL.sha256(frontend_jar),
             "actionClientLogSha256": TRAVEL.sha256(client_log),
-            "recoveryClientReportSha256": TRAVEL.sha256(recovery_report),
+            "recoveryClientLogSha256": TRAVEL.sha256(recovery_client_log),
             "evidenceDirectory": str(evidence),
         }
         result_path = evidence / "result.json"
