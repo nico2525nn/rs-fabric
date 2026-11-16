@@ -482,6 +482,7 @@ fn validate_m3_test_probe_environment(
     let mut cross_target_position_configured = false;
     let mut player_action_dimension_configured = false;
     let mut player_action_dimension: Option<String> = None;
+    let mut player_dimension_travel_configured = false;
     let mut player_action_prepare_position_configured = false;
     let mut same_cell_java_fallback_configured = false;
 
@@ -584,13 +585,18 @@ fn validate_m3_test_probe_environment(
             ));
         }
         if name == PLAYER_DIMENSION_TRAVEL_ENVIRONMENT {
-            if mode == M3InstalledPlayerSessionMode::TransportOnly
-                && value == "overworld-nether-end"
+            if value == "overworld-nether-end"
+                && matches!(
+                    mode,
+                    M3InstalledPlayerSessionMode::TransportOnly
+                        | M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+                )
             {
+                player_dimension_travel_configured = true;
                 continue;
             }
             return Err(format!(
-                "{PLAYER_DIMENSION_TRAVEL_ENVIRONMENT} is restricted to the transport-only Overworld-to-Nether-to-End fixture"
+                "{PLAYER_DIMENSION_TRAVEL_ENVIRONMENT} is restricted to the transport-only session or exact durable End-action fixture"
             ));
         }
         if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
@@ -693,6 +699,23 @@ fn validate_m3_test_probe_environment(
     {
         return Err(format!(
             "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} requires an exact sequential player-action profile"
+        ));
+    }
+    if player_dimension_travel_configured
+        && mode != M3InstalledPlayerSessionMode::TransportOnly
+        && !(cross_target_action_profile
+            && player_action_dimension.as_deref() == Some("minecraft:the_end"))
+    {
+        return Err(format!(
+            "{PLAYER_DIMENSION_TRAVEL_ENVIRONMENT} with a player action requires the exact durable sequential End-action profile"
+        ));
+    }
+    if player_dimension_travel_configured
+        && mode == M3InstalledPlayerSessionMode::TransportOnly
+        && player_action_dimension_configured
+    {
+        return Err(format!(
+            "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} cannot be combined with transport-only dimension travel"
         ));
     }
     if player_action_prepare_position_configured
@@ -4231,8 +4254,10 @@ mod tests {
     }
 
     #[test]
-    fn installed_m3_dimension_travel_probe_is_transport_only_and_exact() {
+    fn installed_m3_dimension_travel_probe_is_transport_only_or_exact_durable_end_action() {
         const DIMENSION_TRAVEL: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
+        const ACTION_DIMENSION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+        const CROSS_TARGET: &str = "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE";
         let exact = [(
             DIMENSION_TRAVEL.to_string(),
             "overworld-nether-end".to_string(),
@@ -4244,7 +4269,37 @@ mod tests {
         .is_ok());
         assert!(validate_m3_test_probe_environment(
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
-            exact.clone(),
+            [
+                exact[0].clone(),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string()
+                ),
+                (CROSS_TARGET.to_string(), "1".to_string()),
+            ],
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+            [
+                exact[0].clone(),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string()
+                ),
+            ],
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+            [
+                exact[0].clone(),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_nether".to_string()
+                ),
+                (CROSS_TARGET.to_string(), "1".to_string()),
+            ],
         )
         .is_err());
         for value in [
@@ -4256,6 +4311,18 @@ mod tests {
             assert!(validate_m3_test_probe_environment(
                 M3InstalledPlayerSessionMode::TransportOnly,
                 [(DIMENSION_TRAVEL.to_string(), value.to_string())],
+            )
+            .is_err());
+            assert!(validate_m3_test_probe_environment(
+                M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
+                [
+                    (DIMENSION_TRAVEL.to_string(), value.to_string()),
+                    (
+                        ACTION_DIMENSION.to_string(),
+                        "minecraft:the_end".to_string()
+                    ),
+                    (CROSS_TARGET.to_string(), "1".to_string()),
+                ],
             )
             .is_err());
         }

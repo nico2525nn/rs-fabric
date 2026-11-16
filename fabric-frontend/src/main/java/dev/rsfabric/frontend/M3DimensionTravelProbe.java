@@ -17,6 +17,12 @@ final class M3DimensionTravelProbe {
     };
     private static final long ACKNOWLEDGED_TICKS_BETWEEN_TRAVEL = 20;
 
+    private static final String PLAYER_ACTION_TRANSACTION_PROPERTY =
+            "rsfabric.m3.playerActionTransactionProbe";
+    private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY =
+            "rsfabric.m3.playerActionDurableCommit";
+    private static final String PLAYER_ACTION_DIMENSION_PROPERTY = "rsfabric.m3.playerActionDimension";
+
     private static Probe activeProbe;
 
     private M3DimensionTravelProbe() {}
@@ -38,10 +44,9 @@ final class M3DimensionTravelProbe {
                 || !server.isOnThread()
                 || tickSequence <= 0
                 || !Boolean.getBoolean("rsfabric.m3.tickGate")
-                || Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
-                || Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+                || !isTransportOnlyOrDurableEndActionProfile()) {
             throw new IllegalStateException(
-                    "M3 dimension travel probe requires the tick-gated transport-only runtime");
+                    "M3 dimension travel probe requires its exact tick-gated transport-only or durable End-action profile");
         }
         if (player == null) {
             if (activeProbe != null && !activeProbe.completed) {
@@ -66,6 +71,15 @@ final class M3DimensionTravelProbe {
             }
             activeProbe = new Probe(server, generation, player, tickSequence);
             printStep(0, "none", initialDimension, tickSequence, generation, player);
+            if (isDurableEndActionProfile()) {
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PROFILE "
+                                + "action_dimension=%s durable_action_after_travel=true "
+                                + "transaction_probe=true durable_commit=true generation=%d player_uuid=%s%n",
+                        M3WorldDimension.END,
+                        generation,
+                        player.getUuid());
+            }
             return;
         }
 
@@ -113,6 +127,70 @@ final class M3DimensionTravelProbe {
                     generation,
                     player.getUuid());
         }
+    }
+
+    static void afterPostCommitTick(
+            MinecraftServer server, long tickSequence, long generation, ServerPlayerEntity player) {
+        if (!isDurableEndActionProfile()) {
+            return;
+        }
+        Probe probe = activeProbe;
+        if (probe == null || !probe.completed || probe.durableEndActionPrepared) {
+            return;
+        }
+        if (server == null
+                || !server.isOnThread()
+                || tickSequence != probe.lastObservedTick
+                || server != probe.server
+                || generation != probe.generation
+                || player != probe.player
+                || player.networkHandler != probe.player.networkHandler
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || !(player.getWorld() instanceof ServerWorld world)
+                || !M3WorldDimension.END.equals(M3WorldDimension.id(world))) {
+            throw new IllegalStateException(
+                    "M3 durable End action preparation lost the exact post-commit player session");
+        }
+        M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
+        probe.durableEndActionPrepared = true;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+                        + "action_dimension=%s after_travel_complete=true after_tick_commit=true "
+                        + "generation=%d player_uuid=%s%n",
+                M3WorldDimension.END,
+                generation,
+                player.getUuid());
+    }
+
+    /**
+     * Holds action-profile setup in the Overworld and Nether until this probe has carried the exact
+     * Rust-bound player session to the End. This keeps the transaction bound to the player's live
+     * dimension instead of teleporting around the travel proof at startup.
+     */
+    static boolean deferPlayerActionPreparationUntilEnd(
+            ServerPlayerEntity player, String actionDimension) {
+        if (!isDurableEndActionProfile() || player == null) {
+            return false;
+        }
+        if (!M3WorldDimension.END.equals(actionDimension)) {
+            throw new IllegalStateException("M3 dimension-travel durable action must target the End");
+        }
+        return !(player.getWorld() instanceof ServerWorld world)
+                || !M3WorldDimension.END.equals(M3WorldDimension.id(world));
+    }
+
+    private static boolean isTransportOnlyOrDurableEndActionProfile() {
+        boolean transactionEnabled = Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
+        boolean durableCommitEnabled = Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
+        return (!transactionEnabled && !durableCommitEnabled)
+                || (transactionEnabled && durableCommitEnabled && isDurableEndActionProfile());
+    }
+
+    static boolean isDurableEndActionProfile() {
+        return Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)
+                && Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                && M3WorldDimension.END.equals(System.getProperty(PLAYER_ACTION_DIMENSION_PROPERTY))
+                && SEQUENCE.equals(System.getProperty(SEQUENCE_PROPERTY));
     }
 
     private static BlockPos safePosition(ServerWorld world) {
@@ -191,6 +269,7 @@ final class M3DimensionTravelProbe {
         private long lastObservedTick;
         private long lastTransitionTick;
         private boolean completed;
+        private boolean durableEndActionPrepared;
 
         private Probe(MinecraftServer server, long generation, ServerPlayerEntity player, long tickSequence) {
             this.server = server;

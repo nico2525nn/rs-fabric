@@ -2171,6 +2171,81 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sent_sequences.append(sequence)
         self.assertEqual([4, 5, 6], sent_sequences)
 
+    def test_sequential_player_action_barrier_holds_first_break_until_release(self):
+        position = (0, 65, 2)
+        second_position = (1, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(3),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(second_position)
+                + phase1.encode_varint(519),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(0),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            ready_path = Path(directory) / "target-ready"
+            release_path = Path(directory) / "start-release"
+            sock = ScriptedSocket()
+
+            def release_after_baseline(_sock, path, *_args):
+                self.assertTrue(ready_path.is_file())
+                self.assertEqual([], sock.sent, "the first START must wait behind the durable baseline gate")
+                path.write_text("release\n", encoding="ascii")
+                return {"keepAliveResponses": 0, "packetsObserved": 0}
+
+            with (
+                mock.patch.object(phase1, "M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS", 0.0),
+                mock.patch.object(phase1, "wait_for_player_action_release", side_effect=release_after_baseline),
+                mock.patch.object(phase1.time, "monotonic", side_effect=[0.0] + [0.8] * 20),
+            ):
+                result = phase1.perform_m3_player_block_break(
+                    sock,
+                    position,
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[
+                        {"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}
+                    ],
+                    additional_positions=(second_position,),
+                    ready_file=ready_path,
+                    release_file=release_path,
+                    action_sequence_start=1,
+                )
+            release_contents = release_path.read_text(encoding="ascii")
+
+        self.assertEqual([2, 3], result["acknowledgedSequences"])
+        self.assertEqual("release\n", release_contents)
+        self.assertEqual(
+            [{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "position": second_position, "stateId": 519}],
+            result["additionalBlockUpdates"][0]["updates"],
+        )
+
     def test_callback_replan_requires_both_barrier_stages(self):
         with self.assertRaisesRegex(ValueError, "requires the first-action barrier file"):
             phase1.verify_login_and_chunks(

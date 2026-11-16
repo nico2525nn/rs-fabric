@@ -942,6 +942,9 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException(
                     "M3 player-interaction target requires the exact live Rust-bound player and supported dimension");
         }
+        if (M3DimensionTravelProbe.deferPlayerActionPreparationUntilEnd(player, actionDimension)) {
+            return;
+        }
         if (player.getWorld() != world) {
             player.teleport(world, player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
         }
@@ -1143,7 +1146,7 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("M3 player-interaction target chunk failed to load");
         }
         if (!world.isInBuildLimit(target) || !world.getWorldBorder().contains(target)) {
-            throw new IllegalStateException("M3 player-interaction target is outside the overworld bounds");
+            throw new IllegalStateException("M3 player-interaction target is outside its dimension bounds");
         }
         if (persistenceMode.startsWith("reload")) {
             BlockState loaded = world.getBlockState(target);
