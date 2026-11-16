@@ -46,6 +46,9 @@
     "firstReviewScore": "5/10",
     "finding": "P2: prior wrapper imposed WAL and cross-dimension checks beyond the requested acceptance",
     "correction": "invoke the smaller region-crash/restart harness and verify only callback route plus End Gold after restart",
+    "secondReviewHead": "8dae04f1ad02509001bd0eb009be2d294d60fe19",
+    "secondReviewScore": "7/10",
+    "secondReviewFinding": "P3: verification text overstated expected-hash comparison; corrected to state that the CLI computes and records SHA-256",
     "finalExactHeadReview": "pending"
   },
   "artifacts": {
