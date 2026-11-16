@@ -82,6 +82,19 @@ def update_server_properties(path: Path, java_port: int) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def wait_for_runtime_text(path: Path, text: str, process: subprocess.Popen[bytes], timeout: float) -> str:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        output = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+        if text in output:
+            return output
+        if process.poll() is not None:
+            raise RuntimeError(f"runtime exited {process.returncode} before {text!r}\n{output[-6000:]}")
+        time.sleep(0.05)
+    output = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    raise TimeoutError(f"runtime did not emit {text!r} within {timeout:g}s\n{output[-6000:]}")
+
+
 def validate_acceptance(runtime_text: str, connection_marker: str | None, runtime_exit: int) -> dict[str, int]:
     if not connection_marker or not connection_marker.startswith("Connecting to 127.0.0.1, "):
         raise AssertionError("the authenticated Minecraft 1.20.1 client did not connect to loopback")
@@ -214,7 +227,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 start_new_session=True,
             )
             client_harness.wait_for_runtime_log_marker(runtime_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", args.timeout, runtime_process)
-            client_harness.wait_for_runtime_log_marker(runtime_log, "Done (", args.timeout, runtime_process)
+            wait_for_runtime_text(runtime_log, "Done (", runtime_process, args.timeout)
             checkpoint = client_harness.log_checkpoint(private_client_log)
             process_group = subprocess.Popen(
                 prism_command,
