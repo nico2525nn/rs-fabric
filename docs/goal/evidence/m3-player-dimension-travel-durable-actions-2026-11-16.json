@@ -46,7 +46,7 @@
         "subject": "Trace exact M3 dimension activity windows"
       }
     ],
-    "privatePullRequest": "pending"
+    "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/393"
   },
   "localVerification": {
     "host": "Linux; TMPDIR and build outputs on internal /home/nico/dev storage",
