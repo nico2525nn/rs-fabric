@@ -156,6 +156,18 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
+        try {
+            M3PlayerSessionBridge.afterM3TickAcknowledged(server, sequence);
+        } catch (RuntimeException error) {
+            M3WorldTimeSaveFence.reject(server, sequence, "dimension-travel-probe-failed");
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_FAILED sequence=%d error=%s message=%s%n",
+                    sequence,
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+            stop(false);
+            return;
+        }
         // Arm after each Rust ACK so the fixture cannot target startup writes before its required
         // grace ticks. A deferred save invokes the probe from the replay callback; the post-finish
         // call below covers a target chunk without a deferred whole-world save request.

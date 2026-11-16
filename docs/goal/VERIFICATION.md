@@ -1,3 +1,54 @@
+<a id="m3-live-player-dimension-travel-2026-11-16"></a>
+## M3 same-player live Overworld → Nether → End dimension travel — private PR #391 Draft — 2026-11-16
+
+### Exact source and architecture
+
+Private [PR #391](https://github.com/nico2525nn/rs-fabric/pull/391) is open as Draft from dedicated branch `goal/m3-callback-owned-block-mutation` / worktree `/home/nico/dev/rs-fabric-m3-callback-world-mutation`, based on `origin/main` `e445c918e67b8690941c97e0e7414faac6e2c502`. The fixture was introduced by `63627ebe2b047d7175ce8ccfdc620620e330387a` / tree `2194230be8144d8dd8fed2520da6820e4574491b`. Source-binding fix `1200875e04b01b7e44c70d21bae7a190581ed48a` / tree `9bba75d13aac4e29d7ae198855571a58f723f3c3` makes the installed run report its exact clean source. Respawn-scope fix `78642b970a5d12dbd66d29114808679f306c389c` / tree `a05f8a312542688ddc773e2653b665091d4656f0` applies strict vanilla ID validation only when the exact travel sequence is opted in, preserving default handling of modded Respawn identifiers.
+
+Three exact-head reviews drove these corrections. Review of PR head `467661ff591871d7bfa16469a4bead37898b51a4` scored **6/10** and found a P3: `source_revision_for_profile()` omitted the new profile, so the report lacked `sourceRevision`. Review of head `4094eecd96df87e5b0341a680d8484d08fe099e7` scored **6/10** and found two P3s: `onlineMode` / `worldAuthority` disagreed with the source-bound JSON, and the PR body overstated artifact retention. Review of head `a7863355a1e5cc695bebb4b1a0ba15220c425c58` scored **6/10** and found a P3: the shared Phase 1 client applied the vanilla Respawn whitelist without travel opt-in and rejected modded identifiers. All three findings are corrected in the code, manifest, tests, artifact archive, and PR body. The independent strict review of exact PR #391 head `9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0` / tree `d20d27fc4eadf75822bdbd94a9f9d839e8f999cd` scored **8/10 with zero actionable P0–P3 findings** and recommended merge after marking the PR ready. It verified this bounded change, the recorded source/evidence, the PR description, and the corrected Markdown separator. Any branch changes after that reviewed head must receive a fresh exact-head review before merge.
+
+`PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture deviation was made; Java remains the physical Minecraft world writer.
+
+The test-only JVM probe is enabled only by exact Rust environment value `RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL=overworld-nether-end`, admitted only for `TransportOnly`, and converted to one exact Java property for Overworld, Nether, End. It runs after Rust acknowledges ticks, validates the server thread and exact bound player/session/generation, waits 20 acknowledged ticks between transitions, and finds a solid non-fluid floor with two air blocks above in each destination. Failure rejects the world-time/save fence and stops the runtime. It is not used by ordinary production startup.
+
+The shared Protocol 763 login smoke strictly decodes and whitelists Respawn IDs only when the caller supplies the exact expected Nether→End sequence. Default mode consumes a bounded `modded:moon` Respawn without rejecting it. The opted-in verifier requires one login/Game Join, the matching Rust generation and player UUID, exact Java player/network-handler identity, equal Rust grants/Java acknowledgements, a KeepAlive response, clean session close, and a clean source revision in the result.
+
+### Exact-source local verification
+
+All tests and build outputs used local caches/TMPDIR under `/home/nico/dev/rs-fabric-cache`, on internal storage. Full Rust and Gradle suites ran at product commit `63627ebe`; later commits changed only Python report binding and Respawn-scope logic. The Phase 1 and M3 Python suites were rerun from clean commit `78642b97`; the installed server/client run also rebuilt and ran from that exact clean commit.
+
+| Gate | Result | Retained transcript |
+|---|---:|---|
+| `cargo test --locked --offline -p rs-fabric-runtime` (`63627ebe`) | 345 library passed (one existing ignored), 33 binary, 1 feature-gate integration, 1 doctest | `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-cargo-default.log`, SHA-256 `f85b7156c479c5dae88be02994d5a39562e2890ad56c8ec3cbd187ebce8df7b7` |
+| `cargo test --locked --offline --features jvm-callback -p rs-fabric-runtime` (`63627ebe`) | 442 library passed (one existing ignored), 56 binary, 1 pre-bind integration, 1 doctest | `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-cargo-jvm-callback.log`, SHA-256 `99b3e492facc4860eaa642d21771a6303f9a79b9d80ea87261a44332959d7da0` |
+| Phase 1 Python (`78642b97`) | 107/107 passed, including default-mode bounded `modded:moon` Respawn tolerance | `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-phase1-mod-respawn-clean-source.log`, SHA-256 `99a5fcbc2c48ebe9191d32195e8970bda5564c4a44e9a3c05a5491a30bb65fa3` |
+| M3 installed-session Python (`78642b97`) | 151/151 passed, including exact source binding and strict opt-in Respawn order | `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-m3-python-clean-source-scope.log`, SHA-256 `5879a0f6895f56a5df84ae9a7d6fb704a2509eb9439baeb557dbdc1d6d69c3fb` |
+| Gradle `test remapJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent` with `--rerun-tasks` (`63627ebe`; Java sources unchanged since) | 515 tests / 67 XML reports, zero failures/errors/skips; 53 tasks executed; BUILD SUCCESSFUL | `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-gradle-tests-and-artifacts.log`, SHA-256 `ac0ccf9a17171c8748b9592decb0e276604b3167b23bc4bbd97eaf576d07904c` |
+| `cargo fmt --all -- --check` (`63627ebe`; Rust sources unchanged since) | passed | empty log SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| Commit whitespace checks | `63627ebe`, `1200875e`, and `78642b97` passed | `git show --check --format=oneline <commit>` |
+
+The exact-source installed runner rebuilt and hashed the Rust runtime and Java artifacts at `78642b97`. The Frontend artifact SHA-256 is `f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2` (520,644 bytes); the runtime startup pin remains strict. Test/build transcripts are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/`.
+
+### Installed Minecraft / Fabric / Protocol 763 run
+
+The final run is `769b1eac0f1b48459b7812ce5536abfc`, executed from clean source commit `78642b970a5d12dbd66d29114808679f306c389c` / tree `a05f8a312542688ddc773e2653b665091d4656f0`; the result JSON independently records that source identity and `workingTreeClean=true`. Ambient display, audio, desktop-bus, and JVM override variables were removed. The run used Minecraft 1.20.1, Fabric Loader 0.19.5, offline authentication, a loopback-only listener, and a headless Protocol 763 client. It completed with `M3_INSTALLED_PLAYER_SESSION_DIMENSION_TRAVEL_OK` and runtime exit 0.
+
+One connection logged dimension steps at acknowledged tick sequences 46, 66, and 86, exactly 20 acknowledged ticks apart. Rust generation 1 and UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` stayed bound to the same `ServerPlayerEntity` object and network handler. The client received one Login Success and one Game Join, decoded Respawn dimension/type identities `minecraft:the_nether` then `minecraft:the_end`, answered KeepAlive, stayed connected through the bounded hold-open, and closed cleanly. Rust grants and Java acknowledgements matched at 370/370. Ownership masks remained Rust 0 / Java 2047.
+
+The 6,341-byte source-bound result JSON is `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/result.json`, SHA-256 `0f8d2e411a526cc925b3435de78c63aef31fa714606f012ea3b0e8862db5bf6c`. Runtime log SHA-256 is `1005b40790cf901ee15fcf4b1c6b37e95c777c13cfc9a6a462ad32d6e295188b`; Protocol client report SHA-256 is `6f5743d1feb31a69b9520be97892f665bb617d087bbc5dc1662a84ef93361976`. The earlier run without `sourceRevision` (`cb2467…`) and the first source-bound run before the default-mode Respawn regression (`fb883f…`) are explicitly excluded as final evidence. The current result, all runtime/client/observer logs, build logs, and artifact hashes are in the [machine-readable evidence manifest](evidence/m3-player-dimension-travel-2026-11-16.json).
+
+The four small Java/native artifacts (Frontend, bridge, observer agent, native agent; 997,631 bytes total) have verified SHA-256 copies beside the final result under its `artifacts/` directory. The Rust runtime binary remains in the task Cargo target until generated-output cleanup; it was not duplicated.
+
+### Actions, focus, and scope limits
+
+No Actions run was manually dispatched. Creating PR #391 automatically started three `world-authority-platform` jobs (run 43783453613); it was cancelled shortly after start to conserve Actions time, and none of its jobs is counted as passing. No further run started after `[skip ci]` follow-up commits. The local Rust, Python, Gradle, and installed-server gates above are the recorded verification.
+
+The user reiterated that Prism materially steals foreground focus. No Prism or Minecraft GUI was launched for this verification, and focus-safe behavior remains unproven. The independent strict review of exact PR #391 head `9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0` / tree `d20d27fc4eadf75822bdbd94a9f9d839e8f999cd` scored **8/10 with zero actionable P0–P3 findings**. PR #391 remains Draft until the final pushed head is confirmed reviewed and ready.
+
+This is only a bounded server-side transport/travel integration. It does not prove portal routing, production travel policy, arbitrary Mod/Create or modded-dimension gameplay, physical Rust world mutation, M3 Exit, crash recovery, performance, soak, release, or M0–M12 completion. The long-term Goal remains active.
+
+---
+
 <a id="m3-three-dimension-authority-checkpoint-seed-independent-end-fixture-2026-11-16"></a>
 ## M3 three-dimension authority checkpoint and seed-independent End fixture — 2026-11-16
 
