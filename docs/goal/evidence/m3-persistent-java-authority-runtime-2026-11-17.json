@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "recorded_date": "2026-11-17",
+  "goal": {
+    "status": "active",
+    "canonical_plan": {
+      "path": "PLAN.md",
+      "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
+    },
+    "phase_plan": {
+      "path": "docs/goal/MASTER_PLAN.md",
+      "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    }
+  },
+  "pull_request": {
+    "number": 405,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/405",
+    "visibility": "private",
+    "state_at_recording": "open_draft",
+    "branch": "goal/m3-production-hybrid-entry",
+    "worktree": "/home/nico/dev/rs-fabric-m3-production-hybrid-entry"
+  },
+  "source": {
+    "base_commit": "a5edfe6eb09c1739c4df2e142abd059171d79ab3",
+    "product_commit": "c127bd08e7c70ab526de90f4096d69381d1377ec",
+    "product_tree": "538e1418daf4fe30942ebf7409e4a1010028d843",
+    "changed_files": [
+      {
+        "path": "runtime-rust/src/main.rs",
+        "sha256": "04b72827532a9fdfcabd40006a89678d8e800d67fa0c3af8ae05297218851f08"
+      },
+      {
+        "path": "runtime-rust/src/m3_player_transport.rs",
+        "sha256": "aa71a105bf09123354cea3f8dac059da11793963df273fb25e72498b17d42bd6"
+      }
+    ],
+    "plan_files_changed": false
+  },
+  "architecture_scope": {
+    "entrypoint": "--m3-hybrid-server <installed Fabric server directory> <1-16 active sessions>",
+    "world_authority": "Java",
+    "rust_owned_world_domain_mask": 0,
+    "java_owned_world_domain_mask": 2047,
+    "ordinary_selector_changed": false,
+    "m4_admission_added": false,
+    "meaning": "Persistent Java World Authority plus Rust Valence transport/tick lifecycle; not Rust world simulation, player-action proof, M3 Exit, or ordinary Hybrid selection."
+  },
+  "local_verification": {
+    "rust_default": {
+      "command": "cargo test --locked -p rs-fabric-runtime --quiet",
+      "result": "passed",
+      "library": {"passed": 345, "ignored": 1, "failed": 0},
+      "binary": {"passed": 33, "failed": 0},
+      "integration": {"passed": 1, "failed": 0},
+      "doctest": {"passed": 1, "failed": 0},
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-final.log",
+        "sha256": "2f25487fa266fae7687e0eef228338a11c75ea6f355bf99c4e477da629e4bf22"
+      }
+    },
+    "rust_jvm_callback": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime --quiet",
+      "result": "passed",
+      "library": {"passed": 450, "ignored": 1, "failed": 0},
+      "binary": {"passed": 61, "failed": 0},
+      "integration": {"passed": 1, "failed": 0},
+      "doctest": {"passed": 1, "failed": 0},
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-jvm-final.log",
+        "sha256": "b114aac681da70c9072c070b7d550a45437eb164e1835cf63e2bae6fc6624498"
+      }
+    },
+    "clippy": {
+      "command": "cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn",
+      "result": "passed",
+      "note": "Pre-existing warnings are emitted from unchanged code; no warning points to a changed line.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-clippy-final.log",
+        "sha256": "183a1bbc250189755a8049357be42282b28eb5b8bcb7b637099c5ebf8afb5090"
+      }
+    },
+    "format_and_patch": {
+      "cargo_fmt_all_check": "passed",
+      "git_diff_check": "passed"
+    },
+    "gradle": {
+      "command": "./gradlew clean test build",
+      "working_directory": "fabric-frontend",
+      "result": "passed",
+      "junit_reports": 68,
+      "tests": 518,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "source_changed": false
+    }
+  },
+  "runtime": {
+    "server": {
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "java": 17,
+      "online_mode": true,
+      "java_bind": "127.0.0.1:36310",
+      "rust_bind": "127.0.0.1:36311",
+      "rcon_enabled": false,
+      "query_enabled": false,
+      "world_uuid": "f59eb009-77d6-44d0-9cc2-9914409b64f4",
+      "mixin_marker": "RS_FABRIC_PHASE2_MIXIN_OK",
+      "environment": "Headless isolated environment; only RS_FABRIC_BIND, RS_FABRIC_JDK17_HOME, and RS_FABRIC_RUNTIME_ARTIFACTS_DIR were set."
+    },
+    "artifacts": {
+      "rust_jvm_callback_executable_sha256": "f8b77a4d5ff55e4e276383742e999fdcee3a580b182f977b46ef4cf24dea0a9d",
+      "frontend_jar_sha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
+      "bridge_artifact_sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
+    },
+    "rust_status_query": {
+      "response": {
+        "protocol": 763,
+        "online_players": 0,
+        "max_players": 2,
+        "target": "127.0.0.1:36311"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/rust-status-query.json",
+        "sha256": "5be7408b25f3e644b33e0801544c619f51d590b87c1ce1713618ce585f5ccbbd"
+      }
+    },
+    "runs": [
+      {
+        "name": "corrected-clean-early-stop",
+        "rust_tick_grants": 1,
+        "java_tick_acks": 1,
+        "minimum_grant_interval_micros": null,
+        "target_interval_micros": 50000,
+        "all_dimensions_saved": true,
+        "process_exit": 0,
+        "raw_log": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-early-stop-corrected.log",
+          "sha256": "ffdfc8e6ae1c4b153b111052cba127105df72a512bb9407e434573f301fb0a04"
+        }
+      },
+      {
+        "name": "sustained-exact-source-lifecycle",
+        "rust_tick_grants": 1284,
+        "java_tick_acks": 1284,
+        "minimum_grant_interval_micros": 50076,
+        "target_interval_micros": 50000,
+        "all_dimensions_saved": true,
+        "process_exit": 0,
+        "raw_log": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-runtime-exact-head-final.log",
+          "sha256": "5559cd9dd521b965fcfa443fc9946c74c735d4acb2a96483af6daea4d91a1208"
+        }
+      },
+      {
+        "name": "status-query-and-sustained-lifecycle",
+        "rust_tick_grants": 591,
+        "java_tick_acks": 591,
+        "minimum_grant_interval_micros": 50072,
+        "target_interval_micros": 50000,
+        "all_dimensions_saved": true,
+        "process_exit": 0,
+        "raw_log": {
+          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-status-query-final.log",
+          "sha256": "b0cf53f680d9c234aba8c43af512d97d007273c918056ff83722985c084f1648"
+        }
+      }
+    ],
+    "observations": {
+      "connected_players": 0,
+      "rust_authoritative_block_writes": 0,
+      "rust_owned_domain_mask": 0,
+      "java_owned_domain_mask": 2047,
+      "claim": "Startup, reachable status endpoint, persistent tick lifecycle, and clean Java save/stop only."
+    }
+  },
+  "development_correction": {
+    "failed_probe": "An earlier one-tick stop incorrectly treated phase4_server_started() becoming false after shutdown as a failure.",
+    "resolution": "Validate the completed Java stop boundary, equal Rust grant/Java ACK counts, and no outstanding sessions; retain the 40-ACK threshold only for bounded verification profiles.",
+    "diagnostic_log": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-early-stop-final.log",
+      "sha256": "045a85bcb0714593b6e78443a480f719140ee91bb166c3c3a62ebb933613af56"
+    },
+    "corrected_probe_json_pointer": "#/runtime/runs/0"
+  },
+  "not_proven": [
+    "A connected Rust player session through the new entry.",
+    "Player action or End Gold persistence through this new entry.",
+    "Rust Minecraft world simulation or Rust physical writes.",
+    "Long-duration soak or M3 Exit acceptance.",
+    "Ordinary Hybrid selection, broad third-party Mod/Create compatibility, or any other M0-M12 phase exit."
+  ],
+  "hosted_actions": {
+    "workflow_dispatched": false,
+    "commits_use_skip_ci": true
+  }
+}
