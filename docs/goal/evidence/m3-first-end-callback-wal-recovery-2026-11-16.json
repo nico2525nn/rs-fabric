@@ -238,7 +238,11 @@
     "scriptOnlyReviewFix": "The cd1f0e41 change alters only the standalone Python runner/tests; Java and Rust sources are unchanged from the preceding 518-test Gradle and 444-library/57-binary jvm-callback test runs.",
     "cleanup": {
       "record": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/cleanup-review-fix.json",
-      "sha256": "625b92e745e9a7946feabc1ccf2dcc4b4d19656c9558ad21c369da47d32a94da"
+      "sha256": "338ecde7b4578a193db744c1e1f3d0e2ef8af3989ac9eab65709f8b06c8c7d89",
+      "followUpLog": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/python-cache-followup-clean.log",
+      "followUpLogSha256": "a2781704a2ff72f58c9e544f16abe5ee2874f911db510cbef2cf1494535d5133",
+      "followUpRemovedFiles": 4,
+      "followUpRemovedBytes": 1087357
     }
   },
   "preparationFailures": [
@@ -275,6 +279,12 @@
   "reviewFindingsResolution": {
     "preAndPostParticipantNbtSnapshots": "retained outside the disposable fixture, parsed back against the source, and SHA-256 linked in the result and manifest",
     "partialFixtureCopyFailure": "destination is tracked before copy; only the exact generated task-owned fixture is removed if copying fails",
-    "finalExactHeadReview": "pending after the evidence update is pushed"
+    "finalExactHeadReview": "pending after the follow-up cleanup-ledger update is pushed",
+    "cleanupLedgerMismatch": {
+      "reviewedHead": "1c561eb312e87d5b2a3cb0c9cc9febbb07112d24",
+      "score": "8/10",
+      "finding": "Four ignored Python bytecode files remained in the dedicated worktree despite cleanup wording.",
+      "resolution": "Removed all four remaining files, deleted scripts/__pycache__, and recorded names, byte counts, and hashes."
+    }
   }
 }
