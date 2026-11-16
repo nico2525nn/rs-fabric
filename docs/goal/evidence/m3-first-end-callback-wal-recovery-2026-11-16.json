@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "goal": "RS-Fabric M0-M12 long-term completion",
+  "milestone": "M3 first End callback receipt WAL recovery",
+  "result": "passed",
+  "source": {
+    "base": "2a3f24e39c9594078027657bb8c7797d71f7615a",
+    "commit": "7baf2c18cb5b2b50e6551b329b9c3db5a6f76398",
+    "tree": "1c84f4f30e25b054c6a60e1e019316dd6b671120",
+    "branch": "goal/m3-end-callback-wal-reconciliation",
+    "worktree": "/home/nico/dev/rs-fabric-m3-dimension-scoped-authority",
+    "workingTreeClean": true
+  },
+  "pullRequest": {
+    "number": 400,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/400",
+    "privateRepository": true,
+    "draft": true,
+    "merged": false,
+    "exactTestedHead": "7baf2c18cb5b2b50e6551b329b9c3db5a6f76398"
+  },
+  "architecture": {
+    "canonicalPlan": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "planChanged": false,
+    "javaRemainsPhysicalMinecraftWriter": true,
+    "ordinaryLaunchBehaviorChanged": false
+  },
+  "server": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "authentication": "offline loopback test fixture",
+    "client": "headless Protocol 763 test harness; not the official Mojang client",
+    "guiLaunched": false,
+    "actionsManuallyDispatched": false
+  },
+  "action": {
+    "worldId": "3045bdf8-c862-46cb-b92e-e2ca7e45ab9a",
+    "sequence": 264,
+    "revision": 1,
+    "dimension": "minecraft:the_end",
+    "position": [100, 200, 0],
+    "before": {"block": "minecraft:glass", "stateId": 519},
+    "after": {"block": "minecraft:gold_block", "stateId": 2091},
+    "playerTravel": ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"],
+    "sameJavaPlayerObject": true,
+    "sameNetworkHandler": true,
+    "sameRustGeneration": true
+  },
+  "beforeRestart": {
+    "forcedEndRegionFileAndDirectory": true,
+    "haltExitCode": 76,
+    "participantPromotionHadNotOccurred": true,
+    "committedReceiptAbsent": true,
+    "pendingAndRollbackReceiptsMatchAction": true,
+    "priorCompleteRustAuthorityCheckpointAbsent": true,
+    "participantSha256": "6e1102caf5953647e40fc98c7dacc00a01d1edf10c51014b3cd90d2debdef8ae"
+  },
+  "afterRestart": {
+    "sameWorldId": true,
+    "sameSequence": 264,
+    "sameRevision": 1,
+    "sameDimension": "minecraft:the_end",
+    "samePosition": [100, 200, 0],
+    "sameDigest": "28d89d5840399e5ba17a69af6949e1e4d42319721d16006141a2657ba472498b",
+    "walPromoted": true,
+    "regionAndParticipantForcedAndReadBack": true,
+    "pendingWalCleared": true,
+    "completeCheckpoint": {"revision": 1, "cells": 1, "bytes": 171},
+    "overworldSamePosition": {"block": "minecraft:air", "stateId": 0, "unchanged": true},
+    "netherSamePosition": {"block": "minecraft:air", "stateId": 0, "unchanged": true},
+    "protocol763EndGoldReadback": {"block": "minecraft:gold_block", "stateId": 2091},
+    "committedParticipantSha256": "eb0730584e70844147d4e7a385d3c4df3759f52aaead3f225f9789958ff3dc5d",
+    "taskOwnedFixtureRemoved": true
+  },
+  "reports": {
+    "walRecovery": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/first-receipt-end-wal-recovery-3555d4e21e624999bef36e6c821c7246.json",
+      "bytes": 2241,
+      "sha256": "05e75eb86f150d3d1c7ddbfca21d92649a64d128bc188a8d0a016bbfaecd739f"
+    },
+    "baseSmoke": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/74497b4736184357be3833165fafb447/result.json",
+      "bytes": 1126,
+      "sha256": "558300722e91c0053d0d1d84f32a38ce4d04bfe281937ef42b60a80fa2c34b46",
+      "acceptanceChanged": false
+    },
+    "baseSmokeSourceSha256": "81ea09298cd1ec935d25a78b9429df3bfbbc84977d76635a66f5f8a3ef7622be",
+    "actionRuntimeSha256": "bff6e11ca616ee8f824aa3dd3f85e37b395115babadea5fb91ec22475f9e433b",
+    "frontendJarSha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
+    "successfulRunDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/74497b4736184357be3833165fafb447",
+    "logs": [
+      {"name": "action-runtime.log", "bytes": 778176, "sha256": "2b2292df937db240db41299724f7e2e37a8215c7e59d9f3debd7762bcc348352"},
+      {"name": "action-client.log", "bytes": 2496, "sha256": "1bec0fcf5342a4a4f4b3126d337008bcb0a0b66db2f4383740ec8b6b5f12f6a3"},
+      {"name": "recovery-runtime.log", "bytes": 29810, "sha256": "00ab4692af3d784102788ef0f4dfc8f35cf8d0d07ae58fbb19f96eabe7bff223"},
+      {"name": "recovery-client.log", "bytes": 133, "sha256": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0"},
+      {"name": "gradle.log", "bytes": 1445, "sha256": "fad7ec7eec0b5710925a3af5b5b85eca64f74b5074799fb16ff4d1537ed66607"},
+      {"name": "cargo.log", "bytes": 72, "sha256": "9a30d54c8b16d7e49510b182028079bca120aeebb7d662e88f8566e6196a49f6"}
+    ]
+  },
+  "localVerification": {
+    "cargoJvmCallback": {
+      "libraryPassed": 444,
+      "libraryIgnoredExisting": 1,
+      "binaryPassed": 57,
+      "integrationPassed": 1,
+      "doctestPassed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/cargo-jvm-callback-final.log",
+      "sha256": "84f2fb3d381990d8d44c8e407e24bbb79ef46bf2c05be9471265b4f49db41730"
+    },
+    "gradleTestRemapJar": {
+      "tests": 518,
+      "reports": 68,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/gradle-test-remap-final.log",
+      "logSha256": "36d612dc5715c7fef5573da29b8382b48f91683ee7c7499557be74fcdcdd0736",
+      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/junit-xml-results.zip",
+      "junitArchiveSha256": "4092b44992272ec27d55a44ef05f606d5eeac7261f3cf7144bf0b550bf024ca5",
+      "junitFileManifest": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/junit-xml-files.json",
+      "junitFileManifestSha256": "5ee4742f02b770a4a2c0822ba5837e1c67970fef2f50504ecc05638544c54754"
+    },
+    "m3Python": {"passed": 156, "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/m3-python-final.log", "sha256": "ba1c17565fb505b16004a62355ed99e21692665084f5366e83fbcd8fbdeed138"},
+    "phase1Python": {"passed": 109, "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/phase1-python-final.log", "sha256": "ddbe27cae93194fa092d73f40489be65e0578f12c3d0c0559369723b84b7db5c"},
+    "phase4Python": {"passed": 208, "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/phase4-python-final.log", "sha256": "22c67050be87a4d8fd54cebd26f9a52d2e63af46cee5163cb5890c66b8516a7e"},
+    "focusedWalRunnerTests": {"passed": 4, "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/verification/focused-wal-runner-tests.log", "sha256": "4a160235c0add54f7a5997815d0e01a072210439de4899c702c94dd3cd814662"},
+    "rustFormatting": "passed",
+    "gitDiffCheck": "passed"
+  },
+  "preparationFailures": [
+    {
+      "cause": "The test-only environment variables were not in the installed M3 profile allowlist; narrowly scoped exact-profile checks and regressions were added.",
+      "actionRuntimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/a518797976ab4db2912d0ae1fe7792f2/action-runtime.log",
+      "logBytes": 164,
+      "logSha256": "9099c72af24dcd1290cde0daac745444f75bffe10694c45abc3689d8c667d621"
+    },
+    {
+      "cause": "The newly built frontend artifact was not yet the pinned M3 hash; the pin was updated to the exact artifact and the pin regression/build passed.",
+      "actionRuntimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-end-wal-recovery/evidence/3952770619f340d7b9b6884fcb9604c1/action-runtime.log",
+      "logBytes": 530,
+      "logSha256": "3a993cb209484691e951aae87c92718fa586d6db82d83bda918287b6b5caabef"
+    }
+  ],
+  "scopeLimits": [
+    "This is one first End receipt recovery cut only and does not claim M3 Exit.",
+    "The client is a headless Protocol 763 test harness, not the official Mojang client.",
+    "No broad arbitrary-mod Fabric/Mixin/Create compatibility, performance, soak, release, or M0-M12 completion is claimed."
+  ]
+}
