@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "date": "2026-11-17",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": 402,
+  "pullRequestUrl": "https://github.com/nico2525nn/rs-fabric/pull/402",
+  "pullRequestState": "closed_without_merge",
+  "branch": "goal/m3-same-coordinate-dimension-actions",
+  "sourceCommit": "a077bc7ffdcf4602a1d24b1339e8a4cee671b66b",
+  "sourceTree": "35a72de36a6a87f3927fcce0ad81b6d4a9bfb95a",
+  "baseCommit": "bfcfd45a6082afa263f47030a4e00c20abedf342",
+  "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+  "result": "stopped_before_server_ready",
+  "attempts": [
+    {
+      "stage": "offline_build_preparation",
+      "result": "recovered_by_using_existing_cache",
+      "detail": "The initially empty task-local Gradle home could not resolve all dependencies in offline mode; the existing /home/nico/.gradle cache completed the build."
+    },
+    {
+      "stage": "runtime_prebind",
+      "result": "failed_closed",
+      "detail": "The runtime rejected the just-built Frontend JAR before server readiness because its exact SHA-256 did not match the pinned M3 artifact."
+    }
+  ],
+  "artifactPin": {
+    "expectedSha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
+    "actualSha256": "d1492ac350ea6da81b735785320e33550f1438f70206200b9a93c98bc3070018",
+    "guardBehavior": "server launch was rejected before readiness"
+  },
+  "integration": {
+    "serverReady": false,
+    "protocolClientLaunched": false,
+    "playerConnected": false,
+    "worldMutation": false,
+    "durableReceipts": 0,
+    "restartAttempted": false,
+    "acceptance": "not_run"
+  },
+  "localVerification": {
+    "rustFormat": "passed",
+    "rustJvmCallback": "445 library passed, 1 pre-existing ignored; 57 binary passed; 1 integration passed; 1 doctest passed",
+    "focusedPython": "11/11 passed",
+    "gradle": "53 actionable tasks succeeded; 519 JUnit tests in 69 reports; 0 failures, errors, or skips",
+    "diffCheck": "passed"
+  },
+  "hostedActions": {
+    "runs": 0,
+    "reason": "commit used [skip ci] to preserve the configured Actions time budget"
+  },
+  "logs": {
+    "directory": "/home/nico/dev/rs-fabric-cache/m3-dimension-action-pivot-2026-11-17",
+    "gradle": {
+      "path": "gradle.log",
+      "sha256": "9cc8c3af2da6139fa12c9a32dde41fcd0716502f3aca947819c098107d18b975"
+    },
+    "cargoBuild": {
+      "path": "cargo-build.log",
+      "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
+    },
+    "runtime": {
+      "path": "action-runtime.log",
+      "sha256": "c7de07ceebef9cca2e17f0c59b6e274ac0d726b276e5a5aa788f467912ae5d31"
+    }
+  },
+  "cleanup": {
+    "generatedFixtureRemoved": true,
+    "largeTaskCacheRemovedAfterLogCapture": true,
+    "guiOrAudioClientLaunched": false
+  },
+  "limits": [
+    "This closed PR establishes no new M3 behavior and does not supersede merged PR #401.",
+    "The minimal requested callback-route plus End Gold after same-world restart acceptance remains proven by PR #401.",
+    "This attempt does not close M3 Exit or any M0-M12 milestone."
+  ]
+}
