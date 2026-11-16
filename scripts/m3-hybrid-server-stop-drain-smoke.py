@@ -82,6 +82,34 @@ def update_server_properties(path: Path, java_port: int) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def prepare_run_fixture(
+    work_directory: Path,
+    server_template: Path,
+    prism_root: Path,
+    prism_instance: str,
+    profile_name: str,
+) -> tuple[Path, int, int, Path, Path, Path]:
+    fixture = work_directory / "server"
+    temp_directory = work_directory / "tmp"
+    private_prism_root = work_directory / "prism"
+    try:
+        shutil.copytree(server_template, fixture)
+        java_port = reserve_loopback_port()
+        rust_port = reserve_loopback_port()
+        while rust_port == java_port:
+            rust_port = reserve_loopback_port()
+        update_server_properties(fixture / "server.properties", java_port)
+        temp_directory.mkdir()
+        client_harness.stage_private_prism_root(prism_root, prism_instance, private_prism_root, profile_name)
+        private_client_log = private_prism_root / "instances" / prism_instance / "minecraft" / "logs" / "latest.log"
+        return fixture, java_port, rust_port, temp_directory, private_prism_root, private_client_log
+    except BaseException:
+        # Fixture staging happens before any child process exists. Remove the
+        # exact run directory if a partial copy or account staging fails.
+        shutil.rmtree(work_directory)
+        raise
+
+
 def wait_for_runtime_text(path: Path, text: str, process: subprocess.Popen[bytes], timeout: float) -> str:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -168,19 +196,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     xvfb_log = evidence_directory / f"m3-stop-drain-{run_id}-xvfb.log"
     report_path = evidence_directory / f"m3-stop-drain-{run_id}.json"
     work_directory = Path(tempfile.mkdtemp(prefix=f"m3-stop-drain-{run_id}-", dir=evidence_directory))
-    fixture = work_directory / "server"
-    shutil.copytree(server_template, fixture)
-    java_port = reserve_loopback_port()
-    rust_port = reserve_loopback_port()
-    while rust_port == java_port:
-        rust_port = reserve_loopback_port()
-    update_server_properties(fixture / "server.properties", java_port)
-
-    temp_directory = work_directory / "tmp"
-    temp_directory.mkdir()
-    private_prism_root = work_directory / "prism"
-    client_harness.stage_private_prism_root(prism_root, args.prism_instance, private_prism_root, profile_name)
-    private_client_log = private_prism_root / "instances" / args.prism_instance / "minecraft" / "logs" / "latest.log"
+    (
+        fixture,
+        java_port,
+        rust_port,
+        temp_directory,
+        private_prism_root,
+        private_client_log,
+    ) = prepare_run_fixture(work_directory, server_template, prism_root, args.prism_instance, profile_name)
     process_group = None
     xvfb = None
     display = None

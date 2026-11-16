@@ -3,6 +3,8 @@
 
 import importlib.util
 from pathlib import Path
+import tempfile
+from unittest import mock
 import unittest
 
 
@@ -60,6 +62,27 @@ class M3HybridServerStopDrainTests(unittest.TestCase):
     def test_rejects_tick_gate_mismatch(self):
         with self.assertRaisesRegex(AssertionError, "did not match"):
             smoke.validate_acceptance(accepted_runtime(42, 41), "Connecting to 127.0.0.1, 45123", 0)
+
+    def test_partial_fixture_copy_is_removed(self):
+        with tempfile.TemporaryDirectory() as temporary_root:
+            work_directory = Path(temporary_root) / "run"
+            work_directory.mkdir()
+
+            def fail_after_partial_copy(_source, destination):
+                destination.mkdir()
+                (destination / "partial").write_text("partial fixture", encoding="utf-8")
+                raise OSError("injected fixture copy failure")
+
+            with mock.patch.object(smoke.shutil, "copytree", side_effect=fail_after_partial_copy):
+                with self.assertRaisesRegex(OSError, "injected fixture copy failure"):
+                    smoke.prepare_run_fixture(
+                        work_directory,
+                        Path(temporary_root) / "template",
+                        Path(temporary_root) / "prism",
+                        "dedicated-instance",
+                        "profile",
+                    )
+            self.assertFalse(work_directory.exists())
 
 
 if __name__ == "__main__":
