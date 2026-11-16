@@ -253,8 +253,13 @@
     "note": "The user reports that Prism materially steals foreground focus. No GUI was launched for this verification; headless evidence does not satisfy GUI focus acceptance."
   },
   "review": {
-    "status": "pending independent exact-head review after default modded-dimension Respawn fix",
-    "mergeAllowedBeforeZeroActionableFindings": false
+    "status": "independent exact-head review passed at 9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0 (8/10, zero actionable findings); later ledger updates require review of the resulting pushed head before merge",
+    "reviewedHead": "9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0",
+    "reviewedTree": "d20d27fc4eadf75822bdbd94a9f9d839e8f999cd",
+    "scoreOutOf10": 8,
+    "actionableFindings": 0,
+    "mergeAllowedBeforeZeroActionableFindings": false,
+    "followUpReviewRequiredAfterLedgerUpdate": true
   },
   "scope": "One headless Protocol 763 session kept the same Rust generation and exact Java ServerPlayerEntity connected while the installed Fabric server teleported that player from the Overworld to the Nether and then the End. The client decoded both Protocol 763 Respawn packets in order, answered KeepAlive, and stayed connected through clean session close. This proves these bounded vanilla server-side dimension transitions only; it does not prove portal routing, arbitrary Mod dimension compatibility, Rust world mutation, or M3 Exit. Prism and the Minecraft GUI were not launched.",
   "reviewHistory": [
@@ -291,6 +296,18 @@
       "resolutionCommit": "78642b970a5d12dbd66d29114808679f306c389c",
       "resolution": "Strict Respawn decoding and allowlist enforcement now run only for the exact expected dimension travel sequence. A full default-mode login regression injects bounded modded:moon Respawn and passes.",
       "followUpReviewRequired": true
+    },
+    {
+      "pullRequest": 391,
+      "reviewedHead": "9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0",
+      "reviewedTree": "d20d27fc4eadf75822bdbd94a9f9d839e8f999cd",
+      "scoreOutOf10": 8,
+      "actionableFindings": 0,
+      "findings": [],
+      "findingResolution": "Added a blank line before the BLOCKERS.md thematic separator after the prior P3 finding.",
+      "recommendation": "Merge after marking the PR ready",
+      "followUpReviewRequired": true,
+      "followUpReason": "This commit persists the review outcome in the goal ledger, changing the pushed PR head; re-review the resulting exact head before merge."
     }
   ]
 }
