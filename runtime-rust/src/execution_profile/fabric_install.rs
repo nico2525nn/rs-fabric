@@ -59,8 +59,8 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // dimension-local clear-forward-cell check for the second sequential durable action;
 // the digest also binds the opt-in transport-only Overworld-to-Nether-to-End fixture, whose
 // post-Rust-ACK teleports preserve one exact Java player and network handler while a headless
-// Protocol 763 client verifies both vanilla Respawn identities and performs separately durable
-// End actions only after the initial Glass baseline is forced and read back. The
+// Protocol 763 client verifies both vanilla Respawn identities and performs ordered durable
+// Glass-to-Air actions at the same coordinate in Nether and End on one connection. The
 // exact one-cell Fabric callback profile binds the Glass-to-Gold callback implementation
 // to that same traveled session; the separate headless smoke verifies Fabric restart and
 // Protocol 763 Chunk Data readback; the post-region-force crash probe is also pinned to its
@@ -68,7 +68,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
 // permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3";
+    "d1492ac350ea6da81b735785320e33550f1438f70206200b9a93c98bc3070018";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -872,7 +872,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3"
+            "d1492ac350ea6da81b735785320e33550f1438f70206200b9a93c98bc3070018"
         );
     }
 

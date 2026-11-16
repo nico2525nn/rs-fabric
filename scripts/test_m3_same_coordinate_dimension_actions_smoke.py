@@ -1,4 +1,5 @@
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -78,6 +79,38 @@ def recovery_log():
 
 
 class SameCoordinateDimensionActionSmokeTests(unittest.TestCase):
+    def test_frontend_pin_preflight_accepts_only_the_rust_pinned_jar(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            jar = root / "frontend.jar"
+            pin_source = root / "fabric_install.rs"
+            jar.write_bytes(b"reviewed frontend artifact")
+            digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+            pin_source.write_text(
+                f'const PINNED_M3_FRONTEND_MOD_SHA256: &str = "{digest}";\n',
+                encoding="utf-8",
+            )
+
+            result = SMOKE.frontend_artifact_pin_preflight(jar, pin_source)
+
+        self.assertEqual(digest, result["expectedSha256"])
+        self.assertEqual(digest, result["actualSha256"])
+        self.assertTrue(result["matched"])
+
+    def test_frontend_pin_preflight_rejects_a_stale_digest(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            jar = root / "frontend.jar"
+            pin_source = root / "fabric_install.rs"
+            jar.write_bytes(b"rebuilt frontend artifact")
+            pin_source.write_text(
+                f'const PINNED_M3_FRONTEND_MOD_SHA256: &str = "{"0" * 64}";\n',
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "does not match the Rust pre-bind pin"):
+                SMOKE.frontend_artifact_pin_preflight(jar, pin_source)
+
     def test_accepts_exact_nether_and_end_receipts_on_same_world_coordinate(self):
         result = SMOKE.verify_action_runtime(action_log(), client_report())
 
