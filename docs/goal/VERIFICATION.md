@@ -1,3 +1,46 @@
+<a id="m3-live-player-dimension-travel-2026-11-16"></a>
+## M3 same-player live Overworld → Nether → End dimension travel — private PR #391 Draft — 2026-11-16
+
+### Exact source and architecture
+
+Implementation commit `63627ebe2b047d7175ce8ccfdc620620e330387a` / tree `2194230be8144d8dd8fed2520da6820e4574491b` was developed on dedicated branch `goal/m3-callback-owned-block-mutation` in `/home/nico/dev/rs-fabric-m3-callback-world-mutation`, based on `origin/main` `e445c918e67b8690941c97e0e7414faac6e2c502`. It is in private [PR #391](https://github.com/nico2525nn/rs-fabric/pull/391), currently Draft pending independent exact-head review. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` SHA-256 remains `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture deviation was made; Java remains the physical Minecraft world writer.
+
+The test-only JVM probe is enabled only by the exact Rust environment value `RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL=overworld-nether-end`, admitted only for `TransportOnly`, and converted to one exact Java property for Overworld, Nether, End. It runs after Rust acknowledges ticks, validates the server thread and exact bound player/session/generation, waits 20 acknowledged ticks between transitions, and picks a solid non-fluid floor with two air blocks above in each destination. Failure rejects the world-time/save fence and stops the runtime. It is not used by ordinary production startup.
+
+The Protocol 763 client strictly bounds/decodes the Respawn dimension strings and requires exactly Nether then End. The installed verifier also requires one login/Game Join, the one matching Rust generation and player UUID, the exact Java player/network-handler identity, equal Rust grants/Java acknowledgements, a KeepAlive response, and clean session closure.
+
+### Exact-source local verification
+
+All tests and build outputs used local caches/TMPDIR under `/home/nico/dev/rs-fabric-cache`, on internal storage.
+
+| Gate | Result | Retained transcript |
+|---|---:|---|
+| `cargo test --locked --offline -p rs-fabric-runtime` | 345 library passed (one existing ignored), 33 binary, 1 feature-gate integration, 1 doctest | `final-cargo-default.log`, SHA-256 `f85b7156c479c5dae88be02994d5a39562e2890ad56c8ec3cbd187ebce8df7b7` |
+| `cargo test --locked --offline --features jvm-callback -p rs-fabric-runtime` | 442 library passed (one existing ignored), 56 binary, 1 pre-bind integration, 1 doctest | `final-cargo-jvm-callback.log`, SHA-256 `99b3e492facc4860eaa642d21771a6303f9a79b9d80ea87261a44332959d7da0` |
+| Phase 1 Python | 106/106 passed | `final-phase1-python.log`, SHA-256 `957df1ed6025f266828127723b16c4877e149d22f51263dc3b4f7c19ff4e0c38` |
+| M3 installed-session Python | 151/151 passed | `final-m3-python.log`, SHA-256 `05ef680cbd376199f129922576f496f211fbf14c458078767034c30965407c9d` |
+| Gradle `test remapJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent` with `--rerun-tasks` | 515 tests / 67 XML reports, zero failures/errors/skips; 53 tasks executed; BUILD SUCCESSFUL | `final-gradle-tests-and-artifacts.log`, SHA-256 `ac0ccf9a17171c8748b9592decb0e276604b3167b23bc4bbd97eaf576d07904c` |
+| `cargo fmt --all -- --check` | passed | empty log SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `git show --check --format=oneline 63627ebe2b047d7175ce8ccfdc620620e330387a` | passed | commit-scoped whitespace check |
+
+Transcripts are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/`. The Gradle build produced the pinned frontend artifact SHA-256 `f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2` (520,644 bytes); the Rust startup pin remains strict.
+
+### Installed Minecraft / Fabric / Protocol 763 run
+
+Run `cb24673bea6543e7a158bca8ed05e840` was rebuilt and rerun from the exact implementation commit with ambient display, audio, desktop bus, and JVM override variables removed. It used Minecraft 1.20.1, Fabric Loader 0.19.5, offline authentication, a loopback-only listener, and a headless Protocol 763 client. The final marker was `M3_INSTALLED_PLAYER_SESSION_DIMENSION_TRAVEL_OK`; runtime exit was 0.
+
+One connection logged dimension steps at acknowledged tick sequences 44, 64, and 84, with exactly 20 acknowledged ticks between each transition. Rust generation 1 and UUID `39cb45fa-4e1c-3a4a-af8b-f1ae57570e91` stayed bound to the same `ServerPlayerEntity` object and network handler. The client received one Login Success and one Game Join, decoded Respawn dimension/type identities `minecraft:the_nether` then `minecraft:the_end`, answered KeepAlive, remained connected through the bounded hold-open, and closed cleanly. Rust tick grants and Java acknowledgements matched at 358/358. Ownership masks remained Rust 0 / Java 2047.
+
+The 6,174-byte source-bound result JSON is `/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/cb24673bea6543e7a158bca8ed05e840/result.json`, SHA-256 `34901d9ab07651d2d161851ccbb218d5457a9ea21d6ce7f07af1ba3466b623ab`. Runtime log SHA-256 is `f92818e83e30e4cb792ff381724243d2dc4c3c3eb831236f0e1d6c9d11efe079`; Protocol client report SHA-256 is `14004d25417f88cf288b5579e7b3402bcef37dbc36bb8db8eb10bddafab48c6e`. Runtime, Frontend, bridge, observer, and native-agent artifact hashes plus all log sizes/hashes are in the [machine-readable evidence manifest](evidence/m3-player-dimension-travel-2026-11-16.json).
+
+### Actions, focus, and scope limits
+
+No Actions run was manually dispatched. Creating PR #391 automatically started three `world-authority-platform` jobs (run 43783453613); the run was cancelled shortly after start to conserve Actions time, and none of its jobs is counted as passing. Both local Rust profiles and all other local gates listed above passed.
+
+The user reiterated that Prism materially steals foreground focus. No Prism or Minecraft GUI was launched for this verification, and focus-safe behavior remains unproven. This is only a bounded server-side transport/travel integration: it does not prove portal routing, production travel policy, arbitrary Mod/Create or modded-dimension behavior, physical Rust world mutation, M3 Exit, crash recovery, performance, soak, release, or M0–M12 completion. The long-term Goal remains active.
+
+---
+
 <a id="m3-three-dimension-authority-checkpoint-seed-independent-end-fixture-2026-11-16"></a>
 ## M3 three-dimension authority checkpoint and seed-independent End fixture — 2026-11-16
 

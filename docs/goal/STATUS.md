@@ -1,3 +1,16 @@
+<a id="m3-live-player-dimension-travel-2026-11-16"></a>
+## Latest status — M3 same-player Overworld → Nether → End session proof — private PR #391 Draft — 2026-11-16
+
+The M0–M12 Goal remains **active**. On the dedicated worktree `/home/nico/dev/rs-fabric-m3-callback-world-mutation`, branch `goal/m3-callback-owned-block-mutation`, the test-only transport slice was committed as `63627ebe2b047d7175ce8ccfdc620620e330387a` / tree `2194230be8144d8dd8fed2520da6820e4574491b`, based on `origin/main` `e445c918e67b8690941c97e0e7414faac6e2c502`. Private [PR #391](https://github.com/nico2525nn/rs-fabric/pull/391) is open as Draft. It adds an exact, opt-in `TransportOnly` fixture; `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged, with no architecture deviation.
+
+The installed headless Fabric 1.20.1 / Loader 0.19.5 run kept Rust generation 1 and the exact Java player and network handler through server-side transitions Overworld → Nether → End. The Protocol 763 client observed the Nether and End Respawn packets in order. Rust grants and Java acknowledgements matched 358/358. World-domain ownership remained Rust 0 / Java 2047: this is a session-transport and server teleport proof, not a Rust world write or portal-routing proof. Details, hashes, local tests, and scope limits are in [VERIFICATION](VERIFICATION.md#m3-live-player-dimension-travel-2026-11-16) and the [evidence manifest](evidence/m3-player-dimension-travel-2026-11-16.json).
+
+Local verification passed: Rust default 345 library (one existing ignored), 33 binary, one CLI feature-gate integration, and one doctest; `jvm-callback` 442 library (one existing ignored), 56 binary, one pre-bind integration, and one doctest; Phase 1 Python 106/106; M3 installed-session Python 151/151; Gradle 515/515 tests across 67 XML reports with no failures/errors/skips, plus `remapJar`, bridge, observer, and native-agent tasks. Formatting and commit whitespace checks passed. No Actions run was manually dispatched. PR creation automatically started the configured three-OS workflow; run 43783453613 was cancelled shortly after start and is not counted as passing. Local Rust equivalents passed.
+
+The user reiterated that Prism severely steals foreground focus. Prism and Minecraft GUI were not launched; focus-safe behavior remains unresolved and is not claimed. Independent exact-head review of PR #391 is pending. Do not merge unless it reports zero actionable findings. This bounded test does not complete B-M3, M3 Exit, broad Fabric/Mixin/Create compatibility, failure recovery, performance, soak, release, or any M0–M12 phase.
+
+---
+
 <a id="m3-three-dimension-authority-checkpoint-2026-11-16"></a>
 ## Latest status — M3 dimension-keyed authority checkpoint and stable End fixture — PR #389 merged — 2026-11-16
 
