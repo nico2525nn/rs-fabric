@@ -358,6 +358,7 @@ enum M3InstalledPlayerSessionMode {
     OnlineDurableGlassBreak,
     OnlineDurableFabricCallbackGlassBreak,
     OnlineDurableFabricCallbackAfterWriteCrash,
+    OfflineDurableFabricCallbackAfterTravel,
     OnlineInventoryCallback,
     OnlineDurableInventoryCallback,
     OfflineDurableInventoryCallback,
@@ -405,6 +406,7 @@ fn m3_installed_profile_uses_durable_player_action_commit(
         M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
             | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
             | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+            | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
             | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback
             | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
@@ -470,6 +472,8 @@ fn validate_m3_test_probe_environment(
         M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
             | M3InstalledPlayerSessionMode::OfflineDurableJavaFallbackBlockBreak
     );
+    let durable_fabric_callback_after_travel_profile =
+        mode == M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel;
     let cross_target_recovery_profile = matches!(
         mode,
         M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery { .. }
@@ -573,8 +577,9 @@ fn validate_m3_test_probe_environment(
             continue;
         }
         if name == PLAYER_ACTION_DIMENSION_ENVIRONMENT {
-            if (cross_target_action_profile || cross_target_recovery_profile)
-                && matches!(value.as_str(), "minecraft:the_nether" | "minecraft:the_end")
+            if ((cross_target_action_profile || cross_target_recovery_profile)
+                && matches!(value.as_str(), "minecraft:the_nether" | "minecraft:the_end"))
+                || (durable_fabric_callback_after_travel_profile && value == "minecraft:the_end")
             {
                 player_action_dimension_configured = true;
                 player_action_dimension = Some(value);
@@ -590,6 +595,7 @@ fn validate_m3_test_probe_environment(
                     mode,
                     M3InstalledPlayerSessionMode::TransportOnly
                         | M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+                        | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
                 )
             {
                 player_dimension_travel_configured = true;
@@ -600,8 +606,11 @@ fn validate_m3_test_probe_environment(
             ));
         }
         if name == PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT {
-            if mode == M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
-                && value == "100,200,0"
+            if matches!(
+                mode,
+                M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
+                    | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
+            ) && value == "100,200,0"
             {
                 player_action_prepare_position_configured = true;
                 continue;
@@ -691,11 +700,13 @@ fn validate_m3_test_probe_environment(
     }
     if cross_target_recovery_profile && !cross_target_position_configured {
         return Err(format!(
-            "the sequential recovery profile requires {CROSS_TARGET_POSITION_ENVIRONMENT}"
+            "the cross-target recovery profile requires {CROSS_TARGET_POSITION_ENVIRONMENT}"
         ));
     }
     if player_action_dimension_configured
-        && !(cross_target_action_profile || cross_target_recovery_profile)
+        && !(cross_target_action_profile
+            || cross_target_recovery_profile
+            || durable_fabric_callback_after_travel_profile)
     {
         return Err(format!(
             "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} requires an exact sequential player-action profile"
@@ -704,6 +715,8 @@ fn validate_m3_test_probe_environment(
     if player_dimension_travel_configured
         && mode != M3InstalledPlayerSessionMode::TransportOnly
         && !(cross_target_action_profile
+            && player_action_dimension.as_deref() == Some("minecraft:the_end"))
+        && !(durable_fabric_callback_after_travel_profile
             && player_action_dimension.as_deref() == Some("minecraft:the_end"))
     {
         return Err(format!(
@@ -716,6 +729,14 @@ fn validate_m3_test_probe_environment(
     {
         return Err(format!(
             "{PLAYER_ACTION_DIMENSION_ENVIRONMENT} cannot be combined with transport-only dimension travel"
+        ));
+    }
+    if durable_fabric_callback_after_travel_profile
+        && (!player_dimension_travel_configured
+            || player_action_dimension.as_deref() != Some("minecraft:the_end"))
+    {
+        return Err(format!(
+            "the durable Fabric callback profile requires exact Overworld-to-Nether-to-End travel and an End action"
         ));
     }
     if player_action_prepare_position_configured
@@ -910,6 +931,7 @@ fn parse_runtime_command(
         | Some("--m3-player-action-online-durable-smoke")
         | Some("--m3-player-action-online-durable-fabric-callback-smoke")
         | Some("--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke")
+        | Some("--m3-player-action-offline-durable-fabric-callback-after-travel-smoke")
         | Some("--m3-player-action-online-durable-inventory-callback-smoke")
         | Some("--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke")
         | Some("--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke")
@@ -966,6 +988,9 @@ fn parse_runtime_command(
                 }
                 Some("--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke") => {
                     M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+                }
+                Some("--m3-player-action-offline-durable-fabric-callback-after-travel-smoke") => {
+                    M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
                 }
                 Some("--m3-player-inventory-callback-online-smoke") => {
                     M3InstalledPlayerSessionMode::OnlineInventoryCallback
@@ -1510,6 +1535,7 @@ fn start_optional_java_runtime(
                 | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
                 | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
                 | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+                | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
                 | M3InstalledPlayerSessionMode::OnlineInventoryCallback
                 | M3InstalledPlayerSessionMode::OnlineDurableInventoryCallback
                 | M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure
@@ -1616,6 +1642,7 @@ fn start_optional_java_runtime(
         let player_fabric_mod_mutation_probe = matches!(
             *mode,
             M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
+                | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
                 | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
         );
         let player_fabric_callback_after_write_crash = matches!(
@@ -1746,6 +1773,9 @@ fn start_optional_java_runtime(
             }
             M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak => {
                 "online-authenticated-durable-fabric-callback-glass-break-with-rust-receipt"
+            }
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel => {
+                "offline-durable-fabric-block-callback-after-dimension-travel-with-rust-receipt"
             }
             M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash => {
                 "online-authenticated-durable-fabric-callback-after-write-crash"
@@ -3598,12 +3628,14 @@ fn preflight_m3_player_session(
             | M3InstalledPlayerSessionMode::OnlineDurableGlassBreak
             | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
             | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+            | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
             | M3InstalledPlayerSessionMode::GlassBreakThenReconnect => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_world_receipt_count(
                     if matches!(
                         *mode,
                         M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak
                             | M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackAfterWriteCrash
+                            | M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
                     ) {
                         rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::GoldBlock
                     } else {
@@ -3821,6 +3853,9 @@ mod tests {
         assert!(m3_installed_profile_uses_durable_player_action_commit(
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak
         ));
+        assert!(m3_installed_profile_uses_durable_player_action_commit(
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel
+        ));
         assert!(!m3_installed_profile_uses_durable_player_action_commit(
             M3InstalledPlayerSessionMode::OnlineInventoryCallback
         ));
@@ -3925,6 +3960,7 @@ mod tests {
             M3InstalledPlayerSessionMode::ConcurrentTransportOnly,
             M3InstalledPlayerSessionMode::GlassBreak,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback,
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel,
             M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak,
             M3InstalledPlayerSessionMode::OfflineDurableJavaFallbackBlockBreak,
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure,
@@ -4081,6 +4117,8 @@ mod tests {
         const ACTION_PREPARE_POSITION: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
         const SAME_CELL_FALLBACK: &str = "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE";
         let action = M3InstalledPlayerSessionMode::OfflineDurableSequentialBlockBreak;
+        let fabric_callback_action =
+            M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel;
         let java_fallback_action =
             M3InstalledPlayerSessionMode::OfflineDurableJavaFallbackBlockBreak;
         let recovery = M3InstalledPlayerSessionMode::VerifySavedSequentialAirDurableRecovery {
@@ -4133,9 +4171,46 @@ mod tests {
             (ACTION_PREPARE_POSITION.to_string(), "100,200,0".to_string()),
         ];
         assert!(validate_m3_test_probe_environment(action, end_prepare_position.clone()).is_ok());
+        assert!(validate_m3_test_probe_environment(
+            fabric_callback_action,
+            [
+                (
+                    "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL".to_string(),
+                    "overworld-nether-end".to_string(),
+                ),
+                end_prepare_position[1].clone(),
+                end_prepare_position[2].clone(),
+            ],
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(
+            fabric_callback_action,
+            [
+                (
+                    "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL".to_string(),
+                    "overworld-nether-end".to_string(),
+                ),
+                end_prepare_position[0].clone(),
+                end_prepare_position[1].clone(),
+            ],
+        )
+        .is_err());
         assert!(
             validate_m3_test_probe_environment(recovery, end_prepare_position.clone()).is_err()
         );
+        assert!(validate_m3_test_probe_environment(
+            fabric_callback_action,
+            [
+                (
+                    "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL".to_string(),
+                    "overworld-nether-end".to_string(),
+                ),
+                end_prepare_position[0].clone(),
+                end_prepare_position[1].clone(),
+                end_prepare_position[2].clone(),
+            ],
+        )
+        .is_err());
         assert!(validate_m3_test_probe_environment(
             action,
             [
@@ -4300,6 +4375,38 @@ mod tests {
                 ),
                 (CROSS_TARGET.to_string(), "1".to_string()),
             ],
+        )
+        .is_err());
+        let callback_mode = M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel;
+        assert!(validate_m3_test_probe_environment(
+            callback_mode,
+            [
+                exact[0].clone(),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_end".to_string()
+                ),
+            ],
+        )
+        .is_ok());
+        assert!(validate_m3_test_probe_environment(callback_mode, exact.clone()).is_err());
+        assert!(validate_m3_test_probe_environment(
+            callback_mode,
+            [
+                exact[0].clone(),
+                (
+                    ACTION_DIMENSION.to_string(),
+                    "minecraft:the_nether".to_string()
+                ),
+            ],
+        )
+        .is_err());
+        assert!(validate_m3_test_probe_environment(
+            callback_mode,
+            [(
+                ACTION_DIMENSION.to_string(),
+                "minecraft:the_end".to_string()
+            )],
         )
         .is_err());
         for value in [
@@ -4931,6 +5038,26 @@ mod tests {
             RuntimeCommand::M3InstalledPlayerSession {
                 server_directory,
                 mode: super::M3InstalledPlayerSessionMode::OnlineDurableFabricCallbackGlassBreak,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_m3_offline_durable_fabric_callback_command_selects_the_travel_profile() {
+        let command = parse_runtime_command(
+            [
+                "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            command,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::OfflineDurableFabricCallbackAfterTravel,
             } if server_directory == Path::new("/srv/fabric")
         ));
     }
