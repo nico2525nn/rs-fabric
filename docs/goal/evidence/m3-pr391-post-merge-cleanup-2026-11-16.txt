@@ -1,0 +1,19 @@
+PR #391 post-merge verification and generated-output cleanup — 2026-11-16
+
+Repository and merge identity
+- Private PR #391 was squash-merged at `2026-11-16T01:54:42Z` as commit `82972fd54a6e7284f40394928a6b3965902018c6`.
+- Merge commit tree: `1cdf194aaf432d26dd89fda158b2a59902eeb66e`.
+- The merge tree equals the exact-head reviewed PR tree for head `8942a3360acb29df6a3842a42ea4a191f573e9d3`.
+- Final independent strict review: 8/10, zero actionable P0–P3 findings.
+- The PR remains a bounded M3 test-only transport/travel slice. The M0–M12 Goal remains active and M3 remains blocked on its other acceptance criteria.
+
+Generated-output cleanup
+- Before cleanup, the task-specific Cargo target occupied `4.2G` as reported by `du -sh`; `cargo clean --manifest-path Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target` removed 5,843 files / 4.7 GiB as reported by Cargo.
+- Before cleanup, this worktree's `fabric-frontend/build` occupied `17M` as reported by `du -sh` (rounded). From `fabric-frontend/`, `./gradlew --no-daemon --console=plain clean` ran with Java 25 and internal TMPDIR/Gradle home; it completed `BUILD SUCCESSFUL` with one actionable task.
+- The runtime binary and task-local Gradle build directory are absent after cleanup. The runtime's size and SHA-256 remain recorded in the source-bound evidence manifest as historical run-artifact identity; it was not duplicated.
+- The four small Java/native run artifacts remain in the internal evidence cache archive, with the previously verified SHA-256 hashes and byte counts.
+- Available internal filesystem capacity was reported as 92G before and 96G after by `df -h`. `du -sh` reported the task evidence/cache directory as 50M and the shared Gradle home as 700M; the shared Gradle home was not cleaned.
+- No large generated artifact or cache was placed in `/tmp` or on external storage. No Prism or Minecraft GUI was launched.
+- The only GitHub Actions run remains the automatically triggered run `43783453613`, cancelled shortly after PR creation and not counted as passing. No additional Actions run was started.
+
+The dedicated PR #391 worktree and branch were removed after this record was prepared; the root `main` worktree and unrelated task worktrees were left untouched.

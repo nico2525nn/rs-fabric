@@ -192,31 +192,47 @@
       "rustRuntime": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target/debug/rs-fabric-runtime",
         "bytes": 290450632,
-        "sha256": "71fb07e809610b500bd0980d50fa473138616540fe1b8e7b07fe2749428def19"
+        "sha256": "71fb07e809610b500bd0980d50fa473138616540fe1b8e7b07fe2749428def19",
+        "retainedOriginalAfterMergeCleanup": false,
+        "cleanupRecordPath": "docs/goal/evidence/m3-pr391-post-merge-cleanup-2026-11-16.txt",
+        "archivedCopyRetained": false,
+        "cleanupNote": "The runtime was cleaned after the verified run; size and SHA-256 are retained as historical artifact identity."
       },
       "frontendJar": {
         "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
         "bytes": 520644,
         "sha256": "f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/frontendJar.jar"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/frontendJar.jar",
+        "retainedOriginalAfterMergeCleanup": false,
+        "cleanupRecordPath": "docs/goal/evidence/m3-pr391-post-merge-cleanup-2026-11-16.txt",
+        "archivedCopyRetained": true
       },
       "bridgeJar": {
         "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-bridge.jar",
         "bytes": 114572,
         "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/bridgeJar.jar"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/bridgeJar.jar",
+        "retainedOriginalAfterMergeCleanup": false,
+        "cleanupRecordPath": "docs/goal/evidence/m3-pr391-post-merge-cleanup-2026-11-16.txt",
+        "archivedCopyRetained": true
       },
       "observerAgentJar": {
         "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
         "bytes": 314087,
         "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/observerAgentJar.jar"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/observerAgentJar.jar",
+        "retainedOriginalAfterMergeCleanup": false,
+        "cleanupRecordPath": "docs/goal/evidence/m3-pr391-post-merge-cleanup-2026-11-16.txt",
+        "archivedCopyRetained": true
       },
       "worldAuthorityNativeAgent": {
         "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/worldAuthorityNativeAgent.so"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/worldAuthorityNativeAgent.so",
+        "retainedOriginalAfterMergeCleanup": false,
+        "cleanupRecordPath": "docs/goal/evidence/m3-pr391-post-merge-cleanup-2026-11-16.txt",
+        "archivedCopyRetained": true
       }
     },
     "ambientDisplayAudioAndJvmOverridesStripped": true,
@@ -240,7 +256,8 @@
       "nonRustArtifactCount": 4,
       "totalBytes": 997631,
       "allArchivedSha256AndByteCountsMatchOriginals": true,
-      "rustRuntimeCopied": false
+      "rustRuntimeCopied": false,
+      "rustRuntimeRemovedAfterMerge": true
     }
   },
   "focusAcceptance": {
@@ -253,13 +270,13 @@
     "note": "The user reports that Prism materially steals foreground focus. No GUI was launched for this verification; headless evidence does not satisfy GUI focus acceptance."
   },
   "review": {
-    "status": "independent exact-head review passed at 9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0 (8/10, zero actionable findings); later ledger updates require review of the resulting pushed head before merge",
-    "reviewedHead": "9ea9b3c420b3e71e3ed6f5e7714fda93245b23e0",
-    "reviewedTree": "d20d27fc4eadf75822bdbd94a9f9d839e8f999cd",
+    "status": "final independent exact-head review passed at 8942a3360acb29df6a3842a42ea4a191f573e9d3 (8/10, zero actionable P0-P3 findings); merged as 82972fd54a6e7284f40394928a6b3965902018c6 with an identical tree",
+    "reviewedHead": "8942a3360acb29df6a3842a42ea4a191f573e9d3",
+    "reviewedTree": "1cdf194aaf432d26dd89fda158b2a59902eeb66e",
     "scoreOutOf10": 8,
     "actionableFindings": 0,
     "mergeAllowedBeforeZeroActionableFindings": false,
-    "followUpReviewRequiredAfterLedgerUpdate": true
+    "followUpReviewRequiredAfterLedgerUpdate": false
   },
   "scope": "One headless Protocol 763 session kept the same Rust generation and exact Java ServerPlayerEntity connected while the installed Fabric server teleported that player from the Overworld to the Nether and then the End. The client decoded both Protocol 763 Respawn packets in order, answered KeepAlive, and stayed connected through clean session close. This proves these bounded vanilla server-side dimension transitions only; it does not prove portal routing, arbitrary Mod dimension compatibility, Rust world mutation, or M3 Exit. Prism and the Minecraft GUI were not launched.",
   "reviewHistory": [
@@ -308,6 +325,45 @@
       "recommendation": "Merge after marking the PR ready",
       "followUpReviewRequired": true,
       "followUpReason": "This commit persists the review outcome in the goal ledger, changing the pushed PR head; re-review the resulting exact head before merge."
+    },
+    {
+      "pullRequest": 391,
+      "reviewedHead": "8942a3360acb29df6a3842a42ea4a191f573e9d3",
+      "reviewedTree": "1cdf194aaf432d26dd89fda158b2a59902eeb66e",
+      "scoreOutOf10": 8,
+      "actionableFindings": 0,
+      "findings": [],
+      "recommendation": "Merge after marking the PR ready",
+      "followUpReviewRequired": false,
+      "mergeCommit": "82972fd54a6e7284f40394928a6b3965902018c6",
+      "mergeTree": "1cdf194aaf432d26dd89fda158b2a59902eeb66e",
+      "mergeTreeMatchesReviewedTree": true
     }
-  ]
+  ],
+  "pullRequestMerge": {
+    "privatePullRequest": 391,
+    "mergeMethod": "squash",
+    "mergedAt": "2026-11-16T01:54:42Z",
+    "mergeCommit": "82972fd54a6e7284f40394928a6b3965902018c6",
+    "mergeTree": "1cdf194aaf432d26dd89fda158b2a59902eeb66e",
+    "reviewedHead": "8942a3360acb29df6a3842a42ea4a191f573e9d3",
+    "reviewedTree": "1cdf194aaf432d26dd89fda158b2a59902eeb66e",
+    "mergeTreeMatchesReviewedTree": true
+  },
+  "postMergeCleanup": {
+    "recordPath": "docs/goal/evidence/m3-pr391-post-merge-cleanup-2026-11-16.txt",
+    "recordSha256": "abe09388cd8b8ecd9fc60e37830e98e0217422a10d3f07c53b822a3bb5ac693a",
+    "cargoTargetPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target",
+    "cargoFilesRemoved": 5843,
+    "cargoReportedGiBRemoved": 4.7,
+    "gradleBuildPath": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build",
+    "gradleCleanResult": "BUILD SUCCESSFUL; 1 actionable task executed; Java 25",
+    "sharedGradleHomeCleaned": false,
+    "temporaryOutputOnExternalStorage": false,
+    "gradleBuildSizeBeforeCleanupReportedByDu": "17M (rounded)",
+    "availableInternalDiskBeforeReportedByDfH": "92G",
+    "availableInternalDiskAfterReportedByDfH": "96G",
+    "taskEvidenceCacheSizeReportedByDu": "50M",
+    "sharedGradleHomeSizeReportedByDu": "700M"
+  }
 }
