@@ -4,8 +4,8 @@
   "source": {
     "branch": "goal/m3-callback-owned-block-mutation",
     "worktree": "/home/nico/dev/rs-fabric-m3-callback-world-mutation",
-    "commit": "1200875e04b01b7e44c70d21bae7a190581ed48a",
-    "tree": "9bba75d13aac4e29d7ae198855571a58f723f3c3",
+    "commit": "78642b970a5d12dbd66d29114808679f306c389c",
+    "tree": "a05f8a312542688ddc773e2653b665091d4656f0",
     "baseCommit": "e445c918e67b8690941c97e0e7414faac6e2c502",
     "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/391",
     "planPath": "PLAN.md",
@@ -25,6 +25,11 @@
         "commit": "1200875e04b01b7e44c70d21bae7a190581ed48a",
         "tree": "9bba75d13aac4e29d7ae198855571a58f723f3c3",
         "subject": "[skip ci] fix(m3): bind dimension travel report to source"
+      },
+      {
+        "commit": "78642b970a5d12dbd66d29114808679f306c389c",
+        "tree": "a05f8a312542688ddc773e2653b665091d4656f0",
+        "subject": "[skip ci] fix(m3): scope strict Respawn checks to travel probe"
       }
     ]
   },
@@ -56,18 +61,18 @@
       {
         "name": "Phase 1 Python",
         "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_phase1_smoke.py",
-        "result": "106/106 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-phase1-python.log",
-        "sha256": "957df1ed6025f266828127723b16c4877e149d22f51263dc3b4f7c19ff4e0c38",
-        "sourceCommit": "63627ebe2b047d7175ce8ccfdc620620e330387a"
+        "result": "107/107 passed, including default-mode modded Respawn tolerance",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-phase1-mod-respawn-clean-source.log",
+        "sha256": "99a5fcbc2c48ebe9191d32195e8970bda5564c4a44e9a3c05a5491a30bb65fa3",
+        "sourceCommit": "78642b970a5d12dbd66d29114808679f306c389c"
       },
       {
         "name": "M3 installed-session Python",
         "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
-        "result": "151/151 passed, including clean-source binding for player_session_dimension_travel",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-m3-python-source-bound-clean.log",
-        "sha256": "418ab483d360923520e9d5b810dbae8adc9011746e53d02424cf2f91253a587e",
-        "sourceCommit": "1200875e04b01b7e44c70d21bae7a190581ed48a"
+        "result": "151/151 passed, including exact clean-source binding for player_session_dimension_travel",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/final-m3-python-clean-source-scope.log",
+        "sha256": "5879a0f6895f56a5df84ae9a7d6fb704a2509eb9439baeb557dbdc1d6d69c3fb",
+        "sourceCommit": "78642b970a5d12dbd66d29114808679f306c389c"
       },
       {
         "name": "Gradle tests and runtime artifacts",
@@ -89,7 +94,7 @@
         "name": "Commit whitespace check",
         "command": "git show --check --format=oneline 63627ebe2b047d7175ce8ccfdc620620e330387a",
         "result": "passed",
-        "sourceCommit": "1200875e04b01b7e44c70d21bae7a190581ed48a"
+        "sourceCommit": "78642b970a5d12dbd66d29114808679f306c389c"
       }
     ],
     "unboundPriorRun": {
@@ -97,12 +102,26 @@
       "resultJsonSha256": "34901d9ab07651d2d161851ccbb218d5457a9ea21d6ce7f07af1ba3466b623ab",
       "acceptedAsFinalEvidence": false,
       "reason": "Initial independent review found that the smoke profile omitted sourceRevision. The profile allowlist was fixed, covered by the existing source-binding regression, and the run below was repeated from a clean committed tree."
-    }
+    },
+    "supersededRuns": [
+      {
+        "runId": "cb24673bea6543e7a158bca8ed05e840",
+        "resultJsonSha256": "34901d9ab07651d2d161851ccbb218d5457a9ea21d6ce7f07af1ba3466b623ab",
+        "acceptedAsFinalEvidence": false,
+        "reason": "The first review found missing sourceRevision. Fixed at 1200875e; superseded by subsequent clean-source runs."
+      },
+      {
+        "runId": "fb883f5f67e94cedbd4edbd17e283efb",
+        "resultJsonSha256": "10095f0685081c9d5c97daad0bdfd4e82ba1247553826fc762ae97667f5eba41",
+        "acceptedAsFinalEvidence": false,
+        "reason": "A later strict review found the shared Phase 1 client applied the vanilla Respawn allowlist even without the travel opt-in. The decoder is now called only when the exact expected sequence is configured; the default-mode modded Respawn regression passes, and this final run was repeated."
+      }
+    ]
   },
   "installedMinecraftIntegration": {
-    "runId": "fb883f5f67e94cedbd4edbd17e283efb",
-    "sourceCommit": "1200875e04b01b7e44c70d21bae7a190581ed48a",
-    "sourceTree": "9bba75d13aac4e29d7ae198855571a58f723f3c3",
+    "runId": "769b1eac0f1b48459b7812ce5536abfc",
+    "sourceCommit": "78642b970a5d12dbd66d29114808679f306c389c",
+    "sourceTree": "a05f8a312542688ddc773e2653b665091d4656f0",
     "result": "M3_INSTALLED_PLAYER_SESSION_DIMENSION_TRAVEL_OK",
     "minecraftVersion": "1.20.1",
     "fabricLoaderVersion": "0.19.5",
@@ -125,9 +144,9 @@
       "minecraft:the_end"
     ],
     "transitionTickSequences": [
-      47,
-      67,
-      87
+      46,
+      66,
+      86
     ],
     "acknowledgedTicksBetweenTransitions": [
       20,
@@ -140,84 +159,84 @@
     "initialLoginPackets": 1,
     "gameJoinPackets": 1,
     "keepAliveResponses": 1,
-    "rustTickGrants": 369,
-    "javaTickAcknowledgements": 369,
+    "rustTickGrants": 370,
+    "javaTickAcknowledgements": 370,
     "worldAuthority": "java",
     "rustWorldDomainMask": 0,
     "javaWorldDomainMask": 2047,
     "runtimeExitCode": 0,
     "resultJson": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/result.json",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/result.json",
       "bytes": 6341,
-      "sha256": "10095f0685081c9d5c97daad0bdfd4e82ba1247553826fc762ae97667f5eba41"
+      "sha256": "0f8d2e411a526cc925b3435de78c63aef31fa714606f012ea3b0e8862db5bf6c"
     },
     "logs": {
       "runtime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/runtime.log",
-        "sha256": "5b17a1918e7f4551784637b85b52f0c426d54f1c1036a6fa204a42ac5b62efbe"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/runtime.log",
+        "sha256": "1005b40790cf901ee15fcf4b1c6b37e95c777c13cfc9a6a462ad32d6e295188b"
       },
       "client": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/client.log",
-        "sha256": "72482ae2e14cffc2bb6f630f140edff71941143c04bdca707dde97eece8c3d36"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/client.log",
+        "sha256": "150ee012989e2470e620258e1909190a7de9b79eddbed537efccf206cccd2cd9"
       },
       "clientProtocolReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/action-client-report.json",
-        "sha256": "7f3e0747996c0cee9e6f9f2309ab9b6a4cff3f6e9c034800c2c9a10ca53b47d3"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/action-client-report.json",
+        "sha256": "6f5743d1feb31a69b9520be97892f665bb617d087bbc5dc1662a84ef93361976"
       },
       "observerReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/observer-report.json",
-        "sha256": "d77266d93c0e0d4ff151d7da62f6c0655223eae3fffcfe141b70868c0fabd452"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/observer-report.json",
+        "sha256": "2dcfb23ac0db55eb4aa39a2ae0b60b3a799174b9fdad02f3f220c091d5ba6f8d"
       }
     },
     "artifacts": {
       "rustRuntime": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target/debug/rs-fabric-runtime",
         "bytes": 290450632,
-        "sha256": "71fb07e809610b500bd0980d50fa473138616540fe1b8e7b07fe2749428def19",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target/debug/rs-fabric-runtime"
+        "sha256": "71fb07e809610b500bd0980d50fa473138616540fe1b8e7b07fe2749428def19"
       },
       "frontendJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
         "bytes": 520644,
         "sha256": "f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2",
-        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/frontendJar.jar"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/frontendJar.jar"
       },
       "bridgeJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-bridge.jar",
         "bytes": 114572,
         "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
-        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-bridge.jar",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/bridgeJar.jar"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/bridgeJar.jar"
       },
       "observerAgentJar": {
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
         "bytes": 314087,
         "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
-        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/observerAgentJar.jar"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/observerAgentJar.jar"
       },
       "worldAuthorityNativeAgent": {
+        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
-        "path": "/home/nico/dev/rs-fabric-m3-callback-world-mutation/fabric-frontend/build/libs/librs-fabric-world-authority.so",
-        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts/worldAuthorityNativeAgent.so"
+        "archivedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts/worldAuthorityNativeAgent.so"
       }
     },
     "ambientDisplayAudioAndJvmOverridesStripped": true,
     "sourceRevision": {
-      "commit": "1200875e04b01b7e44c70d21bae7a190581ed48a",
-      "tree": "9bba75d13aac4e29d7ae198855571a58f723f3c3",
+      "commit": "78642b970a5d12dbd66d29114808679f306c389c",
+      "tree": "a05f8a312542688ddc773e2653b665091d4656f0",
       "workingTreeClean": true
     },
     "buildLogs": {
       "gradle": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/gradle.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/gradle.log",
         "sha256": "9f43f9039af701591cbf419d1bb17b6f9c5182cc3c1e8336d82cb57abb8d912a"
       },
       "cargo": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/cargo.log",
-        "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/cargo.log",
+        "sha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
       }
     },
     "artifactArchive": {
-      "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/fb883f5f67e94cedbd4edbd17e283efb/artifacts",
+      "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/769b1eac0f1b48459b7812ce5536abfc/artifacts",
       "nonRustArtifactCount": 4,
       "totalBytes": 997631,
       "allArchivedSha256AndByteCountsMatchOriginals": true,
@@ -234,7 +253,7 @@
     "note": "The user reports that Prism materially steals foreground focus. No GUI was launched for this verification; headless evidence does not satisfy GUI focus acceptance."
   },
   "review": {
-    "status": "pending independent exact-head review after evidence metadata corrections",
+    "status": "pending independent exact-head review after default modded-dimension Respawn fix",
     "mergeAllowedBeforeZeroActionableFindings": false
   },
   "scope": "One headless Protocol 763 session kept the same Rust generation and exact Java ServerPlayerEntity connected while the installed Fabric server teleported that player from the Overworld to the Nether and then the End. The client decoded both Protocol 763 Respawn packets in order, answered KeepAlive, and stayed connected through clean session close. This proves these bounded vanilla server-side dimension transitions only; it does not prove portal routing, arbitrary Mod dimension compatibility, Rust world mutation, or M3 Exit. Prism and the Minecraft GUI were not launched.",
@@ -260,6 +279,17 @@
         "P3: the PR body overstated that all compiled artifacts were retained under the evidence cache."
       ],
       "resolution": "The manifest fields now match the raw result; all 26 source/session/world comparisons and artifact/log hashes and sizes were checked. The four small Java/native artifacts were archived by verified SHA-256 copies, and the PR body now states the actual retention paths.",
+      "followUpReviewRequired": true
+    },
+    {
+      "pullRequest": 391,
+      "reviewedHead": "a7863355a1e5cc695bebb4b1a0ba15220c425c58",
+      "reviewedTree": "5e8249f3d06eb4f395d06c2f93b3453e26ef2820",
+      "scoreOutOf10": 6,
+      "actionableFindings": 1,
+      "finding": "P3: the shared Phase 1 Protocol 763 client unconditionally applied the vanilla Respawn allowlist and rejected modded dimension IDs without travel opt-in.",
+      "resolutionCommit": "78642b970a5d12dbd66d29114808679f306c389c",
+      "resolution": "Strict Respawn decoding and allowlist enforcement now run only for the exact expected dimension travel sequence. A full default-mode login regression injects bounded modded:moon Respawn and passes.",
       "followUpReviewRequired": true
     }
   ]
