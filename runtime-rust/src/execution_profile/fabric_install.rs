@@ -59,11 +59,12 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // dimension-local clear-forward-cell check for the second sequential durable action;
 // the digest also binds the opt-in transport-only Overworld-to-Nether-to-End fixture, whose
 // post-Rust-ACK teleports preserve one exact Java player and network handler while a headless
-// Protocol 763 client verifies both vanilla Respawn dimension identities;
+// Protocol 763 client verifies both vanilla Respawn identities and performs separately durable
+// End actions only after the initial Glass baseline is forced and read back;
 // the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
 // permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2";
+    "fd5395a8288ee6276d4d6e16e6e9d034a1176efa2273079fa70d6367b7e6d362";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -867,7 +868,7 @@ mod tests {
     fn pins_the_reviewed_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "f7d85cd8b89fc747515a9c6a940d1900d4faea07a9d6edcf0b9f8e6f53e12da2"
+            "fd5395a8288ee6276d4d6e16e6e9d034a1176efa2273079fa70d6367b7e6d362"
         );
     }
 
