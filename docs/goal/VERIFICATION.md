@@ -1,3 +1,43 @@
+<a id="m3-travel-fabric-callback-end-gold-2026-11-16"></a>
+## M3 Fabric callback after dimension travel — durable End Gold after normal server restart — 2026-11-16
+
+### Source and architecture
+
+Product source commit `da7b9b3232d6683fd2814aec0cc9f2aabf459289` / tree `44a9dbdb3ee35b5f1ca4d6ecb413df35e25abf3f` is on dedicated branch `goal/m3-travel-fabric-callback` and worktree `/home/nico/dev/rs-fabric-m3-travel-fabric-callback`, based on `origin/main` `cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296`. Private [PR #395](https://github.com/nico2525nn/rs-fabric/pull/395) is open as a draft pending independent strict review. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; it and `docs/goal/MASTER_PLAN.md` were not changed. The change preserves Java as the physical Minecraft writer and uses Rust for the single session's bounded mutation authorization and durable receipt. There is no architecture deviation.
+
+The method was changed after two preparation stalls. The existing installed-session smoke and generic Phase 1 decoder were restored to their parent versions; the final PR adds only a dedicated small-scope runner plus the callback profile and frontend artifact pin. A failed recovery-only Rust/Java reload mode was removed. Restart proof now uses a normal headless Fabric server launch against the same saved fixture and reconnects the same offline username through Protocol 763. The exact live runner is `scripts/m3-travel-fabric-callback-smoke.py`; it refuses to run on a dirty source worktree and records the source commit and tree in its result.
+
+### Local build and tests
+
+All product verification was done locally; no Actions workflow was manually dispatched.
+
+| Gate | Result | Retained transcript |
+|---|---:|---|
+| Gradle `test remapJar` | **515 tests / 67 XML reports**, zero failures, errors, or skips | `/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/gradle-test.log`, SHA-256 `54b2a9e1ea7673b4c58b0f76919d85e019883fc2a2b6d28871f7056aa8123733`; compressed XML archive SHA-256 `d6f4045e7be7d5d9863c4bf46c5d3a2e8d87b37a91b6525bf2922852476025f6` |
+| Rust default tests | **345 library + 33 binary + 1 CLI feature-gate + 1 doctest passed**; one pre-existing ignored library test | `cargo-default-test-rerun.log`, SHA-256 `0b11e0e26123ab29be902b90dcd32613be418731166d38f1982e7209217b2fe5` |
+| Rust `jvm-callback` tests | **442 library + 57 binary + 1 pre-bind integration + 1 doctest passed**; one pre-existing ignored library test | `cargo-jvm-callback-test.log`, SHA-256 `0e25b75e36d8c9f95571e2500cf7e189243c3a9f10a95cf26c3fa9356134d538` |
+| Existing M3 Python suite | **156/156 passed** | `python-m3-tests.log`, SHA-256 `5f2c5156de1bd9d41454f29b6e17771d42867ef68c9fbaeff0e1fcd6f2b76e44` |
+| Existing Phase 1 Python suite | **109/109 passed** | `python-phase1-tests.log`, SHA-256 `95675a2f57e69adf6c0a057d42e880000126dda8e2960db46ce2cbb85760bb01` |
+| Build / format / syntax | Gradle produced the frontend, bridge, observer and native artifacts; `cargo build --features jvm-callback`, `cargo fmt --all -- --check`, standalone script `py_compile`, and `git diff --check` passed | Build logs are retained under `/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/f4f7ff38ac07412b8cdeb27467f0ecd8/`; Gradle log SHA-256 `b2d6067fd2066edeeecc74a33adbf2f31ab4c9df52fd2e18aeb53246a0ce42b7`, Cargo log SHA-256 `2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a` |
+
+The final integration used the exact clean source commit/tree above and the locally built artifact hashes recorded below. Its result was `M3_TRAVEL_FABRIC_CALLBACK_DURABLE_END_GOLD_OK`. After preserving the JUnit XML archive and the runtime/client logs, Cargo removed 6,325 task build files (reported **4.9 GiB**), Gradle `clean` removed project build output, and the dedicated **517 MiB** Gradle user cache and task temporary/Python caches were removed. All retained files are on internal `/home/nico/dev` storage.
+
+### Headless installed Fabric run
+
+The final run used Minecraft 1.20.1, Fabric Loader 0.19.5, and one loopback Protocol 763 client against an installed Fabric server fixture. It traversed Overworld → Nether → End with the same Java player object, network handler, and Rust generation. The actual `rsfabric:player-block-break-after` callback changed `minecraft:the_end` Glass at `(100,200,0)` to `minecraft:gold_block`, state 2091. Rust accepted one exact durable receipt at sequence 311 / revision 1; the log confirms the dimension storage I/O barrier, participant readback, file/directory forces, region file/directory forces, and durable receipt.
+
+The action runtime shut down and the server saved its dimensions. The runner started the normal Fabric server (`java -jar fabric-server-launch.jar nogui`) on the same world fixture, confirmed its original world identity and the same player's saved playerdata, then reconnected `M3Callback`. The restarted server cleanly saved all dimensions; the Protocol 763 client decoded Gold state 2091 at End `(100,200,0)` from Chunk Data. World UUID was `a92afe47-1324-4261-bcf9-416080d38370`; player UUID was `f9695741-3d8d-38a9-8d5f-9e706436b83e`.
+
+The machine-readable [evidence manifest](evidence/m3-travel-fabric-callback-end-gold-2026-11-16.json) binds source commit/tree, `PLAN.md` hash, artifact hashes, test transcripts, Actions handling, and cleanup. The full result is `/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/2382a7b778274caf8c2643e5208d85e0/result.json`, SHA-256 `ed32518cf718c77ee2630ea1e537413c6bf876b1fe55c33735150748c3cdb7c9`. Runtime SHA-256 is `ee6d78108dd4707934d3c9c853e6a578346e0abfce10b8e01ba653362f300aa2`; Frontend Mod SHA-256 is `1a947355e01394f4ab14b7dad73e4bba629631674353f396a9e134ae29defb00`.
+
+### Actions, review, and limits
+
+Opening Draft PR #395 automatically started the `world-authority-platform` three-OS path-backend matrix, run `43829932983`. The run was canceled after start to conserve Actions time; no workflow was manually dispatched. Independent strict review of PR #395's final pushed head remains pending, and the PR will remain unmerged until that review is clear.
+
+This proves only the M3 callback → durable receipt → ordinary same-world Fabric restart → End Gold client readback path. It does not close M3 Exit or claim arbitrary Fabric/Mixin/Create compatibility, power-loss recovery, performance, soak, public release, or any M0–M12 phase exit. Keep the long-term Goal active.
+
+---
+
 <a id="m3-travel-durable-sequential-actions-2026-11-16"></a>
 ## M3 same-player dimension travel, two durable End actions, and same-world recovery — exact-source local proof — 2026-11-16
 

@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "scope": "M3 installed Fabric callback after dimension travel with durable End Gold readback after restart",
+  "goalStatus": "active",
+  "pullRequest": {
+    "number": 395,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/395",
+    "state": "open",
+    "draft": true,
+    "independentStrictReview": "pending"
+  },
+  "source": {
+    "branch": "goal/m3-travel-fabric-callback",
+    "worktree": "/home/nico/dev/rs-fabric-m3-travel-fabric-callback",
+    "base": "cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296",
+    "commit": "da7b9b3232d6683fd2814aec0cc9f2aabf459289",
+    "tree": "44a9dbdb3ee35b5f1ca4d6ecb413df35e25abf3f",
+    "workingTreeCleanAtLiveRun": true
+  },
+  "architecture": {
+    "canonicalPlan": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "deviation": false,
+    "worldWriter": "Java",
+    "rustRole": "single-session transport, bounded mutation authorization, and durable receipt authority"
+  },
+  "acceptance": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "worldId": "a92afe47-1324-4261-bcf9-416080d38370",
+    "playerName": "M3Callback",
+    "playerUuid": "f9695741-3d8d-38a9-8d5f-9e706436b83e",
+    "travel": {
+      "dimensions": ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"],
+      "samePlayerObject": true,
+      "sameNetworkHandler": true,
+      "sameRustGeneration": true
+    },
+    "callback": {
+      "event": "rsfabric:player-block-break-after",
+      "dimension": "minecraft:the_end",
+      "position": [100, 200, 0],
+      "from": "minecraft:glass",
+      "to": "minecraft:gold_block",
+      "stateId": 2091
+    },
+    "durableReceipt": {
+      "sequence": 311,
+      "revision": 1,
+      "dimensionStorageIoBarrierCompleted": true,
+      "participantReadback": true,
+      "regionFileAndDirectoryForced": true,
+      "durable": true
+    },
+    "restart": {
+      "sameWorldIdentity": true,
+      "samePlayerDataPresent": true,
+      "headlessFabricServerCleanShutdown": true,
+      "reconnectedClientReceivedGoldInEndChunkData": true,
+      "observedStateId": 2091
+    }
+  },
+  "artifacts": {
+    "runtimeSha256": "ee6d78108dd4707934d3c9c853e6a578346e0abfce10b8e01ba653362f300aa2",
+    "frontendJarSha256": "1a947355e01394f4ab14b7dad73e4bba629631674353f396a9e134ae29defb00"
+  },
+  "liveEvidence": {
+    "result": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/2382a7b778274caf8c2643e5208d85e0/result.json",
+      "sha256": "ed32518cf718c77ee2630ea1e537413c6bf876b1fe55c33735150748c3cdb7c9"
+    },
+    "actionRuntimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/2382a7b778274caf8c2643e5208d85e0/action-runtime.log",
+      "sha256": "22985c03d8a5466e7e73c99fea4867a10770167310670cf0a9bb72f31cae1e41"
+    },
+    "restartFabricServerLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/2382a7b778274caf8c2643e5208d85e0/restart-fabric-server.log",
+      "sha256": "13656ceacb4c187211f072405ff87d0b00b6c6cd3db304a7486af64a9e168b07"
+    },
+    "reconnectClientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/2382a7b778274caf8c2643e5208d85e0/reload-client-report.json",
+      "sha256": "115f8294c94d04a778ef61b2ee52e93a0a03b5d9c84641f8157de5a90672a5cd"
+    },
+    "terminalMarker": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/final-clean-head-integration.log",
+      "sha256": "88efdc39b653de94e6d7cbb77b968057bb1ba5f25622872cc49ae46df71f40af"
+    }
+  },
+  "localVerification": {
+    "gradle": {
+      "tests": 515,
+      "xmlReports": 67,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/gradle-test.log",
+      "transcriptSha256": "54b2a9e1ea7673b4c58b0f76919d85e019883fc2a2b6d28871f7056aa8123733",
+      "reportArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/gradle-junit-reports.zip",
+      "reportArchiveSha256": "d6f4045e7be7d5d9863c4bf46c5d3a2e8d87b37a91b6525bf2922852476025f6"
+    },
+    "rustDefault": {
+      "libraryPassed": 345,
+      "binaryPassed": 33,
+      "cliFeatureGatePassed": 1,
+      "doctestPassed": 1,
+      "existingIgnoredLibraryTests": 1,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/cargo-default-test-rerun.log",
+      "transcriptSha256": "0b11e0e26123ab29be902b90dcd32613be418731166d38f1982e7209217b2fe5"
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 442,
+      "binaryPassed": 57,
+      "prebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "existingIgnoredLibraryTests": 1,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/cargo-jvm-callback-test.log",
+      "transcriptSha256": "0e25b75e36d8c9f95571e2500cf7e189243c3a9f10a95cf26c3fa9356134d538"
+    },
+    "python": {
+      "m3Tests": 156,
+      "phase1Tests": 109,
+      "scriptSyntaxCompilation": "passed",
+      "m3TranscriptSha256": "5f2c5156de1bd9d41454f29b6e17771d42867ef68c9fbaeff0e1fcd6f2b76e44",
+      "phase1TranscriptSha256": "95675a2f57e69adf6c0a057d42e880000126dda8e2960db46ce2cbb85760bb01"
+    },
+    "formatAndWhitespace": {
+      "cargoFmt": "passed",
+      "gitDiffCheck": "passed"
+    },
+    "hostedActions": {
+      "manualDispatch": false,
+      "automaticPullRequestRun": 43829932983,
+      "matrix": ["ubuntu-latest", "windows-latest", "macos-latest"],
+      "conclusion": "cancelled to conserve Actions time after equivalent local gates passed"
+    }
+  },
+  "cleanup": {
+    "cargoCleanFilesRemoved": 6325,
+    "cargoCleanReported": "4.9 GiB",
+    "gradleProjectClean": true,
+    "dedicatedGradleCacheRemoved": "517 MiB",
+    "taskTmpAndPycacheRemoved": true,
+    "verificationAndFinalRunEvidenceRetained": true,
+    "storage": "internal /home/nico/dev only"
+  },
+  "limits": [
+    "This is a bounded callback-to-durable-receipt-to-normal-Fabric-restart End Gold proof.",
+    "It does not claim M3 Exit, broad Fabric/Mixin/Create compatibility, power-loss recovery, performance, soak, release, or any M0-M12 phase exit."
+  ]
+}

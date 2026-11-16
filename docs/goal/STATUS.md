@@ -1,3 +1,16 @@
+<a id="m3-travel-fabric-callback-end-gold-2026-11-16"></a>
+## Latest status — M3 Fabric callback after dimension travel and durable End Gold after restart — PR #395 in strict review — 2026-11-16
+
+The M0–M12 Goal remains **active**. This bounded slice is on dedicated branch `goal/m3-travel-fabric-callback` and worktree `/home/nico/dev/rs-fabric-m3-travel-fabric-callback`, based on `origin/main` `cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296`. The product source is commit `da7b9b3232d6683fd2814aec0cc9f2aabf459289` / tree `44a9dbdb3ee35b5f1ca4d6ecb413df35e25abf3f`. Private [PR #395](https://github.com/nico2525nn/rs-fabric/pull/395) is open as a draft; independent strict review of the final PR head is pending. `PLAN.md` remains canonical and unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`). No architecture deviation was made: Java remains the physical Minecraft writer, and Rust authorizes the exact mutation and records its durable receipt.
+
+The stalled method was narrowed: this PR uses a new standalone `scripts/m3-travel-fabric-callback-smoke.py` and does not extend the existing large M3 smoke. It removes the unused recovery-only Rust/Java mode that failed to initialize and proves restart persistence through the normal headless Fabric server and a reconnected Protocol 763 client. The tested path kept one Java player object, network handler, and Rust generation through Overworld → Nether → End; the real Fabric `PlayerBlockBreakEvents.AFTER` callback changed End Glass `(100,200,0)` to Gold at durable sequence 311 / revision 1. A normal Fabric 1.20.1 server then restarted against the same world identity; the same offline username reconnected and received End Gold state 2091 in Chunk Data. The exact-source result and all raw logs are under `/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/` and indexed by [the evidence manifest](evidence/m3-travel-fabric-callback-end-gold-2026-11-16.json).
+
+Local verification passed: Gradle **515/515** tests across 67 XML reports; Rust default **345 library + 33 binary + 1 CLI gate + 1 doctest** and `jvm-callback` **442 library + 57 binary + 1 pre-bind integration + 1 doctest** (one existing ignored library test in each); M3 Python **156/156**; Phase 1 Python **109/109**; Rust formatting, Python syntax, diff checks, local build, and the final clean-head real-server integration. PR creation automatically started the three-OS Actions matrix (run `43829932983`); it was canceled after start to conserve Actions time. No workflow was manually dispatched; the local logs and JUnit archive are retained in the evidence cache.
+
+Cleanup removed 6,325 task-target files (Cargo reported **4.9 GiB**), cleaned the 11 MiB Gradle project build, removed the dedicated **517 MiB** Gradle user cache and task temporary/Python cache, and retained only verification evidence (about 16 MiB) on internal `/home/nico/dev` storage. The M0–M12 Goal remains active. This slice does not claim M3 Exit, broad Fabric/Mixin/Create compatibility, power-loss recovery, performance, soak, release, or any phase exit.
+
+---
+
 <a id="m3-travel-durable-sequential-actions-2026-11-16"></a>
 ## Latest status — M3 same-player dimension travel, two durable End actions, and recovery — PR #393 merged after final exact-head review — 2026-11-16
 
