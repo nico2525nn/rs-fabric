@@ -88,9 +88,10 @@
         200,
         0
       ],
-      "from": "minecraft:glass",
+      "from": "minecraft:air",
       "to": "minecraft:gold_block",
-      "stateId": 2091
+      "stateId": 2091,
+      "before": "minecraft:air"
     },
     "durableReceipt": {
       "sequence": 296,
@@ -122,6 +123,19 @@
       "observedStateId": 2091,
       "playerDimensionAfterRestart": "minecraft:the_end",
       "samePlayerDimensionVerifiedFromSavedNbt": true
+    },
+    "playerAction": {
+      "operation": "break",
+      "dimension": "minecraft:the_end",
+      "position": [
+        100,
+        200,
+        0
+      ],
+      "initialBlock": "minecraft:glass",
+      "vanillaPostBreakBlock": "minecraft:air",
+      "callbackWrittenBlock": "minecraft:gold_block",
+      "finalStateId": 2091
     }
   },
   "artifacts": {
