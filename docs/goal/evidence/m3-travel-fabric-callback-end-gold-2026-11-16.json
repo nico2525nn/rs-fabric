@@ -44,7 +44,28 @@
           "status": "sequence/revision correlation and global_flush=false assertions added in 571a863c34aace0196d154368a33894d839e8960"
         }
       ],
-      "finalExactHeadReview": "pending"
+      "finalExactHeadReview": "pending",
+      "preFinalHeadFindings": {
+        "head": "b609b80932584df92d69ee500e4c1cd544b603fd",
+        "status": "documentation/evidence ledger corrections applied in the current documentation commit",
+        "findings": [
+          {
+            "priority": "P3",
+            "issue": "docs incorrectly implied scope marker included world ID",
+            "status": "wording now distinguishes callback-receipt world/sequence from scope-receipt sequence/revision"
+          },
+          {
+            "priority": "P3",
+            "issue": "Glass action provenance was not hash-linked",
+            "status": "final action-client report and transcript hashes added"
+          },
+          {
+            "priority": "P3",
+            "issue": "Actions run ledger omitted two canceled runs",
+            "status": "run IDs 43837445127 and 43838215433 added with all jobs canceled"
+          }
+        ]
+      }
     }
   },
   "source": {
@@ -170,6 +191,14 @@
     "assertionTestLog": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/python-final-assertion-tests.log",
       "sha256": "c8904f75939074499eaa0d8a5add9f1fd5007a4e4e5e75cc9b1ce324d8f4b69c"
+    },
+    "actionClientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/action-client-report.json",
+      "sha256": "5eb90a3abfb270b36909d96bf1cab114fb6eaf10e6475e9492f68ea45540e3db"
+    },
+    "actionClientLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/action-client.log",
+      "sha256": "298676a6895407af06a84d3003100f8661bfe47a6d62fd113cb9ebda1b0c85ee"
     }
   },
   "localVerification": {
@@ -229,6 +258,24 @@
           "conclusion": "cancelled",
           "jobs": {
             "macos-latest": "success",
+            "ubuntu-latest": "cancelled",
+            "windows-latest": "cancelled"
+          }
+        },
+        {
+          "id": 43837445127,
+          "conclusion": "cancelled",
+          "jobs": {
+            "macos-latest": "cancelled",
+            "ubuntu-latest": "cancelled",
+            "windows-latest": "cancelled"
+          }
+        },
+        {
+          "id": 43838215433,
+          "conclusion": "cancelled",
+          "jobs": {
+            "macos-latest": "cancelled",
             "ubuntu-latest": "cancelled",
             "windows-latest": "cancelled"
           }
