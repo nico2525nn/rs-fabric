@@ -28,7 +28,7 @@ use valence::{
 struct M3PlayerSessionConfig {
     network: NetworkSettings,
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
-    required_sessions: u64,
+    session_limit: Option<u64>,
     max_active_sessions: usize,
     pause_packet_drain_after_player_action: bool,
     action_observation: rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation,
@@ -109,6 +109,7 @@ fn main() {
         }
         RuntimeCommand::Embedded
         | RuntimeCommand::Phase8HybridWorker
+        | RuntimeCommand::M3HybridServer { .. }
         | RuntimeCommand::M3InstalledPlayerSession { .. } => {}
     }
 
@@ -145,6 +146,18 @@ fn main() {
         std::process::exit(2);
     }
     #[cfg(not(feature = "jvm-callback"))]
+    if let RuntimeCommand::M3HybridServer {
+        server_directory,
+        max_active_sessions,
+    } = &command
+    {
+        eprintln!(
+            "JVM callback startup failed: M3 Hybrid server mode requires the `jvm-callback` Cargo feature (server={}, max_active_sessions={max_active_sessions})",
+            server_directory.display(),
+        );
+        std::process::exit(2);
+    }
+    #[cfg(not(feature = "jvm-callback"))]
     reject_jvm_options_without_feature().unwrap_or_else(|error| {
         eprintln!("JVM callback startup failed: {error}");
         std::process::exit(1);
@@ -153,6 +166,30 @@ fn main() {
     // The root runtime owns the one Valence application. Individual runtime
     // profiles add only the plugins and systems that match their authority.
     let mut app = App::new();
+
+    #[cfg(feature = "jvm-callback")]
+    if matches!(&command, RuntimeCommand::M3HybridServer { .. }) {
+        let runtime = java_callback
+            .as_ref()
+            .expect("M3 Hybrid server mode starts its embedded Fabric runtime");
+        let config = m3_player_session_config
+            .expect("M3 Hybrid server settings were validated before JVM startup");
+        if let Err(error) = rs_fabric_runtime::m3_player_transport::run_on_app_until_server_stops(
+            &mut app,
+            runtime,
+            config.network,
+            config.max_active_sessions,
+            config.action_observation,
+        ) {
+            phase4_m3_player_session_failure(runtime, error);
+        }
+        println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
+        runtime
+            .flush_m3_tick_gate_observation()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
+        return;
+    }
 
     #[cfg(feature = "jvm-callback")]
     if matches!(&command, RuntimeCommand::M3InstalledPlayerSession { .. }) {
@@ -209,7 +246,9 @@ fn main() {
                 &mut app,
                 runtime,
                 config.network,
-                config.required_sessions,
+                config
+                    .session_limit
+                    .expect("finite installed M3 profiles declare a session limit"),
                 config.max_active_sessions,
                 config.action_observation,
             ),
@@ -236,7 +275,9 @@ fn main() {
                     runtime,
                     config.network,
                     config.failure_injection,
-                    config.required_sessions,
+                    config
+                        .session_limit
+                        .expect("Phase 4 M3 profiles declare a session limit"),
                     config.max_active_sessions,
                     config.pause_packet_drain_after_player_action,
                     config.action_observation,
@@ -343,6 +384,10 @@ enum RuntimeCommand {
     SelectLaunch(std::path::PathBuf),
     Phase8PromotionSmoke(std::path::PathBuf),
     Phase8HybridWorker,
+    M3HybridServer {
+        server_directory: std::path::PathBuf,
+        max_active_sessions: usize,
+    },
     M3InstalledPlayerSession {
         server_directory: std::path::PathBuf,
         mode: M3InstalledPlayerSessionMode,
@@ -997,6 +1042,36 @@ fn parse_runtime_command(
             }
             Ok(RuntimeCommand::Phase8HybridWorker)
         }
+        Some("--m3-hybrid-server") => {
+            let server_directory = arguments.next().ok_or_else(|| {
+                "--m3-hybrid-server requires an installed Fabric server directory".to_string()
+            })?;
+            let max_active_sessions = arguments
+                .next()
+                .ok_or_else(|| {
+                    "--m3-hybrid-server requires an explicit maximum active-session count (1-16)"
+                        .to_string()
+                })?
+                .into_string()
+                .map_err(|_| "M3 maximum active-session count must be UTF-8".to_string())?;
+            if arguments.next().is_some() {
+                return Err(
+                    "--m3-hybrid-server accepts exactly one server directory and one active-session count"
+                        .into(),
+                );
+            }
+            let max_active_sessions = max_active_sessions.parse::<usize>().map_err(|error| {
+                format!("invalid M3 maximum active-session count: {error}")
+            })?;
+            if !(1..=16).contains(&max_active_sessions) {
+                return Err("M3 maximum active-session count must be between 1 and 16".into());
+            }
+            reject_installed_m3_jvm_settings()?;
+            Ok(RuntimeCommand::M3HybridServer {
+                server_directory: std::path::PathBuf::from(server_directory),
+                max_active_sessions,
+            })
+        }
         Some("--m3-player-session")
         | Some("--m3-player-session-concurrent")
         | Some("--m3-player-session-online")
@@ -1543,7 +1618,7 @@ fn parse_runtime_command(
             })
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-sequential-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <primary x,y,z>`, `--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-glass-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-offline-end-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-offline-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-glass-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-air-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-hybrid-server <installed Fabric server directory> <1-16 active sessions>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-session-online <installed Fabric server directory>`, `--m3-player-action-online-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-fabric-callback-after-write-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-durable-inventory-callback-after-vanilla-playerdata-backup-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-durable-sequential-smoke <isolated M3 smoke fixture>`, `--m3-player-action-offline-sequential-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <primary x,y,z>`, `--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke <isolated M3 smoke fixture>`, `--m3-player-action-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-air-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-glass-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-online-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-offline-end-gold-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-online-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-online-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-offline-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-glass-durable-recovery-smoke-reload <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-reconnect-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-air-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass-readback <installed M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-post-ack-replay-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
@@ -1615,6 +1690,35 @@ type OptionalJavaCallback = Option<rs_fabric_runtime::java_bridge::JavaCallbackR
 fn start_optional_java_runtime(
     command: &RuntimeCommand,
 ) -> Result<(OptionalJavaCallback, Option<Phase4SmokeHarness>), String> {
+    if let RuntimeCommand::M3HybridServer {
+        server_directory, ..
+    } = command
+    {
+        let runtime = rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_m3_player_session_installed_fabric(
+            server_directory,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            None,
+            rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Air,
+            false,
+            false,
+            false,
+            false,
+            None,
+            false,
+            false,
+            false,
+            false,
+        )?;
+        return Ok((Some(runtime), None));
+    }
+
     if let RuntimeCommand::M3InstalledPlayerSession {
         server_directory,
         mode,
@@ -3592,6 +3696,33 @@ fn preflight_m3_player_session(
     command: &RuntimeCommand,
     embedded_command_requested: bool,
 ) -> Result<Option<M3PlayerSessionConfig>, String> {
+    if let RuntimeCommand::M3HybridServer {
+        server_directory: _,
+        max_active_sessions,
+    } = command
+    {
+        reject_ambient_jvm_option_variables(|name| env::var_os(name).is_some())?;
+        reject_m3_hybrid_test_environment()?;
+        let bind = env::var("RS_FABRIC_BIND").map_err(|_| {
+            "--m3-hybrid-server requires an explicit RS_FABRIC_BIND listener address".to_string()
+        })?;
+        let network = m3_hybrid_network_settings(&bind)?;
+        ensure_m3_hybrid_network_bind_available(network.address)?;
+        println!(
+            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-java-world authority=java-world rust-transport=valence max_active_sessions={max_active_sessions} bind={}",
+            network.address
+        );
+        return Ok(Some(M3PlayerSessionConfig {
+            network,
+            failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
+            session_limit: None,
+            max_active_sessions: *max_active_sessions,
+            pause_packet_drain_after_player_action: false,
+            action_observation:
+                rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::disabled(),
+        }));
+    }
+
     if let RuntimeCommand::M3InstalledPlayerSession {
         server_directory,
         mode,
@@ -3790,10 +3921,10 @@ fn preflight_m3_player_session(
         return Ok(Some(M3PlayerSessionConfig {
             network,
             failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
-            required_sessions: required_sessions_for_m3_player_session(
+            session_limit: Some(required_sessions_for_m3_player_session(
                 *mode,
                 concurrent_action_start_overlap,
-            ),
+            )),
             max_active_sessions: max_active_sessions_for_m3_player_session(
                 *mode,
                 concurrent_action_start_overlap,
@@ -3860,7 +3991,7 @@ fn preflight_m3_player_session(
     Ok(Some(M3PlayerSessionConfig {
         network,
         failure_injection,
-        required_sessions,
+        session_limit: Some(required_sessions),
         max_active_sessions,
         pause_packet_drain_after_player_action,
         action_observation,
@@ -3872,7 +4003,59 @@ fn reject_ambient_jvm_option_variables(mut is_set: impl FnMut(&str) -> bool) -> 
     for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
         if is_set(name) {
             return Err(format!(
-                "--m3-player-session rejects ambient {name} because it can override the verified JVM launch"
+                "installed M3 server profiles reject ambient {name} because it can override the verified JVM launch"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "jvm-callback")]
+fn reject_m3_hybrid_test_environment() -> Result<(), String> {
+    validate_m3_hybrid_environment_names(
+        env::vars_os().map(|(name, _)| name.to_string_lossy().into_owned()),
+    )
+}
+
+#[cfg(feature = "jvm-callback")]
+fn ensure_m3_hybrid_network_bind_available(address: SocketAddr) -> Result<(), String> {
+    if address.port() == 0 {
+        return Err("--m3-hybrid-server requires a nonzero RS_FABRIC_BIND port".into());
+    }
+    std::net::TcpListener::bind(address)
+        .map(drop)
+        .map_err(|error| {
+            format!(
+                "--m3-hybrid-server cannot verify Rust listener {address} is available before JVM startup: {error}"
+            )
+        })
+}
+
+#[cfg(feature = "jvm-callback")]
+fn m3_hybrid_network_settings(bind: &str) -> Result<NetworkSettings, String> {
+    let mut network = make_network_settings(Some(bind), false)?;
+    if network.address.port() == 0 {
+        return Err("--m3-hybrid-server requires a nonzero RS_FABRIC_BIND port".into());
+    }
+    network.connection_mode = ConnectionMode::Online {
+        prevent_proxy_connections: false,
+    };
+    Ok(network)
+}
+
+#[cfg(feature = "jvm-callback")]
+fn validate_m3_hybrid_environment_names(
+    names: impl IntoIterator<Item = String>,
+) -> Result<(), String> {
+    const ALLOWED_RS_FABRIC_VARIABLES: &[&str] = &[
+        "RS_FABRIC_BIND",
+        "RS_FABRIC_JDK17_HOME",
+        "RS_FABRIC_RUNTIME_ARTIFACTS_DIR",
+    ];
+    for name in names {
+        if name.starts_with("RS_FABRIC_") && !ALLOWED_RS_FABRIC_VARIABLES.contains(&name.as_str()) {
+            return Err(format!(
+                "--m3-hybrid-server rejects unsupported profile, probe, and fault environment variable {name}; unset it before startup"
             ));
         }
     }
@@ -3931,14 +4114,117 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
-        m3_failure_recovery_action, m3_startup_authority_rejection_is_expected,
+        ensure_m3_hybrid_network_bind_available, m3_failure_recovery_action,
+        m3_hybrid_network_settings, m3_startup_authority_rejection_is_expected,
         m3_tick_gate_failure_is_expected, m3_tick_gate_requires_world_commit_receipt,
         max_active_sessions_for_m3_player_session, parse_m3_java_world_authority,
         parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
         reject_ambient_jvm_option_variables, require_m3_action_smoke_fixture,
-        required_sessions_for_m3_player_session, M3FailureRecoveryAction, Phase4SmokeMode,
-        M3_ACTION_SMOKE_FIXTURE_MARKER, M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
+        required_sessions_for_m3_player_session, validate_m3_hybrid_environment_names,
+        M3FailureRecoveryAction, Phase4SmokeMode, M3_ACTION_SMOKE_FIXTURE_MARKER,
+        M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
     };
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn persistent_m3_server_command_requires_a_bounded_active_session_limit() {
+        let command = parse_runtime_command(
+            [
+                "--m3-hybrid-server".into(),
+                "/srv/fabric".into(),
+                "16".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            command,
+            RuntimeCommand::M3HybridServer {
+                server_directory,
+                max_active_sessions: 16,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+
+        for invalid_limit in ["0", "17", "many"] {
+            assert!(parse_runtime_command(
+                [
+                    "--m3-hybrid-server".into(),
+                    "/srv/fabric".into(),
+                    invalid_limit.into(),
+                ]
+                .into_iter(),
+            )
+            .is_err());
+        }
+        assert!(parse_runtime_command(
+            ["--m3-hybrid-server".into(), "/srv/fabric".into()].into_iter(),
+        )
+        .is_err());
+        assert!(parse_runtime_command(
+            [
+                "--m3-hybrid-server".into(),
+                "/srv/fabric".into(),
+                "1".into(),
+                "unexpected".into(),
+            ]
+            .into_iter(),
+        )
+        .is_err());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn persistent_m3_server_rejects_test_probe_environment_names_only() {
+        assert!(validate_m3_hybrid_environment_names([
+            "RS_FABRIC_BIND".to_string(),
+            "RS_FABRIC_JDK17_HOME".to_string(),
+            "RS_FABRIC_RUNTIME_ARTIFACTS_DIR".to_string(),
+            "TMPDIR".to_string(),
+        ])
+        .is_ok());
+        assert!(validate_m3_hybrid_environment_names([
+            "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
+        ])
+        .is_err());
+        assert!(
+            validate_m3_hybrid_environment_names(["RS_FABRIC_PHASE4_MODE".to_string(),]).is_err()
+        );
+        assert!(validate_m3_hybrid_environment_names([
+            "RS_FABRIC_OFFLINE_AUTH".to_string(),
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK".to_string(),
+            "RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE".to_string(),
+        ])
+        .is_err());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn persistent_m3_server_fails_before_jvm_start_when_rust_listener_is_occupied() {
+        let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = occupied.local_addr().unwrap();
+        assert!(ensure_m3_hybrid_network_bind_available(address)
+            .unwrap_err()
+            .contains("before JVM startup"));
+        drop(occupied);
+        assert!(ensure_m3_hybrid_network_bind_available(address).is_ok());
+        assert!(
+            ensure_m3_hybrid_network_bind_available("127.0.0.1:0".parse().unwrap())
+                .unwrap_err()
+                .contains("nonzero")
+        );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn persistent_m3_server_accepts_public_online_listener_and_rejects_ephemeral_port() {
+        let network = m3_hybrid_network_settings("0.0.0.0:25566").unwrap();
+        assert_eq!(network.address, "0.0.0.0:25566".parse().unwrap());
+        assert!(matches!(
+            network.connection_mode,
+            ConnectionMode::Online { .. }
+        ));
+        assert!(m3_hybrid_network_settings("127.0.0.1:0").is_err());
+    }
 
     #[test]
     fn online_auth_preserves_valence_default_bind() {
