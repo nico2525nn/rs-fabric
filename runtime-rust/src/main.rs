@@ -1810,9 +1810,6 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::VerifySavedGlassDurableRecovery { .. } => {
                 "offline-playerdata-force-durable-recovery"
             }
-            M3InstalledPlayerSessionMode::VerifySavedEndGoldDurableRecovery { .. } => {
-                "offline-end-gold-durable-recovery"
-            }
             M3InstalledPlayerSessionMode::VerifySavedJavaOwnerGoldDurableRecovery { .. } => {
                 "offline-java-owner-gold-durable-recovery"
             }
