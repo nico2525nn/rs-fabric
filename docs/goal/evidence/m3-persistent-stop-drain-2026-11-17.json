@@ -19,19 +19,20 @@
   },
   "source": {
     "base_commit": "a5edfe6eb09c1739c4df2e142abd059171d79ab3",
-    "tested_commit": "507d5070e0e24b663cb59a21ae65610544d079df",
-    "tested_tree": "27b096ffa18fa10d3e57bffc3a25de593384fbe1",
+    "tested_commit": "39e97ffdb6079d21ba19341b5c2fc5fffdc4528d",
+    "tested_tree": "0e54950423fac9b0dac7fa8f146b0992736cbfa7",
     "runtime_shutdown_fix_commit": "5dbb3805d86c4eeff5b92f10dd66afa8085f79e0",
     "runtime_shutdown_source_blob": "5936bfa7e35d97bdc479cfca9f8c8d55aedf8404",
-    "report_hash_order_fix_commit": "507d5070e0e24b663cb59a21ae65610544d079df"
+    "report_hash_order_fix_commit": "507d5070e0e24b663cb59a21ae65610544d079df",
+    "partial_setup_cleanup_fix_commit": "39e97ffdb6079d21ba19341b5c2fc5fffdc4528d"
   },
   "acceptance_scope": "When a real client has an active Rust Valence session and the embedded Java Fabric server stops, save the world cleanly, disconnect and retire the Rust session, complete with matching Rust tick grants and Java acknowledgements, and exit successfully.",
   "runtime": {
     "minecraft": "1.20.1",
     "protocol": 763,
     "java": 17,
-    "server_bind": "127.0.0.1:35839",
-    "rust_transport_bind": "127.0.0.1:47659",
+    "server_bind": "127.0.0.1:48027",
+    "rust_transport_bind": "127.0.0.1:39923",
     "online_authentication": true,
     "frontend_sha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
     "bridge_sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
@@ -43,9 +44,9 @@
   },
   "observed": {
     "connected_generation": 1,
-    "rust_tick_grants": 296,
-    "java_tick_acknowledgements": 296,
-    "minimum_tick_interval_micros": 50103,
+    "rust_tick_grants": 290,
+    "java_tick_acknowledgements": 290,
+    "minimum_tick_interval_micros": 50086,
     "target_tick_interval_micros": 50000,
     "all_dimensions_saved": true,
     "rust_client_disconnected": true,
@@ -58,29 +59,29 @@
   "local_verification": {
     "focused_parser_tests": {
       "command": "python3 -B scripts/test_m3_hybrid_server_stop_drain.py",
-      "passed": 7,
+      "passed": 8,
       "failed": 0
     },
     "live_smoke": {
       "command": "python3 -B -u scripts/m3-hybrid-server-stop-drain-smoke.py --runtime <jvm-callback-runtime> --server-template <installed-server-fixture> --artifact-directory <frontend-build> --java-home <jdk17> --evidence-directory <internal-cache>",
       "passed": true,
-      "report_path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-final/m3-stop-drain-0b8e08b9ea4c.json",
-      "report_sha256": "26759953e7838620a0540829e0ead20603ee121abfd1bfddf1b157d161f0b1c8"
+      "report_path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-final-cleanup/m3-stop-drain-6274a7467542.json",
+      "report_sha256": "4ef6c99890e79fc6ccf00828215e5a9482a3615e7f1acef9f8ad510152b9923f"
     },
     "full_workspace_verification": "Rust default and jvm-callback tests, strict Clippy, Gradle/JUnit, and formatting are recorded in m3-persistent-java-authority-runtime-2026-11-17.json and VERIFICATION.md. The runtime Rust source is byte-identical to the source used by those recorded checks."
   },
   "raw_logs": {
-    "directory": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-final",
+    "directory": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-final-cleanup",
     "runtime": {
-      "path": "m3-stop-drain-0b8e08b9ea4c-runtime.log",
-      "sha256": "8abf043274a3e69c62cc16e84dfc6672c91bf8c3d3f547286182e059debbeaa2"
+      "path": "m3-stop-drain-6274a7467542-runtime.log",
+      "sha256": "84ee1cdcfc7764ac832aa0af1283b09323fc1ab7fc7726c15c29431e59ad7b54"
     },
     "client": {
-      "path": "m3-stop-drain-0b8e08b9ea4c-client.log",
-      "sha256": "128c1d566e6f9043a655da267a2ad4d283918eedb16954ea0c6f05e48fd39062"
+      "path": "m3-stop-drain-6274a7467542-client.log",
+      "sha256": "79ce2063044b4417596aeba82ae521b860082aee1bdd3725110470947603e49b"
     },
     "xvfb": {
-      "path": "m3-stop-drain-0b8e08b9ea4c-xvfb.log",
+      "path": "m3-stop-drain-6274a7467542-xvfb.log",
       "sha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850"
     }
   },
