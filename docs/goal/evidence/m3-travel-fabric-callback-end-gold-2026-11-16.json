@@ -112,7 +112,7 @@
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "deviation": false,
     "worldWriter": "Java",
-    "rustRole": "single-session transport, bounded mutation authorization, and durable receipt authority"
+    "rustRole": "single-session transport, opt-in Overworld TIME tick-domain authority through the Java commit adapter, bounded mutation authorization, and durable receipt authority"
   },
   "acceptance": {
     "minecraft": "1.20.1",
@@ -201,6 +201,21 @@
     "actionRuntimeLog": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/action-runtime.log",
       "sha256": "9bd6be226ef0f62a351f02d9d07b2df95df52c2565a2e42d4735a52e5ae05ccb"
+    },
+    "observedWorldOwnershipTelemetry": {
+      "assertedByEndGoldSmoke": false,
+      "source": "actionRuntimeLog",
+      "rustTimeTicks": 297,
+      "domainWorldTicks": 891,
+      "domainServerTicks": 297,
+      "assignments": {
+        "minecraft:overworld": {"rustMask": 4, "javaMask": 2043},
+        "minecraft:the_nether": {"rustMask": 0, "javaMask": 2047},
+        "minecraft:the_end": {"rustMask": 0, "javaMask": 2047}
+      },
+      "allOtherTickDomains": "java",
+      "markerBlockWrites": 0,
+      "interpretation": "Supplementary telemetry from the hash-bound opt-in M3 transaction probe; it is not a separate End-Gold acceptance assertion or an M3 Exit claim."
     },
     "restartFabricServerLog": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/restart-fabric-server.log",
