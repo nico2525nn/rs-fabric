@@ -49,7 +49,14 @@
     "secondReviewHead": "8dae04f1ad02509001bd0eb009be2d294d60fe19",
     "secondReviewScore": "7/10",
     "secondReviewFinding": "P3: verification text overstated expected-hash comparison; corrected to state that the CLI computes and records SHA-256",
-    "finalExactHeadReview": "pending"
+    "finalExactHeadReview": "pending for documentation-only follow-up",
+    "reviewedImplementationEvidenceHead": {
+      "head": "b7c604014e12c6a7510de92df89ca29f1daa7da4",
+      "score": "9/10",
+      "actionableFindings": [],
+      "result": "passed",
+      "scope": "implementation/evidence head before this documentation-only review record"
+    }
   },
   "artifacts": {
     "root": "/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
@@ -75,7 +82,7 @@
   "limitations": [
     "This verifies one M3 callback recovery route and End Gold readback after restart only.",
     "It does not satisfy M3 Exit or any M0-M12 phase exit.",
-    "The final independent exact-head review remains pending."
+    "The implementation/evidence head passed independent strict review at 9/10 with zero actionable findings; the documentation-only follow-up awaits exact-head review."
   ],
   "unitTests": {
     "path": "scripts/test_m3_end_gold_restart_check.py",
