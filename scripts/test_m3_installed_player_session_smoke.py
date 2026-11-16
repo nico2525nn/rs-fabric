@@ -8144,5 +8144,137 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             )
 
 
+class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
+    generation = 1
+    player_uuid = "b36c7b32-e705-4da4-a1e0-409343d3c9fd"
+
+    def evidence(self):
+        generation = self.generation
+        player_uuid = self.player_uuid
+        runtime_output = "\n".join(
+            (
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation={generation} "
+                f"uuid={player_uuid} username=M3Installed",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation={generation} uuid={player_uuid} "
+                "username=M3Installed players=1 remote=/127.0.0.1 handler=NetworkHandler",
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP index=0 from_dimension=none "
+                f"dimension=minecraft:overworld tick_sequence=1 generation={generation} "
+                f"player_uuid={player_uuid} exact_server_player=true same_java_player_object=true "
+                "same_network_handler=true",
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP index=1 from_dimension=minecraft:overworld "
+                f"dimension=minecraft:the_nether tick_sequence=21 generation={generation} "
+                f"player_uuid={player_uuid} exact_server_player=true same_java_player_object=true "
+                "same_network_handler=true",
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP index=2 from_dimension=minecraft:the_nether "
+                f"dimension=minecraft:the_end tick_sequence=41 generation={generation} "
+                f"player_uuid={player_uuid} exact_server_player=true same_java_player_object=true "
+                "same_network_handler=true",
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
+                "dimensions=minecraft:overworld,minecraft:the_nether,minecraft:the_end "
+                "transitions=2 same_player_object=true same_network_handler=true "
+                f"same_rust_generation=true generation={generation} player_uuid={player_uuid} "
+                "exact_server_player=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players=0 "
+                "reason=Rust_transport_closed",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+                "rust_grants=41 java_acks=41 failure=None rust_clock_opportunities=41 "
+                "clock_matched_grants=41 minimum_grant_interval_micros=50000 "
+                "target_interval_micros=50000 driver=rust-tick-permit-scheduler",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} "
+                f"uuid={player_uuid} username=M3Installed rust_packets_to_java=40 "
+                "java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 required_sessions=1 "
+                f"generations={generation} rust_grants=41 java_acks=41 failure=None",
+            )
+        )
+        client_output = "\n".join(
+            (
+                "LOGIN_AND_CHUNKS_OK",
+                "PLAYER_RESPAWN_DIMENSION_OBSERVED index=0 dimension=minecraft:the_nether "
+                "dimension_type=minecraft:the_nether",
+                "PLAYER_RESPAWN_DIMENSION_OBSERVED index=1 dimension=minecraft:the_end "
+                "dimension_type=minecraft:the_end",
+                "M3_CLIENT_HOLD_OPEN_COMPLETE",
+            )
+        )
+        client_report = {
+            "login": {
+                "respawnDimensions": ["minecraft:the_nether", "minecraft:the_end"],
+                "loginSuccessPackets": 1,
+                "gameJoinPackets": 1,
+                "keepAliveResponses": 2,
+            },
+        }
+        return runtime_output, client_output, client_report
+
+    def test_dimension_travel_requires_one_exact_cross_dimension_player_session(self):
+        runtime_output, client_output, client_report = self.evidence()
+
+        result = smoke.verify_m3_dimension_travel_session(
+            runtime_output,
+            client_output,
+            client_report,
+        )
+
+        self.assertEqual(
+            ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"],
+            result["dimensions"],
+        )
+        self.assertEqual(self.generation, result["rustGeneration"])
+        self.assertEqual(self.player_uuid, result["playerUuid"])
+        self.assertEqual(41, result["rustTickGrants"])
+        self.assertEqual(41, result["javaTickAcks"])
+        self.assertTrue(result["sameJavaPlayerObject"])
+        self.assertTrue(result["sameNetworkHandler"])
+
+    def test_dimension_travel_rejects_reordered_respawns_and_changed_java_player(self):
+        runtime_output, client_output, client_report = self.evidence()
+        reordered_client_output = client_output.replace(
+            "index=0 dimension=minecraft:the_nether dimension_type=minecraft:the_nether",
+            "index=0 dimension=minecraft:the_end dimension_type=minecraft:the_end",
+        ).replace(
+            "index=1 dimension=minecraft:the_end dimension_type=minecraft:the_end",
+            "index=1 dimension=minecraft:the_nether dimension_type=minecraft:the_nether",
+        )
+        with self.assertRaisesRegex(RuntimeError, "wrong Respawn sequence"):
+            smoke.verify_m3_dimension_travel_session(
+                runtime_output,
+                reordered_client_output,
+                {
+                    **client_report,
+                    "login": {
+                        **client_report["login"],
+                        "respawnDimensions": ["minecraft:the_end", "minecraft:the_nether"],
+                    },
+                },
+            )
+
+        changed_generation = runtime_output.replace(
+            "index=2 from_dimension=minecraft:the_nether dimension=minecraft:the_end tick_sequence=41 generation=1",
+            "index=2 from_dimension=minecraft:the_nether dimension=minecraft:the_end tick_sequence=41 generation=2",
+        )
+        with self.assertRaisesRegex(RuntimeError, "changed Rust generation or player UUID"):
+            smoke.verify_m3_dimension_travel_session(changed_generation, client_output, client_report)
+
+    def test_dimension_travel_rejects_missing_tick_ack_or_java_close_evidence(self):
+        runtime_output, client_output, client_report = self.evidence()
+        with self.assertRaisesRegex(RuntimeError, "matching Rust/Java tick session"):
+            smoke.verify_m3_dimension_travel_session(
+                runtime_output.replace("java_acks=41 failure=None", "java_acks=40 failure=None", 1),
+                client_output,
+                client_report,
+            )
+
+        with self.assertRaisesRegex(RuntimeError, "session lifecycle"):
+            smoke.verify_m3_dimension_travel_session(
+                runtime_output.replace(
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Rust_transport_closed\n",
+                    "",
+                ),
+                client_output,
+                client_report,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

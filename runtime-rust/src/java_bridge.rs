@@ -67,6 +67,7 @@ const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_
 const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
 const M3_TEST_PLAYER_ACTION_DIMENSION_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+const M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
 const M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV: &str =
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
 const M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV: &str =
@@ -696,6 +697,19 @@ fn m3_player_action_dimension_jvm_options(dimension: Option<&str>) -> Result<Vec
         )]),
         Some(_) => Err(format!(
             "{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} is restricted to minecraft:the_nether or minecraft:the_end"
+        )),
+    }
+}
+
+fn m3_player_dimension_travel_jvm_options(sequence: Option<&str>) -> Result<Vec<String>, String> {
+    match sequence {
+        None => Ok(Vec::new()),
+        Some("overworld-nether-end") => Ok(vec![
+            "-Drsfabric.m3.testDimensionTravelSequence=minecraft:overworld,minecraft:the_nether,minecraft:the_end"
+                .into(),
+        ]),
+        Some(_) => Err(format!(
+            "{M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV} is restricted to `overworld-nether-end`"
         )),
     }
 }
@@ -2919,6 +2933,25 @@ impl JavaCallbackRuntime {
             server_directory,
             java_online_mode,
         )?;
+        let dimension_travel_options = m3_player_dimension_travel_jvm_options(
+            std::env::var(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)
+                .ok()
+                .as_deref(),
+        )?;
+        if !dimension_travel_options.is_empty()
+            && (java_online_mode
+                || player_action_transaction_probe
+                || player_inventory_callback_probe
+                || durable_player_action
+                || player_action_target_prepare
+                || durable_startup_recovery)
+        {
+            return Err(
+                "M3 dimension travel probe requires an isolated offline transport-only player session"
+                    .into(),
+            );
+        }
+        launch.jvm_args.extend(dimension_travel_options);
         if player_fabric_callback_after_write_crash {
             launch
                 .jvm_args
@@ -9076,8 +9109,8 @@ mod m3_player_action_persistence_probe_tests {
     use super::{
         m3_java_fallback_after_write_crash_jvm_options, m3_player_action_cross_target_jvm_options,
         m3_player_action_dimension_jvm_options, m3_player_action_persistence_jvm_options,
-        m3_player_action_prepare_position_jvm_options, m3_save_timing_probe_jvm_options,
-        m3_save_timing_probe_runtime_allowed,
+        m3_player_action_prepare_position_jvm_options, m3_player_dimension_travel_jvm_options,
+        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
     };
 
     #[test]
@@ -9102,6 +9135,29 @@ mod m3_player_action_persistence_probe_tests {
             assert!(
                 m3_player_action_dimension_jvm_options(Some(dimension)).is_err(),
                 "dimension {dimension:?} must not be admitted by the test-only option"
+            );
+        }
+    }
+
+    #[test]
+    fn dimension_travel_jvm_option_is_one_exact_three_dimension_sequence() {
+        assert_eq!(
+            m3_player_dimension_travel_jvm_options(None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_player_dimension_travel_jvm_options(Some("overworld-nether-end")).unwrap(),
+            ["-Drsfabric.m3.testDimensionTravelSequence=minecraft:overworld,minecraft:the_nether,minecraft:the_end"]
+        );
+        for sequence in [
+            "overworld-end-nether",
+            "minecraft:overworld,minecraft:the_nether,minecraft:the_end,",
+            "overworld-nether",
+            "modded-dimension",
+        ] {
+            assert!(
+                m3_player_dimension_travel_jvm_options(Some(sequence)).is_err(),
+                "sequence {sequence:?} must remain outside the bounded test option"
             );
         }
     }

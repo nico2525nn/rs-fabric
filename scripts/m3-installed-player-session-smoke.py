@@ -49,6 +49,7 @@ M3_PARTICIPANT_DURABILITY_DELAY_MS = 20000
 M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT = (
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION"
 )
+M3_PLAYER_DIMENSION_TRAVEL_ENVIRONMENT = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL"
 M3_PLAYER_ACTION_DIMENSION_PREPARE_POSITIONS = {
     # Keep the fixture above all vanilla End terrain and pillars; the disposable smoke
     # world creates its own safe stand so a random seed cannot occupy the second target.
@@ -11413,6 +11414,178 @@ def verify_concurrent_transport_sessions(runtime_output):
     }
 
 
+def verify_m3_dimension_travel_session(runtime_output, client_output, client_report):
+    expected_dimensions = [
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end",
+    ]
+    step_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP index=(\d+) "
+        r"from_dimension=([^ ]+) dimension=([^ ]+) tick_sequence=(\d+) "
+        r"generation=(\d+) player_uuid=([0-9a-f-]{36}) exact_server_player=true "
+        r"same_java_player_object=true same_network_handler=true"
+    )
+    steps = [step_pattern.fullmatch(line) for line in runtime_output.splitlines() if "DIMENSION_TRAVEL_STEP" in line]
+    if len(steps) != 3 or any(step is None for step in steps):
+        raise RuntimeError(f"M3 dimension travel did not retain exactly three strict server steps: {steps}")
+    parsed_steps = [
+        {
+            "index": int(step.group(1)),
+            "fromDimension": step.group(2),
+            "dimension": step.group(3),
+            "tickSequence": int(step.group(4)),
+            "generation": int(step.group(5)),
+            "playerUuid": step.group(6),
+        }
+        for step in steps
+    ]
+    expected_sources = ["none", "minecraft:overworld", "minecraft:the_nether"]
+    if [step["index"] for step in parsed_steps] != [0, 1, 2]:
+        raise RuntimeError(f"M3 dimension travel step indexes are not contiguous: {parsed_steps}")
+    if [step["dimension"] for step in parsed_steps] != expected_dimensions:
+        raise RuntimeError(f"M3 dimension travel did not visit the exact vanilla sequence: {parsed_steps}")
+    if [step["fromDimension"] for step in parsed_steps] != expected_sources:
+        raise RuntimeError(f"M3 dimension travel source sequence is invalid: {parsed_steps}")
+    if len({step["generation"] for step in parsed_steps}) != 1 or len(
+        {step["playerUuid"] for step in parsed_steps}
+    ) != 1:
+        raise RuntimeError(f"M3 dimension travel changed Rust generation or player UUID: {parsed_steps}")
+    if any(
+        right["tickSequence"] <= left["tickSequence"]
+        for left, right in zip(parsed_steps, parsed_steps[1:])
+    ):
+        raise RuntimeError(f"M3 dimension travel tick sequences are not strictly increasing: {parsed_steps}")
+    if [
+        right["tickSequence"] - left["tickSequence"]
+        for left, right in zip(parsed_steps, parsed_steps[1:])
+    ] != [20, 20]:
+        raise RuntimeError(f"M3 dimension travel did not use its exact 20-ack transition spacing: {parsed_steps}")
+
+    generation = parsed_steps[0]["generation"]
+    player_uuid = parsed_steps[0]["playerUuid"]
+    opened_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation={generation} "
+        rf"uuid={re.escape(player_uuid)} username=M3Installed"
+    )
+    bound_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_BOUND generation={generation} "
+        rf"uuid={re.escape(player_uuid)} username=M3Installed players=1 "
+    )
+    closed_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players=0 "
+        r"reason=Rust_transport_closed"
+    )
+    complete_pattern = re.compile(
+        rf"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} "
+        rf"uuid={re.escape(player_uuid)} username=M3Installed "
+    )
+    opened = [line for line in runtime_output.splitlines() if opened_pattern.match(line)]
+    bound = [line for line in runtime_output.splitlines() if bound_pattern.match(line)]
+    closed = [line for line in runtime_output.splitlines() if closed_pattern.match(line)]
+    session_complete = [line for line in runtime_output.splitlines() if complete_pattern.match(line)]
+    travel_complete = [
+        line
+        for line in runtime_output.splitlines()
+        if line.startswith(
+            "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
+            "dimensions=minecraft:overworld,minecraft:the_nether,minecraft:the_end "
+            "transitions=2 same_player_object=true same_network_handler=true "
+            "same_rust_generation=true "
+        )
+    ]
+    summary_pattern = re.compile(
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 required_sessions=1 "
+        rf"generations={generation} rust_grants=(\d+) java_acks=(\d+) failure=None"
+    )
+    summaries = [summary_pattern.fullmatch(line) for line in runtime_output.splitlines() if "RUST_PLAYER_SESSIONS_COMPLETE" in line]
+    tick_summary_pattern = re.compile(
+        r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+        r"rust_grants=(\d+) java_acks=(\d+) failure=None(?: .*)?"
+    )
+    tick_summaries = [
+        tick_summary_pattern.fullmatch(line)
+        for line in runtime_output.splitlines()
+        if line.startswith("RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session ")
+    ]
+    if not all((len(opened) == 1, len(bound) == 1, len(closed) == 1, len(session_complete) == 1, len(travel_complete) == 1)):
+        raise RuntimeError(
+            "M3 dimension travel did not preserve exactly one complete Rust/Java session lifecycle: "
+            f"opened={opened} bound={bound} closed={closed} complete={session_complete} "
+            f"travel_complete={travel_complete}"
+        )
+    if len(summaries) != 1 or summaries[0] is None:
+        raise RuntimeError(f"M3 dimension travel Rust session summary is missing or malformed: {summaries}")
+    grants, acknowledgements = map(int, summaries[0].groups())
+    if (
+        len(tick_summaries) != 1
+        or tick_summaries[0] is None
+        or tuple(map(int, tick_summaries[0].groups())) != (grants, acknowledgements)
+        or grants != acknowledgements
+        or grants < 41
+        or session_complete[0].find("rust_disconnect=true java_close=true") < 0
+    ):
+        raise RuntimeError(
+            "M3 dimension travel did not preserve exactly one clean, matching Rust/Java tick session: "
+            f"grants={grants} acks={acknowledgements} tick_summaries={tick_summaries}"
+        )
+    if any(
+        marker in runtime_output
+        for marker in (
+            "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_FAILED",
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED",
+            "RS_FABRIC_M3_PLAYER_ACTION_",
+            "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED",
+        )
+    ):
+        raise RuntimeError("M3 dimension travel emitted a server-side session failure")
+
+    expected_respawns = ["minecraft:the_nether", "minecraft:the_end"]
+    parsed_respawns = [
+        (match.group(1), match.group(2))
+        for line in client_output.splitlines()
+        if (match := re.fullmatch(
+            r"PLAYER_RESPAWN_DIMENSION_OBSERVED index=\d+ dimension=([^ ]+) dimension_type=([^ ]+)",
+            line,
+        ))
+    ]
+    client_respawns = [dimension for dimension, _dimension_type in parsed_respawns]
+    if client_respawns != expected_respawns:
+        raise RuntimeError(f"headless Protocol 763 client observed the wrong Respawn sequence: {client_respawns}")
+    if parsed_respawns != [(dimension, dimension) for dimension in expected_respawns]:
+        raise RuntimeError(f"headless Protocol 763 client observed mismatched dimension-type identities: {parsed_respawns}")
+    login_report = client_report.get("login")
+    if not isinstance(login_report, dict) or login_report.get("respawnDimensions") != expected_respawns:
+        raise RuntimeError(
+            "Protocol 763 client report does not bind the Respawn sequence: "
+            f"observed={login_report.get('respawnDimensions') if isinstance(login_report, dict) else None}"
+        )
+    if login_report.get("loginSuccessPackets") != 1 or login_report.get("gameJoinPackets") != 1:
+        raise RuntimeError(
+            "dimension travel did not stay on one initial Protocol 763 login: "
+            f"loginSuccess={login_report.get('loginSuccessPackets')} gameJoin={login_report.get('gameJoinPackets')}"
+        )
+    if login_report.get("keepAliveResponses", 0) < 1:
+        raise RuntimeError("dimension travel client did not answer any server KeepAlive packets")
+    if "LOGIN_AND_CHUNKS_OK" not in client_output or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
+        raise RuntimeError("headless Protocol 763 client did not complete its bounded connected session")
+    return {
+        "dimensions": expected_dimensions,
+        "transitions": parsed_steps,
+        "rustGeneration": generation,
+        "playerUuid": player_uuid,
+        "sameRustPlayerSession": True,
+        "sameJavaPlayerObject": True,
+        "sameNetworkHandler": True,
+        "protocol763Respawns": expected_respawns,
+        "rustTickGrants": grants,
+        "javaTickAcks": acknowledgements,
+        "clientLoginPackets": login_report["loginSuccessPackets"],
+        "clientGameJoinPackets": login_report["gameJoinPackets"],
+        "clientKeepAliveResponses": login_report["keepAliveResponses"],
+    }
+
+
 def run_concurrent_transport_pair(
     *, port, runtime_process, runtime_log, environment, evidence, server_properties_sha256
 ):
@@ -14904,6 +15077,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-session-dimension-travel",
+        action="store_true",
+        help=(
+            "keep one headless Protocol 763 player and Rust generation connected while the exact Java ServerPlayerEntity "
+            "travels Overworld to Nether to End and verify both vanilla Respawn packets"
+        ),
+    )
+    parser.add_argument(
         "--player-inventory-callback-and-reload",
         action="store_true",
         help="run an independent Fabric inventory callback through Rust, observe the packet, and verify saved playerdata after same-world restart",
@@ -15117,6 +15298,7 @@ def main():
             args.player_action_and_reload,
             args.player_action_reconnect_and_reload,
             args.player_concurrent_session_pair,
+            args.player_session_dimension_travel,
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_sequential_break_and_reload,
@@ -15155,6 +15337,7 @@ def main():
     )
     if selected_profiles > 1:
         raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
+    player_session_dimension_travel_profile = args.player_session_dimension_travel
     if args.save_timing_probe and not (
         args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
@@ -15382,6 +15565,7 @@ def main():
         or player_break_callback_fallback_any_profile
         or offline_playerdata_close_deferral_profile
         or fail_closed_action_profile
+        or player_session_dimension_travel_profile
         else None
     )
     callback_fallback_ready_file = (
@@ -15419,6 +15603,9 @@ def main():
             "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str((FRONTEND / "build" / "libs").resolve()),
         }
     )
+    environment.pop(M3_PLAYER_DIMENSION_TRAVEL_ENVIRONMENT, None)
+    if player_session_dimension_travel_profile:
+        environment[M3_PLAYER_DIMENSION_TRAVEL_ENVIRONMENT] = "overworld-nether-end"
     environment["PATH"] = (
         str(args.gradle_jdk_home.resolve(strict=True) / "bin")
         + os.pathsep
@@ -16432,7 +16619,20 @@ def main():
                 if live_tick_save_delay_profile:
                     client_command.extend(("--report", str(action_client_report)))
         else:
-            client_command.extend(("--hold-open-seconds", "2"))
+            if player_session_dimension_travel_profile:
+                if action_client_report is None:
+                    raise RuntimeError("dimension-travel profile did not reserve its Protocol 763 client report")
+                client_command.extend((
+                    "--expect-respawn-dimensions",
+                    "minecraft:the_nether",
+                    "minecraft:the_end",
+                    "--hold-open-seconds",
+                    "4",
+                    "--report",
+                    str(action_client_report),
+                ))
+            else:
+                client_command.extend(("--hold-open-seconds", "2"))
         if concurrent_action_start_promotion_profile or concurrent_action_durable_receipt_promotion_profile:
             concurrent_action_pair_evidence = run_concurrent_action_start_promotion_pair(
                 base_command=client_command,
@@ -16719,6 +16919,15 @@ def main():
             raise RuntimeError(
                 "Protocol 763 client did not complete its hold-open verification:\n"
                 f"{client_output[-8000:]}"
+            )
+        dimension_travel_evidence = None
+        if player_session_dimension_travel_profile:
+            if action_client_report is None or not action_client_report.is_file():
+                raise RuntimeError("dimension-travel run did not retain its Protocol 763 client report")
+            dimension_travel_evidence = verify_m3_dimension_travel_session(
+                output,
+                client_output,
+                json.loads(action_client_report.read_text(encoding="utf-8")),
             )
         if "marker_prepared=false marker_registered=false owner=java" not in output:
             raise RuntimeError("installed profile did not prove marker-free Java world ownership")
@@ -17772,7 +17981,7 @@ def main():
             **({"sourceRevision": source_revision} if source_revision is not None else {}),
             **(
                 {"clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched"}
-                if concurrent_action_start_overlap_profile
+                if concurrent_action_start_overlap_profile or player_session_dimension_travel_profile
                 else {}
             ),
             "runtimeCommand": (
@@ -17924,6 +18133,14 @@ def main():
                 ),
                 *(
                     [
+                        "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP ",
+                        "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE ",
+                    ]
+                    if player_session_dimension_travel_profile
+                    else []
+                ),
+                *(
+                    [
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
                         "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED ",
                         "RS_FABRIC_M3_PLAYER_ACTION_ABORTED_START_CLEARED ",
@@ -18064,6 +18281,7 @@ def main():
             "javaAcknowledgements": int(tick_summary.group(2)) if tick_summary is not None else None,
             "completedSessions": len(completed_sessions),
             "worldDomainOwnership": world_domain_ownership,
+            "dimensionTravel": dimension_travel_evidence,
             "playerAction": action_evidence,
             "liveTickSaveDelay": live_tick_save_delay_evidence,
             "sameServerReconnect": reconnect_evidence,
@@ -18157,6 +18375,14 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
+                "One headless Protocol 763 session kept the same Rust generation and exact Java ServerPlayerEntity "
+                "connected while the installed Fabric server teleported that player from the Overworld to the Nether "
+                "and then the End. The client decoded both Protocol 763 Respawn packets in order, answered KeepAlive, "
+                "and stayed connected through clean session close. This proves these bounded vanilla server-side "
+                "dimension transitions only; it does not prove portal routing, arbitrary Mod dimension compatibility, "
+                "Rust world mutation, or M3 Exit. Prism and the Minecraft GUI were not launched."
+                if player_session_dimension_travel_profile
+                else
                 "Two distinct headless Protocol 763 players authenticated and sent START for the same forced Glass cell. "
                 "Rust admitted A and held B's START behind the single world-action owner. A completed the Vanilla break, "
                 "the independent Fabric inventory callback, exact playerdata force/readback, and exact durable world receipt. "
@@ -18226,7 +18452,9 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK"
+            "M3_INSTALLED_PLAYER_SESSION_DIMENSION_TRAVEL_OK"
+            if player_session_dimension_travel_profile
+            else "M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK"
             if concurrent_action_durable_receipt_promotion_profile
             else "M3_INSTALLED_CONCURRENT_ACTION_START_PROMOTION_DURABLE_CALLBACK_AND_RELOAD_OK"
             if concurrent_action_start_promotion_profile

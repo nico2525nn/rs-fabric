@@ -770,6 +770,7 @@ public final class M3PlayerSessionBridge {
     }
 
     public static void resetPlayerActionProbe() {
+        M3DimensionTravelProbe.reset();
         if (pendingInventoryCallbackPlayerDataIo != null) {
             throw new IllegalStateException("M3 player-action probe reset cannot discard pending playerdata I/O");
         }
@@ -4079,6 +4080,14 @@ public final class M3PlayerSessionBridge {
                     failure.getClass().getName());
             return false;
         }
+    }
+
+    /** Advances the explicitly enabled dimension-travel fixture after Rust acknowledges this tick. */
+    public static void afterM3TickAcknowledged(MinecraftServer server, long sequence) {
+        if (System.getProperty("rsfabric.m3.testDimensionTravelSequence") == null) {
+            return;
+        }
+        M3DimensionTravelProbe.afterAcknowledgedTick(server, sequence, boundGeneration, boundPlayer);
     }
 
     /** Admits the post-ACK save-fence release if no callback failure has already been published. */

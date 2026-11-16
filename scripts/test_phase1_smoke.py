@@ -2830,6 +2830,48 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-canonical"):
             phase1.decode_varint(b"\x80\x00")
 
+    def test_player_respawn_decoder_reads_exact_protocol_763_dimension_identity(self):
+        def protocol_string(value):
+            encoded = value.encode("utf-8")
+            return phase1.encode_varint(len(encoded)) + encoded
+
+        payload = (
+            phase1.encode_varint(phase1.PLAYER_RESPAWN_S2C_PACKET_ID)
+            + protocol_string("minecraft:the_nether")
+            + protocol_string("minecraft:the_nether")
+            + b"\x00" * 15
+        )
+        self.assertEqual(
+            {
+                "dimensionType": "minecraft:the_nether",
+                "dimension": "minecraft:the_nether",
+            },
+            phase1.decode_player_respawn_dimension(payload),
+        )
+
+        with self.assertRaisesRegex(ValueError, "expected Protocol 763"):
+            phase1.decode_player_respawn_dimension(
+                phase1.encode_varint(60) + payload[len(phase1.encode_varint(65)) :]
+            )
+        with self.assertRaisesRegex(ValueError, "unsupported dimension identifier"):
+            phase1.decode_player_respawn_dimension(
+                phase1.encode_varint(65)
+                + protocol_string("minecraft:overworld")
+                + protocol_string("modded:moon")
+                + b"\x00" * 15
+            )
+        with self.assertRaisesRegex(ValueError, "unsupported dimension-type identifier"):
+            phase1.decode_player_respawn_dimension(
+                phase1.encode_varint(65)
+                + protocol_string("modded:dimension_type")
+                + protocol_string("minecraft:the_nether")
+                + b"\x00" * 15
+            )
+        with self.assertRaisesRegex(ValueError, "valid UTF-8"):
+            phase1.decode_protocol_string(b"\x01\xff")
+        with self.assertRaisesRegex(ValueError, "outside its enclosing packet bound"):
+            phase1.decode_protocol_string(phase1.encode_varint(513))
+
     def test_read_exact_rejects_unbounded_frame_size_before_receiving(self):
         class NoReadSocket:
             def recv(self, _count):
