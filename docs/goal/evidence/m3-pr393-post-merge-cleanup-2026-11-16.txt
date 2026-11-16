@@ -15,8 +15,9 @@ Successfully cleaned:
   `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean.log`
   SHA-256 `ff091375ca21882eaacb3b686ae07ca02c03752d0a1abeafd287e597add5e274`.
 - `./gradlew --gradle-user-home /home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home clean`
-  completed with `BUILD SUCCESSFUL` and removed `fabric-frontend/build`, which
-  measured 7,570,183 bytes before cleanup. Retained command output:
+  completed with `BUILD SUCCESSFUL` and removed the `fabric-frontend/build`
+  outputs. The pre-clean directory size was not captured in a retained
+  transcript, so no exact byte count is claimed. Retained command output:
   `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle-clean.log`
   SHA-256 `06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48`.
 
@@ -35,16 +36,24 @@ Evidence retained on internal storage:
 Caches deliberately left intact after safety checks:
 
 - `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/cargo-target`
-  remains 4,241,981,106 bytes. Cargo refused `cargo clean` for this directory
-  because it has no valid `CACHEDIR.TAG`, and aborted to protect potentially
-  unrelated files. The safeguard was not bypassed.
+  remains in place. Cargo refused `cargo clean` for this directory because it
+  has no valid `CACHEDIR.TAG`, and aborted to protect potentially unrelated
+  files. The safeguard was not bypassed. Retained refusal transcript:
+  `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean-root-target.log`
+  (228 bytes; SHA-256 `fe195f35da22e06f60078ca6282549f6af6339532b761a4173508b6a64e31e52`).
 - `/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home`
-  remains 527,837,920 bytes. The command review layer rejected the attempted
-  recursive cache removal, so it was left intact.
+  remains in place. The command review layer rejected the attempted recursive
+  removal with: `rm -f style commands are not permitted. Use a safer approach`.
+  No deletion was executed and the rejection was not bypassed. The tool
+  rejection did not provide a filesystem transcript; this note records the
+  decision and its consequence.
 
-`df -B1 /home/nico/dev` reported 90,529,988,608 available bytes before cleanup
-and 93,622,710,272 after cleanup. This is the observed free-space change; it is
-not treated as an exact attribution to the two cleanup commands because other
-filesystem activity may occur concurrently.
+The current sizes of both remaining caches and current internal free space are
+bound to this timestamped snapshot:
+`/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/post-merge-cache-snapshot-2026-11-16.log`
+(SHA-256 `258eb5d9acf7986dbdbd93c3ed0129e2e3cd344746ebe14c1234e5641fe08ee8`).
+It records `cargo-target` at 4,241,981,106 bytes, `gradle-home` at 527,837,920
+bytes, and 93,615,587,328 available bytes at capture time. No before-clean
+`df` snapshot was retained, so no before/after free-space delta is claimed.
 
 This is partial cleanup, not a claim that every task-local cache was removed.

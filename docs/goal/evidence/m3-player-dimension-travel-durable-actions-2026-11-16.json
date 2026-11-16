@@ -275,7 +275,8 @@
       "logSha256": "ff091375ca21882eaacb3b686ae07ca02c03752d0a1abeafd287e597add5e274"
     },
     "successfulGradleClean": {
-      "removedProjectBuildBytes": 7570183,
+      "projectBuildOutputsCleaned": true,
+      "preCleanSizeRetained": false,
       "result": "BUILD SUCCESSFUL",
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle-clean.log",
       "logSha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
@@ -283,14 +284,27 @@
     "remainingCargoTarget": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/cargo-target",
       "bytes": 4241981106,
-      "cleanStatus": "left intact; cargo clean refused because no valid CACHEDIR.TAG was present"
+      "cleanStatus": "left intact; cargo clean refused because no valid CACHEDIR.TAG was present",
+      "refusalTranscript": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean-root-target.log",
+      "refusalTranscriptBytes": 228,
+      "refusalTranscriptSha256": "fe195f35da22e06f60078ca6282549f6af6339532b761a4173508b6a64e31e52"
     },
     "remainingGradleUserHome": {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home",
       "bytes": 527837920,
-      "cleanStatus": "left intact after command review rejected recursive removal"
+      "cleanStatus": "left intact after command review rejected recursive removal",
+      "reviewDecision": "rm -f style commands are not permitted. Use a safer approach",
+      "filesystemTranscriptRetained": false
     },
-    "freeBytesBefore": 90529988608,
-    "freeBytesAfter": 93622710272
+    "currentCacheSnapshot": {
+      "capturedAt": "2026-11-16T05:33:56.407154+00:00",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/post-merge-cache-snapshot-2026-11-16.log",
+      "bytes": 529,
+      "sha256": "258eb5d9acf7986dbdbd93c3ed0129e2e3cd344746ebe14c1234e5641fe08ee8",
+      "remainingCargoTargetBytes": 4241981106,
+      "remainingGradleUserHomeBytes": 527837920,
+      "freeBytes": 93615587328,
+      "historicalPreCleanSnapshotRetained": false
+    }
   }
 }
