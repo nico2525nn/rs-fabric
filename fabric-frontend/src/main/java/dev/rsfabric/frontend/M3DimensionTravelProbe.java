@@ -27,6 +27,15 @@ final class M3DimensionTravelProbe {
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY =
             "rsfabric.m3.playerActionDurableCommit";
     private static final String PLAYER_ACTION_DIMENSION_PROPERTY = "rsfabric.m3.playerActionDimension";
+    private static final String PLAYER_ACTION_DIMENSION_SEQUENCE_PROPERTY =
+            "rsfabric.m3.testPlayerActionDimensionSequence";
+    private static final String PLAYER_ACTION_DIMENSION_SEQUENCE =
+            "minecraft:the_nether,minecraft:the_end";
+    private static final String[] PLAYER_ACTION_DIMENSIONS = {
+        M3WorldDimension.NETHER,
+        M3WorldDimension.END,
+    };
+    private static final BlockPos PLAYER_ACTION_POSITION = new BlockPos(100, 100, 0);
 
     private static Probe activeProbe;
     private static final Map<String, List<ActivityInterval>> activeWorldTickIntervals = new TreeMap<>();
@@ -127,6 +136,11 @@ final class M3DimensionTravelProbe {
         }
 
         int nextIndex = probe.dimensionIndex + 1;
+        if (isDurableDimensionActionSequenceProfile()
+                && probe.dimensionIndex == 1
+                && probe.durableDimensionActionReceipts != 1) {
+            return;
+        }
         if (nextIndex >= DIMENSIONS.length) {
             throw new IllegalStateException("M3 dimension travel probe advanced beyond its exact three-step sequence");
         }
@@ -168,6 +182,10 @@ final class M3DimensionTravelProbe {
 
     static void afterPostCommitTick(
             MinecraftServer server, long tickSequence, long generation, ServerPlayerEntity player) {
+        if (isDurableDimensionActionSequenceProfile()) {
+            prepareNextDimensionAction(server, tickSequence, generation, player);
+            return;
+        }
         if (!isDurableEndActionProfile()) {
             return;
         }
@@ -199,6 +217,125 @@ final class M3DimensionTravelProbe {
                 player.getUuid());
     }
 
+    private static void prepareNextDimensionAction(
+            MinecraftServer server, long tickSequence, long generation, ServerPlayerEntity player) {
+        Probe probe = activeProbe;
+        int receiptCount = probe == null ? -1 : probe.durableDimensionActionReceipts;
+        if (probe == null || receiptCount >= PLAYER_ACTION_DIMENSIONS.length
+                || probe.dimensionIndex != receiptCount + 1
+                || probe.durableDimensionActionPreparedForReceipt == receiptCount) {
+            return;
+        }
+        String expectedDimension = PLAYER_ACTION_DIMENSIONS[receiptCount];
+        if (server == null
+                || !server.isOnThread()
+                || tickSequence != probe.lastObservedTick
+                || server != probe.server
+                || generation != probe.generation
+                || player != probe.player
+                || player.networkHandler != probe.player.networkHandler
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || !(player.getWorld() instanceof ServerWorld world)
+                || !expectedDimension.equals(M3WorldDimension.id(world))
+                || !expectedDimension.equals(System.getProperty(PLAYER_ACTION_DIMENSION_PROPERTY))) {
+            throw new IllegalStateException(
+                    "M3 dimension-action preparation lost the exact post-commit player session or expected dimension");
+        }
+        M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
+        probe.durableDimensionActionPreparedForReceipt = receiptCount;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+                        + "action_dimension=%s position=%d,%d,%d action_index=%d after_tick_commit=true "
+                        + "generation=%d player_uuid=%s%n",
+                expectedDimension,
+                PLAYER_ACTION_POSITION.getX(),
+                PLAYER_ACTION_POSITION.getY(),
+                PLAYER_ACTION_POSITION.getZ(),
+                receiptCount + 1,
+                generation,
+                player.getUuid());
+    }
+
+    /** Advances the narrowly admitted two-dimension fixture after an exact durable Rust receipt. */
+    static void afterDurablePlayerActionReceipt(
+            MinecraftServer server,
+            M3WorldCommitPersistentState.Snapshot receipt,
+            M3PlayerActionTransaction transaction) {
+        if (!isDurableDimensionActionSequenceProfile()) {
+            return;
+        }
+        Probe probe = activeProbe;
+        int receiptIndex = probe == null ? -1 : probe.durableDimensionActionReceipts;
+        String expectedDimension = receiptIndex >= 0 && receiptIndex < PLAYER_ACTION_DIMENSIONS.length
+                ? PLAYER_ACTION_DIMENSIONS[receiptIndex]
+                : null;
+        if (probe == null
+                || receipt == null
+                || transaction == null
+                || expectedDimension == null
+                || server == null
+                || !server.isOnThread()
+                || server != probe.server
+                || probe.generation != transaction.sessionGeneration()
+                || probe.durableDimensionActionPreparedForReceipt != receiptIndex
+                || transaction.operationSequence() != receiptIndex + 1
+                || !transaction.playerUuid().equals(probe.player.getUuid())
+                || probe.player.networkHandler == null
+                || server.getPlayerManager().getPlayer(probe.player.getUuid()) != probe.player
+                || !(probe.player.getWorld() instanceof ServerWorld world)
+                || !expectedDimension.equals(M3WorldDimension.id(world))
+                || !receipt.worldId().equals(transaction.worldId())
+                || !receipt.epoch().equals(transaction.epoch())
+                || !receipt.idempotencyKey().equals(transaction.idempotencyKey())
+                || (probe.durableDimensionActionWorldId != null
+                        && !probe.durableDimensionActionWorldId.equals(receipt.worldId()))
+                || receipt.revision() != receiptIndex + 1
+                || !receipt.dimension().equals(expectedDimension)
+                || receipt.x() != PLAYER_ACTION_POSITION.getX()
+                || receipt.y() != PLAYER_ACTION_POSITION.getY()
+                || receipt.z() != PLAYER_ACTION_POSITION.getZ()
+                || !"minecraft:glass".equals(receipt.beforeBlockId())
+                || receipt.beforeBlockStateId() != 519
+                || !"minecraft:air".equals(receipt.afterBlockId())
+                || receipt.afterBlockStateId() != 0
+                || !"stop".equals(transaction.phase())
+                || !transaction.dimension().equals(expectedDimension)
+                || transaction.x() != PLAYER_ACTION_POSITION.getX()
+                || transaction.y() != PLAYER_ACTION_POSITION.getY()
+                || transaction.z() != PLAYER_ACTION_POSITION.getZ()
+                || !"minecraft:glass".equals(transaction.expectedBlock())
+                || !"minecraft:air".equals(transaction.resultBlock())) {
+            throw new IllegalStateException(
+                    "M3 dimension-action receipt does not match the exact ordered dimension/coordinate mutation");
+        }
+        probe.durableDimensionActionWorldId = receipt.worldId();
+        probe.durableDimensionActionReceipts++;
+        probe.durableDimensionActionPreparedForReceipt = -1;
+        if (receiptIndex == 0) {
+            System.setProperty(PLAYER_ACTION_DIMENSION_PROPERTY, M3WorldDimension.END);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_RECEIPT dimension=%s position=%d,%d,%d "
+                        + "revision=%d receipt_count=%d same_world=true rust_receipt=true%n",
+                expectedDimension,
+                PLAYER_ACTION_POSITION.getX(),
+                PLAYER_ACTION_POSITION.getY(),
+                PLAYER_ACTION_POSITION.getZ(),
+                receipt.revision(),
+                probe.durableDimensionActionReceipts);
+        if (probe.durableDimensionActionReceipts == PLAYER_ACTION_DIMENSIONS.length) {
+            probe.completed = true;
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTIONS_COMPLETE "
+                            + "dimensions=%s position=%d,%d,%d receipts=2 revisions=1,2 same_world=true "
+                            + "same_player_object=true same_network_handler=true same_rust_generation=true%n",
+                    PLAYER_ACTION_DIMENSION_SEQUENCE,
+                    PLAYER_ACTION_POSITION.getX(),
+                    PLAYER_ACTION_POSITION.getY(),
+                    PLAYER_ACTION_POSITION.getZ());
+        }
+    }
+
     /**
      * Holds action-profile setup in the Overworld and Nether until this probe has carried the exact
      * Rust-bound player session to the End. This keeps the transaction bound to the player's live
@@ -206,6 +343,19 @@ final class M3DimensionTravelProbe {
      */
     static boolean deferPlayerActionPreparationUntilEnd(
             ServerPlayerEntity player, String actionDimension) {
+        if (isDurableDimensionActionSequenceProfile() && player != null) {
+            int receiptCount = activeProbe == null ? 0 : activeProbe.durableDimensionActionReceipts;
+            if (receiptCount >= PLAYER_ACTION_DIMENSIONS.length) {
+                throw new IllegalStateException("M3 dimension-action preparation ran after its exact receipt sequence");
+            }
+            String expectedDimension = PLAYER_ACTION_DIMENSIONS[receiptCount];
+            if (!expectedDimension.equals(actionDimension)) {
+                throw new IllegalStateException(
+                        "M3 dimension-action profile changed its admitted action dimension out of order");
+            }
+            return !(player.getWorld() instanceof ServerWorld world)
+                    || !expectedDimension.equals(M3WorldDimension.id(world));
+        }
         if (!isDurableEndActionProfile() || player == null) {
             return false;
         }
@@ -220,12 +370,25 @@ final class M3DimensionTravelProbe {
         boolean transactionEnabled = Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
         boolean durableCommitEnabled = Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
         return (!transactionEnabled && !durableCommitEnabled)
-                || (transactionEnabled && durableCommitEnabled && isDurableEndActionProfile());
+                || (transactionEnabled
+                        && durableCommitEnabled
+                        && (isDurableEndActionProfile() || isDurableDimensionActionSequenceProfile()));
+    }
+
+    static boolean isDurableDimensionActionSequenceProfile() {
+        String configuredActionDimension = System.getProperty(PLAYER_ACTION_DIMENSION_PROPERTY);
+        return Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)
+                && Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                && PLAYER_ACTION_DIMENSION_SEQUENCE.equals(System.getProperty(PLAYER_ACTION_DIMENSION_SEQUENCE_PROPERTY))
+                && SEQUENCE.equals(System.getProperty(SEQUENCE_PROPERTY))
+                && (M3WorldDimension.NETHER.equals(configuredActionDimension)
+                        || M3WorldDimension.END.equals(configuredActionDimension));
     }
 
     static boolean isDurableEndActionProfile() {
         return Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)
                 && Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                && System.getProperty(PLAYER_ACTION_DIMENSION_SEQUENCE_PROPERTY) == null
                 && M3WorldDimension.END.equals(System.getProperty(PLAYER_ACTION_DIMENSION_PROPERTY))
                 && SEQUENCE.equals(System.getProperty(SEQUENCE_PROPERTY));
     }
@@ -355,6 +518,9 @@ final class M3DimensionTravelProbe {
         private long lastTransitionTick;
         private boolean completed;
         private boolean durableEndActionPrepared;
+        private int durableDimensionActionReceipts;
+        private int durableDimensionActionPreparedForReceipt = -1;
+        private java.util.UUID durableDimensionActionWorldId;
 
         private Probe(MinecraftServer server, long generation, ServerPlayerEntity player, long tickSequence) {
             this.server = server;

@@ -67,6 +67,8 @@ const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_
 const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
 const M3_TEST_PLAYER_ACTION_DIMENSION_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION";
+const M3_TEST_PLAYER_ACTION_DIMENSION_SEQUENCE_ENV: &str =
+    "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION_SEQUENCE";
 const M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV: &str = "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL";
 const M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV: &str =
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION";
@@ -707,6 +709,21 @@ fn m3_player_action_dimension_jvm_options(dimension: Option<&str>) -> Result<Vec
     }
 }
 
+fn m3_player_action_dimension_sequence_jvm_options(
+    sequence: Option<&str>,
+) -> Result<Vec<String>, String> {
+    match sequence {
+        None => Ok(Vec::new()),
+        Some("minecraft:the_nether,minecraft:the_end") => Ok(vec![
+            "-Drsfabric.m3.testPlayerActionDimensionSequence=minecraft:the_nether,minecraft:the_end"
+                .into(),
+        ]),
+        Some(_) => Err(format!(
+            "{M3_TEST_PLAYER_ACTION_DIMENSION_SEQUENCE_ENV} is restricted to the exact Nether-to-End sequence"
+        )),
+    }
+}
+
 fn m3_player_dimension_travel_jvm_options(sequence: Option<&str>) -> Result<Vec<String>, String> {
     match sequence {
         None => Ok(Vec::new()),
@@ -722,14 +739,19 @@ fn m3_player_dimension_travel_jvm_options(sequence: Option<&str>) -> Result<Vec<
 
 fn m3_player_action_prepare_position_jvm_options(
     dimension: Option<&str>,
+    dimension_sequence: Option<&str>,
     position: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let Some(position) = position else {
         return Ok(Vec::new());
     };
-    if dimension != Some("minecraft:the_end") {
+    let exact_end_fixture = dimension == Some("minecraft:the_end") && position == "100,200,0";
+    let exact_dimension_sequence_fixture = dimension == Some("minecraft:the_nether")
+        && dimension_sequence == Some("minecraft:the_nether,minecraft:the_end")
+        && position == "100,100,0";
+    if !exact_end_fixture && !exact_dimension_sequence_fixture {
         return Err(format!(
-            "{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} is restricted to the vanilla End durable action fixture"
+            "{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} is restricted to an exact admitted durable dimension-action fixture"
         ));
     }
 
@@ -771,6 +793,7 @@ fn m3_dimension_scoped_recovery_capture_jvm_options(
                 && prepare_position.is_some()
                 && m3_player_action_prepare_position_jvm_options(
                     action_dimension,
+                    None,
                     prepare_position,
                 )
                 .is_ok() =>
@@ -3074,6 +3097,29 @@ impl JavaCallbackRuntime {
             && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
             && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
             && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
+        let durable_same_coordinate_dimension_action_profile = !dimension_travel_options.is_empty()
+            && !java_online_mode
+            && player_action_transaction_probe
+            && durable_player_action
+            && !player_inventory_callback_probe
+            && !player_action_target_prepare
+            && player_action_reload_position.is_none()
+            && !player_inventory_callback_reload
+            && !player_block_placement_probe
+            && player_action_seed_position.is_none()
+            && !player_fabric_mod_mutation_probe
+            && !player_fabric_callback_after_write_crash
+            && !playerdata_after_force_before_region_crash
+            && !playerdata_after_vanilla_backup_crash
+            && !durable_startup_recovery
+            && action_dimension.as_deref() == Some("minecraft:the_nether")
+            && std::env::var(M3_TEST_PLAYER_ACTION_DIMENSION_SEQUENCE_ENV).as_deref()
+                == Ok("minecraft:the_nether,minecraft:the_end")
+            && std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).is_err()
+            && std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
         let durable_end_dimension_fabric_callback_profile = !dimension_travel_options.is_empty()
             && !java_online_mode
             && player_action_transaction_probe
@@ -3098,6 +3144,7 @@ impl JavaCallbackRuntime {
         if !dimension_travel_options.is_empty()
             && !durable_end_dimension_travel_profile
             && !durable_end_dimension_fabric_callback_profile
+            && !durable_same_coordinate_dimension_action_profile
             && (java_online_mode
                 || player_action_transaction_probe
                 || player_inventory_callback_probe
@@ -3106,7 +3153,7 @@ impl JavaCallbackRuntime {
                 || durable_startup_recovery)
         {
             return Err(
-                "M3 dimension travel probe requires an isolated offline transport-only session, exact durable End-action profile, or exact durable End Fabric-callback profile"
+                "M3 dimension travel probe requires an isolated offline transport-only session, exact durable End-action profile, exact durable End Fabric-callback profile, or exact same-coordinate Nether-to-End durable action profile"
                     .into(),
             );
         }
@@ -3898,6 +3945,19 @@ impl JavaCallbackRuntime {
             jvm_options.extend(m3_player_action_dimension_jvm_options(
                 action_dimension.as_deref(),
             )?);
+            let action_dimension_sequence =
+                std::env::var_os(M3_TEST_PLAYER_ACTION_DIMENSION_SEQUENCE_ENV)
+                    .map(|value| {
+                        value.into_string().map_err(|_| {
+                            format!(
+                                "{M3_TEST_PLAYER_ACTION_DIMENSION_SEQUENCE_ENV} must be valid UTF-8"
+                            )
+                        })
+                    })
+                    .transpose()?;
+            jvm_options.extend(m3_player_action_dimension_sequence_jvm_options(
+                action_dimension_sequence.as_deref(),
+            )?);
             let action_prepare_position =
                 std::env::var_os(M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV)
                     .map(|value| {
@@ -3910,6 +3970,7 @@ impl JavaCallbackRuntime {
                     .transpose()?;
             jvm_options.extend(m3_player_action_prepare_position_jvm_options(
                 action_dimension.as_deref(),
+                action_dimension_sequence.as_deref(),
                 action_prepare_position.as_deref(),
             )?);
             let dimension_travel_sequence = std::env::var_os(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)
@@ -9325,9 +9386,10 @@ mod m3_player_action_persistence_probe_tests {
         m3_dimension_scoped_recovery_capture_jvm_options,
         m3_dimension_scoped_recovery_expectations_jvm_options,
         m3_java_fallback_after_write_crash_jvm_options, m3_player_action_cross_target_jvm_options,
-        m3_player_action_dimension_jvm_options, m3_player_action_persistence_jvm_options,
-        m3_player_action_prepare_position_jvm_options, m3_player_dimension_travel_jvm_options,
-        m3_save_timing_probe_jvm_options, m3_save_timing_probe_runtime_allowed,
+        m3_player_action_dimension_jvm_options, m3_player_action_dimension_sequence_jvm_options,
+        m3_player_action_persistence_jvm_options, m3_player_action_prepare_position_jvm_options,
+        m3_player_dimension_travel_jvm_options, m3_save_timing_probe_jvm_options,
+        m3_save_timing_probe_runtime_allowed,
     };
 
     #[test]
@@ -9380,30 +9442,67 @@ mod m3_player_action_persistence_probe_tests {
     }
 
     #[test]
+    fn action_dimension_sequence_jvm_option_is_exactly_nether_then_end() {
+        assert_eq!(
+            m3_player_action_dimension_sequence_jvm_options(None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_player_action_dimension_sequence_jvm_options(Some(
+                "minecraft:the_nether,minecraft:the_end"
+            ))
+            .unwrap(),
+            ["-Drsfabric.m3.testPlayerActionDimensionSequence=minecraft:the_nether,minecraft:the_end"]
+        );
+        for sequence in [
+            "minecraft:the_end,minecraft:the_nether",
+            "minecraft:overworld,minecraft:the_nether",
+            "minecraft:the_nether,minecraft:the_end,",
+        ] {
+            assert!(m3_player_action_dimension_sequence_jvm_options(Some(sequence)).is_err());
+        }
+    }
+
+    #[test]
     fn fixed_action_prepare_position_is_limited_to_a_canonical_end_coordinate() {
         assert_eq!(
-            m3_player_action_prepare_position_jvm_options(None, None).unwrap(),
+            m3_player_action_prepare_position_jvm_options(None, None, None).unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
             m3_player_action_prepare_position_jvm_options(
                 Some("minecraft:the_end"),
+                None,
                 Some("100,200,0")
             )
             .unwrap(),
             ["-Drsfabric.m3.playerActionPersistencePreparePosition=100,200,0"]
         );
-        for (dimension, position) in [
-            (None, Some("100,200,0")),
-            (Some("minecraft:the_nether"), Some("100,200,0")),
-            (Some("minecraft:the_end"), Some("+100,200,0")),
-            (Some("minecraft:the_end"), Some("0100,200,0")),
-            (Some("minecraft:the_end"), Some("100,400,0")),
-            (Some("minecraft:the_end"), Some("100,200")),
+        assert_eq!(
+            m3_player_action_prepare_position_jvm_options(
+                Some("minecraft:the_nether"),
+                Some("minecraft:the_nether,minecraft:the_end"),
+                Some("100,100,0")
+            )
+            .unwrap(),
+            ["-Drsfabric.m3.playerActionPersistencePreparePosition=100,100,0"]
+        );
+        for (dimension, sequence, position) in [
+            (None, None, Some("100,200,0")),
+            (Some("minecraft:the_nether"), None, Some("100,200,0")),
+            (Some("minecraft:the_end"), None, Some("+100,200,0")),
+            (Some("minecraft:the_end"), None, Some("0100,200,0")),
+            (Some("minecraft:the_end"), None, Some("100,400,0")),
+            (Some("minecraft:the_end"), None, Some("100,200")),
+            (
+                Some("minecraft:the_nether"),
+                Some("minecraft:the_end,minecraft:the_nether"),
+                Some("100,100,0"),
+            ),
         ] {
             assert!(
-                m3_player_action_prepare_position_jvm_options(dimension, position).is_err(),
-                "dimension={dimension:?}, position={position:?} must be rejected"
+                m3_player_action_prepare_position_jvm_options(dimension, sequence, position).is_err(),
+                "dimension={dimension:?}, sequence={sequence:?}, position={position:?} must be rejected"
             );
         }
     }

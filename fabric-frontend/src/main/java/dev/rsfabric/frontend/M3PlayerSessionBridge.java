@@ -3283,6 +3283,7 @@ public final class M3PlayerSessionBridge {
             }
             throw new IllegalStateException("M3 durable receipt does not match the pending player-action packet gate");
         }
+        M3DimensionTravelProbe.afterDurablePlayerActionReceipt(server, receipt, transaction);
         try {
             if (!Boolean.TRUE.equals(invoke(
                     RELEASE_DURABLE_OUTBOUND_GATE, transaction.sessionGeneration(), tickSequence))) {

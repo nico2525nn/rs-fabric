@@ -863,13 +863,15 @@ public final class M3TickTransactionApplier {
         boolean durableEndTravelAction = sequentialActionProbe
                 && M3WorldDimension.END.equals(actionDimension)
                 && M3DimensionTravelProbe.isDurableEndActionProfile();
+        boolean durableDimensionActionSequence = sequentialActionProbe
+                && M3DimensionTravelProbe.isDurableDimensionActionSequenceProfile();
         boolean durableEndGoldRecovery = isDurableEndGoldRecoveryProfile(
                 persistenceMode,
                 actionDimension,
                 Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY));
         boolean dimensionActionPreparePosition = sequentialActionProbe
-                && (crossTargetProbe || durableEndTravelAction)
-                && M3WorldDimension.END.equals(actionDimension)
+                && (crossTargetProbe || durableEndTravelAction || durableDimensionActionSequence)
+                && (M3WorldDimension.END.equals(actionDimension) || durableDimensionActionSequence)
                 && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe");
         if (!configuredPreparePosition.isEmpty()
@@ -889,6 +891,9 @@ public final class M3TickTransactionApplier {
                                         && (!crossTargetReloadProbe
                                                 || Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY)))
                                 || (durableEndTravelAction
+                                        && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                                        && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe"))
+                                || (durableDimensionActionSequence
                                         && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                                         && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe"))
                                 || durableEndGoldRecovery))) {
@@ -1089,7 +1094,8 @@ public final class M3TickTransactionApplier {
         interactionCrossTargetPosition = null;
         interactionCrossTargetStep = 0;
         boolean prepareSafePlayerActionView = persistenceMode.equals("prepare")
-                || (sequentialActionProbe && (crossTargetProbe || durableEndTravelAction));
+                || (sequentialActionProbe
+                        && (crossTargetProbe || durableEndTravelAction || durableDimensionActionSequence));
         BlockPos preparedViewTarget = null;
         if (prepareSafePlayerActionView) {
             preparedViewTarget = prepareAirPlayerActionView(
@@ -1453,6 +1459,12 @@ public final class M3TickTransactionApplier {
                     target);
         }
         BlockState previousState = world.getBlockState(target);
+        if (durableDimensionActionSequence && !previousState.isAir()) {
+            throw new IllegalStateException(
+                    "M3 same-coordinate dimension-action fixture refuses to replace a non-Air cell: "
+                            + "dimension=" + actionDimension + " position=" + target
+                            + " actual=" + previousState);
+        }
         boolean replacedExistingGlass = previousState.isOf(Blocks.GLASS);
         // The prepare fixture sends one exact-player Block Update below instead of broadcasting duplicates.
         int targetUpdateFlags = persistenceMode.equals("prepare") ? 0 : Block.NOTIFY_ALL;
