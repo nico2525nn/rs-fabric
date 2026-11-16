@@ -3406,6 +3406,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "online_auth_player_inventory_callback_and_reload",
             "player_durable_inventory_callback_and_reload",
             "player_durable_sequential_break_and_reload",
+            "player_durable_sequential_break_after_dimension_travel_and_reload",
             "player_durable_sequential_player_break_callback_fallback_and_reload",
             "player_durable_player_break_callback_fallback_replan_and_reload",
             "player_durable_java_fallback_after_write_crash_and_reload",
@@ -8274,6 +8275,123 @@ class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
                 ),
                 client_output,
                 client_report,
+            )
+
+    def test_durable_end_action_is_bound_to_the_traveled_session(self):
+        runtime_output, client_output, client_report = self.evidence()
+        runtime_output = runtime_output.replace(
+            "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP index=0 from_dimension=none "
+            "dimension=minecraft:overworld tick_sequence=1 "
+            f"generation={self.generation} player_uuid={self.player_uuid} exact_server_player=true "
+            "same_java_player_object=true same_network_handler=true",
+            "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_STEP index=0 from_dimension=none "
+            "dimension=minecraft:overworld tick_sequence=1 "
+            f"generation={self.generation} player_uuid={self.player_uuid} exact_server_player=true "
+            "same_java_player_object=true same_network_handler=true\n"
+            "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PROFILE "
+            "action_dimension=minecraft:the_end durable_action_after_travel=true "
+            f"transaction_probe=true durable_commit=true generation={self.generation} "
+            f"player_uuid={self.player_uuid}",
+        )
+        runtime_output += (
+            "\nRS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension=minecraft:the_end "
+            "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true"
+            "\nRS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+            "action_dimension=minecraft:the_end after_travel_complete=true after_tick_commit=true "
+            f"generation={self.generation} player_uuid={self.player_uuid}"
+        )
+        client_output = client_output.replace(
+            "M3_CLIENT_HOLD_OPEN_COMPLETE",
+            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2",
+        )
+
+        evidence = smoke.verify_m3_dimension_travel_session(
+            runtime_output,
+            client_output,
+            client_report,
+            durable_end_action=True,
+        )
+
+        self.assertEqual("minecraft:the_end", evidence["actionDimension"])
+        self.assertTrue(evidence["durableActionAfterTravel"])
+
+        changed_player = runtime_output.replace(
+            f"durable_commit=true generation={self.generation} player_uuid={self.player_uuid}",
+            f"durable_commit=true generation={self.generation} "
+            "player_uuid=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        )
+        with self.assertRaisesRegex(RuntimeError, "exact traveled player session"):
+            smoke.verify_m3_dimension_travel_session(
+                changed_player,
+                client_output,
+                client_report,
+                durable_end_action=True,
+            )
+
+    def test_durable_end_action_requires_two_receipts_after_post_commit_fixture_setup(self):
+        runtime_output, client_output, client_report = self.evidence()
+        runtime_output += (
+            "\nRS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension=minecraft:the_end "
+            "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true"
+            "\nRS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+            "action_dimension=minecraft:the_end after_travel_complete=true after_tick_commit=true "
+            f"generation={self.generation} player_uuid={self.player_uuid}"
+            "\nRS_FABRIC_M3_PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT position=100,200,0 "
+            "block=minecraft:glass state_id=95 after_region_readback=true exact_player=true "
+            f"player_uuid={self.player_uuid}"
+            "\nRS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED position=100,200,0 "
+            "block=minecraft:glass state_id=95 region_file_force=true region_directory_force=true "
+            "region_readback=true pre_mutation=true exact_player=true "
+            f"player_uuid={self.player_uuid}"
+            "\nRS_FABRIC_M3_PLAYER_ACTION_BASELINE_DIMENSION_BOUND dimension=minecraft:the_end "
+            "position=100,200,0 region_path=/fixture/DIM1/region/r.0.0.mca exact_world=true exact_player=true"
+            f"\n{smoke.PLAYER_ACTION_DURABLE_INTENT}dimension=minecraft:the_end position=100,200,0"
+            f"\n{smoke.WORLD_DURABLE_RECEIPT}dimension=minecraft:the_end position=100,200,0"
+            f"\n{smoke.PLAYER_ACTION_DURABLE_INTENT}dimension=minecraft:the_end position=101,200,0"
+            f"\n{smoke.WORLD_DURABLE_RECEIPT}dimension=minecraft:the_end position=101,200,0"
+        )
+        dimension_travel = {
+            "actionDimension": "minecraft:the_end",
+            "durableActionAfterTravel": True,
+            "rustGeneration": self.generation,
+            "playerUuid": self.player_uuid,
+        }
+        action_evidence = {
+            "actionGeneration": self.generation,
+            "playerUuid": self.player_uuid,
+            "dimension": "minecraft:the_end",
+            "acceptedReceiptCount": 2,
+            "positions": [[100, 200, 0], [101, 200, 0]],
+            "sameConnectionSequentialActions": True,
+        }
+
+        result = smoke.verify_m3_dimension_travel_durable_action(
+            runtime_output,
+            dimension_travel,
+            action_evidence,
+        )
+
+        self.assertEqual(2, result["separateDurableReceipts"])
+        self.assertTrue(result["fixturePreparedAfterTravelAndPostCommit"])
+        action_prepared_line = (
+            "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+            "action_dimension=minecraft:the_end after_travel_complete=true after_tick_commit=true "
+            f"generation={self.generation} player_uuid={self.player_uuid}"
+        )
+        baseline_client_update_line = (
+            "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT position=100,200,0 "
+            "block=minecraft:glass state_id=95 after_region_readback=true exact_player=true "
+            f"player_uuid={self.player_uuid}"
+        )
+        reordered = runtime_output.replace(
+            action_prepared_line + "\n" + baseline_client_update_line,
+            baseline_client_update_line + "\n" + action_prepared_line,
+        )
+        with self.assertRaisesRegex(RuntimeError, "post-travel durable baseline"):
+            smoke.verify_m3_dimension_travel_durable_action(
+                reordered,
+                dimension_travel,
+                action_evidence,
             )
 
 

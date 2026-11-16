@@ -4090,6 +4090,14 @@ public final class M3PlayerSessionBridge {
         M3DimensionTravelProbe.afterAcknowledgedTick(server, sequence, boundGeneration, boundPlayer);
     }
 
+    /** Prepares the durable End action only after the completed travel tick releases its save fence. */
+    public static void afterM3TickPostCommit(MinecraftServer server, long sequence) {
+        if (System.getProperty("rsfabric.m3.testDimensionTravelSequence") == null) {
+            return;
+        }
+        M3DimensionTravelProbe.afterPostCommitTick(server, sequence, boundGeneration, boundPlayer);
+    }
+
     /** Admits the post-ACK save-fence release if no callback failure has already been published. */
     public static boolean admitM3PostCommitPersistenceRelease(MinecraftServer server, long sequence) {
         if (server == null || !server.isOnThread() || sequence <= 0) {

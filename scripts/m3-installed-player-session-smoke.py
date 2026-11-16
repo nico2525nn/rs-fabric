@@ -3789,6 +3789,7 @@ def source_revision_for_profile(repository, args):
         "online_auth_player_inventory_callback_and_reload",
         "player_durable_inventory_callback_and_reload",
         "player_durable_sequential_break_and_reload",
+        "player_durable_sequential_break_after_dimension_travel_and_reload",
         "player_durable_sequential_player_break_callback_fallback_and_reload",
         "player_durable_player_break_callback_fallback_replan_and_reload",
         "player_durable_late_player_break_callback_write_fence_and_reload",
@@ -4572,6 +4573,58 @@ def run_protocol_client_with_callback_replan_barrier(
         if status != 0:
             raise RuntimeError(
                 f"Protocol 763 callback-replan client exited with {status}:\n"
+                f"{read_recent(client_log)}"
+            )
+
+
+def run_protocol_client_after_durable_baseline(
+    command,
+    environment,
+    client_log,
+    runtime_process,
+    runtime_log,
+    *,
+    ready_file,
+    release_file,
+):
+    """Hold a live block action until the installed server confirms its forced baseline."""
+    with client_log.open("wb") as log:
+        client_process = subprocess.Popen(
+            command,
+            cwd=REPOSITORY,
+            env=environment,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            wait_for_control_file(
+                ready_file,
+                "ready\n",
+                120,
+                client_process=client_process,
+                runtime_log=client_log,
+            )
+            wait_for_markers(
+                runtime_process,
+                runtime_log,
+                [PLAYER_ACTION_BASELINE_PREPARED],
+                timeout=120,
+            )
+            write_control_file(release_file, "release\n")
+            status = client_process.wait(timeout=120)
+        except BaseException:
+            terminate_and_reap(
+                client_process,
+                10,
+                lambda: os.killpg(client_process.pid, signal.SIGTERM),
+                lambda: os.killpg(client_process.pid, signal.SIGKILL),
+                process_group_is_alive=lambda: process_group_is_alive(client_process.pid),
+            )
+            raise
+        if status != 0:
+            raise RuntimeError(
+                f"Protocol 763 baseline-gated action client exited with {status}:\n"
                 f"{read_recent(client_log)}"
             )
 
@@ -6065,6 +6118,7 @@ def verify_sequential_player_action_identity(
         "epoch": snapshots[0].group(2),
         "playerUuid": player_uuid,
         "sessionGenerations": [int(row.group(1)) for row in session_rows],
+        "actionGeneration": int(session_rows[0].group(1)),
         "completedSessions": expected_completed_sessions,
         "position": list(positions[0]),
         "positions": [list(position) for position in positions],
@@ -11415,7 +11469,9 @@ def verify_concurrent_transport_sessions(runtime_output):
     }
 
 
-def verify_m3_dimension_travel_session(runtime_output, client_output, client_report):
+def verify_m3_dimension_travel_session(
+    runtime_output, client_output, client_report, *, durable_end_action=False
+):
     expected_dimensions = [
         "minecraft:overworld",
         "minecraft:the_nether",
@@ -11535,11 +11591,56 @@ def verify_m3_dimension_travel_session(runtime_output, client_output, client_rep
         for marker in (
             "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_FAILED",
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED",
+        )
+    ):
+        raise RuntimeError("M3 dimension travel emitted a server-side session failure")
+    action_profile_rows = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PROFILE "
+    )
+    action_prepared_rows = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+    )
+    dimension_binding_rows = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND "
+    )
+    if durable_end_action:
+        action_profile = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PROFILE "
+            r"action_dimension=minecraft:the_end durable_action_after_travel=true "
+            r"transaction_probe=true durable_commit=true generation=(\d+) "
+            r"player_uuid=([0-9a-f-]{36})",
+            action_profile_rows[0] if len(action_profile_rows) == 1 else "",
+        )
+        action_prepared = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+            r"action_dimension=minecraft:the_end after_travel_complete=true after_tick_commit=true "
+            r"generation=(\d+) player_uuid=([0-9a-f-]{36})",
+            action_prepared_rows[0] if len(action_prepared_rows) == 1 else "",
+        )
+        expected_binding = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND dimension=minecraft:the_end "
+            "exact_server_world=true exact_player=true rust_session_retained=true test_profile=true"
+        )
+        if (
+            action_profile is None
+            or action_profile.group(1) != str(generation)
+            or action_profile.group(2) != player_uuid
+            or action_prepared is None
+            or action_prepared.group(1) != str(generation)
+            or action_prepared.group(2) != player_uuid
+            or dimension_binding_rows != [expected_binding]
+        ):
+            raise RuntimeError(
+                "durable End-action profile did not bind to the exact traveled player session"
+            )
+    elif action_profile_rows or action_prepared_rows or dimension_binding_rows or any(
+        marker in runtime_output
+        for marker in (
             "RS_FABRIC_M3_PLAYER_ACTION_",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED",
         )
     ):
-        raise RuntimeError("M3 dimension travel emitted a server-side session failure")
+        raise RuntimeError("transport-only dimension travel unexpectedly emitted a player action")
 
     expected_respawns = ["minecraft:the_nether", "minecraft:the_end"]
     parsed_respawns = [
@@ -11568,9 +11669,14 @@ def verify_m3_dimension_travel_session(runtime_output, client_output, client_rep
         )
     if login_report.get("keepAliveResponses", 0) < 1:
         raise RuntimeError("dimension travel client did not answer any server KeepAlive packets")
-    if "LOGIN_AND_CHUNKS_OK" not in client_output or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
+    if "LOGIN_AND_CHUNKS_OK" not in client_output:
+        raise RuntimeError("headless Protocol 763 client did not complete login and chunk receipt")
+    if durable_end_action:
+        if "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2" not in client_output:
+            raise RuntimeError("headless Protocol 763 client did not complete both post-travel End actions")
+    elif "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
         raise RuntimeError("headless Protocol 763 client did not complete its bounded connected session")
-    return {
+    evidence = {
         "dimensions": expected_dimensions,
         "transitions": parsed_steps,
         "rustGeneration": generation,
@@ -11584,6 +11690,129 @@ def verify_m3_dimension_travel_session(runtime_output, client_output, client_rep
         "clientLoginPackets": login_report["loginSuccessPackets"],
         "clientGameJoinPackets": login_report["gameJoinPackets"],
         "clientKeepAliveResponses": login_report["keepAliveResponses"],
+    }
+    if durable_end_action:
+        evidence["durableActionAfterTravel"] = True
+        evidence["actionDimension"] = "minecraft:the_end"
+    return evidence
+
+
+def verify_m3_dimension_travel_durable_action(runtime_output, dimension_travel, action_evidence):
+    """Bind two End receipts to the Rust session that completed vanilla dimension travel."""
+    positions = action_evidence.get("positions")
+    if (
+        dimension_travel.get("actionDimension") != "minecraft:the_end"
+        or dimension_travel.get("durableActionAfterTravel") is not True
+        or dimension_travel.get("rustGeneration") != action_evidence.get("actionGeneration")
+        or str(dimension_travel.get("playerUuid", "")).lower()
+        != str(action_evidence.get("playerUuid", "")).lower()
+        or action_evidence.get("dimension") != "minecraft:the_end"
+        or action_evidence.get("acceptedReceiptCount") != 2
+        or not isinstance(positions, list)
+        or len(positions) != 2
+        or any(
+            not isinstance(position, list)
+            or len(position) != 3
+            or any(not isinstance(coordinate, int) or isinstance(coordinate, bool) for coordinate in position)
+            for position in positions
+        )
+        or action_evidence.get("sameConnectionSequentialActions") is not True
+    ):
+        raise RuntimeError(
+            "durable End actions did not preserve the exact traveled Rust/player identity and two-action sequence"
+        )
+    travel_complete = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
+    )
+    action_prepared = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
+    )
+    dimension_bound = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_DIMENSION_BOUND "
+    )
+    baseline_client_update = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT "
+    )
+    baseline_prepared = _marker_lines(runtime_output, PLAYER_ACTION_BASELINE_PREPARED)
+    baseline_dimension_bound = _marker_lines(
+        runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_DIMENSION_BOUND "
+    )
+    durable_intents = _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_INTENT)
+    durable_receipts = _marker_lines(runtime_output, WORLD_DURABLE_RECEIPT)
+    if (
+        len(travel_complete) != 1
+        or len(action_prepared) != 1
+        or len(dimension_bound) != 1
+        or len(baseline_client_update) != 1
+        or len(baseline_prepared) != 1
+        or len(baseline_dimension_bound) != 1
+        or len(durable_intents) != 2
+        or len(durable_receipts) != 2
+        or any(
+            "dimension=minecraft:the_end" not in row
+            for row in durable_intents + durable_receipts + baseline_dimension_bound
+        )
+    ):
+        raise RuntimeError("durable actions were not preceded by travel and exactly two End receipts")
+    expected_player_uuid = str(action_evidence["playerUuid"]).lower()
+    expected_baseline_position = tuple(positions[0])
+    expected_position_texts = [",".join(map(str, position)) for position in positions]
+    client_update_match = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_BASELINE_CLIENT_UPDATE_SENT position=(-?\d+),(-?\d+),(-?\d+) "
+        r"block=minecraft:glass state_id=\d+ after_region_readback=true exact_player=true "
+        r"player_uuid=([0-9a-f-]{36})",
+        baseline_client_update[0],
+    )
+    baseline_match = re.fullmatch(
+        re.escape(PLAYER_ACTION_BASELINE_PREPARED)
+        + r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:glass state_id=\d+ "
+        r"region_file_force=true region_directory_force=true region_readback=true pre_mutation=true "
+        r"exact_player=true player_uuid=([0-9a-f-]{36})",
+        baseline_prepared[0],
+    )
+    baseline_dimension_match = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_BASELINE_DIMENSION_BOUND dimension=([^ ]+) "
+        r"position=(-?\d+),(-?\d+),(-?\d+) region_path=.+ exact_world=true exact_player=true",
+        baseline_dimension_bound[0],
+    )
+    if (
+        client_update_match is None
+        or baseline_match is None
+        or baseline_dimension_match is None
+        or tuple(map(int, client_update_match.groups()[:3])) != expected_baseline_position
+        or client_update_match.group(4).lower() != expected_player_uuid
+        or tuple(map(int, baseline_match.groups()[:3])) != expected_baseline_position
+        or baseline_match.group(4).lower() != expected_player_uuid
+        or baseline_dimension_match.group(1) != "minecraft:the_end"
+        or tuple(map(int, baseline_dimension_match.groups()[1:])) != expected_baseline_position
+        or any(
+            f"position={position}" not in row
+            for row, position in zip(durable_intents + durable_receipts, expected_position_texts * 2)
+        )
+    ):
+        raise RuntimeError(
+            "durable baseline or two End receipts do not match the exact traveled player's action positions"
+        )
+    if not (
+        runtime_output.index(travel_complete[0])
+        < runtime_output.index(dimension_bound[0])
+        < runtime_output.index(action_prepared[0])
+        < runtime_output.index(baseline_client_update[0])
+        < runtime_output.index(baseline_prepared[0])
+        < runtime_output.index(baseline_dimension_bound[0])
+        < runtime_output.index(durable_intents[0])
+        < runtime_output.index(durable_receipts[0])
+        < runtime_output.index(durable_intents[1])
+        < runtime_output.index(durable_receipts[1])
+    ):
+        raise RuntimeError("End fixture or durable action began before its post-travel durable baseline")
+    return {
+        "sameRustGeneration": True,
+        "samePlayerUuid": True,
+        "actionDimension": "minecraft:the_end",
+        "actionPositions": action_evidence["positions"],
+        "separateDurableReceipts": len(durable_receipts),
+        "fixturePreparedAfterTravelAndPostCommit": True,
     }
 
 
@@ -15107,6 +15336,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-durable-sequential-break-after-dimension-travel-and-reload",
+        action="store_true",
+        help=(
+            "keep one headless Protocol 763/Rust player session through Overworld → Nether → End, "
+            "then break two adjacent End cells through separate durable Rust receipts and verify both "
+            "cells after same-world recovery"
+        ),
+    )
+    parser.add_argument(
         "--player-action-dimension",
         choices=("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"),
         default="minecraft:overworld",
@@ -15303,6 +15541,7 @@ def main():
             args.player_inventory_callback_and_reload,
             args.player_durable_inventory_callback_and_reload,
             args.player_durable_sequential_break_and_reload,
+            args.player_durable_sequential_break_after_dimension_travel_and_reload,
             args.player_durable_sequential_player_break_callback_fallback_and_reload,
             args.player_durable_player_break_callback_fallback_replan_and_reload,
             args.player_durable_late_player_break_callback_write_fence_and_reload,
@@ -15338,7 +15577,12 @@ def main():
     )
     if selected_profiles > 1:
         raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
-    player_session_dimension_travel_profile = args.player_session_dimension_travel
+    dimension_travel_durable_action_profile = (
+        args.player_durable_sequential_break_after_dimension_travel_and_reload
+    )
+    player_session_dimension_travel_profile = (
+        args.player_session_dimension_travel or dimension_travel_durable_action_profile
+    )
     if args.save_timing_probe and not (
         args.player_durable_stone_placement_and_reload
         or args.player_durable_stone_placement_after_playerdata_force_crash_and_reload
@@ -15370,6 +15614,7 @@ def main():
         or args.player_inventory_callback_and_reload
         or args.player_durable_inventory_callback_and_reload
         or args.player_durable_sequential_break_and_reload
+        or args.player_durable_sequential_break_after_dimension_travel_and_reload
         or args.player_durable_sequential_player_break_callback_fallback_and_reload
         or args.player_durable_player_break_callback_fallback_replan_and_reload
         or args.player_durable_late_player_break_callback_write_fence_and_reload
@@ -15421,8 +15666,12 @@ def main():
     late_callback_write_fence_profile = (
         args.player_durable_late_player_break_callback_write_fence_and_reload
     )
-    offline_durable_sequential_break_profile = args.player_durable_sequential_break_and_reload
-    player_action_dimension = args.player_action_dimension
+    offline_durable_sequential_break_profile = (
+        args.player_durable_sequential_break_and_reload or dimension_travel_durable_action_profile
+    )
+    player_action_dimension = (
+        "minecraft:the_end" if dimension_travel_durable_action_profile else args.player_action_dimension
+    )
     if player_action_dimension != "minecraft:overworld" and not offline_durable_sequential_break_profile:
         raise SystemExit(
             "--player-action-dimension is restricted to --player-durable-sequential-break-and-reload"
@@ -15567,6 +15816,16 @@ def main():
         or offline_playerdata_close_deferral_profile
         or fail_closed_action_profile
         or player_session_dimension_travel_profile
+        else None
+    )
+    dimension_travel_action_ready_file = (
+        evidence / "dimension-travel-action-ready"
+        if dimension_travel_durable_action_profile
+        else None
+    )
+    dimension_travel_action_release_file = (
+        evidence / "dimension-travel-action-release"
+        if dimension_travel_durable_action_profile
         else None
     )
     callback_fallback_ready_file = (
@@ -16532,6 +16791,24 @@ def main():
             client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
             if player_action_dimension != "minecraft:overworld":
                 client_command.extend(("--m3-player-action-dimension", player_action_dimension))
+            if dimension_travel_durable_action_profile:
+                if (
+                    action_client_report is None
+                    or dimension_travel_action_ready_file is None
+                    or dimension_travel_action_release_file is None
+                ):
+                    raise RuntimeError("dimension-travel action profile did not reserve its headless barriers")
+                client_command.extend((
+                    "--expect-respawn-dimensions",
+                    "minecraft:the_nether",
+                    "minecraft:the_end",
+                    "--report",
+                    str(action_client_report),
+                    "--m3-break-ready-file",
+                    str(dimension_travel_action_ready_file),
+                    "--m3-break-release-file",
+                    str(dimension_travel_action_release_file),
+                ))
             if offline_durable_sequential_cross_target_profile:
                 client_command.append("--m3-break-second-block-forward")
             if player_break_callback_fallback_profile:
@@ -16667,6 +16944,16 @@ def main():
                 client_log,
                 process,
                 runtime_log,
+            )
+        elif dimension_travel_durable_action_profile:
+            run_protocol_client_after_durable_baseline(
+                client_command,
+                environment,
+                client_log,
+                process,
+                runtime_log,
+                ready_file=dimension_travel_action_ready_file,
+                release_file=dimension_travel_action_release_file,
             )
         elif player_break_callback_fallback_replan_profile:
             run_protocol_client_with_callback_replan_barrier(
@@ -16929,6 +17216,7 @@ def main():
                 output,
                 client_output,
                 json.loads(action_client_report.read_text(encoding="utf-8")),
+                durable_end_action=dimension_travel_durable_action_profile,
             )
         if "marker_prepared=false marker_registered=false owner=java" not in output:
             raise RuntimeError("installed profile did not prove marker-free Java world ownership")
@@ -17253,6 +17541,16 @@ def main():
                     action_evidence,
                     dimension=player_action_dimension,
                 )
+            if dimension_travel_durable_action_profile:
+                if dimension_travel_evidence is None:
+                    raise RuntimeError("durable End-action run did not retain its dimension-travel evidence")
+                dimension_travel_evidence["durableAction"] = (
+                    verify_m3_dimension_travel_durable_action(
+                        output,
+                        dimension_travel_evidence,
+                        action_evidence,
+                    )
+                )
             if (
                 offline_durable_java_fallback_profile
                 and not offline_durable_java_fallback_after_write_crash_profile
@@ -17413,7 +17711,8 @@ def main():
                 ",".join(map(str, reload_target_position)),
             ]
             environment.pop("RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP", None)
-            reload_environment = environment
+            reload_environment = environment.copy()
+            reload_environment.pop(M3_PLAYER_DIMENSION_TRAVEL_ENVIRONMENT, None)
             if late_callback_write_fence_profile:
                 reload_environment = installed_m3_player_action_reload_environment(
                     environment,
@@ -18376,6 +18675,16 @@ def main():
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
+                "One offline headless Protocol 763 player retained the same Rust generation, Java player object, "
+                "and network handler through Overworld → Nether → End. Only after the End Respawn and post-commit "
+                "fixture preparation did that session break two adjacent End Glass cells, each through a separate "
+                "forced Rust durable receipt and packet-gate release. A fresh recovery runtime and Protocol 763 "
+                "Chunk Data verified both End cells as Air in the same saved world. Java remained the physical "
+                "Minecraft world writer. This proves this bounded vanilla travel, two-action End mutation, and "
+                "same-world recovery path only; it does not prove portals, arbitrary Mod/Create compatibility, "
+                "power-loss behavior, licensed authentication, or M3 Exit. Prism and the Minecraft GUI were not launched."
+                if dimension_travel_durable_action_profile
+                else
                 "One headless Protocol 763 session kept the same Rust generation and exact Java ServerPlayerEntity "
                 "connected while the installed Fabric server teleported that player from the Overworld to the Nether "
                 "and then the End. The client decoded both Protocol 763 Respawn packets in order, answered KeepAlive, "
@@ -18453,7 +18762,9 @@ def main():
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
-            "M3_INSTALLED_PLAYER_SESSION_DIMENSION_TRAVEL_OK"
+            "M3_INSTALLED_DURABLE_DIMENSION_TRAVEL_AND_ACTION_RELOAD_OK"
+            if dimension_travel_durable_action_profile
+            else "M3_INSTALLED_PLAYER_SESSION_DIMENSION_TRAVEL_OK"
             if player_session_dimension_travel_profile
             else "M3_INSTALLED_CONCURRENT_ACTION_DURABLE_RECEIPT_START_PROMOTION_AND_RELOAD_OK"
             if concurrent_action_durable_receipt_promotion_profile
