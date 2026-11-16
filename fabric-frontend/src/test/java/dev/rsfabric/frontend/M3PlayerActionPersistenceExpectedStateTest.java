@@ -36,6 +36,18 @@ final class M3PlayerActionPersistenceExpectedStateTest {
     }
 
     @Test
+    void onlyDurableGoldReloadCanReadBackInTheEnd() {
+        assertTrue(M3TickTransactionApplier.isDurableEndGoldRecoveryProfile(
+                "reload-gold", "minecraft:the_end", true));
+        assertFalse(M3TickTransactionApplier.isDurableEndGoldRecoveryProfile(
+                "reload-gold", "minecraft:the_end", false));
+        assertFalse(M3TickTransactionApplier.isDurableEndGoldRecoveryProfile(
+                "reload-gold", "minecraft:overworld", true));
+        assertFalse(M3TickTransactionApplier.isDurableEndGoldRecoveryProfile(
+                "reload-air", "minecraft:the_end", true));
+    }
+
+    @Test
     void crashRecoveryReadbackDoesNotDependOnUnsavedPlayerPosition() {
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-glass-readback"));
         assertFalse(M3TickTransactionApplier.playerActionPersistenceRequiresViewMatch("reload-air-readback"));

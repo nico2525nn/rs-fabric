@@ -863,6 +863,10 @@ public final class M3TickTransactionApplier {
         boolean durableEndTravelAction = sequentialActionProbe
                 && M3WorldDimension.END.equals(actionDimension)
                 && M3DimensionTravelProbe.isDurableEndActionProfile();
+        boolean durableEndGoldRecovery = isDurableEndGoldRecoveryProfile(
+                persistenceMode,
+                actionDimension,
+                Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY));
         boolean dimensionActionPreparePosition = sequentialActionProbe
                 && (crossTargetProbe || durableEndTravelAction)
                 && M3WorldDimension.END.equals(actionDimension)
@@ -886,7 +890,8 @@ public final class M3TickTransactionApplier {
                                                 || Boolean.getBoolean(PLAYER_ACTION_DURABLE_RECOVERY)))
                                 || (durableEndTravelAction
                                         && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
-                                        && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe"))))) {
+                                        && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe"))
+                                || durableEndGoldRecovery))) {
             throw new IllegalStateException(
                     "M3 non-Overworld player actions require the exact durable sequential Nether/End test profile");
         }
@@ -1572,6 +1577,13 @@ public final class M3TickTransactionApplier {
             case "reload-java-fallback-final" -> "minecraft:air";
             default -> throw new IllegalStateException("unknown M3 player-action reload phase");
         };
+    }
+
+    static boolean isDurableEndGoldRecoveryProfile(
+            String persistenceMode, String actionDimension, boolean durableRecovery) {
+        return durableRecovery
+                && "reload-gold".equals(persistenceMode)
+                && M3WorldDimension.END.equals(actionDimension);
     }
 
     static boolean playerActionPersistenceRequiresViewMatch(String persistenceMode) {
