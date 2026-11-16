@@ -93,6 +93,22 @@ def frontend_artifact_pin_preflight(frontend_jar, pin_source=RUST_FRONTEND_PIN_S
     return {"expectedSha256": expected, "actualSha256": actual, "matched": True}
 
 
+def remove_empty_gradle_log(frontend=FRONTEND):
+    generated_log = Path(frontend) / "logs" / "latest.log"
+    try:
+        metadata = generated_log.lstat()
+    except FileNotFoundError:
+        return False
+    if generated_log.is_symlink() or not generated_log.is_file() or metadata.st_size != 0:
+        raise RuntimeError(f"Gradle left an unexpected frontend log; preserving it: {generated_log}")
+    generated_log.unlink()
+    try:
+        generated_log.parent.rmdir()
+    except OSError:
+        pass
+    return True
+
+
 def verify_action_runtime(output, client_report):
     world_markers = marker_lines(output, WORLD_READY)
     travel_markers = marker_lines(output, TRAVEL_COMPLETE)
@@ -391,6 +407,7 @@ def main():
             evidence / "gradle.log",
             1200,
         )
+        remove_empty_gradle_log()
         smoke.run_logged(
             ["cargo", "build", "--locked", "--offline", "--features", "jvm-callback", "-p", "rs-fabric-runtime"],
             ROOT,
