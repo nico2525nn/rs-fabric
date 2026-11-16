@@ -34,7 +34,7 @@ After travel, the same connection broke End Glass at `(100,200,0)` and `(100,200
 
 ### Review, focus, and scope
 
-The private PR is the next step; it must receive an independent exact-head strict review with no actionable findings before merge. The long-term M0–M12 Goal remains active. This evidence closes only the bounded live vanilla travel → two durable End actions → same-world reload path. It does not prove online authentication, portal routing policy, arbitrary Fabric/Mixin/Create behavior, power-loss recovery, full M3 Exit, performance/soak/release, or any later phase.
+Private [PR #393](https://github.com/nico2525nn/rs-fabric/pull/393) is open as a draft. It must receive an independent exact-head strict review with no actionable findings before merge. The long-term M0–M12 Goal remains active. This evidence closes only the bounded live vanilla travel → two durable End actions → same-world reload path. It does not prove online authentication, portal routing policy, arbitrary Fabric/Mixin/Create behavior, power-loss recovery, full M3 Exit, performance/soak/release, or any later phase.
 
 The user reported again that Prism severely steals foreground focus. Prism and the Minecraft GUI were not launched for this work, and no focus-safe behavior is claimed. All server/client verification remained headless.
 
