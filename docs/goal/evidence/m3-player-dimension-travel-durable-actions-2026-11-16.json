@@ -78,11 +78,11 @@
         "sha256": "0fc541ab96d12730dffdd43053975357d98c7d2faa9fdc14d7987758e5edd0ac"
       },
       {
-        "name": "Gradle frontend clean test and artifact build",
-        "command": "./gradlew --offline --no-daemon --max-workers=2 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar test",
-        "result": "515 JUnit tests across 67 reports; zero failures, errors, or skips; BUILD SUCCESSFUL",
-        "rerunLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle.log",
-        "rerunLogSha256": "95d4b862a72df09d7ae5298108255885d03667dce565178c24fc0dcb12b56efe"
+        "name": "Gradle frontend test and artifact rerun",
+        "command": "./gradlew --gradle-user-home /home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --offline --no-daemon --max-workers=2 --rerun-tasks bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar test",
+        "result": "515 JUnit tests across 67 reports; zero failures, errors, or skips; 53 tasks executed; BUILD SUCCESSFUL",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle.log",
+        "sha256": "95d4b862a72df09d7ae5298108255885d03667dce565178c24fc0dcb12b56efe"
       },
       {
         "name": "Rust frontend artifact digest pin",
