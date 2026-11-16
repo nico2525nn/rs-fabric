@@ -2893,6 +2893,10 @@ def verify_login_and_chunks(
                 or action_target_position != "auto"
                 or spawn_position is None
                 or spawn_rotation is None
+                or (
+                    expected_respawn_dimensions is not None
+                    and tuple(respawn_dimensions) != tuple(expected_respawn_dimensions)
+                )
             ):
                 return False
             selected = select_m3_player_action_target_from_server_updates(
@@ -3028,6 +3032,20 @@ def verify_login_and_chunks(
                             f"{expected_respawn_dimensions[index] if index < len(expected_respawn_dimensions) else 'none'}"
                         )
                     respawn_dimensions.append(dimension)
+                    if auto_player_action_target:
+                        # Chunk and block observations are dimension-scoped. Drop the old
+                        # dimension's candidates and wait for the final Respawn plus its
+                        # authoritative position before selecting a target for a live action.
+                        spawn_position = None
+                        spawn_rotation = None
+                        action_target_position = "auto"
+                        if break_block_position is not None:
+                            break_block_position = "auto"
+                        second_break_block_position = None
+                        player_action_block_updates.clear()
+                        player_action_second_block_updates.clear()
+                        pending_player_action_observations.clear()
+                        pending_player_action_chunk_data_bytes = 0
                     print(
                         "PLAYER_RESPAWN_DIMENSION_OBSERVED "
                         f"index={len(respawn_dimensions) - 1} dimension={dimension} "
