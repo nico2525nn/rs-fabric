@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "date": "2026-11-17",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": 401,
+  "branch": "goal/m3-live-dimension-key-actions",
+  "implementationCommit": "09242d9151540252eb5d04316a02e542745a69a8",
+  "testedSourceCommit": "09242d9151540252eb5d04316a02e542745a69a8",
+  "testedTree": "f373a3f1554af1215b029dd349cfcce50acac972",
+  "baseCommit": "11b87b03f20cd1f1374ac4e0c7fc780ecb1dddb9",
+  "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+  "runner": {
+    "path": "scripts/m3-end-gold-restart-check.py",
+    "sha256": "1a6c512fdfe64c5a1895f04da58ce00524f9bb6531246601871e146764dff57f",
+    "productionCodeChanged": false
+  },
+  "acceptance": {
+    "result": "passed",
+    "dimension": "minecraft:the_end",
+    "position": [
+      100,
+      200,
+      0
+    ],
+    "after": "minecraft:gold_block",
+    "stateId": 2091,
+    "worldId": "406647e8-427d-4971-83b9-ce00ee06f58e",
+    "receiptSequence": 239,
+    "forcedRegionWriteRecoveryCut": true,
+    "sameWorldRestart": true,
+    "protocol763EndGoldAfterRestart": true,
+    "fixtureRemoved": true
+  },
+  "localVerification": {
+    "focusedPythonTests": "4/4 passed",
+    "wrapperSyntaxAndHelp": "passed",
+    "gradleBuildTasks": "20 passed",
+    "cargoJvmCallbackBuild": "passed in 1 minute 15 seconds"
+  },
+  "hostedActions": {
+    "runs": 0,
+    "reason": "commit uses [skip ci] to conserve the configured Actions time budget"
+  },
+  "review": {
+    "firstReviewHead": "3062f900ee25ccb7f6ec941b89f483ef12006561",
+    "firstReviewScore": "5/10",
+    "finding": "P2: prior wrapper imposed WAL and cross-dimension checks beyond the requested acceptance",
+    "correction": "invoke the smaller region-crash/restart harness and verify only callback route plus End Gold after restart",
+    "secondReviewHead": "8dae04f1ad02509001bd0eb009be2d294d60fe19",
+    "secondReviewScore": "7/10",
+    "secondReviewFinding": "P3: verification text overstated expected-hash comparison; corrected to state that the CLI computes and records SHA-256",
+    "finalExactHeadReview": "pending for documentation-only follow-up",
+    "reviewedImplementationEvidenceHead": {
+      "head": "b7c604014e12c6a7510de92df89ca29f1daa7da4",
+      "score": "9/10",
+      "actionableFindings": [],
+      "result": "passed",
+      "scope": "implementation/evidence head before this documentation-only review record"
+    }
+  },
+  "artifacts": {
+    "root": "/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
+    "runnerLog": {
+      "path": "logs/m3-end-gold-restart-30a165bdc94044a79c2ab24a99403473.log",
+      "sha256": "56633f6838e0f3f806c4f441f552f4a0775af0a39990b6eb1fb954b9335ab83d"
+    },
+    "runDirectory": "evidence/62533b2b4bc74815a2078d8d43f0f62a",
+    "files": {
+      "gradle.log": "1800de10b70d94190dc6ad1b8fb2a6da2f9192ccff7310f9ea54685ef8ca4efc",
+      "cargo.log": "0f7282069486cf9fb2b81e47a176071d64de9e2cdd64aae6dbbf95a6ec59716d",
+      "action-runtime.log": "e9873332db76d056a7dce8df1a62119a9eb8acd71d38f0a1f7ae54f3f3e3bd35",
+      "action-client.log": "d840091ca58e586e3ad036b3bc76ed13462c3419c258426ae2b2551973e793a9",
+      "recovery-runtime.log": "08f363908e141c94c308e05ac4890fecbb9f762fa7a8a67023f60ad7eaac0500",
+      "recovery-client.log": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0",
+      "result.json": "c518cfac96daffdbf25e3232375e4127935382387452f3476c962fddc68a7f65"
+    },
+    "serverReport": {
+      "path": "evidence/62533b2b4bc74815a2078d8d43f0f62a/result.json",
+      "sha256": "c518cfac96daffdbf25e3232375e4127935382387452f3476c962fddc68a7f65"
+    }
+  },
+  "limitations": [
+    "This verifies one M3 callback recovery route and End Gold readback after restart only.",
+    "It does not satisfy M3 Exit or any M0-M12 phase exit.",
+    "The implementation/evidence head passed independent strict review at 9/10 with zero actionable findings; the documentation-only follow-up awaits exact-head review."
+  ],
+  "unitTests": {
+    "path": "scripts/test_m3_end_gold_restart_check.py",
+    "sha256": "6a99130a2080aa22c97dff9afb2a2d7f8539400ada5455372d1540161b500cee"
+  }
+}

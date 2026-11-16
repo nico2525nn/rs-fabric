@@ -1,3 +1,39 @@
+<a id="m3-focused-end-gold-restart-check-2026-11-17"></a>
+## M3 focused End Gold restart check — private PR #401 — 2026-11-17
+
+### Scope and source
+
+The new standalone `scripts/m3-end-gold-restart-check.py` invokes the existing installed-server region-crash/restart harness without editing or extending it. The outer verifier accepts only the live Rust-authorized Fabric callback path and the Protocol 763 End Gold read after restart; it does not add WAL promotion or cross-dimension persistence requirements. It also computes and records SHA-256 for the bounded report, and verifies the evidence path and clean source identity. No runtime or frontend production code changed; `PLAN.md` remains the architecture source and its hash is unchanged. The M0–M12 Goal and M3 Exit remain active.
+
+The script and its focused verifier tests are on dedicated branch `goal/m3-live-dimension-key-actions`, pushed to the private repository, and opened as Draft [PR #401](https://github.com/nico2525nn/rs-fabric/pull/401). Implementation commit `09242d9151540252eb5d04316a02e542745a69a8` / tree `f373a3f1554af1215b029dd349cfcce50acac972` passed the local installed-server run. The first independent review of prior head `3062f900ee25ccb7f6ec941b89f483ef12006561` scored 5/10 with one P2: the wrapper indirectly required WAL and other-dimension checks beyond the requested acceptance. The wrapper was changed to use `m3-end-callback-region-crash-recovery-smoke.py`; focused tests and the full local runtime run then passed on the updated implementation commit. Review of head `8dae04f1ad02509001bd0eb009be2d294d60fe19` scored 7/10 and found one P3 wording mismatch about hash comparison. The wording now states that the CLI computes and records SHA-256 for its bounded report. This follow-up changes only progress/evidence documentation. The corrected PR description now accurately says the runner and tests share one implementation commit, with evidence docs in separate commits. Independent strict review of implementation/evidence head `b7c604014e12c6a7510de92df89ca29f1daa7da4` scored 9/10 with zero actionable P0–P3 findings. The documentation-only review record is pending its own exact-head review.
+
+### Local verification
+
+| Check | Result |
+|---|---|
+| `python3 -m py_compile scripts/m3-end-gold-restart-check.py` and `python3 scripts/m3-end-gold-restart-check.py --help` | Passed |
+| `python3 -m unittest discover -s scripts -p 'test_m3_end_gold_restart_check.py'` | 4/4 passed: accepts the live callback + End Gold restart path and rejects missing callback/readback, out-of-root report, and hash mismatch |
+| Local Gradle build from the runner | Passed, 20 tasks |
+| Local `cargo build --locked --features jvm-callback -p rs-fabric-runtime` from the runner | Passed, clean local compile completed in 1m 15s |
+| Headless installed Fabric 1.20.1 / Protocol 763 run | Passed on the implementation commit: Rust-authorized End callback changed Glass to Gold at `(100,200,0)`; after the forced region-write cut and restart, the client read End Gold (state 2091) |
+| GitHub Actions | No run. The PR commit uses `[skip ci]` to conserve the configured Actions time budget; local results are not represented as hosted checks. |
+
+The verified world UUID is `406647e8-427d-4971-83b9-ce00ee06f58e`; the callback receipt was sequence 239 / revision 1. The same run verified the same-world restart and End Gold readback. The wrapper no longer requires the old first-receipt WAL promotion, checkpoint, or other-dimension checks.
+
+Reproduction command on the tested source tree:
+
+```sh
+python3 scripts/m3-end-gold-restart-check.py \
+  --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture \
+  --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check \
+  --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64
+```
+
+All temporary files, builds, and runtime fixtures were under internal `/home/nico/dev` storage. The task-owned server fixture was removed after completion. The task Cargo target, Gradle build output, discarded earlier experiment cache, and Python temporary caches were removed; only the bounded final run report and logs remain in `/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check/`. Their paths and SHA-256 values are recorded in the [machine-readable evidence manifest](evidence/m3-end-gold-restart-check-2026-11-17.json). This result is a single M3 recovery slice only; it does not claim M3 Exit, general Fabric/Mixin/Create compatibility, long-duration stability, performance gains, release readiness, or completion of any M0–M12 phase.
+
+---
+
 <a id="m3-first-end-callback-wal-recovery-2026-11-16"></a>
 ## M3 first End callback receipt WAL recovery — exact-source live verification — 2026-11-17
 
