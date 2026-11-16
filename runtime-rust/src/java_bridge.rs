@@ -2968,8 +2968,30 @@ impl JavaCallbackRuntime {
             && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
             && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
             && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
+        let durable_end_dimension_fabric_callback_profile = !dimension_travel_options.is_empty()
+            && !java_online_mode
+            && player_action_transaction_probe
+            && durable_player_action
+            && !player_inventory_callback_probe
+            && !player_action_target_prepare
+            && player_action_reload_position.is_none()
+            && !player_inventory_callback_reload
+            && !player_block_placement_probe
+            && player_action_seed_position.is_none()
+            && player_fabric_mod_mutation_probe
+            && !player_fabric_callback_after_write_crash
+            && !playerdata_after_force_before_region_crash
+            && !playerdata_after_vanilla_backup_crash
+            && !durable_startup_recovery
+            && action_dimension.as_deref() == Some("minecraft:the_end")
+            && std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).is_err()
+            && std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
+            && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
         if !dimension_travel_options.is_empty()
             && !durable_end_dimension_travel_profile
+            && !durable_end_dimension_fabric_callback_profile
             && (java_online_mode
                 || player_action_transaction_probe
                 || player_inventory_callback_probe
@@ -2978,7 +3000,7 @@ impl JavaCallbackRuntime {
                 || durable_startup_recovery)
         {
             return Err(
-                "M3 dimension travel probe requires an isolated offline transport-only session or the exact durable End-action profile"
+                "M3 dimension travel probe requires an isolated offline transport-only session, exact durable End-action profile, or exact durable End Fabric-callback profile"
                     .into(),
             );
         }

@@ -1,0 +1,342 @@
+{
+  "schema": 1,
+  "scope": "M3 installed Fabric callback after dimension travel with durable End Gold readback after restart",
+  "goalStatus": "active",
+  "pullRequest": {
+    "number": 395,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/395",
+    "state": "open",
+    "draft": true,
+    "independentStrictReview": "passed 9/10 on exact head a9a22658cab9da18adec22d2de4f3ac9eebeca22; this review-result ledger commit awaits exact-head check",
+    "firstIndependentStrictReview": {
+      "head": "8ff623da4e10964d0d1aca52e117e56d0ada7e17",
+      "score": "5/10",
+      "findings": [
+        {
+          "priority": "P2",
+          "issue": "durable receipt flags and callback world/sequence were not fully asserted",
+          "status": "fixed and tested in 42294965e24f514f4746e35450eb90ba4b45ea38"
+        },
+        {
+          "priority": "P2",
+          "issue": "restart End dimension was inferred rather than read from saved playerdata",
+          "status": "fixed and tested in 42294965e24f514f4746e35450eb90ba4b45ea38"
+        },
+        {
+          "priority": "P3",
+          "issue": "frontend artifact pin comment overstated the external restart/readback proof",
+          "status": "corrected in 42294965e24f514f4746e35450eb90ba4b45ea38"
+        }
+      ]
+    },
+    "followupStrictReview": {
+      "head": "2d739ae18bd041941337c923c03336c46041e1a4",
+      "status": "preliminary findings addressed; final review pending",
+      "findings": [
+        {
+          "priority": "P2",
+          "issue": "optional --skip-build allowed current source identity with pre-existing artifacts",
+          "status": "option removed, runner always invokes Gradle and Cargo; regression added in e3ad47a5b4f168900268a2d82032df550ad5542e"
+        },
+        {
+          "priority": "P3",
+          "issue": "receipt scope sequence/revision were not correlated and receipt global_flush was not required false",
+          "status": "sequence/revision correlation and global_flush=false assertions added in 571a863c34aace0196d154368a33894d839e8960"
+        }
+      ],
+      "finalExactHeadReview": "pending",
+      "preFinalHeadFindings": {
+        "head": "b609b80932584df92d69ee500e4c1cd544b603fd",
+        "status": "documentation/evidence ledger corrections applied in the current documentation commit",
+        "findings": [
+          {
+            "priority": "P3",
+            "issue": "docs incorrectly implied scope marker included world ID",
+            "status": "wording now distinguishes callback-receipt world/sequence from scope-receipt sequence/revision"
+          },
+          {
+            "priority": "P3",
+            "issue": "Glass action provenance was not hash-linked",
+            "status": "final action-client report and transcript hashes added"
+          },
+          {
+            "priority": "P3",
+            "issue": "Actions run ledger omitted two canceled runs",
+            "status": "run IDs 43837445127 and 43838215433 added with all jobs canceled"
+          }
+        ]
+      }
+    },
+    "finalReviewedHead": {
+      "head": "b1c74bfc3abfe2a4543c401f0edcb575a687cae9",
+      "tree": "5feb9592a30193952e45f32f53eeeff2ee78e36e",
+      "base": "cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296",
+      "score": "9/10",
+      "actionableFindings": [],
+      "recommendation": "approve for merge",
+      "reviewScope": "read-only cumulative diff, PLAN alignment, all prior finding fixes, exact-source result and hash-bound evidence",
+      "finalReviewOfLedgerRecordingCommit": "pending"
+    },
+    "latestExactHeadReview": {
+      "head": "a9a22658cab9da18adec22d2de4f3ac9eebeca22",
+      "tree": "f8121068480edb102dae3b58b69c644f7a70b423",
+      "base": "cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296",
+      "score": "9/10",
+      "actionableFindings": [],
+      "recommendation": "approve for merge",
+      "reviewScope": "exact cumulative PR diff, final ledger, complete Actions ledger, source-bound integration evidence and hashes",
+      "reviewResultCommit": "this docs-only commit",
+      "finalReviewOfReviewResultCommit": "pending"
+    }
+  },
+  "source": {
+    "branch": "goal/m3-travel-fabric-callback",
+    "worktree": "/home/nico/dev/rs-fabric-m3-travel-fabric-callback",
+    "base": "cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296",
+    "commit": "571a863c34aace0196d154368a33894d839e8960",
+    "tree": "5810de5a1280495f93834fc4f936893159e0a5af",
+    "workingTreeCleanAtLiveRun": true
+  },
+  "architecture": {
+    "canonicalPlan": "PLAN.md",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "deviation": false,
+    "worldWriter": "Java",
+    "rustRole": "single-session transport, bounded mutation authorization, and durable receipt authority"
+  },
+  "acceptance": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "worldId": "6d13c522-5668-416d-9e38-0dd417ef65d3",
+    "playerName": "M3Callback",
+    "playerUuid": "f9695741-3d8d-38a9-8d5f-9e706436b83e",
+    "travel": {
+      "dimensions": [
+        "minecraft:overworld",
+        "minecraft:the_nether",
+        "minecraft:the_end"
+      ],
+      "samePlayerObject": true,
+      "sameNetworkHandler": true,
+      "sameRustGeneration": true
+    },
+    "callback": {
+      "event": "rsfabric:player-block-break-after",
+      "dimension": "minecraft:the_end",
+      "position": [
+        100,
+        200,
+        0
+      ],
+      "from": "minecraft:air",
+      "to": "minecraft:gold_block",
+      "stateId": 2091,
+      "before": "minecraft:air"
+    },
+    "durableReceipt": {
+      "sequence": 296,
+      "revision": 1,
+      "dimensionStorageIoBarrierCompleted": true,
+      "participantReadback": true,
+      "regionFileAndDirectoryForced": true,
+      "durable": true,
+      "exactMarkerChunkForced": true,
+      "participantWalCleared": true,
+      "participantFileForce": true,
+      "participantDirectoryForce": true,
+      "regionFileForce": true,
+      "regionDirectoryForce": true,
+      "receiptParticipantFileForce": true,
+      "receiptParticipantDirectoryForce": true,
+      "receiptRegionFileForce": true,
+      "receiptRegionDirectoryForce": true,
+      "chunkCleanAtRegionSave": true,
+      "callbackReceiptWorldAndSequenceMatched": true,
+      "globalFlush": false,
+      "scopeReceiptSequenceAndRevisionMatched": true
+    },
+    "restart": {
+      "sameWorldIdentity": true,
+      "samePlayerDataPresent": true,
+      "headlessFabricServerCleanShutdown": true,
+      "reconnectedClientReceivedGoldInEndChunkData": true,
+      "observedStateId": 2091,
+      "playerDimensionAfterRestart": "minecraft:the_end",
+      "samePlayerDimensionVerifiedFromSavedNbt": true
+    },
+    "playerAction": {
+      "operation": "break",
+      "dimension": "minecraft:the_end",
+      "position": [
+        100,
+        200,
+        0
+      ],
+      "initialBlock": "minecraft:glass",
+      "vanillaPostBreakBlock": "minecraft:air",
+      "callbackWrittenBlock": "minecraft:gold_block",
+      "finalStateId": 2091
+    }
+  },
+  "artifacts": {
+    "runtimeSha256": "fbae2e4e682b625fe93e78b3534a9b75bf456918c3f1344658de232b753772d3",
+    "frontendJarSha256": "1a947355e01394f4ab14b7dad73e4bba629631674353f396a9e134ae29defb00"
+  },
+  "liveEvidence": {
+    "result": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/result.json",
+      "sha256": "dcf6b89eb33a6317c1cc9ad90a1c6bdcff6fc61cd995f780e36a21d7bbba7cfa"
+    },
+    "actionRuntimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/action-runtime.log",
+      "sha256": "9bd6be226ef0f62a351f02d9d07b2df95df52c2565a2e42d4735a52e5ae05ccb"
+    },
+    "restartFabricServerLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/restart-fabric-server.log",
+      "sha256": "1a530758beb97bd1c34f4d1ae786314a12e967e73bfb6a828ea346cd176397ed"
+    },
+    "reconnectClientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/reload-client-report.json",
+      "sha256": "0c21d20ed078cf9ad58f3dae6915f4e7c446a0d0817953fd554eecdb863b84cd"
+    },
+    "observerReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/observer-report.json",
+      "sha256": "ddc592853d56184823cdbfa74a9a94a4df2bd6c20274ca281570ce0f4f7a9e3e"
+    },
+    "integrationMarker": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/final-source-integration.marker.txt",
+      "sha256": "a3428211ab60cf823dcf44cd483af27a7e878c652df17c990c29dcad9fcca1de"
+    },
+    "assertionTestLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/python-final-assertion-tests.log",
+      "sha256": "c8904f75939074499eaa0d8a5add9f1fd5007a4e4e5e75cc9b1ce324d8f4b69c"
+    },
+    "actionClientReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/action-client-report.json",
+      "sha256": "5eb90a3abfb270b36909d96bf1cab114fb6eaf10e6475e9492f68ea45540e3db"
+    },
+    "actionClientLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/evidence/0615a61e92e24a958b4f15acb6824bb4/action-client.log",
+      "sha256": "298676a6895407af06a84d3003100f8661bfe47a6d62fd113cb9ebda1b0c85ee"
+    }
+  },
+  "localVerification": {
+    "gradle": {
+      "tests": 515,
+      "xmlReports": 67,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/gradle-test.log",
+      "transcriptSha256": "54b2a9e1ea7673b4c58b0f76919d85e019883fc2a2b6d28871f7056aa8123733",
+      "reportArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/gradle-junit-reports.zip",
+      "reportArchiveSha256": "d6f4045e7be7d5d9863c4bf46c5d3a2e8d87b37a91b6525bf2922852476025f6"
+    },
+    "rustDefault": {
+      "libraryPassed": 345,
+      "binaryPassed": 33,
+      "cliFeatureGatePassed": 1,
+      "doctestPassed": 1,
+      "existingIgnoredLibraryTests": 1,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/cargo-default-test-rerun.log",
+      "transcriptSha256": "0b11e0e26123ab29be902b90dcd32613be418731166d38f1982e7209217b2fe5"
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 442,
+      "binaryPassed": 57,
+      "prebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "existingIgnoredLibraryTests": 1,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/cargo-jvm-callback-test.log",
+      "transcriptSha256": "0e25b75e36d8c9f95571e2500cf7e189243c3a9f10a95cf26c3fa9356134d538"
+    },
+    "python": {
+      "m3Tests": 156,
+      "phase1Tests": 109,
+      "scriptSyntaxCompilation": "passed",
+      "m3TranscriptSha256": "5f2c5156de1bd9d41454f29b6e17771d42867ef68c9fbaeff0e1fcd6f2b76e44",
+      "phase1TranscriptSha256": "95675a2f57e69adf6c0a057d42e880000126dda8e2960db46ce2cbb85760bb01"
+    },
+    "formatAndWhitespace": {
+      "cargoFmt": "passed",
+      "gitDiffCheck": "passed"
+    },
+    "hostedActions": {
+      "manualDispatch": false,
+      "runs": [
+        {
+          "id": 43829932983,
+          "conclusion": "cancelled"
+        },
+        {
+          "id": 43830561697,
+          "conclusion": "cancelled"
+        },
+        {
+          "id": 43834694587,
+          "conclusion": "cancelled",
+          "jobs": {
+            "macos-latest": "success",
+            "ubuntu-latest": "cancelled",
+            "windows-latest": "cancelled"
+          }
+        },
+        {
+          "id": 43837445127,
+          "conclusion": "cancelled",
+          "jobs": {
+            "macos-latest": "cancelled",
+            "ubuntu-latest": "cancelled",
+            "windows-latest": "cancelled"
+          }
+        },
+        {
+          "id": 43838215433,
+          "conclusion": "cancelled",
+          "jobs": {
+            "macos-latest": "cancelled",
+            "ubuntu-latest": "cancelled",
+            "windows-latest": "cancelled"
+          }
+        }
+      ],
+      "policy": "cancelled promptly to conserve Actions time; local equivalents passed; overall matrix is not counted as a pass"
+    },
+    "m3CallbackAssertionTests": {
+      "passed": 7,
+      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/python-final-assertion-tests.log",
+      "transcriptSha256": "c8904f75939074499eaa0d8a5add9f1fd5007a4e4e5e75cc9b1ce324d8f4b69c"
+    },
+    "finalCleanSourceIntegration": {
+      "sourceCommit": "571a863c34aace0196d154368a33894d839e8960",
+      "sourceTree": "5810de5a1280495f93834fc4f936893159e0a5af",
+      "result": "passed",
+      "resultSha256": "dcf6b89eb33a6317c1cc9ad90a1c6bdcff6fc61cd995f780e36a21d7bbba7cfa",
+      "gradleBuildLogSha256": "b2d6067fd2066edeeecc74a33adbf2f31ab4c9df52fd2e18aeb53246a0ce42b7",
+      "cargoBuildLogSha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710",
+      "playerDimensionAfterRestart": "minecraft:the_end",
+      "receiptSequence": 296,
+      "receiptRevision": 1,
+      "buildsAlwaysInvoked": true
+    }
+  },
+  "cleanup": {
+    "cargoCleanFilesRemoved": 3166,
+    "cargoCleanReported": "2.6 GiB",
+    "gradleProjectClean": true,
+    "dedicatedGradleCacheRemoved": "526 MB",
+    "taskTmpAndPycacheRemoved": true,
+    "externalObserverReportCopiedThenCacheCopyRemoved": true,
+    "observerReportSha256": "ddc592853d56184823cdbfa74a9a94a4df2bd6c20274ca281570ce0f4f7a9e3e",
+    "verificationAndFinalRunEvidenceRetained": true,
+    "cleanupRecord": "/home/nico/dev/rs-fabric-cache/goal-m3-travel-fabric-callback/verification/final-source-cleanup.json",
+    "cleanupRecordSha256": "1851fc23794bd581faabfa0c4d3d3f4aaa1a983413d9928039754ee1ab2dae22",
+    "storage": "internal /home/nico/dev only"
+  },
+  "limits": [
+    "This is a bounded callback-to-durable-receipt-to-normal-Fabric-restart End Gold proof.",
+    "It does not claim M3 Exit, broad Fabric/Mixin/Create compatibility, power-loss recovery, performance, soak, release, or any M0-M12 phase exit."
+  ]
+}
