@@ -42,8 +42,26 @@ def load_travel_helpers():
 TRAVEL = load_travel_helpers()
 
 
+def marker_line(log, marker, description):
+    matches = [line for line in log.splitlines() if marker in line]
+    if len(matches) != 1:
+        raise ValueError(f"expected one {description} marker, found {len(matches)}")
+    return matches[0]
+
+
+def marker_fields(log, marker, description):
+    fields = {}
+    body = marker_line(log, marker, description).partition(marker)[2]
+    for token in body.split():
+        key, separator, value = token.partition("=")
+        if not separator or key in fields:
+            raise ValueError(f"malformed {description} marker field: {token}")
+        fields[key] = value
+    return fields
+
+
 def verify_crash_cut(log):
-    travel = TRAVEL.one_line(log, TRAVEL_COMPLETE, "Overworld-to-Nether-to-End travel")
+    travel = marker_line(log, TRAVEL_COMPLETE, "Overworld-to-Nether-to-End travel")
     if not all(
         value in travel
         for value in (
@@ -55,10 +73,10 @@ def verify_crash_cut(log):
     ):
         raise ValueError("the same live Rust player session did not reach the End")
 
-    staged = TRAVEL.marker_fields(log, STAGED, "staged End callback receipt")
-    completed = TRAVEL.marker_fields(log, REGION_COMPLETED, "forced End region write")
-    target = TRAVEL.marker_fields(log, CRASH_TARGET, "End crash target")
-    halt = TRAVEL.marker_fields(log, CRASH_HALT, "post-force crash halt")
+    staged = marker_fields(log, STAGED, "staged End callback receipt")
+    completed = marker_fields(log, REGION_COMPLETED, "forced End region write")
+    target = marker_fields(log, CRASH_TARGET, "End crash target")
+    halt = marker_fields(log, CRASH_HALT, "post-force crash halt")
     position = ",".join(map(str, POSITION))
     if (
         staged.get("dimension") != "minecraft:the_end"
@@ -81,7 +99,7 @@ def verify_crash_cut(log):
         raise ValueError("the real End callback did not stop after region force and before receipt promotion")
 
     ordered = [
-        log.index(TRAVEL.one_line(log, marker, description))
+        log.index(marker_line(log, marker, description))
         for marker, description in (
             (STAGED, "staged End callback receipt"),
             (REGION_COMPLETED, "forced End region write"),
