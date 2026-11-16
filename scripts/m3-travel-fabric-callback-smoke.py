@@ -2,7 +2,9 @@
 """Headless real-Fabric check for the End callback and its durable restart readback."""
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ import subprocess
 import sys
 import time
 import uuid
+import zlib
 
 from m3_smoke_process import process_group_is_alive, terminate_and_reap
 
@@ -28,6 +31,10 @@ TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY "
 TRAVEL_COMPLETE = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_COMPLETE "
 ACTION_PREPARED = "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_DURABLE_ACTION_PREPARED "
 RECEIPT = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT "
+RECEIPT_SCOPE = "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE "
+MAX_PLAYER_NBT_BYTES = 16 * 1024 * 1024
+MAX_NBT_TAGS = 500_000
+MAX_NBT_DEPTH = 128
 
 
 def reserve_port():
@@ -182,6 +189,23 @@ def one_line(log, marker, description):
     return matches[0]
 
 
+def marker_fields(log, marker, description, repeated_fields=()):
+    fields = {}
+    for token in one_line(log, marker, description).split()[1:]:
+        key, separator, value = token.partition("=")
+        if not separator:
+            raise RuntimeError(f"malformed or duplicate {description} field: {token}")
+        if key in fields:
+            if key not in repeated_fields:
+                raise RuntimeError(f"malformed or duplicate {description} field: {token}")
+            if not isinstance(fields[key], list):
+                fields[key] = [fields[key]]
+            fields[key].append(value)
+        else:
+            fields[key] = value
+    return fields
+
+
 def action_report(path):
     report = json.loads(path.read_text(encoding="utf-8"))
     if report.get("status", {}).get("version", {}).get("protocol") != 763:
@@ -212,27 +236,170 @@ def verify_action_runtime(log):
         "same_rust_generation=true",
     )):
         raise RuntimeError(f"dimension travel did not retain the same player session: {travel}")
-    callback = one_line(log, "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ", "Fabric callback write authorization")
-    if not all(value in callback for value in (
-        "dimension=minecraft:the_end",
-        "position=100,200,0",
-        "callback=rsfabric:player-block-break-after",
-        "after=minecraft:gold_block",
-        f"state_id={GOLD_STATE_ID}",
-    )):
+    callback = marker_fields(
+        log,
+        "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ",
+        "Fabric callback write authorization",
+        repeated_fields=("state_id",),
+    )
+    expected_callback = {
+        "dimension": "minecraft:the_end",
+        "position": "100,200,0",
+        "callback": "rsfabric:player-block-break-after",
+        "after": "minecraft:gold_block",
+        "state_id": ["0", str(GOLD_STATE_ID)],
+    }
+    if any(callback.get(key) != value for key, value in expected_callback.items()):
         raise RuntimeError(f"Fabric callback did not produce End Gold: {callback}")
-    receipt = one_line(log, RECEIPT, "durable End Gold receipt")
-    if not all(value in receipt for value in (
-        "dimension=minecraft:the_end",
-        "position=100,200,0",
-        "after=minecraft:gold_block",
-        f"after_state_id={GOLD_STATE_ID}",
-        "dimension_storage_io_barrier_completed=true",
-    )):
-        raise RuntimeError(f"End Gold did not receive a durable receipt: {receipt}")
-    world_fields = dict(part.split("=", 1) for part in one_line(log, WORLD_READY, "action world identity").split()[1:])
+    receipt_scope = marker_fields(log, RECEIPT_SCOPE, "durable receipt scope")
+    expected_scope = {
+        "receipt_scope": "exact_participant_artifacts",
+        "completion_scope": "dimension_storage_io_barrier",
+        "whole_world_flush_required": "false",
+        "global_flush": "false",
+        "dimension_storage_io_barrier_completed": "true",
+    }
+    if any(receipt_scope.get(key) != value for key, value in expected_scope.items()):
+        raise RuntimeError(f"End receipt did not complete its exact durability scope: {receipt_scope}")
+    receipt = marker_fields(log, RECEIPT, "durable End Gold receipt")
+    expected_receipt = {
+        "dimension": "minecraft:the_end",
+        "position": "100,200,0",
+        "after": "minecraft:gold_block",
+        "after_state_id": str(GOLD_STATE_ID),
+        "dimension_storage_io_barrier_completed": "true",
+        "exact_marker_chunk_forced": "true",
+        "participant_readback": "true",
+        "participant_wal_cleared": "true",
+        "participant_file_force": "true",
+        "participant_directory_force": "true",
+        "region_file_force": "true",
+        "region_directory_force": "true",
+        "receipt_participant_file_force": "true",
+        "receipt_participant_directory_force": "true",
+        "receipt_region_file_force": "true",
+        "receipt_region_directory_force": "true",
+        "chunk_clean_at_region_save": "true",
+        "durable": "true",
+    }
+    if any(receipt.get(key) != value for key, value in expected_receipt.items()):
+        raise RuntimeError(f"End Gold receipt lacks exact durable readback/force evidence: {receipt}")
+    if (
+        not callback.get("sequence", "").isdecimal()
+        or callback.get("sequence") != receipt.get("sequence")
+        or callback.get("world_id") != receipt.get("world_id")
+        or receipt.get("revision") != "1"
+    ):
+        raise RuntimeError(f"durable receipt does not bind to the exact callback action: callback={callback}, receipt={receipt}")
+    world_fields = marker_fields(log, WORLD_READY, "action world identity")
+    if receipt.get("world_id") != world_fields.get("world_id"):
+        raise RuntimeError(f"durable receipt does not bind to the action world: {receipt}, {world_fields}")
     player_uuid = next(part.split("=", 1)[1] for part in travel.split() if part.startswith("player_uuid="))
     return world_fields["world_id"], world_fields["level"], player_uuid
+
+
+def playerdata_dimension(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_PLAYER_NBT_BYTES:
+        raise RuntimeError(f"saved playerdata is not a bounded regular file: {path}")
+    try:
+        with gzip.open(path, "rb") as compressed:
+            contents = compressed.read(MAX_PLAYER_NBT_BYTES + 1)
+    except (EOFError, OSError, zlib.error) as error:
+        raise RuntimeError(f"saved playerdata is not a complete gzip NBT file: {error}") from error
+    if len(contents) > MAX_PLAYER_NBT_BYTES:
+        raise RuntimeError("saved playerdata exceeds the 16 MiB NBT bound")
+    stream = io.BytesIO(contents)
+    tags_seen = 0
+
+    def take(length):
+        if length < 0 or stream.tell() + length > len(contents):
+            raise RuntimeError("saved playerdata contains a truncated NBT payload")
+        return stream.read(length)
+
+    def byte():
+        return take(1)[0]
+
+    def string():
+        return take(int.from_bytes(take(2), "big"))
+
+    def count():
+        value = int.from_bytes(take(4), "big", signed=True)
+        if value < 0 or value > MAX_NBT_TAGS:
+            raise RuntimeError("saved playerdata contains an invalid NBT collection length")
+        return value
+
+    def visit(depth):
+        nonlocal tags_seen
+        tags_seen += 1
+        if tags_seen > MAX_NBT_TAGS or depth > MAX_NBT_DEPTH:
+            raise RuntimeError("saved playerdata exceeds the NBT tag or nesting bound")
+
+    def skip_payload(tag_type, depth):
+        if tag_type == 1:
+            take(1)
+        elif tag_type == 2:
+            take(2)
+        elif tag_type in (3, 5):
+            take(4)
+        elif tag_type in (4, 6):
+            take(8)
+        elif tag_type == 7:
+            take(count())
+        elif tag_type == 8:
+            string()
+        elif tag_type == 9:
+            element_type = byte()
+            element_count = count()
+            if element_type > 12 or (element_count and element_type == 0):
+                raise RuntimeError("saved playerdata contains an invalid NBT list")
+            if element_count > MAX_NBT_TAGS - tags_seen:
+                raise RuntimeError("saved playerdata exceeds the NBT list bound")
+            for _ in range(element_count):
+                visit(depth + 1)
+                skip_payload(element_type, depth + 1)
+        elif tag_type == 10:
+            while True:
+                child_type = byte()
+                if child_type == 0:
+                    break
+                if child_type > 12:
+                    raise RuntimeError("saved playerdata contains an invalid NBT tag type")
+                string()
+                visit(depth + 1)
+                skip_payload(child_type, depth + 1)
+        elif tag_type in (11, 12):
+            take(count() * (4 if tag_type == 11 else 8))
+        else:
+            raise RuntimeError(f"saved playerdata contains unsupported NBT tag type {tag_type}")
+
+    if byte() != 10:
+        raise RuntimeError("saved playerdata does not start with an NBT compound")
+    visit(0)
+    if string() != b"":
+        raise RuntimeError("saved playerdata root NBT name is not empty")
+    dimension = None
+    while True:
+        tag_type = byte()
+        if tag_type == 0:
+            break
+        if tag_type > 12:
+            raise RuntimeError("saved playerdata contains an invalid root NBT tag type")
+        name = string()
+        visit(1)
+        if name == b"Dimension":
+            if tag_type != 8 or dimension is not None:
+                raise RuntimeError("saved playerdata has a malformed or duplicate Dimension tag")
+            try:
+                dimension = string().decode("utf-8", errors="strict")
+            except UnicodeDecodeError as error:
+                raise RuntimeError("saved playerdata Dimension is not valid UTF-8") from error
+        else:
+            skip_payload(tag_type, 1)
+    if stream.tell() != len(contents):
+        raise RuntimeError("saved playerdata has trailing bytes after its root NBT compound")
+    if dimension is None:
+        raise RuntimeError("saved playerdata does not contain a Dimension string")
+    return dimension
 
 
 def verify_reload(server_log_path, client_report_path, world_id, world_name, player_uuid, fixture):
@@ -249,8 +416,12 @@ def verify_reload(server_log_path, client_report_path, world_id, world_name, pla
     identity = json.loads(identity_path.read_text(encoding="utf-8"))
     if str(identity.get("world_id", "")).lower() != world_id.lower():
         raise RuntimeError("the restarted server fixture does not contain the original world identity")
-    if not (fixture / world_name / "playerdata" / f"{player_uuid}.dat").is_file():
+    playerdata_path = fixture / world_name / "playerdata" / f"{player_uuid}.dat"
+    if not playerdata_path.is_file():
         raise RuntimeError("the same offline player's saved End session is missing after action shutdown")
+    dimension = playerdata_dimension(playerdata_path)
+    if dimension != "minecraft:the_end":
+        raise RuntimeError(f"the reconnected player is not saved in the End: {dimension}")
     report = json.loads(client_report_path.read_text(encoding="utf-8"))
     if report.get("status", {}).get("version", {}).get("protocol") != 763:
         raise RuntimeError("restart client did not use Minecraft 1.20.1 Protocol 763")
@@ -261,6 +432,7 @@ def verify_reload(server_log_path, client_report_path, world_id, world_name, pla
     ]
     if not observed or any(row.get("stateId") != GOLD_STATE_ID for row in observed):
         raise RuntimeError(f"reconnected Protocol 763 client did not receive End Gold in Chunk Data: {observed}")
+    return dimension
 
 
 def main():
@@ -469,7 +641,9 @@ def main():
         restart_server.stdin.close()
         if restart_server.wait(timeout=90) != 0:
             raise RuntimeError(f"Fabric restart did not stop cleanly; log={read_log(restart_log)[-5000:]}")
-        verify_reload(restart_log, reload_report_path, world_id, world_name, player_uuid, fixture)
+        reloaded_dimension = verify_reload(
+            restart_log, reload_report_path, world_id, world_name, player_uuid, fixture
+        )
         if clean_source_identity() != source_identity:
             raise RuntimeError("source revision or worktree changed during the live M3 proof")
 
@@ -487,6 +661,7 @@ def main():
             "durableReceipt": True,
             "restartedSameWorldInHeadlessFabricServer": True,
             "clientReceivedGoldInChunkDataAfterRestart": True,
+            "playerDimensionAfterRestart": reloaded_dimension,
             "artifacts": {
                 "runtimeSha256": sha256(runtime),
                 "frontendJarSha256": sha256(frontend_jar),

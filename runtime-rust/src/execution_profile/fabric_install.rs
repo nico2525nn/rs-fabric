@@ -61,8 +61,9 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // post-Rust-ACK teleports preserve one exact Java player and network handler while a headless
 // Protocol 763 client verifies both vanilla Respawn identities and performs separately durable
 // End actions only after the initial Glass baseline is forced and read back. The
-// exact one-cell Fabric callback profile binds the Glass-to-Gold callback receipt
-// to that same traveled session and a real Fabric restart plus Protocol 763 Chunk Data readback;
+// exact one-cell Fabric callback profile binds the Glass-to-Gold callback implementation
+// to that same traveled session; the separate headless smoke verifies Fabric restart and
+// Protocol 763 Chunk Data readback;
 // the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
 // permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
