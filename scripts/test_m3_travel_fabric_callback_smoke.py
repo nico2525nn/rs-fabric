@@ -20,7 +20,7 @@ SPEC.loader.exec_module(SMOKE)
 WORLD_ID = "a92afe47-1324-4261-bcf9-416080d38370"
 
 
-def action_runtime_log(*, sequence="311", world_id=WORLD_ID, receipt_overrides=None):
+def action_runtime_log(*, sequence="311", world_id=WORLD_ID, receipt_overrides=None, scope_overrides=None):
     receipt = {
         "world_id": WORLD_ID,
         "sequence": "311",
@@ -46,6 +46,16 @@ def action_runtime_log(*, sequence="311", world_id=WORLD_ID, receipt_overrides=N
         "durable": "true",
     }
     receipt.update(receipt_overrides or {})
+    scope = {
+        "sequence": "311",
+        "revision": "1",
+        "receipt_scope": "exact_participant_artifacts",
+        "completion_scope": "dimension_storage_io_barrier",
+        "whole_world_flush_required": "false",
+        "global_flush": "false",
+        "dimension_storage_io_barrier_completed": "true",
+    }
+    scope.update(scope_overrides or {})
     return "\n".join(
         (
             f"{SMOKE.WORLD_READY}world_id={WORLD_ID} level=callback-test",
@@ -55,9 +65,7 @@ def action_runtime_log(*, sequence="311", world_id=WORLD_ID, receipt_overrides=N
             f"sequence={sequence} world_id={world_id} dimension=minecraft:the_end position=100,200,0 "
             "callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
             f"after=minecraft:gold_block state_id={SMOKE.GOLD_STATE_ID} one_shot=true",
-            f"{SMOKE.RECEIPT_SCOPE}receipt_scope=exact_participant_artifacts "
-            "completion_scope=dimension_storage_io_barrier whole_world_flush_required=false "
-            "global_flush=false dimension_storage_io_barrier_completed=true",
+            f"{SMOKE.RECEIPT_SCOPE}" + " ".join(f"{key}={value}" for key, value in scope.items()),
             f"{SMOKE.RECEIPT}" + " ".join(f"{key}={value}" for key, value in receipt.items()),
         )
     )
@@ -77,6 +85,7 @@ class M3TravelFabricCallbackSmokeTest(unittest.TestCase):
     def test_receipt_must_report_every_durable_readback_and_force(self):
         required = (
             "exact_marker_chunk_forced",
+            "global_flush",
             "participant_readback",
             "participant_wal_cleared",
             "participant_file_force",
@@ -92,13 +101,20 @@ class M3TravelFabricCallbackSmokeTest(unittest.TestCase):
         )
         for field in required:
             with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "durable"):
-                SMOKE.verify_action_runtime(action_runtime_log(receipt_overrides={field: "false"}))
+                invalid_value = "true" if field == "global_flush" else "false"
+                SMOKE.verify_action_runtime(action_runtime_log(receipt_overrides={field: invalid_value}))
 
     def test_receipt_must_match_callback_world_and_sequence(self):
         with self.assertRaisesRegex(RuntimeError, "exact callback action"):
             SMOKE.verify_action_runtime(action_runtime_log(sequence="312"))
         with self.assertRaisesRegex(RuntimeError, "exact callback action"):
             SMOKE.verify_action_runtime(action_runtime_log(world_id="different-world"))
+
+    def test_receipt_scope_sequence_and_revision_must_match_receipt(self):
+        with self.assertRaisesRegex(RuntimeError, "scope does not match"):
+            SMOKE.verify_action_runtime(action_runtime_log(scope_overrides={"sequence": "312"}))
+        with self.assertRaisesRegex(RuntimeError, "scope does not match"):
+            SMOKE.verify_action_runtime(action_runtime_log(scope_overrides={"revision": "2"}))
 
     def test_runner_rejects_skip_build_option(self):
         result = subprocess.run(

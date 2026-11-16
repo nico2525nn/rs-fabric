@@ -267,6 +267,7 @@ def verify_action_runtime(log):
         "position": "100,200,0",
         "after": "minecraft:gold_block",
         "after_state_id": str(GOLD_STATE_ID),
+        "global_flush": "false",
         "dimension_storage_io_barrier_completed": "true",
         "exact_marker_chunk_forced": "true",
         "participant_readback": "true",
@@ -284,6 +285,13 @@ def verify_action_runtime(log):
     }
     if any(receipt.get(key) != value for key, value in expected_receipt.items()):
         raise RuntimeError(f"End Gold receipt lacks exact durable readback/force evidence: {receipt}")
+    if (
+        receipt_scope.get("sequence") != receipt.get("sequence")
+        or receipt_scope.get("revision") != receipt.get("revision")
+    ):
+        raise RuntimeError(
+            f"durable receipt scope does not match the committed receipt: scope={receipt_scope}, receipt={receipt}"
+        )
     if (
         not callback.get("sequence", "").isdecimal()
         or callback.get("sequence") != receipt.get("sequence")
