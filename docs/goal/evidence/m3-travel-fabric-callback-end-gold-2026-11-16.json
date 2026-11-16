@@ -7,7 +7,7 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/395",
     "state": "open",
     "draft": true,
-    "independentStrictReview": "passed 9/10 on exact head b1c74bfc3abfe2a4543c401f0edcb575a687cae9; current review-ledger commit awaits exact-head check",
+    "independentStrictReview": "passed 9/10 on exact head a9a22658cab9da18adec22d2de4f3ac9eebeca22; this review-result ledger commit awaits exact-head check",
     "firstIndependentStrictReview": {
       "head": "8ff623da4e10964d0d1aca52e117e56d0ada7e17",
       "score": "5/10",
@@ -76,6 +76,17 @@
       "recommendation": "approve for merge",
       "reviewScope": "read-only cumulative diff, PLAN alignment, all prior finding fixes, exact-source result and hash-bound evidence",
       "finalReviewOfLedgerRecordingCommit": "pending"
+    },
+    "latestExactHeadReview": {
+      "head": "a9a22658cab9da18adec22d2de4f3ac9eebeca22",
+      "tree": "f8121068480edb102dae3b58b69c644f7a70b423",
+      "base": "cfcdf3a9fb763a1ac75dc6fdee31aa76cb214296",
+      "score": "9/10",
+      "actionableFindings": [],
+      "recommendation": "approve for merge",
+      "reviewScope": "exact cumulative PR diff, final ledger, complete Actions ledger, source-bound integration evidence and hashes",
+      "reviewResultCommit": "this docs-only commit",
+      "finalReviewOfReviewResultCommit": "pending"
     }
   },
   "source": {
