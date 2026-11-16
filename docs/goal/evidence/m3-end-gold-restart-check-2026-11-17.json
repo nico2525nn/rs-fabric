@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "date": "2026-11-17",
+  "repository": "nico2525nn/rs-fabric",
+  "pullRequest": 401,
+  "branch": "goal/m3-live-dimension-key-actions",
+  "implementationCommit": "832f3db0a7c9b0426d22d2da49bcec732b01dda9",
+  "testedSourceCommit": "eebcb48ba94166fc041cecbe516485633d077785",
+  "testedTree": "07ecef989e017747f4738076074f3ac07cef75e6",
+  "baseCommit": "11b87b03f20cd1f1374ac4e0c7fc780ecb1dddb9",
+  "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+  "runner": {
+    "path": "scripts/m3-end-gold-restart-check.py",
+    "sha256": "2324f2123244b8095af146af6229fd799245e5bf8aa7ffb20edc4c8ceddbb5a1",
+    "productionCodeChanged": false
+  },
+  "acceptance": {
+    "result": "passed",
+    "dimension": "minecraft:the_end",
+    "position": [100, 200, 0],
+    "before": "minecraft:glass",
+    "after": "minecraft:gold_block",
+    "stateId": 2091,
+    "worldId": "a8958d95-d617-4ab6-b22f-e674762ac96c",
+    "receiptSequence": 219,
+    "revision": 1,
+    "forcedRegionWriteRecoveryCut": true,
+    "sameWorldRestart": true,
+    "protocol763EndGoldAfterRestart": true,
+    "fixtureRemoved": true
+  },
+  "localVerification": {
+    "focusedPythonTests": "7/7 passed",
+    "wrapperSyntaxAndHelp": "passed",
+    "reportVerifier": "accept and reject cases passed",
+    "gradleBuildTasks": 20,
+    "cargoJvmCallbackBuild": "passed"
+  },
+  "hostedActions": {
+    "runs": 0,
+    "reason": "commit uses [skip ci] to conserve the configured Actions time budget"
+  },
+  "artifacts": {
+    "root": "/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
+    "runnerLog": {
+      "path": "logs/m3-end-gold-restart-c955cc8c3d734d8a83fe089d88c1df60.log",
+      "sha256": "79ff7cb628e035fd178ab654d545c5f0415b0dae29c542d5c4da86b2d3cbb5e0"
+    },
+    "summaryReport": {
+      "path": "evidence/first-receipt-end-wal-recovery-556ffe203b014c7ba5674355be85b89a.json",
+      "sha256": "ed3bc65703d233caa3339e60798004a40e78f9bbc5e57e907d41a82c0467317b"
+    },
+    "runDirectory": "evidence/431fc818a8b34b64b9a04cb5b7389554",
+    "files": {
+      "gradle.log": "07ec7cd521f46c775b18cd58a758a1ef6db9871a760b93d1e400738dadbabaad",
+      "cargo.log": "8a22b7b37aebfff8ca1caa244a5af41d782149d7ccd1dae8d25ca7e199b6d747",
+      "action-runtime.log": "f588de6d10fa4dac756e394f33ae47b477485184cf50bdf49c9a22bc9119a749",
+      "action-client.log": "08851935be61e95b322c5e6a8e8c517c80a5bde5604be4ef4fd9a366e512a5fb",
+      "recovery-runtime.log": "67733e1c2e5a1b9334f95a24e54d43eb695c5b8e7af073b9479e697d6632cf9a",
+      "recovery-client.log": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0",
+      "participant-before-restart.dat": "bfcdcac4380165fbd4a0e8786c1da501fe65bd2fc57dbb933a77ff8ad35eaaeb",
+      "participant-after-restart.dat": "0fd1ea3abdbe39026be4a1b18082dca678952ceca156e558dbfcee0bdb0a004a"
+    }
+  },
+  "limitations": [
+    "This verifies one M3 callback recovery route and End Gold readback after restart only.",
+    "It does not satisfy M3 Exit or any M0-M12 phase exit.",
+    "Independent exact-head review and a final PR-head rerun remain pending."
+  ]
+}

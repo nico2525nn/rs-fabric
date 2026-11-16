@@ -1,3 +1,14 @@
+<a id="m3-focused-end-gold-restart-check-2026-11-17"></a>
+## Latest status — M3 focused End Gold restart check — PR #401 — 2026-11-17
+
+The M0–M12 Goal remains **active**. Private Draft [PR #401](https://github.com/nico2525nn/rs-fabric/pull/401) adds only `scripts/m3-end-gold-restart-check.py` on dedicated branch `goal/m3-live-dimension-key-actions`; implementation commit `832f3db0a7c9b0426d22d2da49bcec732b01dda9` is based on `origin/main` `11b87b03f20cd1f1374ac4e0c7fc780ecb1dddb9`. The tested tree is `07ecef989e017747f4738076074f3ac07cef75e6`; the smoke report was produced before adding `[skip ci]` to the commit message, which left that tree unchanged. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`), and no production code changed.
+
+The local installed-server run passed its bounded acceptance: Rust-authorized Fabric callback changed End Glass `(100,200,0)` to Gold (state 2091), the process stopped at the forced region-write recovery cut, and after restart a Protocol 763 client read End Gold. World UUID was `a8958d95-d617-4ab6-b22f-e674762ac96c`; the fixture was removed. Gradle artifact build, Rust `jvm-callback` build, the focused existing Python suite (7/7), wrapper syntax/help and report-verifier checks passed. Actions were skipped with the standard commit marker; no hosted run is reported as passing. Exact commands, report, logs, hashes, and limits are in [the verification ledger](VERIFICATION.md#m3-focused-end-gold-restart-check-2026-11-17) and [evidence manifest](evidence/m3-end-gold-restart-check-2026-11-17.json).
+
+This proves one End callback recovery path only. It does not close M3 Exit or any M0–M12 phase. Next: rerun the small check on the final PR head after this ledger update, complete independent exact-head review, then merge only if review has no actionable finding. Keep ordinary Hybrid disabled.
+
+---
+
 <a id="m3-first-end-callback-wal-recovery-2026-11-16"></a>
 ## Latest status — M3 first End callback receipt WAL recovery verified — PR #400 — 2026-11-17
 
