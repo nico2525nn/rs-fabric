@@ -2875,6 +2875,7 @@ impl JavaCallbackRuntime {
         playerdata_after_vanilla_backup_crash: bool,
         durable_startup_recovery: bool,
     ) -> Result<Self, String> {
+        let persistent_server_rust_world_time_requested = persistent_server_rust_world_time;
         if persistent_server_rust_world_time
             && (!java_online_mode
                 || player_action_transaction_probe
@@ -3095,6 +3096,19 @@ impl JavaCallbackRuntime {
             server_directory,
             java_online_mode,
         )?;
+        let persistent_server_rust_world_time = persistent_server_rust_world_time_requested
+            && launch.rust_overworld_time_profile_admitted;
+        if persistent_server_rust_world_time_requested {
+            println!(
+                "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={} modpack_fingerprint_sha256={}",
+                if persistent_server_rust_world_time {
+                    "enabled"
+                } else {
+                    "java_fallback"
+                },
+                launch.modpack_fingerprint
+            );
+        }
         let dimension_travel_options = m3_player_dimension_travel_jvm_options(
             std::env::var(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)
                 .ok()

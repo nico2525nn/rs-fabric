@@ -22,6 +22,7 @@ import uuid
 
 FRONTEND_SHA256 = "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3"
 BRIDGE_SHA256 = "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
+RUST_TIME_PROFILE_SHA256 = "b501ff38441c5988610dccea6628afd25e61b30b1eeb5cb0ef4fbae7fb5ee04f"
 MAX_LEVEL_DAT_BYTES = 16 * 1024 * 1024
 
 
@@ -186,25 +187,55 @@ def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
         raise ValueError(f"persistent server exited with {exit_code}")
     if "All dimensions are saved" not in log_text:
         raise ValueError("persistent server did not complete the Java save path")
-    profile = re.search(r"RS_FABRIC_M3_HYBRID_PROFILE ([^\n]+)", log_text)
-    if profile is None or "rust-overworld-time=true" not in profile.group(1) or "java-other-domains=true" not in profile.group(1):
+    profile_rows = [
+        line for line in log_text.splitlines() if "RS_FABRIC_M3_HYBRID_PROFILE " in line
+    ]
+    profile = re.fullmatch(
+        r"RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world "
+        r"authority=single-per-domain rust-overworld-time=profile-gated "
+        r"java-other-domains=java-unless-admitted rust-transport=valence "
+        r"max_active_sessions=1 bind=127\.0\.0\.1:\d+",
+        profile_rows[0] if len(profile_rows) == 1 else "",
+    )
+    authority_rows = [
+        line
+        for line in log_text.splitlines()
+        if "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY " in line
+    ]
+    authority = re.fullmatch(
+        r"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time=(enabled|java_fallback) "
+        r"modpack_fingerprint_sha256=([0-9a-f]{64})",
+        authority_rows[0] if len(authority_rows) == 1 else "",
+    )
+    if (
+        profile is None
+        or authority is None
+        or authority.group(1) != "enabled"
+        or authority.group(2) != RUST_TIME_PROFILE_SHA256
+    ):
         raise ValueError("persistent server did not start the exact split-domain profile")
     tick = re.search(
         r"RS_FABRIC_M3_TICK_GATE_COMPLETE [^\n]*rust_grants=(\d+) java_acks=(\d+) failure=None",
         log_text,
     )
-    summary = re.search(
-        r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(\d+) domain_world_ticks=(\d+) "
-        r"domain_server_ticks=(\d+) all_other_domain_masks=java marker_block_writes=0",
-        log_text,
+    summary_rows = [
+        line
+        for line in log_text.splitlines()
+        if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
+    ]
+    summary = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(0|[1-9]\d*) "
+        r"domain_world_ticks=(0|[1-9]\d*) domain_server_ticks=(0|[1-9]\d*) "
+        r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=(.*)",
+        summary_rows[0] if len(summary_rows) == 1 else "",
     )
     owner_line = re.search(r"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=(\d+) assignments=([^\n]+)", log_text)
     if tick is None or summary is None or owner_line is None:
         raise ValueError("persistent server omitted tick, world-time, or final owner evidence")
     grants, acknowledgements = (int(value) for value in tick.groups())
-    rust_time_ticks, domain_world_ticks, domain_server_ticks = (int(value) for value in summary.groups())
-    if grants < 20 or grants != acknowledgements or grants != rust_time_ticks or grants != domain_server_ticks:
-        raise ValueError("Rust grants, Java ACKs, and exactly-once Overworld time ticks did not match")
+    rust_time_ticks, domain_world_ticks, domain_server_ticks = (
+        int(value) for value in summary.groups()[:3]
+    )
     dimensions = int(owner_line.group(1))
     owners = {}
     for assignment in owner_line.group(2).split("|"):
@@ -217,6 +248,32 @@ def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
     }
     if dimensions != len(expected) or owners != expected:
         raise ValueError(f"persistent world owner map differs from the one-domain policy: {owners}")
+    fallback_ticks: dict[str, int] = {}
+    encoded_fallback = summary.group(4)
+    if encoded_fallback:
+        for entry in encoded_fallback.split("|"):
+            fallback = re.fullmatch(r"([a-z0-9_.-]+:[a-z0-9_./-]+)=(0|[1-9]\d*)", entry)
+            if fallback is None or fallback.group(1) in fallback_ticks:
+                raise ValueError("persistent server emitted malformed Java time-fallback counts")
+            fallback_ticks[fallback.group(1)] = int(fallback.group(2))
+    expected_fallback_ticks = {
+        dimension: domain_server_ticks
+        for dimension in owners
+        if dimension != "minecraft:overworld"
+    }
+    if (
+        grants < 20
+        or grants != acknowledgements
+        or grants != rust_time_ticks
+        or grants != domain_server_ticks
+    ):
+        raise ValueError("Rust grants, Java ACKs, and exactly-once Overworld time ticks did not match")
+    if domain_world_ticks != domain_server_ticks * dimensions:
+        raise ValueError("Java world-domain tick count did not match every loaded dimension per server tick")
+    if fallback_ticks != expected_fallback_ticks:
+        raise ValueError(
+            f"Java time fallback counts differ from the Java-owned dimensions: {fallback_ticks}"
+        )
     return {
         "rustGrants": grants,
         "javaAcks": acknowledgements,
@@ -224,6 +281,8 @@ def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
         "javaWorldDomainTicks": domain_world_ticks,
         "javaServerTicks": domain_server_ticks,
         "owners": owners,
+        "javaTimeFallbackTicks": fallback_ticks,
+        "modpackFingerprintSha256": authority.group(2),
     }
 
 
@@ -348,6 +407,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "runtime-rust/src/m3_world_owner.rs",
             "scripts/m3-persistent-rust-time-smoke.py",
             "scripts/test_m3_persistent_rust_time_smoke.py",
+            "runtime-rust/src/execution_profile.rs",
+            "runtime-rust/src/execution_profile/fabric_install.rs",
         )
         if any(line[3:] in source_files for line in source_status.splitlines()):
             raise ValueError("real-server verification requires committed runtime and smoke sources")

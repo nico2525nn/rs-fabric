@@ -3712,7 +3712,7 @@ fn preflight_m3_player_session(
         let network = m3_hybrid_network_settings(&bind)?;
         ensure_m3_hybrid_network_bind_available(network.address)?;
         println!(
-            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=true java-other-domains=true rust-transport=valence max_active_sessions={max_active_sessions} bind={}",
+            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=profile-gated java-other-domains=java-unless-admitted rust-transport=valence max_active_sessions={max_active_sessions} bind={}",
             network.address
         );
         return Ok(Some(M3PlayerSessionConfig {

@@ -59,6 +59,9 @@ use crate::{
     TARGET_MINECRAFT_VERSION,
 };
 
+const PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256: &str =
+    "b501ff38441c5988610dccea6628afd25e61b30b1eeb5cb0ef4fbae7fb5ee04f";
+
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 enum ChildOutputStream {
@@ -369,6 +372,23 @@ struct ModpackFingerprint {
     digest: String,
 }
 
+fn is_pinned_m3_persistent_rust_time_profile(fingerprint: &ModpackFingerprint) -> bool {
+    let [fabric_api, rs_fabric_frontend] = fingerprint.files.as_slice() else {
+        return false;
+    };
+    fingerprint.minecraft_version == "1.20.1"
+        && fingerprint.fabric_loader_version == "0.19.5"
+        && fingerprint.fabric_api_version == "0.92.12+1.20.1"
+        && fabric_api.relative_path == "fabric-api-0.92.12+1.20.1.jar"
+        && fabric_api.byte_length == 2_137_232
+        && fabric_api.sha256 == "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+        && rs_fabric_frontend.relative_path == "rs-fabric-frontend-0.1.0.jar"
+        && rs_fabric_frontend.byte_length == 531_604
+        && rs_fabric_frontend.sha256
+            == "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3"
+        && fingerprint.digest == PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct FabricLaunchConfig {
@@ -453,6 +473,8 @@ pub(crate) struct M3EmbeddedFabricLaunch {
     pub(crate) java_online_mode: bool,
     pub(crate) expected_server_properties_sha256: String,
     pub(crate) authorized_server_properties_input: Vec<u8>,
+    pub(crate) rust_overworld_time_profile_admitted: bool,
+    pub(crate) modpack_fingerprint: String,
     pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
 }
 
@@ -833,6 +855,9 @@ fn inspect_m3_embedded_fabric_installation_linux(
                 .unwrap_or("fingerprint unavailable")
         )
     })?;
+    let modpack_fingerprint = fingerprint.digest.clone();
+    let rust_overworld_time_profile_admitted =
+        java_online_mode && is_pinned_m3_persistent_rust_time_profile(fingerprint);
     let observer_agent = &resolved.observer_agent_path;
     let observer_agent_sha256 = &resolved.observer_agent_sha256;
     let native_agent = resolved
@@ -873,6 +898,8 @@ fn inspect_m3_embedded_fabric_installation_linux(
         java_online_mode,
         expected_server_properties_sha256,
         authorized_server_properties_input: resolved.authorized_server_properties_input,
+        rust_overworld_time_profile_admitted,
+        modpack_fingerprint,
         lifetime: M3EmbeddedFabricLaunchLifetime {
             _artifact_snapshot: artifact_snapshot,
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
@@ -4048,13 +4075,15 @@ mod tests {
         authenticated_v2_readiness_manifest, classpath_content_sha256,
         clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        installed_fabric_classpath_with_pinned_bridge_first, java_major_version,
-        launch_agent_sha256, require_eula_acceptance, resolve_launch, select_and_launch,
-        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
-        validate_launch_config, verify_m3_player_session_server_properties_snapshot,
-        FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
+        installed_fabric_classpath_with_pinned_bridge_first,
+        is_pinned_m3_persistent_rust_time_profile, java_major_version, launch_agent_sha256,
+        require_eula_acceptance, resolve_launch, select_and_launch, select_startup_mode,
+        server_properties_snapshot, validate_generated_launch_config, validate_launch_config,
+        verify_m3_player_session_server_properties_snapshot, FabricLaunchConfig,
+        GeneratedLaunchAttestation, LaunchKind, ModFileFingerprint, ModpackFingerprint,
         ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
         FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256,
     };
     #[cfg(target_os = "linux")]
     use super::{
@@ -5697,6 +5726,49 @@ mod tests {
     fn empty_fingerprint() -> ModpackFingerprint {
         let directory = TestDirectory::new("execution-profile-test");
         fingerprint_modpack(directory.path(), "1.20.1", "0.19.5", "0.92.12+1.20.1").unwrap()
+    }
+
+    #[test]
+    fn persistent_rust_time_authority_requires_the_exact_reviewed_modpack_profile() {
+        let pinned = ModpackFingerprint {
+            minecraft_version: "1.20.1".into(),
+            fabric_loader_version: "0.19.5".into(),
+            fabric_api_version: "0.92.12+1.20.1".into(),
+            files: vec![
+                ModFileFingerprint {
+                    relative_path: "fabric-api-0.92.12+1.20.1.jar".into(),
+                    byte_length: 2_137_232,
+                    sha256: "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+                        .into(),
+                },
+                ModFileFingerprint {
+                    relative_path: "rs-fabric-frontend-0.1.0.jar".into(),
+                    byte_length: 531_604,
+                    sha256: "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3"
+                        .into(),
+                },
+            ],
+            digest: PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256.into(),
+        };
+        assert!(is_pinned_m3_persistent_rust_time_profile(&pinned));
+
+        let mut unreviewed_mod = pinned.clone();
+        unreviewed_mod.files.push(ModFileFingerprint {
+            relative_path: "unknown-mod.jar".into(),
+            byte_length: 1,
+            sha256: "0".repeat(64),
+        });
+        assert!(!is_pinned_m3_persistent_rust_time_profile(&unreviewed_mod));
+
+        let mut changed_artifact = pinned.clone();
+        changed_artifact.files[0].sha256 = "0".repeat(64);
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &changed_artifact
+        ));
+
+        let mut changed_version = pinned;
+        changed_version.fabric_api_version = "0.92.13+1.20.1".into();
+        assert!(!is_pinned_m3_persistent_rust_time_profile(&changed_version));
     }
 
     #[test]

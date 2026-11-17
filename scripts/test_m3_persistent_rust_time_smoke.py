@@ -28,7 +28,16 @@ def level_dat(time_value, day_time):
     return gzip.compress(bytes(data))
 
 
-def accepted_log(grants=40, acknowledgements=40, rust_time_ticks=40, owner_masks="4,2043|0,2047|0,2047"):
+def accepted_log(
+    grants=40,
+    acknowledgements=40,
+    rust_time_ticks=40,
+    owner_masks="4,2043|0,2047|0,2047",
+    world_ticks=120,
+    fallback_ticks="minecraft:the_end=40|minecraft:the_nether=40",
+    time_authority="enabled",
+    profile_sha256=smoke.RUST_TIME_PROFILE_SHA256,
+):
     assignments = "|".join(
         f"{dimension},{masks}"
         for dimension, masks in zip(
@@ -39,10 +48,13 @@ def accepted_log(grants=40, acknowledgements=40, rust_time_ticks=40, owner_masks
     return "\n".join(
         (
             "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain "
-            "rust-overworld-time=true java-other-domains=true rust-transport=valence",
+            "rust-overworld-time=profile-gated java-other-domains=java-unless-admitted "
+            "rust-transport=valence max_active_sessions=1 bind=127.0.0.1:40000",
+            f"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={time_authority} "
+            f"modpack_fingerprint_sha256={profile_sha256}",
             "All dimensions are saved",
             f"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants={grants} java_acks={acknowledgements} failure=None",
-            f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={rust_time_ticks} domain_world_ticks=120 domain_server_ticks=40 all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=",
+            f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={rust_time_ticks} domain_world_ticks={world_ticks} domain_server_ticks=40 all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks={fallback_ticks}",
             f"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 assignments={assignments}",
         )
     )
@@ -76,6 +88,33 @@ class PersistentRustTimeSmokeTests(unittest.TestCase):
             smoke.validate_run(accepted_log(40, 39, 40), 0)
         with self.assertRaisesRegex(ValueError, "did not match"):
             smoke.validate_run(accepted_log(40, 40, 39), 0)
+
+    def test_rejects_java_world_domain_tick_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "every loaded dimension"):
+            smoke.validate_run(accepted_log(world_ticks=119), 0)
+
+    def test_rejects_missing_or_mismatched_java_time_fallback_ticks(self):
+        with self.assertRaisesRegex(ValueError, "Java time fallback counts"):
+            smoke.validate_run(accepted_log(fallback_ticks=""), 0)
+        with self.assertRaisesRegex(ValueError, "Java time fallback counts"):
+            smoke.validate_run(
+                accepted_log(fallback_ticks="minecraft:the_end=39|minecraft:the_nether=40"),
+                0,
+            )
+
+    def test_rejects_duplicate_world_time_summaries(self):
+        log = accepted_log()
+        summary = next(
+            line for line in log.splitlines() if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
+        )
+        with self.assertRaisesRegex(ValueError, "tick, world-time, or final owner evidence"):
+            smoke.validate_run(log + "\n" + summary, 0)
+
+    def test_rejects_unadmitted_or_unpinned_rust_time_profile(self):
+        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
+            smoke.validate_run(accepted_log(time_authority="java_fallback"), 0)
+        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
+            smoke.validate_run(accepted_log(profile_sha256="0" * 64), 0)
 
     def test_rejects_java_owned_overworld_time(self):
         with self.assertRaisesRegex(ValueError, "owner map differs"):
