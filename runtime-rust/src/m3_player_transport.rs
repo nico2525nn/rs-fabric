@@ -3904,13 +3904,13 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 #[cfg(test)]
 mod tests {
     use super::{
-        confirm_action_abort_consumed, confirm_player_action_durable_world_receipt,
-        confirm_player_action_world_snapshot, decode_nonnegative_varint, defer_inbound_packet,
-        encode_frame, encode_varint, enqueue_inbound_frame,
-        ensure_backpressured_start_tracker_available, is_serverbound_play_keepalive,
-        live_packet_replay_timing, mark_action_abort_dispatched, observe_deferred_action,
-        observe_deferred_action_at, parse_max_active_sessions, parse_queue_drain_pause,
-        parse_required_sessions, player_session_tick_counts_match,
+        close_persistent_sessions_after_java_stop, confirm_action_abort_consumed,
+        confirm_player_action_durable_world_receipt, confirm_player_action_world_snapshot,
+        decode_nonnegative_varint, defer_inbound_packet, encode_frame, encode_varint,
+        enqueue_inbound_frame, ensure_backpressured_start_tracker_available,
+        is_serverbound_play_keepalive, live_packet_replay_timing, mark_action_abort_dispatched,
+        observe_deferred_action, observe_deferred_action_at, parse_max_active_sessions,
+        parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, promote_deferred_inbound,
         promote_deferred_inbound_at, protocol_763_block_update_trace,
         release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
@@ -3921,10 +3921,12 @@ mod tests {
         PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
         MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
+    use crate::java_bridge::JavaCallbackRuntime;
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
     };
     use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
+    use bevy_app::App;
     use bevy_ecs::prelude::Entity;
     use std::{
         cell::RefCell,
@@ -4029,6 +4031,145 @@ mod tests {
             direction: Direction::Up,
             sequence: VarInt(sequence),
         }
+    }
+
+    fn opened_java_session(generation: u64) -> ActiveSession {
+        ActiveSession {
+            generation,
+            client_entity: Entity::PLACEHOLDER,
+            profile: AuthenticatedProfile {
+                uuid: Uuid::from_u128(generation as u128),
+                username: format!("Player{generation}"),
+                properties: Vec::new(),
+                remote_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            },
+            java_opened: true,
+            rust_disconnected: false,
+            inbound_to_java: VecDeque::new(),
+            outbound_to_rust: VecDeque::new(),
+            inbound_bytes: 0,
+            outbound_pending_bytes: 0,
+            inbound_packet_count: 0,
+            outbound_packet_count: 0,
+            outbound_bytes: 0,
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the freshly built production bridge jar and JDK 17"]
+    fn terminal_java_bridge_close_keeps_world_gate_then_rust_stop_drain_retires_sessions() {
+        let bridge_jar = std::env::var_os("RS_FABRIC_TEST_BRIDGE_JAR")
+            .map(std::path::PathBuf::from)
+            .expect("RS_FABRIC_TEST_BRIDGE_JAR must name the exact freshly built bridge jar");
+        let runtime = JavaCallbackRuntime::start_m3_session_bridge_for_test(&bridge_jar).unwrap();
+        let owner_generation = 1_u64;
+        let sibling_generation = 2_u64;
+        let world_sequence = 77_u64;
+        let owner_uuid = Uuid::from_u128(u128::from(owner_generation));
+        let sibling_uuid = Uuid::from_u128(u128::from(sibling_generation));
+
+        assert!(runtime
+            .m3_open_player_session(
+                owner_generation,
+                &owner_uuid.to_string(),
+                "Owner",
+                "[]",
+                "127.0.0.1",
+            )
+            .unwrap());
+        assert!(runtime
+            .m3_open_player_session(
+                sibling_generation,
+                &sibling_uuid.to_string(),
+                "Sibling",
+                "[]",
+                "127.0.0.1",
+            )
+            .unwrap());
+        assert!(runtime
+            .test_begin_m3_player_action_durability_gate(owner_generation, world_sequence)
+            .unwrap());
+        assert!(runtime
+            .test_publish_m3_player_packet(sibling_generation, &[2, 1, 2])
+            .unwrap());
+
+        // Mirror M3PlayerSessionBridge.close's ordered close request and terminal selector.
+        assert!(runtime.m3_close_player_session(owner_generation).unwrap());
+        assert!(runtime
+            .test_finish_m3_player_session_after_server_stop(owner_generation, 0)
+            .unwrap());
+        assert_eq!(
+            runtime.test_m3_player_session_generation().unwrap(),
+            sibling_generation,
+            "terminal close must retire only its Java generation"
+        );
+        assert!(
+            runtime
+                .m3_poll_player_packet(sibling_generation)
+                .unwrap()
+                .is_none(),
+            "the sibling remains behind the unresolved world durability gate"
+        );
+        assert!(!runtime
+            .test_release_m3_player_action_durability_gate(owner_generation, world_sequence + 1)
+            .unwrap());
+
+        // SERVER_STOPPED terminally closes every generation, not just the gate owner.
+        assert!(runtime.m3_close_player_session(sibling_generation).unwrap());
+        assert!(runtime
+            .test_finish_m3_player_session_after_server_stop(sibling_generation, 0)
+            .unwrap());
+        assert_eq!(runtime.test_m3_player_session_generation().unwrap(), 0);
+        assert!(runtime
+            .m3_poll_player_packet(sibling_generation)
+            .unwrap()
+            .is_none());
+        assert!(!runtime
+            .test_release_m3_player_action_durability_gate(owner_generation, world_sequence + 1)
+            .unwrap());
+
+        let mut transport = M3PlayerTransportState::new(None, 2, false, None, false, false);
+        transport
+            .active
+            .insert(owner_generation, opened_java_session(owner_generation));
+        transport
+            .active
+            .insert(sibling_generation, opened_java_session(sibling_generation));
+        let mut app = App::new();
+        app.insert_resource(transport);
+
+        close_persistent_sessions_after_java_stop(&mut app, &runtime).unwrap();
+
+        let state = app.world().resource::<M3PlayerTransportState>();
+        assert!(
+            state.active.is_empty(),
+            "Rust stop-drain must leave no active session handles"
+        );
+        assert_eq!(state.completed_session_count, 2);
+        assert_eq!(state.outbound_pending_bytes, 0);
+        assert_eq!(state.inbound_bytes, 0);
+        assert_eq!(
+            runtime
+                .m3_player_session_closed_player_count(owner_generation)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            runtime
+                .m3_player_session_closed_player_count(sibling_generation)
+                .unwrap(),
+            None
+        );
+        assert!(
+            runtime
+                .test_release_m3_player_action_durability_gate(owner_generation, world_sequence)
+                .unwrap(),
+            "only the exact world receipt may release the retained gate"
+        );
+        println!(
+            "RS_FABRIC_M3_TERMINAL_STOP_DRAIN_JNI_TEST_PASS owner_generation={owner_generation} sibling_generation={sibling_generation} rust_completed_sessions={} exact_receipt_required=true",
+            state.completed_session_count
+        );
     }
 
     #[test]
