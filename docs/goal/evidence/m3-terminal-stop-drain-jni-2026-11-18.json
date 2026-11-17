@@ -41,6 +41,7 @@
   },
   "cleanup": {
     "cargoTargetRemoved": true,
+    "cargoCleanRemoved": "3668 files / 3.2 GiB",
     "gradleBuildRemoved": true,
     "gradleProjectCacheRemoved": true,
     "gradleLogsRemoved": true,
@@ -53,17 +54,44 @@
   "otherAcceptance": {
     "realServerEndGoldAfterSameWorldRestart": "Passed separately at product source 05c2ea0e24ba30d4338c7dabce51cb10b15335c8; Protocol 763 read Gold state 2091 at End (100,200,0) after restart.",
     "minecraftServerLaunchedForThisStopDrainCheck": false,
-    "hostedActionsDispatched": false,
+    "hostedActions": {
+      "workflowRuns": [
+        {
+          "id": 44140188848,
+          "head": "eb656ffce4bec64e40517e654e8da21f92b71fb8",
+          "conclusion": "cancelled"
+        },
+        {
+          "id": 44140747930,
+          "head": "666fac70b26417e431efb77006e2edea9c8c25ff",
+          "conclusion": "cancelled"
+        }
+      ],
+      "usedAsVerification": false,
+      "readyForReviewTriggeredAdditionalRuns": false
+    },
     "guiOrAudioLaunched": false
   },
   "pullRequest": {
     "number": 419,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/419",
-    "state": "open",
-    "draft": true,
+    "state": "merged",
+    "draft": false,
     "testedCodeHead": "666fac70b26417e431efb77006e2edea9c8c25ff",
-    "mergeAllowed": false,
-    "review": "independent strict review pending on final pushed PR head"
+    "finalReviewedHead": "6975b679ea0739f12615f9636268828f5920d995",
+    "finalReviewedTree": "0aac015ccc7827bc6fbb8cedb3015e9527030d37",
+    "mergeCommit": "91ee228d49de56a3c6472df924ffe47afbb93daa",
+    "mergeTree": "0aac015ccc7827bc6fbb8cedb3015e9527030d37",
+    "mergedAtUtc": "2026-11-17T18:02:25Z",
+    "mergeAllowed": true,
+    "independentReview": {
+      "scoreOutOf10": 8,
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0,
+      "recommendation": "no actionable findings; PR marked ready and squash-merged"
+    }
   },
   "limits": {
     "fullMinecraftServerStoppedEvent": "Not exercised; the production callback method is directly unit-tested with a synthetic server argument.",
