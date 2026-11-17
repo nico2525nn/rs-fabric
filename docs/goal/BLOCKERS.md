@@ -1,3 +1,13 @@
+## Latest B-M3 blocker — restart-reconciliation live run awaits exact pinned artifacts — 2026-11-18
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. A new narrow runner and seven focused tests now cover the intended sequence: participant-file force failure, terminal `SERVER_STOPPED` retirement, same-world restart, exact participant receipt promotion, and Protocol 763 Air readback. The runner has not passed against a live server, so this boundary remains open and its code must not be treated as M3 acceptance.
+
+The configured artifact directory lacks the required frontend JAR (`39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10`). Its available template frontend is `f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4`; the available bridge is `6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00`, while the harness pin is `65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e`. The exact frontend pin was not found in the searched internal cache roots. No server process was launched. After two preflight stalls, work switched to the narrow local tests and retained-log validation; do not repeat setup or substitute mismatched artifacts.
+
+Resume this case only with the exact pinned artifact set. Until then, the runner is a locally tested harness, not evidence of the combined restart behavior. End Gold remains separately proven by PR #401 and was not repeated. See [the verification record](VERIFICATION.md#m3-terminal-restart-reconciliation-preflight-2026-11-18) and [the structured preflight record](evidence/m3-terminal-restart-reconciliation-preflight-2026-11-18.json).
+
+---
+
 ## Latest B-M3 blocker — terminal participant-failure stop-drain PR #421 merged — 2026-11-18
 
 Private [PR #421](https://github.com/nico2525nn/rs-fabric/pull/421) merged as `af6e4b2c320b645d275c24316b2acbccf93cac2a`. Final exact-head review of `9a1659ee5e0d122763d35763f135307f686dc430` / tree `584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a` scored **9/10** with zero actionable P0–P3 findings; merge tree is identical. The headless live failure path verified participant-file force failure, no false durable receipt or packet-gate release, Fabric `SERVER_STOPPED` Java-reference release, Rust session retirement, clean exit, and 330/330 tick grants/ACKs. Its focused Python validator passes 10/10 with START/STOP identity mismatch negatives.

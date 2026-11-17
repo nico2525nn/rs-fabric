@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "recorded_date": "2026-11-18",
+  "goal_status": "active",
+  "m3_status": "critical_open",
+  "branch": "goal/m3-terminal-restart-reconciliation",
+  "implementation_commit": "0f441c244cdaba2d84722a4378d663b9a38d2a9d",
+  "implementation_tree": "f33cba1a44bc0f668235a71c105512865af4dadd",
+  "files": {
+    "runner": {
+      "path": "scripts/m3-terminal-restart-reconciliation-smoke.py",
+      "git_blob": "0398b4f2660ba6801c93a5a1189965d2bdd90c66"
+    },
+    "focused_tests": {
+      "path": "scripts/test_m3_terminal_restart_reconciliation_smoke.py",
+      "git_blob": "1da4d5921d4b02af32884fe812e6b1f114286aa7"
+    }
+  },
+  "plan_identity": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "method": {
+    "new_standalone_runner": true,
+    "existing_smoke_modified": false,
+    "acceptance_scope": "participant-file force failure; terminal SERVER_STOPPED stop-drain; same-world WAL receipt promotion; Protocol 763 Air readback",
+    "preflight_stalls_before_pivot": 2,
+    "live_server_started": false,
+    "minecraft_restart_performed": false,
+    "end_gold_repeated": false,
+    "end_gold_existing_evidence": "PR #401",
+    "pivot": "7 focused local tests plus offline validation of retained PR #421 stop-drain log; no Gradle rebuild or repeated server setup"
+  },
+  "artifact_preflight": {
+    "server_jar_sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "required_frontend_sha256": "39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10",
+    "available_template_frontend_sha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
+    "matching_frontend_found_in_searched_cache_roots": false,
+    "frontend_pin_search_roots": [
+      "/home/nico/dev/rs-fabric-cache",
+      "/home/nico/.cache/rs-fabric-goal-m3"
+    ],
+    "required_bridge_sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "available_bridge_sha256": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00",
+    "observer_agent_sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "world_authority_agent_sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "mismatch_policy": "do not substitute artifacts with a different pin"
+  },
+  "local_verification": {
+    "focused_python_tests": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_terminal_restart_reconciliation_smoke.py -v",
+      "passed": 7,
+      "failed": 0
+    },
+    "rust_runtime_build": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+      "passed": true,
+      "build_commit": "4dd4e67eadcfd6d5338e351fa02956e38d312ef0",
+      "rust_product_source_changed_after_build": false,
+      "runtime_sha256": "cb3d46aa6e8a01451ebf2092c6f421d682a14b050a527db21bc2c3e9e7c6ad43"
+    },
+    "syntax_cli_and_diff_checks": {
+      "ast_parse": "passed",
+      "runner_help": "passed",
+      "git_diff_check": "passed"
+    },
+    "retained_log_revalidation": {
+      "log": "docs/goal/evidence/m3-terminal-stop-drain-2026-11-18/runtime.log",
+      "sha256": "f73f0af2429583599b4ce67bbafa36ef597c092bc86b1975ea5f40c4360c2aae",
+      "strict_stop_drain_validator": "passed",
+      "runtime_exit_code": 0,
+      "scope_limit": "validates the prior terminal stop-drain run only; does not prove same-world restart reconciliation"
+    },
+    "hosted_actions_dispatched": false
+  },
+  "cleanup": {
+    "cargo_clean_removed_files": 3169,
+    "cargo_clean_removed_size": "2.5 GiB",
+    "task_target_absent": true,
+    "available_disk_after_cleanup_gib": 94,
+    "large_tmp_output": false,
+    "external_disk_used": false,
+    "gui_prism_audio_used": false
+  },
+  "not_proven": [
+    "the combined live participant-failure terminal stop and same-world restart reconciliation sequence",
+    "End Gold by this run; see separate PR #401 evidence",
+    "M3 Exit and all M0-M12 acceptance"
+  ]
+}

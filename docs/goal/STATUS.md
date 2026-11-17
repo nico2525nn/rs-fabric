@@ -1,3 +1,13 @@
+## Latest status — M3 restart-reconciliation approach narrowed; live case remains unproven — 2026-11-18
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Dedicated branch `goal/m3-terminal-restart-reconciliation` adds a new, focused runner and seven focused tests without extending either existing M3 smoke. The runner connects the already-verified terminal participant-failure stop-drain path to exact same-world WAL promotion and Protocol 763 Air readback. It reuses the existing strict validators and makes no product or architecture change.
+
+Local gates passed: Rust runtime build, Python **7/7**, syntax/CLI checks, `git diff --check`, and offline replay of the retained PR #421 runtime log through its strict stop-drain validator. The live combined run was **not started**. Two bounded preflight stalls exposed missing exact artifact inputs: the configured artifact directory has no pinned frontend JAR, while the available server-template frontend and artifact-directory bridge have different SHA-256 values from the required pins. A search of the existing internal cache roots found no matching frontend copy. Following the two-stall rule, the process pivoted to the small offline evidence path; no Gradle rebuild or repeated server setup was attempted.
+
+No M3 restart-reconciliation acceptance is claimed. The exact build/test results, observed artifact hashes, and cleanup are in [the preflight record](evidence/m3-terminal-restart-reconciliation-preflight-2026-11-18.json) and [the verification entry](VERIFICATION.md#m3-terminal-restart-reconciliation-preflight-2026-11-18). Cargo cleanup removed 2.5 GiB of task output and left 94 GiB free. `PLAN.md` and the master-plan mirror remain unchanged. End Gold after restart remains covered by PR #401 and was not repeated.
+
+---
+
 <a id="m3-terminal-stop-drain-merge-2026-11-18"></a>
 ## Latest status — M3 terminal participant-failure stop-drain PR #421 merged; M3 remains open — 2026-11-18
 

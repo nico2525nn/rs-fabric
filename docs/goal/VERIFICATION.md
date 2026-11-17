@@ -9845,3 +9845,23 @@ Private [PR #421](https://github.com/nico2525nn/rs-fabric/pull/421) was squash-m
 After the tested run, the task's 4.3 GiB Cargo target, 16 MiB frontend build, 58 MiB Gradle project cache, 116 KiB Python bytecode, 4.6 MiB task cache, and feature worktree/local branch were cleaned. Free disk returned to 94 GiB. The root dirty main and unrelated existing worktrees were preserved. See [the merge cleanup record](evidence/m3-terminal-stop-drain-merge-2026-11-18.json).
 
 This proves only this injected terminal stop path. It does not establish restart reconciliation for this pending action, End Gold persistence through this run (the separate PR #401 evidence remains the record and was not repeated), power-loss recovery, every dead-handle path, M3 Exit, the sole production World Authority, Rust physical world writes, broad Fabric/Mixin/Create compatibility, long-duration stability, performance, release, or M4–M12. The next M3 work should test the distinct same-world restart reconciliation boundary using the journal's defined recovery state. Do not mark M3 or the Goal complete.
+
+<a id="m3-terminal-restart-reconciliation-preflight-2026-11-18"></a>
+
+## M3 terminal participant-failure restart-reconciliation preflight — 2026-11-18
+
+### Method and scope
+
+The dedicated branch `goal/m3-terminal-restart-reconciliation` adds [`m3-terminal-restart-reconciliation-smoke.py`](../../scripts/m3-terminal-restart-reconciliation-smoke.py) and seven focused tests. The runner is separate from existing M3 smokes and composes their strict validators for one participant-file force failure, terminal server stop, same-world recovery, receipt promotion, and Protocol 763 Air readback. No `PLAN.md`, Java, Rust product, or architecture change was made. End Gold-after-restart remains the separate PR #401 evidence and was not rerun.
+
+### Local checks and bounded preparation pivot
+
+At code commit `0f441c244cdaba2d84722a4378d663b9a38d2a9d`, Python focused tests passed **7/7**. AST parsing, runner `--help`, and `git diff --check` passed. `cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime` passed on the same Rust product source; the runtime binary SHA-256 was `cb3d46aa6e8a01451ebf2092c6f421d682a14b050a527db21bc2c3e9e7c6ad43`. After the script-only commit amendment, Rust source files remained unchanged. The retained PR #421 runtime log (SHA-256 `f73f0af2429583599b4ce67bbafa36ef597c092bc86b1975ea5f40c4360c2aae`) passed the existing strict stop-drain validator again. This is offline revalidation of the already-merged stop-drain case, not a restart run.
+
+The live run was not started. The configured runtime-artifact directory lacked the pinned frontend JAR (`39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10`); the frontend in the available server template hashed to `f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4`. The available bridge hashed to `6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00`, differing from the required `65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e`. A bounded search across the existing internal cache roots found no frontend JAR matching its required pin. After these two preflight stalls, the setup was stopped and the smaller local test/offline-validation path was used. No Gradle build, mismatched-artifact substitution, Fabric launch, Minecraft restart, hosted Actions, GUI, Prism, or audio was used.
+
+The task Cargo target was removed with `cargo clean`: 3,169 files / 2.5 GiB removed, target absent, 94 GiB free. No large output was written to `/tmp` or external storage. `PLAN.md` and `docs/goal/MASTER_PLAN.md` hashes remain `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. Structured details are in [the preflight result](evidence/m3-terminal-restart-reconciliation-preflight-2026-11-18.json).
+
+### Acceptance limit
+
+The combined stop-drain plus same-world restart reconciliation path remains **unproven**. The result must not be marked passed or used to close M3. The next attempt requires the exact pinned frontend and bridge artifacts; reuse the new runner once they are available. The M0–M12 Goal remains active.
