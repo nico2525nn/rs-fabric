@@ -1,3 +1,20 @@
+<a id="m3-end-callback-client-observation-2026-11-17"></a>
+## Latest status — live End callback and Rust receipt observed by a Protocol 763 client — 2026-11-17
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. On dedicated branch `goal/m3-end-callback-client-observation`, final corrected source commit `8dc80be5f630afef28ee173d34abc799166f8171` / tree `976281973550518da9e3a15024710cc97ab4fd36` adds a new, narrow `scripts/m3-end-callback-client-observation-smoke.py` and eight focused tests. It does not modify Java/Rust product code or extend the older large smoke. `PLAN.md` and `PLAN2.md` remain unchanged; their hashes and the exact run evidence are in the [manifest](evidence/m3-end-callback-client-observation-2026-11-17.json).
+
+The final exact-source local build passed (20 Gradle tasks and the Rust `jvm-callback` runtime build), the focused Python suite passed **8/8** with the task-cache verification directory absent, and Python syntax plus `git diff --check` passed. Headless run `731fe4b5da904689a37fe42e11589482` on Fabric 1.20.1 / Protocol 763 traversed Overworld → Nether → End and observed the real End `PlayerBlockBreakEvents.AFTER` callback authorize Glass → Gold at `(100,200,0)`, accept the matching Rust snapshot and durable receipt, then deliver Gold state 2091 to the connected client. Client and server exited 0. The exact logs and observer report are hash-indexed in the manifest.
+
+The first live attempt stopped before client login because the runner passed a 180-second timeout to a client probe capped at 120 seconds. The runner clamps that value and tests the boundary. Subsequent exact-source live runs passed after the two independent review rounds exposed cleanup/test-isolation issues; the latest is tied to source `8dc80be`. These focused reruns corrected the runner only and did not repeat the End restart check. The method remains: select one unproven Plan2 clause, preflight helper limits, use the smallest headless fixture, run local gates for that slice, and retain one source-bound result. Do not escalate to GUI/Prism. These runs did **not** restart or inject a crash; PR #401 separately proves End Gold survives restart.
+
+Two independent exact-head reviews each scored 7/10 and blocked merge. Review 1 found a P2 partial-fixture leak and a P3 unindexed observer report; both were fixed, tested, and source-bound rerun. Review 2 found a P2 focused-test dependence on the task cache and a P3 empty/marker-only fixture cleanup edge; the suite now passes with that cache directory absent, and cleanup covers empty, partial-marker, invalid-marker, and post-marker copy failures while preserving pre-existing paths. The latest exact-source server run passed. All three successful observer reports, paths, hashes, and zero-byte lock metadata are indexed on the internal NVMe filesystem. PR #409 remains unmerged; final exact-head independent review is pending.
+
+After the final run, the task Cargo target (3,168 files / 2.6 GiB), 7.9 MiB Gradle build output, TMP, and Python cache were cleaned. The task evidence is 2.8 MiB; three required observer reports are 4.1 MiB in the standard observer cache. Internal free space returned from 93 GiB to 95 GiB. No `/tmp` or external disk was used.
+
+Private [PR #409](https://github.com/nico2525nn/rs-fabric/pull/409) is open as Draft. Require independent zero-finding review of its exact corrected head before merge. Then select the next still-open M3 Exit clause from `PLAN2.md`; do not call this M3 Exit or combine separate runs into a stronger claim. Full M3 and M0–M12 acceptance remain open.
+
+---
+
 <a id="m3-persistent-rust-player-action-2026-11-17"></a>
 ## Latest status — persistent Rust time and one durable player action merged; M3 remains open — 2026-11-17
 
