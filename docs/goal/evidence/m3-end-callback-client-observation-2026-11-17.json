@@ -14,17 +14,17 @@
     "baseBranch": "origin/main",
     "baseRevision": "a91346c5753592ea1032d337274100f8938a2e8a",
     "branch": "goal/m3-end-callback-client-observation",
-    "revision": "b0a78c4622df6fa592f895f6f969967c228ff3ea",
-    "tree": "4e944ce7c6e46b553f94c57521f085126f0fdd15",
+    "revision": "8dc80be5f630afef28ee173d34abc799166f8171",
+    "tree": "976281973550518da9e3a15024710cc97ab4fd36",
     "workingTreeCleanAtRun": true,
     "files": [
       {
         "path": "scripts/m3-end-callback-client-observation-smoke.py",
-        "sha256": "21a5096e82a30bb40bae74e6404e300559322bbd1cc0e30d872874bc0035a611"
+        "sha256": "14061350cdfa7181c045460ea238cf4d2268c553682544e73682a1a092c247c6"
       },
       {
         "path": "scripts/test_m3_end_callback_client_observation_smoke.py",
-        "sha256": "84d120f0eccf2eebfbf98082db5ef2ddcf04d8a971fd01abff03bb092b79523b"
+        "sha256": "aa711b1fc49221da543fd6debe72e227b90077ebe8b96bcd4bb121fde28ff3a9"
       }
     ]
   },
@@ -35,18 +35,42 @@
     "headRevisionAtCreation": "c85e57e33a9f2d62ef7d1e7939f475875ed6239a",
     "baseBranch": "main",
     "githubActionsDispatched": false,
-    "lastIndependentlyReviewedHead": "7e0a6d46ee0a08775ac1acffb70d11a9ffa2c9f3",
+    "lastIndependentlyReviewedHead": "de40b71930550b2c4e036189654980f242e1d095",
     "lastIndependentReviewScore": 7,
     "lastIndependentReviewFindings": [
       {
         "priority": "P2",
-        "issue": "Partial fixture copy was outside cleanup protection",
-        "resolution": "fixed in source b0a78c4622df6fa592f895f6f969967c228ff3ea; regression and exact-source live rerun passed"
+        "issue": "Focused suite required the task-cache verification directory to exist",
+        "resolution": "test temp fixtures now use the existing scripts directory; suite passed with task-cache verification directory absent"
       },
       {
         "priority": "P3",
-        "issue": "Post-Mixin observer report path/hash/size omitted",
-        "resolution": "both successful-run reports and lock-file metadata are now indexed below"
+        "issue": "Empty/partial marker-only fixture could remain after marker write failure",
+        "resolution": "cleanup now removes only an initially absent run path that is empty or contains only its partial marker; fault-injection cases cover empty, partial ASCII marker, invalid UTF-8 marker, post-marker copy failure, and existing-path preservation"
+      }
+    ],
+    "reviewHistory": [
+      {
+        "head": "7e0a6d46ee0a08775ac1acffb70d11a9ffa2c9f3",
+        "tree": "7ffac35bdf8027663a8c2a0ad7a0eaec1e6c3eee",
+        "score": 7,
+        "p0p1Findings": 0,
+        "findings": [
+          "P2: partial fixture copy was outside cleanup protection",
+          "P3: runtime observer report omitted from manifest"
+        ],
+        "resolvedAtSource": "b0a78c4622df6fa592f895f6f969967c228ff3ea"
+      },
+      {
+        "head": "de40b71930550b2c4e036189654980f242e1d095",
+        "tree": "43f0ed8792465d96f46a3892163afa00f2693e02",
+        "score": 7,
+        "p0p1Findings": 0,
+        "findings": [
+          "P2: focused test depended on task-cache verification directory",
+          "P3: empty or partial marker-only directory could remain"
+        ],
+        "resolvedAtSource": "8dc80be5f630afef28ee173d34abc799166f8171"
       }
     ]
   },
@@ -61,7 +85,7 @@
       ],
       "actionableTasks": 20,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/gradle.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/gradle.log",
         "sha256": "7c16789c3dbefb994e444d9344e4da48141cfa27330c11d18054ee3f1fd73a82",
         "bytes": 1721
       }
@@ -71,19 +95,20 @@
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
       "runtimeSha256": "d2e6cdae0807bcf7fb5221bedbb6a308563b5b85a67c4bc0963b8ef2ebd03c34",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/cargo.log",
-        "sha256": "129c3bef79f90dc6d906c9f0500219f43db42c9759963e15d93d3216844e97fb",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/cargo.log",
+        "sha256": "f3ba80dc8e89358399458b1ee195339ab30b9b32f6df43fc913d7d5c7178dceb",
         "bytes": 10896
       }
     },
     "focusedPython": {
       "result": "passed",
-      "tests": 7,
+      "tests": 8,
       "command": "python3 scripts/test_m3_end_callback_client_observation_smoke.py",
+      "taskCacheVerificationDirectoryPresentDuringTest": false,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/verification/python-review-fix.log",
-        "sha256": "74c03fc16fde9a2dfeff03db0ec8f472a5a8dfed04e9e982a912b4b7f64faee3",
-        "bytes": 105
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/python-no-cache-review-fix.log",
+        "sha256": "133449d6f429f0588126e0403937f271f33f90517460d5c4b39d69c2eeda0f25",
+        "bytes": 106
       }
     },
     "pyCompile": "passed",
@@ -98,25 +123,34 @@
       }
     },
     "liveRunConsole": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/verification/live-run-review-fix-console.log",
-      "sha256": "e73c9c6f43074804c692d65c77f18d2d10ae7fbbe715976c44e3523e14ab7976",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/live-run-final-console.log",
+      "sha256": "1b06f95507782dd9932d6d346ee1c29bb2e01d85304cf794300b314b355b0e78",
       "bytes": 1958
+    },
+    "supersededReviewFixPython": {
+      "sourceRevision": "b0a78c4622df6fa592f895f6f969967c228ff3ea",
+      "tests": 7,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/verification/python-review-fix.log",
+        "sha256": "74c03fc16fde9a2dfeff03db0ec8f472a5a8dfed04e9e982a912b4b7f64faee3",
+        "bytes": 105
+      }
     }
   },
   "minecraftRun": {
-    "runId": "3907fa8bdfcb427f8f682c3468a742dd",
+    "runId": "731fe4b5da904689a37fe42e11589482",
     "result": "passed",
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
     "fabricApi": "0.92.12+1.20.1",
     "protocol": 763,
-    "worldId": "692c5b74-ca1c-40aa-9795-ad3d5ab1a31f",
-    "epoch": "25606eab-6650-4b11-abd9-e8c6f3e0172f",
-    "rustSequence": 247,
+    "worldId": "18ca49c4-e670-49a7-8813-d2d6f8e25a19",
+    "epoch": "5fcde5b0-f482-41f3-a742-7b536f431d65",
+    "rustSequence": 293,
     "generation": 1,
     "playerUuid": "69d1bbb9-1f3d-3af7-bc07-468d513863c6",
     "operationSequence": 1,
-    "actionIdempotencyKey": "c37dd3a6-988e-49da-91eb-1c951c992601",
+    "actionIdempotencyKey": "b8d27e2f-d63d-4d4c-844c-985ebf6dc561",
     "dimension": "minecraft:the_end",
     "position": [
       100,
@@ -138,49 +172,49 @@
     "serverExitCode": 0,
     "forcedCrashInjected": false,
     "sameProcessRestarted": false,
-    "sourceRevision": "b0a78c4622df6fa592f895f6f969967c228ff3ea",
-    "sourceTree": "4e944ce7c6e46b553f94c57521f085126f0fdd15",
+    "sourceRevision": "8dc80be5f630afef28ee173d34abc799166f8171",
+    "sourceTree": "976281973550518da9e3a15024710cc97ab4fd36",
     "workingTreeClean": true,
     "report": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/result.json",
-      "sha256": "f81cf3fdfcc83d355292519665717a484804acc0620a27238338aa9e2632bfd5",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/result.json",
+      "sha256": "8e182de92de5b66e74d0d59dcabfdcfcac16788b3d42a49afe084c822ff30f89",
       "bytes": 1794
     },
     "artifacts": {
       "frontendJarSha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
       "runtimeSha256": "d2e6cdae0807bcf7fb5221bedbb6a308563b5b85a67c4bc0963b8ef2ebd03c34",
       "serverLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/server.log",
-        "sha256": "3edb4fae7cb2c8455f2b35f8871e523825249e54e2c0d14c36e9817f3e5ebf88",
-        "bytes": 844965
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/server.log",
+        "sha256": "9940744fffb49f0298e368d0eec83e1313d946f48e00598b676328f43f5d1576",
+        "bytes": 880663
       },
       "clientLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/client.log",
-        "sha256": "06d01c787ff3f4aef1ad1d44020a3b1afe0946743c3db743160dedd0ae09ab8b",
-        "bytes": 1204
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/client.log",
+        "sha256": "dafbc891599020a2a05f11d91091eb9e06f5a286b9de5f822c9328ad348061e0",
+        "bytes": 1205
       },
       "clientReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/client.json",
-        "sha256": "62220e6ec2b4e66307f8d74ea0348c62f3e79464803bdb4fb3cb3856a43e007f",
-        "bytes": 34586
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/client.json",
+        "sha256": "7b763741aade458ed077502abbed3ebd2549d6941eb91e366fd5fcb9e9a0b136",
+        "bytes": 32433
       },
       "gradleLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/gradle.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/gradle.log",
         "sha256": "7c16789c3dbefb994e444d9344e4da48141cfa27330c11d18054ee3f1fd73a82",
         "bytes": 1721
       },
       "cargoLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/cargo.log",
-        "sha256": "129c3bef79f90dc6d906c9f0500219f43db42c9759963e15d93d3216844e97fb",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/731fe4b5da904689a37fe42e11589482/cargo.log",
+        "sha256": "f3ba80dc8e89358399458b1ee195339ab30b9b32f6df43fc913d7d5c7178dceb",
         "bytes": 10896
       },
       "observerReport": {
-        "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-04a15a15db7619b57249539eae95e55822aa823c1e5880e1433f1d3254ba83f0-0a49c775-5e8e-437f-a040-8b0e57f033d7.json",
-        "sha256": "839bd8c816fc1a8a01fb02cd3cd37859c2e6164ba38e3e2af0c44daaab03012a",
-        "bytes": 1408474
+        "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-6e1f67ce28230c1bd41923b0256dfe729715b8d4a491707b8e84cf720e42032d-4e686599-3ef8-4b96-aaa4-769fbad15225.json",
+        "sha256": "8a929394a6e10cf306c31b78f971cda296959067e79be5f6235e7edf626db17a",
+        "bytes": 1440870
       },
       "observerReportLock": {
-        "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-04a15a15db7619b57249539eae95e55822aa823c1e5880e1433f1d3254ba83f0-0a49c775-5e8e-437f-a040-8b0e57f033d7.json.lock",
+        "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-6e1f67ce28230c1bd41923b0256dfe729715b8d4a491707b8e84cf720e42032d-4e686599-3ef8-4b96-aaa4-769fbad15225.json.lock",
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "bytes": 0,
         "note": "empty observer-owned interprocess lock file retained by the shared cache"
@@ -232,11 +266,11 @@
     "This is not M3 Exit and does not prove ordinary Hybrid or Rust Only selection, Rust physical world writes, arbitrary Fabric/Mixin/Create compatibility, performance, soak, release, or M0-M12 completion."
   ],
   "cleanup": {
-    "cargoClean": "removed 3168 files / 2.6 GiB from the task-specific Cargo target",
+    "cargoClean": "removed 3168 files / 2.6 GiB from the final task-specific Cargo target",
     "gradleClean": "passed; removed the 7.9 MiB worktree fabric-frontend/build output",
     "taskTmpAndPythonCache": "removed",
     "taskEvidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation",
-    "retainedTaskEvidenceSizeAfterCleanup": "1.9 MiB",
+    "retainedTaskEvidenceSizeAfterCleanup": "2.8 MiB",
     "observerReportsRetained": [
       {
         "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-146a72b0bb09210cccaa132fbbc61ecfe004ab42d00f1edc7b6ce453a4ff2628-8f28c8a1-3dd9-4bb8-8424-8b5866c15eb5.json",
@@ -247,11 +281,17 @@
         "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-04a15a15db7619b57249539eae95e55822aa823c1e5880e1433f1d3254ba83f0-0a49c775-5e8e-437f-a040-8b0e57f033d7.json",
         "sha256": "839bd8c816fc1a8a01fb02cd3cd37859c2e6164ba38e3e2af0c44daaab03012a",
         "bytes": 1408474
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-6e1f67ce28230c1bd41923b0256dfe729715b8d4a491707b8e84cf720e42032d-4e686599-3ef8-4b96-aaa4-769fbad15225.json",
+        "sha256": "8a929394a6e10cf306c31b78f971cda296959067e79be5f6235e7edf626db17a",
+        "bytes": 1440870
       }
     ],
-    "observerReportLockFiles": "two empty observer-owned interprocess lock files retained in the shared report cache",
+    "observerReportLockFiles": "three empty observer-owned interprocess lock files retained in the shared report cache",
     "filesystemFreeSpaceBeforeAndAfter": "93 GiB -> 95 GiB (rounded df output)",
-    "storage": "internal persistent filesystems only; no /tmp or external disk"
+    "storage": "internal persistent filesystems only; no /tmp or external disk",
+    "observerReportsRetainedSize": "about 4.1 MiB across three exact-run reports"
   },
   "previousSuccessfulRun": {
     "sourceRevision": "b42168ce85604da196294bb16463567b9381769f",
@@ -338,5 +378,105 @@
       }
     },
     "supersededForExactSourceBy": "b0a78c4622df6fa592f895f6f969967c228ff3ea"
+  },
+  "previousCleanupCorrectionRun": {
+    "sourceRevision": "b0a78c4622df6fa592f895f6f969967c228ff3ea",
+    "sourceTree": "4e944ce7c6e46b553f94c57521f085126f0fdd15",
+    "run": {
+      "runId": "3907fa8bdfcb427f8f682c3468a742dd",
+      "result": "passed",
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "fabricApi": "0.92.12+1.20.1",
+      "protocol": 763,
+      "worldId": "692c5b74-ca1c-40aa-9795-ad3d5ab1a31f",
+      "epoch": "25606eab-6650-4b11-abd9-e8c6f3e0172f",
+      "rustSequence": 247,
+      "generation": 1,
+      "playerUuid": "69d1bbb9-1f3d-3af7-bc07-468d513863c6",
+      "operationSequence": 1,
+      "actionIdempotencyKey": "c37dd3a6-988e-49da-91eb-1c951c992601",
+      "dimension": "minecraft:the_end",
+      "position": [
+        100,
+        200,
+        0
+      ],
+      "before": {
+        "block": "minecraft:glass",
+        "stateId": 519
+      },
+      "after": {
+        "block": "minecraft:gold_block",
+        "stateId": 2091
+      },
+      "rustSnapshotAccepted": true,
+      "durableReceiptAccepted": true,
+      "protocol763ClientObservedBlockUpdate": true,
+      "clientExitCode": 0,
+      "serverExitCode": 0,
+      "forcedCrashInjected": false,
+      "sameProcessRestarted": false,
+      "sourceRevision": "b0a78c4622df6fa592f895f6f969967c228ff3ea",
+      "sourceTree": "4e944ce7c6e46b553f94c57521f085126f0fdd15",
+      "workingTreeClean": true,
+      "report": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/result.json",
+        "sha256": "f81cf3fdfcc83d355292519665717a484804acc0620a27238338aa9e2632bfd5",
+        "bytes": 1794
+      },
+      "artifacts": {
+        "frontendJarSha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
+        "runtimeSha256": "d2e6cdae0807bcf7fb5221bedbb6a308563b5b85a67c4bc0963b8ef2ebd03c34",
+        "serverLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/server.log",
+          "sha256": "3edb4fae7cb2c8455f2b35f8871e523825249e54e2c0d14c36e9817f3e5ebf88",
+          "bytes": 844965
+        },
+        "clientLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/client.log",
+          "sha256": "06d01c787ff3f4aef1ad1d44020a3b1afe0946743c3db743160dedd0ae09ab8b",
+          "bytes": 1204
+        },
+        "clientReport": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/client.json",
+          "sha256": "62220e6ec2b4e66307f8d74ea0348c62f3e79464803bdb4fb3cb3856a43e007f",
+          "bytes": 34586
+        },
+        "gradleLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/gradle.log",
+          "sha256": "7c16789c3dbefb994e444d9344e4da48141cfa27330c11d18054ee3f1fd73a82",
+          "bytes": 1721
+        },
+        "cargoLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/3907fa8bdfcb427f8f682c3468a742dd/cargo.log",
+          "sha256": "129c3bef79f90dc6d906c9f0500219f43db42c9759963e15d93d3216844e97fb",
+          "bytes": 10896
+        },
+        "observerReport": {
+          "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-04a15a15db7619b57249539eae95e55822aa823c1e5880e1433f1d3254ba83f0-0a49c775-5e8e-437f-a040-8b0e57f033d7.json",
+          "sha256": "839bd8c816fc1a8a01fb02cd3cd37859c2e6164ba38e3e2af0c44daaab03012a",
+          "bytes": 1408474
+        },
+        "observerReportLock": {
+          "path": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-04a15a15db7619b57249539eae95e55822aa823c1e5880e1433f1d3254ba83f0-0a49c775-5e8e-437f-a040-8b0e57f033d7.json.lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "note": "empty observer-owned interprocess lock file retained by the shared cache"
+        }
+      },
+      "environment": {
+        "displayUsed": false,
+        "desktopInputUsed": false,
+        "audioUsed": false,
+        "prismLaunched": false,
+        "githubActionsDispatched": false,
+        "generatedFilesLocations": {
+          "taskRunArtifacts": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation",
+          "postMixinObserverReports": "/home/nico/.cache/rs-fabric-observer-reports"
+        }
+      }
+    },
+    "supersededForExactSourceBy": "8dc80be5f630afef28ee173d34abc799166f8171"
   }
 }
