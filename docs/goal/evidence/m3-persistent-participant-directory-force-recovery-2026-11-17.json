@@ -410,8 +410,8 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/418",
     "state": "open",
     "draft": true,
-    "review": "independent exact-head review scored 9/10 with zero actionable P0-P3 findings; final PR metadata recheck pending",
-    "mergeAllowed": false,
+    "review": "independent exact-head implementation/evidence review passed at 9/10 with zero actionable P0-P3 findings; final metadata recheck passed with zero findings",
+    "mergeAllowed": true,
     "hostedActions": "none",
     "reviewedHead": "0667d52ada951bd1be88f0f3d7af756789e6b783",
     "reviewedTree": "62b806c8900188211ea069ad9715dade23bcaede",
@@ -428,9 +428,11 @@
       "manifestReferencesVerified": 39,
       "planHashChecks": "passed for PLAN.md, docs/goal/MASTER_PLAN.md, user-owned PLAN2.md, and plan.md",
       "implementationAndEvidenceReview": "passed; implementation code unchanged since source-bound live run",
-      "recommendation": "ready after exact final metadata recheck",
-      "metadataRecheck": "pending; reviewer asked for a brief metadata recheck on the final evidence-bearing head before Ready"
-    }
+      "recommendation": "ready",
+      "metadataRecheck": "passed on exact head 8ffb59a61356fada71173ee0b46a4ee6dc7d070b / tree 44d3feec040cceabd6dec8ee5fc43fa019449a53; zero findings; reviewer recommends Ready"
+    },
+    "metadataRecheckedHead": "8ffb59a61356fada71173ee0b46a4ee6dc7d070b",
+    "metadataRecheckedTree": "44d3feec040cceabd6dec8ee5fc43fa019449a53"
   },
   "workspaceCleanup": {
     "gradleBuildDirectory": "removed; 13 MiB generated output",
