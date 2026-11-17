@@ -236,6 +236,81 @@ def _client_command(run_directory: Path, number: int, port: int, timeout: float,
     return command, report, log
 
 
+def _recovery_server_command(runtime: Path, fixture: Path, position: list[int]) -> list[str]:
+    return [
+        str(runtime),
+        "--m3-player-action-smoke-reload-air-readback",
+        str(fixture),
+        ",".join(map(str, position)),
+    ]
+
+
+def _start_recovery_server(
+    runtime: Path,
+    fixture: Path,
+    artifacts: Path,
+    java_home: Path,
+    directory: Path,
+    timeout: float,
+    username: str,
+    position: list[int],
+) -> dict[str, object]:
+    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    while rust_port == java_port:
+        rust_port = time_smoke.reserve_port()
+    time_smoke.update_server_properties(fixture / "server.properties", java_port)
+    temp, cache = directory / "tmp-recovery", directory / "xdg-cache-recovery"
+    temp.mkdir(mode=0o700)
+    cache.mkdir(mode=0o700)
+    env = {
+        "HOME": str(Path.home()),
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "TMPDIR": str(temp),
+        "XDG_CACHE_HOME": str(cache),
+        "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
+        "RS_FABRIC_OFFLINE_AUTH": "1",
+        "RS_FABRIC_JDK17_HOME": str(java_home),
+        "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    server_log = directory / "recovery-server.log"
+    with server_log.open("xb") as output:
+        server = subprocess.Popen(
+            _recovery_server_command(runtime, fixture, position),
+            cwd=fixture,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            time_smoke.wait_for_log_marker(
+                server_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", server, timeout
+            )
+            time_smoke.wait_for_log_marker(server_log, "Done (", server, timeout)
+            client = action_smoke._client(
+                directory, 2, rust_port, timeout, username, position
+            )
+            server_status = action_smoke._stop(server, timeout)
+        except BaseException:
+            if server.poll() is None:
+                action_smoke._stop(server, 10)
+            raise
+    log = server_log.read_text(encoding="utf-8", errors="replace")
+    if server_status != 0 or "All dimensions are saved" not in log:
+        raise RuntimeError(
+            f"dedicated recovery server did not complete its clean shutdown "
+            f"(exit={server_status}, log={server_log})"
+        )
+    return {
+        "exitCode": server_status,
+        "client": client,
+        "log": server_log,
+        "logSha256": time_smoke.sha256(server_log),
+    }
+
+
 def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_home: Path, directory: Path, timeout: float, username: str):
     java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
     while rust_port == java_port:
@@ -401,13 +476,12 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         position = action["position"]
 
-        restart = action_smoke.run_server(
+        restart = _start_recovery_server(
             runtime,
             fixture,
             artifacts,
             java_home,
             directory,
-            2,
             args.timeout,
             username,
             position,
@@ -456,7 +530,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "participantBeforeRestart": before_snapshot,
             "recovery": recovery,
             "restartClientReadback": {"position": position, "stateId": 0},
-            "restartTime": restart["time"],
+            "restartServerExitCode": restart["exitCode"],
             "participantAfterRestart": after_snapshot,
             "runtimeSha256": time_smoke.sha256(runtime),
             "artifactSha256": artifact_hashes,
@@ -482,7 +556,12 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         if marker.is_symlink() or not marker.is_file() or marker.read_text(encoding="ascii") != FIXTURE_MARKER_TEXT:
             raise ValueError("refusing to remove an unexpected fixture cleanup marker")
         marker.unlink()
-        for name in ("tmp-fault", "xdg-cache-fault", "tmp-2", "xdg-cache-2"):
+        for name in (
+            "tmp-fault",
+            "xdg-cache-fault",
+            "tmp-recovery",
+            "xdg-cache-recovery",
+        ):
             path = directory / name
             if path.exists():
                 action_smoke._remove_task_cache(directory, path)

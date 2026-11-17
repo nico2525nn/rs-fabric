@@ -62,6 +62,19 @@ def pending_data(encoded: str) -> dict:
 
 
 class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
+    def test_restart_uses_the_durable_readback_only_recovery_profile(self):
+        self.assertEqual(
+            [
+                "runtime",
+                "--m3-player-action-smoke-reload-air-readback",
+                "world",
+                "-9,71,6",
+            ],
+            SMOKE._recovery_server_command(
+                Path("runtime"), Path("world"), [-9, 71, 6]
+            ),
+        )
+
     def test_marker_parser_rejects_duplicate_fields(self):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             SMOKE.marker_fields("MARKER one=1 one=2", "MARKER ")
