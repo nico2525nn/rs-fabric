@@ -1633,6 +1633,7 @@ public final class PostMixinObserverAgent {
     }
 
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
+        M3RustTimeTransformAdmission.resetForNewProcess();
         runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
         String worldAuthorityFd = System.getProperty(WORLD_AUTHORITY_FD_PROPERTY);
         worldAuthoritySessionPathEnabled = worldAuthorityFd != null;

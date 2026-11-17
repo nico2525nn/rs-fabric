@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend;
 
+import dev.rsfabric.bridge.M3RuntimeProfileAdmission;
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
@@ -730,7 +731,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && transaction.inventoryCallbackPermit().version()
                         == M3PlayerInventoryCallbackReceipt.PLACEMENT_VERSION;
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
-                || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || !M3RuntimeProfileAdmission.isRustWorldTimeEnabled()
                 || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
                 || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
                 || tickSequence <= 0
@@ -980,7 +981,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             M3PlayerActionTransaction.JavaFallbackReason javaFallbackReason) {
         requireServerThread(server, "stage an M3 player-action commit");
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
-                || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || !M3RuntimeProfileAdmission.isRustWorldTimeEnabled()
                 || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
                 || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
                 || tickSequence <= 0
@@ -1710,7 +1711,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && !shouldReconcileNonDurableJavaWorldTimeStartup(
                         Boolean.getBoolean("rsfabric.m3.tickGate"),
                         Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
-                        Boolean.getBoolean("rsfabric.m3.rustWorldTime"),
+                        M3RuntimeProfileAdmission.isRustWorldTimeEnabled(),
                         Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"),
                         Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))) {
             throw new IllegalStateException(
@@ -1878,7 +1879,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         if (javaWorldAuthorityWithoutRustWorldTime) {
             if (!Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
-                    || Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                    || M3RuntimeProfileAdmission.isRustWorldTimeEnabled()
                     || durableRustAuthorityRestore) {
                 throw new IllegalStateException(
                         "M3 Java-world startup reconciliation requires Java authority without Rust world time");
@@ -2167,7 +2168,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!shouldReconcileJavaWorldAuthorityStartup(
                 Boolean.getBoolean("rsfabric.m3.tickGate"),
                 Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
-                Boolean.getBoolean("rsfabric.m3.rustWorldTime"))) {
+                M3RuntimeProfileAdmission.isRustWorldTimeEnabled())) {
             throw new IllegalStateException("M3 Java-world authority startup is outside its configured tick mode");
         }
         restorePlayerActionBaseline(server, true);
@@ -2185,7 +2186,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 ungated Java startup reconciliation is outside embedded Java mode");
         }
         if (Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
-                || Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || M3RuntimeProfileAdmission.isRustWorldTimeEnabled()
                 || Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             throw new IllegalStateException("M3 ungated startup test profile must use Java without Rust authority");
         }
@@ -2417,7 +2418,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!shouldReconcileNonDurableJavaWorldTimeStartup(
                 Boolean.getBoolean("rsfabric.m3.tickGate"),
                 Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
-                Boolean.getBoolean("rsfabric.m3.rustWorldTime"),
+                M3RuntimeProfileAdmission.isRustWorldTimeEnabled(),
                 Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"),
                 Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))) {
             throw new IllegalStateException(
@@ -3275,7 +3276,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         M3WorldCommitPersistentState participant = state(server);
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
-                || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || !M3RuntimeProfileAdmission.isRustWorldTimeEnabled()
                 || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
                 || M3WorldTimeSaveFence.pendingSequence(server) != 0
                 || M3WorldTimeSaveFence.isQuarantined(server)

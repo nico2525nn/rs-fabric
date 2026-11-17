@@ -183,6 +183,8 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                 inFlightClassObservationCount--;
                 completed = true;
             }
+            M3RustTimeTransformAdmission.recordObservation(
+                    observation, classBeingRedefined == null, result, parseFailed, reservedMethods);
         } catch (RuntimeException | LinkageError observerFailure) {
             recordDroppedObservation(
                     result, parseFailed, reservationsMade, reservedJsonBytes, reservedMethods);
