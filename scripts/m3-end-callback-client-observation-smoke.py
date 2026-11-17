@@ -82,6 +82,18 @@ def _client_timeout(server_timeout: int) -> int:
     return min(server_timeout, PHASE1_CLIENT_TIMEOUT_MAX)
 
 
+def _copy_fixture_with_cleanup(
+    source: Path, destination: Path, frontend_jar: Path, java_port: int, run_id: str,
+) -> None:
+    copied = False
+    try:
+        TRAVEL.copy_fixture(source, destination, frontend_jar, java_port, run_id)
+        copied = True
+    finally:
+        if not copied:
+            TRAVEL.cleanup_fixture(destination)
+
+
 def validate_success_run(server_log: str, client_log: str, client_report: dict) -> dict[str, object]:
     travel_line = _one_line(server_log, TRAVEL_COMPLETE)
     travel, _ = _fields(travel_line, TRAVEL_COMPLETE)
@@ -283,7 +295,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     java_port, rust_port = TRAVEL.reserve_port(), TRAVEL.reserve_port()
     while java_port == rust_port:
         rust_port = TRAVEL.reserve_port()
-    TRAVEL.copy_fixture(source, fixture, frontend_jar, java_port, run_id)
+    _copy_fixture_with_cleanup(source, fixture, frontend_jar, java_port, run_id)
     action_environment = environment.copy()
     action_environment.update({
         "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
