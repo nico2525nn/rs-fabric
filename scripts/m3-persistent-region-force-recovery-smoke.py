@@ -1,0 +1,759 @@
+#!/usr/bin/env python3
+"""Inject one region-file force failure in the persistent Rust action path and verify WAL recovery."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import uuid
+
+
+FORCE_FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"
+FORCE_FAILURE = "region-file"
+FORCE_INJECTED = "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED "
+REGION_FAILED = "RS_FABRIC_M3_REGION_DURABILITY_FAILED "
+RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
+ACTION_COMMITTED = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+INTENT_PERSISTED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED "
+ACTION_SUMMARY = "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "
+ACTION_BASELINE_PREPARED = "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+FIXTURE_MARKER = ".m3-persistent-region-force-recovery-fixture"
+FIXTURE_MARKER_TEXT = "m3-persistent-region-force-recovery-v1\n"
+ACTION_FIXTURE_MARKER = ".rs-fabric-m3-installed-fixture"
+ACTION_FIXTURE_MARKER_TEXT = "created by scripts/m3-installed-player-session-smoke.py\n"
+
+
+def _load(name: str, module_name: str):
+    path = Path(__file__).with_name(name)
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load smoke helper {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+action_smoke = _load(
+    "m3-persistent-rust-player-action-smoke.py", "m3_persistent_rust_player_action_smoke"
+)
+time_smoke = action_smoke.time_smoke
+phase1_smoke = action_smoke.phase1_smoke
+phase4_smoke = _load("phase4-smoke.py", "m3_persistent_region_force_phase4")
+wal_smoke = _load("m3-end-callback-wal-recovery-smoke.py", "m3_persistent_region_force_wal")
+
+
+def marker_rows(text: str, prefix: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith(prefix)]
+
+
+def one_marker(text: str, prefix: str) -> str:
+    rows = marker_rows(text, prefix)
+    if len(rows) != 1:
+        raise ValueError(f"expected one {prefix!r} marker, found {len(rows)}")
+    return rows[0]
+
+
+def marker_fields(line: str, prefix: str) -> dict[str, str]:
+    if not line.startswith(prefix):
+        raise ValueError(f"marker does not start with {prefix!r}")
+    fields: dict[str, str] = {}
+    for token in line[len(prefix) :].split():
+        key, separator, value = token.partition("=")
+        if not separator or not key or key in fields:
+            raise ValueError(f"malformed or duplicate marker field: {token}")
+        fields[key] = value
+    return fields
+
+
+def action_position(action_line: str) -> tuple[int, int, int]:
+    match = re.search(r"\bposition=class_[^\s{]+\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}", action_line)
+    if match is None:
+        raise ValueError("persistent action marker has no canonical block position")
+    return tuple(int(value) for value in match.groups())
+
+
+def marker_chunk_coordinates(line: str) -> tuple[int, int]:
+    matches = re.findall(r"\bchunk_x=(-?\d+)\s+chunk_z=(-?\d+)\b", line)
+    if len(matches) != 1:
+        raise ValueError(f"expected one region chunk coordinate pair in marker: {line}")
+    return tuple(int(value) for value in matches[0])
+
+
+def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
+    injected = marker_fields(one_marker(log, FORCE_INJECTED), FORCE_INJECTED)
+    if injected != {"artifact": "region", "boundary": "file"}:
+        raise ValueError(f"the region-file force failure was not the exact injected fault: {injected}")
+    failed = one_marker(log, REGION_FAILED)
+    if "durable_receipt=false" not in failed or "restart_reconciliation_required=true" not in failed:
+        raise ValueError("region force failure did not fail closed with restart reconciliation required")
+    if marker_rows(log, "RS_FABRIC_M3_REGION_WRITE_FORCED "):
+        raise ValueError("the region force success marker appeared after injected failure")
+    for forbidden in (
+        "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED ",
+    ):
+        if marker_rows(log, forbidden):
+            raise ValueError(f"a durable success marker appeared despite the force failure: {forbidden}")
+
+    action = one_marker(log, ACTION_COMMITTED)
+    action_fields = marker_fields(action, ACTION_COMMITTED)
+    position = action_position(action)
+    if (
+        action_fields.get("world_id") != world_id
+        or action_fields.get("dimension") != "minecraft:overworld"
+        or "expected=minecraft:glass" not in action
+        or "result=minecraft:air state_id=0" not in action
+        or "vanilla_handler=true server_thread=true" not in action
+    ):
+        raise ValueError("failed action was not the exact Rust-authorized Overworld Glass-to-Air transaction")
+    intent_line = one_marker(log, INTENT_PERSISTED)
+    intent = marker_fields(intent_line, INTENT_PERSISTED)
+    if intent.get("revision") != "1" or not re.fullmatch(r"[0-9a-f]{64}", intent.get("digest", "")):
+        raise ValueError("failure did not occur after the revision-one WAL intent was persisted")
+    barrier_prefix = "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED "
+    barrier = one_marker(log, barrier_prefix)
+    injection = one_marker(log, FORCE_INJECTED)
+    ordered_markers = [action, intent_line, barrier, injection, failed]
+    lines = log.splitlines()
+    marker_positions = [lines.index(marker) for marker in ordered_markers]
+    if marker_positions != sorted(marker_positions) or len(set(marker_positions)) != len(marker_positions):
+        raise ValueError(
+            "fault boundary markers must be ordered action, WAL intent, final storage barrier, injection, failure"
+        )
+    expected_chunk = (position[0] // 16, position[2] // 16)
+    for label, line in (
+        ("WAL intent", intent_line),
+        ("final storage barrier", barrier),
+        ("region force failure", failed),
+    ):
+        if marker_chunk_coordinates(line) != expected_chunk:
+            raise ValueError(f"{label} chunk does not match the action's region {expected_chunk}")
+    return {
+        "position": list(position),
+        "revision": int(intent["revision"]),
+        "intentDigest": intent["digest"],
+        "regionForceFailure": injected,
+        "durableReceiptAccepted": False,
+        "packetGateReleased": False,
+    }
+
+
+def prepared_baseline_position(log: str) -> list[int]:
+    row = one_marker(log, ACTION_BASELINE_PREPARED)
+    fields = marker_fields(row, ACTION_BASELINE_PREPARED)
+    if fields.get("block") != "minecraft:glass" or fields.get("state_id") != "519":
+        raise ValueError("preparation login did not produce the exact durable Glass baseline")
+    match = re.search(r"\bposition=(-?\d+),(-?\d+),(-?\d+)\b", row)
+    if match is None:
+        raise ValueError("prepared Glass baseline has no canonical block position")
+    return [int(value) for value in match.groups()]
+
+
+def verify_client_action_attempt(client_log: str, server_log: str, position: list[int]) -> None:
+    if "STATUS_OK version=1.20.1 protocol=763" not in client_log:
+        raise ValueError("Protocol 763 client did not complete the server status handshake")
+    action = one_marker(server_log, ACTION_COMMITTED)
+    if (
+        action_position(action) != tuple(position)
+        or "expected=minecraft:glass" not in action
+        or "result=minecraft:air state_id=0" not in action
+    ):
+        raise ValueError("server did not commit the exact client-sent Glass-to-Air action")
+    summary = marker_fields(one_marker(server_log, ACTION_SUMMARY), ACTION_SUMMARY)
+    expected = {
+        "start_packets": "1",
+        "stop_packets": "1",
+        "world_change": "true",
+        "action_transaction_committed": "true",
+    }
+    if any(summary.get(key) != value for key, value in expected.items()):
+        raise ValueError(f"persistent server did not receive and commit the one client break action: {summary}")
+
+
+def verify_fault_server_exit_status(exit_status: int | None) -> None:
+    if exit_status != 1:
+        raise ValueError(
+            f"injected region force failure must terminate the faulted server with exit status 1, got {exit_status}"
+        )
+
+
+def verify_pending_participant(data: dict, world_id: str, action: dict[str, object]) -> list[str]:
+    expected_keys = {
+        "schema",
+        "committed_receipt",
+        "pending_receipt",
+        "rollback_receipt",
+        "world_authority_checkpoint",
+        "committed_authority_owner",
+        "pending_authority_owner",
+    }
+    if set(data) != expected_keys or data.get("schema") != 6:
+        raise ValueError("pre-restart M3 participant is not the expected schema-six receipt state")
+    pending_encoded = data.get("pending_receipt")
+    pending = phase4_smoke.m3_persisted_receipt_fields(pending_encoded)
+    position = action["position"]
+    expected_state = (
+        world_id,
+        str(action["revision"]),
+        "minecraft:overworld",
+        *map(str, position),
+        "minecraft:glass",
+        "519",
+        "minecraft:air",
+        "0",
+        str(action["intentDigest"]),
+    )
+    actual_state = (*pending[2:3], pending[6], pending[7], *pending[8:16])
+    if (
+        data.get("committed_receipt") != ""
+        or data.get("rollback_receipt") != pending_encoded
+        or data.get("world_authority_checkpoint") != ""
+        or data.get("committed_authority_owner") != "unknown"
+        or data.get("pending_authority_owner") != "rust"
+        or actual_state != expected_state
+    ):
+        raise ValueError("pre-restart participant WAL does not match the exact first Rust action and region intent")
+    return pending
+
+
+def verify_recovery(log: str, world_id: str, action: dict[str, object], pending: list[str]) -> dict[str, str]:
+    recovery = marker_fields(one_marker(log, RECOVERY_RESOLVED), RECOVERY_RESOLVED)
+    position = ",".join(map(str, action["position"]))
+    expected = {
+        "outcome": "promoted",
+        "revision": str(action["revision"]),
+        "block": "minecraft:air",
+        "region_file_force": "true",
+        "region_directory_force": "true",
+        "participant_readback": "true",
+        "participant_file_force": "true",
+        "participant_directory_force": "true",
+        "region_file_absent": "false",
+        "digest": str(action["intentDigest"]),
+        "world_id": world_id,
+        "sequence": pending[5],
+        "dimension": "minecraft:overworld",
+        "position": position,
+        "before": "minecraft:glass",
+        "before_state_id": "519",
+        "after": "minecraft:air",
+        "after_state_id": "0",
+    }
+    if any(recovery.get(key) != value for key, value in expected.items()):
+        raise ValueError(f"restart did not resolve the exact pending region-write WAL: {recovery}")
+    return recovery
+
+
+def _world_name(server_template: Path) -> str:
+    entries = [
+        line.split("=", 1)[1]
+        for line in (server_template / "server.properties").read_text(encoding="utf-8").splitlines()
+        if line.startswith("level-name=")
+    ]
+    if (
+        len(entries) != 1
+        or not entries[0]
+        or entries[0] in {".", ".."}
+        or Path(entries[0]).name != entries[0]
+        or "/" in entries[0]
+        or "\\" in entries[0]
+    ):
+        raise ValueError("server.properties must contain one local level-name")
+    return entries[0]
+
+
+def _client_command(
+    run_directory: Path,
+    number: int,
+    port: int,
+    timeout: float,
+    username: str,
+    *,
+    break_action: bool = True,
+    position: list[int] | None = None,
+) -> tuple[list[str], Path, Path]:
+    report = run_directory / f"fault-client-{number}.json"
+    log = run_directory / f"fault-client-{number}.log"
+    command = [
+        sys.executable,
+        str(Path(__file__).with_name("phase1-smoke.py")),
+        "--host", "127.0.0.1", "--port", str(port),
+        "--timeout", str(action_smoke._client_timeout(timeout)),
+        "--allow-variable-spawn", "--fabric-server-budget", "--allow-uncompressed",
+        "--username", username, "--report", str(report),
+    ]
+    if break_action:
+        if position is None:
+            command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+        else:
+            command.extend(
+                (
+                    "--m3-break-block",
+                    ",".join(map(str, position)),
+                    "--m3-break-block-state-id",
+                    "519",
+                )
+            )
+        command.extend(("--m3-break-final-state-id", "0"))
+    else:
+        command.extend(("--hold-open-seconds", "5"))
+    return command, report, log
+
+
+def _recovery_server_command(runtime: Path, fixture: Path, position: list[int]) -> list[str]:
+    return [
+        str(runtime),
+        "--m3-player-action-smoke-reload-air-readback",
+        str(fixture),
+        ",".join(map(str, position)),
+    ]
+
+
+def _mark_action_fixture(fixture: Path) -> Path:
+    marker = fixture / ACTION_FIXTURE_MARKER
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("recovery fixture already contains an unexpected M3 action ownership marker")
+    marker.write_text(ACTION_FIXTURE_MARKER_TEXT, encoding="ascii")
+    return marker
+
+
+def _set_recovery_server_offline_mode(properties: Path) -> None:
+    if properties.is_symlink() or not properties.is_file():
+        raise ValueError("recovery server.properties must be a regular fixture file")
+    lines = properties.read_text(encoding="utf-8").splitlines()
+    matches = [index for index, line in enumerate(lines) if line.startswith("online-mode=")]
+    if len(matches) != 1 or lines[matches[0]] != "online-mode=true":
+        raise ValueError("recovery server.properties must have one online-mode=true setting")
+    lines[matches[0]] = "online-mode=false"
+    properties.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _start_recovery_server(
+    runtime: Path,
+    fixture: Path,
+    artifacts: Path,
+    java_home: Path,
+    directory: Path,
+    timeout: float,
+    username: str,
+    position: list[int],
+) -> dict[str, object]:
+    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    while rust_port == java_port:
+        rust_port = time_smoke.reserve_port()
+    properties = fixture / "server.properties"
+    time_smoke.update_server_properties(properties, java_port)
+    _set_recovery_server_offline_mode(properties)
+    temp, cache = directory / "tmp-recovery", directory / "xdg-cache-recovery"
+    temp.mkdir(mode=0o700)
+    cache.mkdir(mode=0o700)
+    env = {
+        "HOME": str(Path.home()),
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "TMPDIR": str(temp),
+        "XDG_CACHE_HOME": str(cache),
+        "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
+        "RS_FABRIC_OFFLINE_AUTH": "1",
+        "RS_FABRIC_JDK17_HOME": str(java_home),
+        "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    server_log = directory / "recovery-server.log"
+    with server_log.open("xb") as output:
+        server = subprocess.Popen(
+            _recovery_server_command(runtime, fixture, position),
+            cwd=fixture,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            time_smoke.wait_for_log_marker(
+                server_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", server, timeout
+            )
+            time_smoke.wait_for_log_marker(server_log, "Done (", server, timeout)
+            client = action_smoke._client(
+                directory, 2, rust_port, timeout, username, position
+            )
+            server_status = action_smoke._stop(server, timeout)
+        except BaseException:
+            if server.poll() is None:
+                action_smoke._stop(server, 10)
+            raise
+    log = server_log.read_text(encoding="utf-8", errors="replace")
+    if server_status != 0 or "All dimensions are saved" not in log:
+        raise RuntimeError(
+            f"dedicated recovery server did not complete its clean shutdown "
+            f"(exit={server_status}, log={server_log})"
+        )
+    return {
+        "exitCode": server_status,
+        "client": client,
+        "log": server_log,
+        "logSha256": time_smoke.sha256(server_log),
+    }
+
+
+def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_home: Path, directory: Path, timeout: float, username: str):
+    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    while rust_port == java_port:
+        rust_port = time_smoke.reserve_port()
+    time_smoke.update_server_properties(fixture / "server.properties", java_port)
+    temp, cache = directory / "tmp-fault", directory / "xdg-cache-fault"
+    temp.mkdir(mode=0o700)
+    cache.mkdir(mode=0o700)
+    env = {
+        "HOME": str(Path.home()),
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "TMPDIR": str(temp),
+        "XDG_CACHE_HOME": str(cache),
+        "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
+        "RS_FABRIC_JDK17_HOME": str(java_home),
+        "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
+        FORCE_FAILURE_ENV: FORCE_FAILURE,
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    server_log = directory / "fault-server.log"
+    prepare_command, prepare_report, prepare_log = _client_command(
+        directory, 1, rust_port, timeout, username, break_action=False
+    )
+    with server_log.open("xb") as output:
+        server = subprocess.Popen(
+            action_smoke._server_command(runtime, fixture, action_once=True),
+            cwd=fixture,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        client = None
+        try:
+            time_smoke.wait_for_log_marker(
+                server_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", server, timeout
+            )
+            time_smoke.wait_for_log_marker(server_log, "Done (", server, timeout)
+            prepared = subprocess.run(
+                prepare_command,
+                cwd=Path(__file__).resolve().parents[1],
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                capture_output=True,
+                text=True,
+                timeout=timeout + 10,
+                check=False,
+            )
+            prepare_log.write_text(
+                prepared.stdout + prepared.stderr, encoding="utf-8"
+            )
+            if prepared.returncode != 0:
+                raise RuntimeError(
+                    "baseline preparation Protocol 763 login failed; "
+                    f"see {prepare_log} (exit={prepared.returncode})"
+                )
+            time_smoke.wait_for_log_marker(
+                server_log, ACTION_BASELINE_PREPARED, server, timeout
+            )
+            baseline_position = prepared_baseline_position(
+                server_log.read_text(encoding="utf-8", errors="replace")
+            )
+            client_command, client_report, client_log = _client_command(
+                directory,
+                2,
+                rust_port,
+                timeout,
+                username,
+                position=baseline_position,
+            )
+            with client_log.open("xb") as client_output:
+                client = subprocess.Popen(
+                    client_command,
+                    cwd=Path(__file__).resolve().parents[1],
+                    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                    stdout=client_output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            time_smoke.wait_for_log_marker(server_log, FORCE_INJECTED, server, timeout)
+            time_smoke.wait_for_log_marker(server_log, REGION_FAILED, server, timeout)
+            try:
+                server_status = server.wait(timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                action_smoke._stop(server, 10)
+                raise RuntimeError("injected region force failure did not stop the persistent server") from error
+            try:
+                client_status = client.wait(timeout=10) if client is not None else None
+            except subprocess.TimeoutExpired:
+                if client is not None:
+                    os.killpg(client.pid, signal.SIGTERM)
+                    try:
+                        client_status = client.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(client.pid, signal.SIGKILL)
+                        client_status = client.wait(timeout=3)
+            text = server_log.read_text(encoding="utf-8", errors="replace")
+            return {
+                "serverStatus": server_status,
+                "clientStatus": client_status,
+                "serverLog": server_log,
+                "preparationClientStatus": prepared.returncode,
+                "preparationClientLog": prepare_log,
+                "preparationClientReport": prepare_report,
+                "position": baseline_position,
+                "clientLog": client_log,
+                "clientReport": client_report,
+                "text": text,
+            }
+        except BaseException:
+            if client is not None and client.poll() is None:
+                os.killpg(client.pid, signal.SIGTERM)
+                try:
+                    client.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    os.killpg(client.pid, signal.SIGKILL)
+                    client.wait(timeout=3)
+            if server.poll() is None:
+                action_smoke._stop(server, 10)
+            raise
+
+
+def _client_saw_air(report_path: Path, position: list[int]) -> bool | None:
+    if report_path.is_symlink():
+        raise ValueError("Protocol 763 client report must not be a symbolic link")
+    if not report_path.is_file() or report_path.stat().st_size == 0:
+        return None
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if not isinstance(report, dict):
+        return None
+    login = report.get("login", report)
+    if not isinstance(login, dict):
+        return None
+    action = login.get("playerAction")
+    if not isinstance(action, dict):
+        return None
+    action_position = action.get("position")
+    if (
+        not isinstance(action_position, list)
+        or len(action_position) != 3
+        or any(not isinstance(value, int) or isinstance(value, bool) for value in action_position)
+    ):
+        return None
+    if action_position != position:
+        raise ValueError(
+            f"Protocol 763 client action position {action_position} differs from requested position {position}"
+        )
+    updates = action.get("postStopBlockUpdates")
+    if not isinstance(updates, list):
+        return None
+    return any(
+        isinstance(update, dict)
+        and update.get("position") == position
+        and update.get("stateId") == 0
+        for update in updates
+    )
+
+
+def run(args: argparse.Namespace) -> dict[str, object]:
+    for path in (args.runtime, args.server_template, args.artifact_directory, args.java_home):
+        if path.is_symlink():
+            raise ValueError(f"smoke input must not be a symlink: {path}")
+    runtime, template = args.runtime.resolve(strict=True), args.server_template.resolve(strict=True)
+    artifacts, java_home = args.artifact_directory.resolve(strict=True), args.java_home.resolve(strict=True)
+    evidence = args.evidence_directory.expanduser().resolve()
+    if Path("/tmp") in (evidence, *evidence.parents):
+        raise ValueError("M3 smoke output must remain off /tmp")
+    if not runtime.is_file() or not os.access(runtime, os.X_OK) or not all(
+        path.is_dir() for path in (template, artifacts, java_home)
+    ):
+        raise ValueError("runtime, server template, artifact directory, or JDK is invalid")
+    expected = {
+        "frontend": (template / "mods" / "rs-fabric-frontend-0.1.0.jar", time_smoke.FRONTEND_SHA256),
+        "bridge": (artifacts / "rs-fabric-bridge.jar", time_smoke.BRIDGE_SHA256),
+        "observerAgent": (artifacts / "rs-fabric-frontend-agent.jar", time_smoke.OBSERVER_AGENT_SHA256),
+        "worldAuthorityAgent": (artifacts / "librs-fabric-world-authority.so", time_smoke.WORLD_AUTHORITY_AGENT_SHA256),
+    }
+    artifact_hashes = {}
+    for name, (path, digest) in expected.items():
+        if path.is_symlink() or not path.is_file() or time_smoke.sha256(path) != digest:
+            raise ValueError(f"M3 {name} artifact is not the pinned profile artifact")
+        artifact_hashes[name] = digest
+    repository = Path(__file__).resolve().parents[1]
+    if time_smoke.uncommitted_source_status(repository):
+        raise ValueError("real-server smoke requires committed runtime and script sources")
+
+    evidence.mkdir(parents=True, exist_ok=True)
+    run_id = uuid.uuid4().hex
+    directory = evidence / f"m3-persistent-region-force-{run_id}"
+    directory.mkdir(mode=0o700)
+    marker = directory / FIXTURE_MARKER
+    marker.write_text(FIXTURE_MARKER_TEXT, encoding="ascii")
+    fixture = directory / "server"
+    world_name = _world_name(template)
+    username = "M3Rgn" + run_id[:6]
+    participant_rel = wal_smoke.PARTICIPANT_RELATIVE_PATH
+    report_path = evidence / f"m3-persistent-region-force-{run_id}.json"
+    try:
+        shutil.copytree(template, fixture)
+        faulted = _start_faulted_server(
+            runtime, fixture, artifacts, java_home, directory, args.timeout, username
+        )
+        verify_fault_server_exit_status(faulted["serverStatus"])
+        world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
+        if world_identity_path.is_symlink() or not world_identity_path.is_file():
+            raise ValueError("faulted run did not retain its exact world identity")
+        world_id = json.loads(world_identity_path.read_text(encoding="utf-8")).get("world_id")
+        if not isinstance(world_id, str) or not re.fullmatch(r"[0-9a-f-]{36}", world_id):
+            raise ValueError("faulted run world identity is malformed")
+        action = verify_faulted_action(faulted["text"], world_id)
+        client_text = faulted["clientLog"].read_text(encoding="utf-8", errors="replace")
+        position = action["position"]
+        if position != faulted["position"]:
+            raise ValueError("faulted action coordinate differs from the prepared Glass baseline")
+        verify_client_action_attempt(client_text, faulted["text"], position)
+        faulted_client_saw_air = _client_saw_air(faulted["clientReport"], action["position"])
+        if faulted_client_saw_air is True:
+            raise ValueError("Protocol 763 client observed Air before the durable packet gate was released")
+
+        world_root = fixture / world_name
+        participant = world_root / participant_rel
+        pending_data = wal_smoke._read_participant(phase4_smoke, participant)
+        pending = verify_pending_participant(pending_data, world_id, action)
+        before_snapshot = wal_smoke.snapshot_participant(
+            phase4_smoke, participant, directory, evidence, "participant-before-restart.dat"
+        )
+        _mark_action_fixture(fixture)
+        restart = _start_recovery_server(
+            runtime,
+            fixture,
+            artifacts,
+            java_home,
+            directory,
+            args.timeout,
+            username,
+            position,
+        )
+        restart_log = restart["log"].read_text(encoding="utf-8", errors="replace")
+        recovery = verify_recovery(restart_log, world_id, action, pending)
+        blocks = restart["client"].get("chunkBlockStates")
+        if not isinstance(blocks, list) or not any(
+            isinstance(item, dict) and item.get("position") == position and item.get("stateId") == 0
+            for item in blocks
+        ):
+            raise ValueError("Protocol 763 client did not read the recovered Air state after restart")
+        committed_data = wal_smoke._read_participant(phase4_smoke, participant)
+        committed = phase4_smoke.m3_persisted_receipt_fields(committed_data.get("committed_receipt"))
+        if (
+            committed != pending
+            or committed_data.get("pending_receipt") != ""
+            or committed_data.get("rollback_receipt") != ""
+        ):
+            raise ValueError("restart did not promote the exact participant WAL and clear its pending intent")
+        after_snapshot = wal_smoke.snapshot_participant(
+            phase4_smoke, participant, directory, evidence, "participant-after-restart.dat"
+        )
+        if json.loads(world_identity_path.read_text(encoding="utf-8")).get("world_id") != world_id:
+            raise ValueError("same-world identity changed across WAL recovery restart")
+
+        report = {
+            "schemaVersion": 1,
+            "result": "passed",
+            "scope": "one persistent offline-loopback Rust action with injected region-file force failure and exact same-world WAL promotion",
+            "sourceRevision": subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repository, check=True, capture_output=True, text=True
+            ).stdout.strip(),
+            "sourceTree": subprocess.run(
+                ["git", "rev-parse", "HEAD^{tree}"], cwd=repository, check=True, capture_output=True, text=True
+            ).stdout.strip(),
+            "sourceFilesClean": True,
+            "worldId": world_id,
+            "worldName": world_name,
+            "action": action,
+            "faultedServerExitCode": faulted["serverStatus"],
+            "faultedClientExitCode": faulted["clientStatus"],
+            "faultedClientActionAttempted": True,
+            "preparationClientExitCode": faulted["preparationClientStatus"],
+            "preparedGlassPosition": faulted["position"],
+            "faultedClientSawAir": faulted_client_saw_air,
+            "faultedClientObservationCompleted": faulted_client_saw_air is not None,
+            "pendingReceiptFields": pending,
+            "participantBeforeRestart": before_snapshot,
+            "recovery": recovery,
+            "restartClientReadback": {"position": position, "stateId": 0},
+            "restartServerExitCode": restart["exitCode"],
+            "participantAfterRestart": after_snapshot,
+            "runtimeSha256": time_smoke.sha256(runtime),
+            "artifactSha256": artifact_hashes,
+            "rawLogDirectory": directory.name,
+            "logs": {
+                "faultedServer": {"path": faulted["serverLog"].name, "sha256": time_smoke.sha256(faulted["serverLog"])},
+                "preparationClient": {"path": faulted["preparationClientLog"].name, "sha256": time_smoke.sha256(faulted["preparationClientLog"])},
+                "faultedClient": {"path": faulted["clientLog"].name, "sha256": time_smoke.sha256(faulted["clientLog"])},
+                "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
+            },
+            "displayUsed": False,
+            "audioUsed": False,
+            "prismLaunched": False,
+            "desktopInputUsed": False,
+            "githubActionsDispatched": False,
+        }
+    finally:
+        if fixture.exists():
+            if marker.is_symlink() or not marker.is_file() or marker.read_text(encoding="ascii") != FIXTURE_MARKER_TEXT:
+                raise ValueError("refusing to remove a fixture without the exact task-owned cleanup marker")
+            if fixture.parent.resolve(strict=True) != directory.resolve(strict=True):
+                raise ValueError("refusing to remove a fixture outside this exact task run directory")
+            action_marker = fixture / ACTION_FIXTURE_MARKER
+            if action_marker.exists() or action_marker.is_symlink():
+                if (
+                    action_marker.is_symlink()
+                    or not action_marker.is_file()
+                    or action_marker.read_text(encoding="ascii") != ACTION_FIXTURE_MARKER_TEXT
+                ):
+                    raise ValueError("refusing to remove a fixture with an unexpected M3 action marker")
+            shutil.rmtree(fixture)
+        if marker.is_symlink() or not marker.is_file() or marker.read_text(encoding="ascii") != FIXTURE_MARKER_TEXT:
+            raise ValueError("refusing to remove an unexpected fixture cleanup marker")
+        marker.unlink()
+        for name in (
+            "tmp-fault",
+            "xdg-cache-fault",
+            "tmp-recovery",
+            "xdg-cache-recovery",
+        ):
+            path = directory / name
+            if path.exists():
+                action_smoke._remove_task_cache(directory, path)
+    report["fixtureRemoved"] = not fixture.exists()
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    report["reportPath"] = str(report_path)
+    report["reportSha256"] = time_smoke.sha256(report_path)
+    print("M3_PERSISTENT_REGION_FORCE_RECOVERY_OK " + json.dumps(report, sort_keys=True))
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime", type=Path, required=True)
+    parser.add_argument("--server-template", type=Path, required=True)
+    parser.add_argument("--artifact-directory", type=Path, required=True)
+    parser.add_argument("--java-home", type=Path, required=True)
+    parser.add_argument("--evidence-directory", type=Path, required=True)
+    parser.add_argument("--timeout", type=float, default=90)
+    args = parser.parse_args()
+    if args.timeout <= 0 or args.timeout > 120:
+        parser.error("--timeout must be greater than zero and no more than 120 seconds")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()
