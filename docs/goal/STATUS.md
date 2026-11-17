@@ -1,3 +1,16 @@
+<a id="m3-persistent-participant-file-force-recovery-2026-11-17"></a>
+## Latest status — persistent participant staging-file force boundary added; PR #416 remains Draft — 2026-11-17
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #416](https://github.com/nico2525nn/rs-fabric/pull/416) is on dedicated branch `goal/m3-participant-file-force-recovery`, based on `origin/main` `6cf1b25f7ecaedd3d1ef2159b5afa7a9eeb2492b`. Its implementation commit is `138d2d7f180f7b9a99322278be385c0fea6536eb` / tree `0db7c13f1ccb79c71a6639a21d504861927f3448`. The change admits the existing participant staging-file force injector only in the offline-loopback one-action profile and extends that persistent recovery verifier. No `PLAN.md` or authority model change was made; Java remains the physical Minecraft writer. PR #416 is Draft and unmerged.
+
+Local proof on the implementation commit: the targeted Rust profile guard passed **1/1**, the `jvm-callback` runtime build passed (binary SHA-256 `755f1c75976d9ceaaa4f7853b82d3e6cd752600fe727d526a18a92a8f46e5784`), the focused Python suite passed **41/41**, and Rust formatting, Python compilation, runner `--help`, and `git diff --check` passed. The Java JUnit attempt stopped before compilation because Loom 1.18.3 requires JVM 25 while the Gradle daemon selected JVM 21; Java product source is unchanged and the JUnit test is not claimed as passed.
+
+The one persistent smoke invocation stopped in the runner's evidence-path permission preflight, before Fabric/JVM startup, transport listen, client action, or world access. The task-cache parent was mode `0755`; the task-owned cache and evidence directories are now `0700`. **No live participant-file recovery is claimed and the runner was not retried in this slice.** Raw output and all local gate logs are hash-indexed in the [evidence manifest](evidence/m3-persistent-participant-file-force-recovery-2026-11-17.json). No GitHub Actions, GUI, Prism, display, audio, desktop input, `/tmp` large output, or external disk was used.
+
+The next action is one direct headless persistent-server run using the already pinned fixture and artifacts under the corrected private task cache; do not repeat Gradle/toolchain preparation. Keep PR #416 Draft and unmerged unless that exact run proves the injected staging-file boundary, same-world WAL promotion after restart, and client readback, then the final exact-head strict review reports no actionable findings. PR #401 already contains the separate End Gold-after-restart acceptance; it is not repeated here. M3 Exit and all M0–M12 Goal acceptance remain open.
+
+---
+
 <a id="m3-persistent-participant-published-directory-recovery-2026-11-17"></a>
 ## Latest status — persistent participant directory-force recovery merged in PR #414 — 2026-11-17
 

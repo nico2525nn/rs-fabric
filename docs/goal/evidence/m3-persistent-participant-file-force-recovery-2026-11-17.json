@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "goalStatus": "active; M3 Critical/Open; no phase exit claimed",
+  "branch": "goal/m3-participant-file-force-recovery",
+  "base": {
+    "branch": "origin/main",
+    "revision": "6cf1b25f7ecaedd3d1ef2159b5afa7a9eeb2492b"
+  },
+  "source": {
+    "implementationRevision": "138d2d7f180f7b9a99322278be385c0fea6536eb",
+    "implementationTree": "0db7c13f1ccb79c71a6639a21d504861927f3448",
+    "files": [
+      {
+        "path": "runtime-rust/src/main.rs",
+        "sha256": "31186e360b63dc3e8f0aa1c2489e86af3bb98a570730ac73e8af8c8ecb9485f3"
+      },
+      {
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
+        "sha256": "bd9914f827f4ce55b8850853f1ef010eb706f9668b18cf5f9166d189e6172bb2"
+      },
+      {
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "sha256": "a6933f1fac0776c3ddcabf17a29082fa5321b8d9c68063a0b11631a73c90721e"
+      }
+    ],
+    "architecture": {
+      "planMdSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "userOwnedPlan2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "userOwnedPlanMdSha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+      "planMdChanged": false,
+      "authorityChanged": false,
+      "javaRemainsPhysicalWorldWriter": true
+    }
+  },
+  "localVerification": {
+    "githubActionsDispatched": false,
+    "rustTargetedGuardTest": {
+      "result": "passed",
+      "tests": 1,
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_m3_server_restricts_force_failure_to_offline_one_action_profile",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/cargo-test-final.log",
+      "bytes": 1282,
+      "sha256": "7422cb1db9123c7dd96b63b5ecc91e4f9a593053593af4ead24c90c75659619f"
+    },
+    "runtimeBuild": {
+      "result": "passed",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "runtimeSha256": "755f1c75976d9ceaaa4f7853b82d3e6cd752600fe727d526a18a92a8f46e5784",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/cargo-build.log",
+      "bytes": 72,
+      "sha256": "8a2933ae25e59188be988ea6218274cb341f13d8bc4b533f57b12ececd4be8b3"
+    },
+    "pythonFocusedTests": {
+      "result": "passed",
+      "tests": 41,
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/python-focused-final.log",
+      "bytes": 140,
+      "sha256": "239e8ce10cb1c762eb20713938057f1ca6b85e75c9143e9b349b3429a302e85d"
+    },
+    "formatSyntaxHelpAndDiff": {
+      "result": "passed",
+      "checks": [
+        {
+          "command": "cargo fmt --all -- --check",
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/cargo-fmt.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "command": "python3 -m py_compile scripts/m3-persistent-region-force-recovery-smoke.py scripts/test_m3_persistent_region_force_recovery_smoke.py",
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/python-compile.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "command": "python3 scripts/m3-persistent-region-force-recovery-smoke.py --help",
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/runner-help.log",
+          "bytes": 1096,
+          "sha256": "cd1c992c1b9cc3986462d5fee97da61db60bb2bb910b5e0c3624d486fcbb724f"
+        },
+        {
+          "command": "git diff --check origin/main...HEAD",
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/git-diff-check.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "gradleJUnit": {
+      "result": "not-reached",
+      "cause": "Loom 1.18.3 requires JVM 25; Gradle daemon ran on JVM 21 and failed during configuration before compilation/test execution. The initial wrapper invocation also used the wrong working directory; after correcting it, no third setup attempt was made. Java source is unchanged.",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/gradle-participant-force-test.log",
+      "bytes": 1267,
+      "sha256": "6249842805566f78ef2870736cad3e4bd57c1d6c65b63462686d8d2b5fa777d4"
+    },
+    "persistentServerAttempt": {
+      "result": "stopped-before-server-start",
+      "cause": "The runner rejected evidence-path ancestor /home/nico/.cache/rs-fabric-m3-participant-file-force-recovery because it was mode 0755.",
+      "worldAccessed": false,
+      "clientActionAttempted": false,
+      "jvmStarted": false,
+      "correctedTaskCacheAndEvidenceMode": "0700",
+      "retried": false,
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/m3-participant-file-live-run.log",
+      "bytes": 1043,
+      "sha256": "679bb5a77d3b8cd895dbe6f4e0530f296878f7a2eea3750e83b2cdfae2285bcd",
+      "command": "python3 scripts/m3-persistent-region-force-recovery-smoke.py --failure-boundary participant-file --timeout 90",
+      "runtimeSha256": "755f1c75976d9ceaaa4f7853b82d3e6cd752600fe727d526a18a92a8f46e5784"
+    },
+    "cleanup": {
+      "cargoTargetRemoved": true,
+      "cargoClean": {
+        "removedFiles": 3670,
+        "reportedSize": "3.2 GiB",
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/cargo-clean.log",
+        "sha256": "4297efe3b080efc42e04471af54790a52661ff39f2d4bdf4d274d606a1e9da4f"
+      },
+      "ignoredBuildOutputsRemoved": [
+        "fabric-frontend/build",
+        "fabric-frontend/.gradle",
+        "scripts/__pycache__"
+      ],
+      "internalDiskFreeAfterCleanup": "95 GiB",
+      "largeTmpUsed": false,
+      "externalDiskUsed": false,
+      "worktreeCleanup": {
+        "previewLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/worktree-clean-preview.log",
+          "bytes": 108,
+          "sha256": "1e90a54924d0e048398be3abe3c56d7ae1c9f1c2d24310b62251c3767cc99378"
+        },
+        "removedGeneratedPathsLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/worktree-clean.log",
+          "bytes": 96,
+          "sha256": "4d468cd9170756f78eab4333af711fda40de39c26ba10ecb6b69a270bff67446"
+        },
+        "noIgnoredOutputsRemainLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/worktree-cleanup-check.log",
+          "bytes": 60,
+          "sha256": "694ecbb86924220fcee54e6b97f3e35b73aea06a1df599d92357acbfb8801580"
+        }
+      }
+    }
+  },
+  "pinnedArtifacts": {
+    "serverTemplate": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture",
+    "frontend": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture/mods/rs-fabric-frontend-0.1.0.jar",
+      "sha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4"
+    },
+    "bridge": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-bridge.jar",
+      "sha256": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00"
+    },
+    "observerAgent": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-frontend-agent.jar",
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "worldAuthorityAgent": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/librs-fabric-world-authority.so",
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    }
+  },
+  "review": {
+    "status": "pending independent strict review of final PR head",
+    "mergeAllowed": false,
+    "reason": "the source-bound real-server fault/restart condition has not passed"
+  },
+  "pr": {
+    "number": 416,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/416",
+    "state": "open",
+    "draft": true,
+    "merged": false,
+    "hostedActions": "none"
+  },
+  "scopeLimits": [
+    "no successful persistent participant-file force-failure/restart run",
+    "no M3 Exit claim",
+    "no M0-M12 phase exit claim",
+    "no End Gold rerun; that acceptance is in merged PR #401"
+  ]
+}
