@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "scope": "A standalone M3 live-client observation: one Fabric PlayerBlockBreakEvents.AFTER End callback is authorized and accepted by the Rust snapshot/durable-receipt path, and a Protocol 763 client observes the resulting Gold Block Update in the same server process.",
+  "plan": {
+    "architectureFile": "PLAN.md",
+    "architectureSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "roadmapFile": "PLAN2.md",
+    "roadmapSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureChanged": false
+  },
+  "source": {
+    "baseBranch": "origin/main",
+    "baseRevision": "a91346c5753592ea1032d337274100f8938a2e8a",
+    "branch": "goal/m3-end-callback-client-observation",
+    "revision": "b42168ce85604da196294bb16463567b9381769f",
+    "tree": "bf14cd73093d2bc195dff2712e6e18a458a90e12",
+    "workingTreeCleanAtRun": true,
+    "files": [
+      {
+        "path": "scripts/m3-end-callback-client-observation-smoke.py",
+        "sha256": "c6212ff10abe6543bae66c2c8eb0502f88b505cc2c75d99450f0b3f57e1b3b58"
+      },
+      {
+        "path": "scripts/test_m3_end_callback_client_observation_smoke.py",
+        "sha256": "d45a33d934860d7694b02b2c3488db5adc15436a318981a79d9ae85078aecb78"
+      }
+    ]
+  },
+  "checks": {
+    "gradle": {
+      "result": "passed",
+      "tasks": [
+        "bridgeJar",
+        "observerAgentJar",
+        "compileWorldAuthorityFdNativeAgent",
+        "remapJar"
+      ],
+      "actionableTasks": 20,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/a224dfa86d6a4285a8d52447725271ca/gradle.log",
+        "sha256": "75a82b9bcf47f0a35811f66a08fa52e805c9f8b56c10c72ec659872d4a6769a4",
+        "bytes": 1445
+      }
+    },
+    "cargo": {
+      "result": "passed",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "runtimeSha256": "d2e6cdae0807bcf7fb5221bedbb6a308563b5b85a67c4bc0963b8ef2ebd03c34",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/a224dfa86d6a4285a8d52447725271ca/cargo.log",
+        "sha256": "f4403412cb20dc7d8a0a94c08c9c8853e4bac9b3e8489158834f30512311ed97",
+        "bytes": 72
+      }
+    },
+    "focusedPython": {
+      "result": "passed",
+      "tests": 6,
+      "command": "python3 scripts/test_m3_end_callback_client_observation_smoke.py",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/verification/python-focused.log",
+        "sha256": "c6b9b1f09add0403cc07e90bfdf272129b1ddfa2f8f7675ea8218862f2516371",
+        "bytes": 104
+      }
+    },
+    "pythonSyntax": "passed",
+    "gitDiffCheck": "passed"
+  },
+  "minecraftRun": {
+    "runId": "a224dfa86d6a4285a8d52447725271ca",
+    "result": "passed",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "protocol": 763,
+    "worldId": "fcfdd85c-779b-4cd3-a7b3-d5e8c491cf4c",
+    "epoch": "6154ccd6-6109-4581-bc95-1888a1188ef4",
+    "rustSequence": 259,
+    "generation": 1,
+    "playerUuid": "69d1bbb9-1f3d-3af7-bc07-468d513863c6",
+    "operationSequence": 1,
+    "actionIdempotencyKey": "a5fb6887-2b9c-428f-a437-068ca2add70f",
+    "dimension": "minecraft:the_end",
+    "position": [
+      100,
+      200,
+      0
+    ],
+    "before": {
+      "block": "minecraft:glass",
+      "stateId": 519
+    },
+    "after": {
+      "block": "minecraft:gold_block",
+      "stateId": 2091
+    },
+    "rustSnapshotAccepted": true,
+    "durableReceiptAccepted": true,
+    "protocol763ClientObservedBlockUpdate": true,
+    "clientExitCode": 0,
+    "serverExitCode": 0,
+    "forcedCrashInjected": false,
+    "sameProcessRestarted": false,
+    "report": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/a224dfa86d6a4285a8d52447725271ca/result.json",
+      "sha256": "22bf586b3dc68e84946b666000be90b3ac638697306c1596b71d3388124ed7f8",
+      "bytes": 1794
+    },
+    "artifacts": {
+      "frontendJarSha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
+      "serverLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/a224dfa86d6a4285a8d52447725271ca/server.log",
+        "sha256": "422a22c8c816e56d3d1fcdbd0c228f3c014e9019743dfd19f14480d4785126d7",
+        "bytes": 878841
+      },
+      "clientLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/a224dfa86d6a4285a8d52447725271ca/client.log",
+        "sha256": "7f94a31489846944191908d0e3cf91f94942823a6aa610dc9b601e4ef7854cab",
+        "bytes": 1205
+      },
+      "clientReport": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/a224dfa86d6a4285a8d52447725271ca/client.json",
+        "sha256": "d2fbe6f7616335f7fd3bca205e7bf09d381509d3edaca97722311f67134e46a1",
+        "bytes": 32624
+      }
+    },
+    "environment": {
+      "displayUsed": false,
+      "desktopInputUsed": false,
+      "audioUsed": false,
+      "prismLaunched": false,
+      "githubActionsDispatched": false,
+      "generatedFilesLocation": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation"
+    }
+  },
+  "firstLiveAttempt": {
+    "runId": "cdbc464c8b2f4527a8718fa8b40f90f9",
+    "result": "failed_before_client_login",
+    "cause": "The standalone runner passed 180 seconds to scripts/phase1-smoke.py, whose probe timeout contract is capped at 120 seconds. The client rejected its arguments before login; no M3 action or client observation occurred.",
+    "correction": "Clamp the client timeout to 120 seconds and cover 180-to-120 and 60-to-60 in a focused regression.",
+    "logs": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/cdbc464c8b2f4527a8718fa8b40f90f9/client.log",
+        "sha256": "6a929416aecd8bc931a5d11d32358473b0935f15d6f3fab708c54744ac5cee54",
+        "bytes": 860
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/cdbc464c8b2f4527a8718fa8b40f90f9/server.log",
+        "sha256": "4ade3d9803a20b8a72fd00b7fca0529af7cdee8c77d0c82dd30a8144dd028d0c",
+        "bytes": 19065
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/cdbc464c8b2f4527a8718fa8b40f90f9/gradle.log",
+        "sha256": "4f79836c143e623472be765b7d674f783052afea4886b8d98d71742342b74b01",
+        "bytes": 1740
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation/evidence/cdbc464c8b2f4527a8718fa8b40f90f9/cargo.log",
+        "sha256": "8c364d9a33e49494efa855b44eda48dc1d829e71f3cb364b358e7fb16e2ae36a",
+        "bytes": 10896
+      }
+    ]
+  },
+  "limits": [
+    "This run proves immediate same-process client observation plus matching Rust callback authorization, snapshot acceptance, and durable receipt only.",
+    "It did not inject a crash and did not restart the process. Private PR #401 separately proves End Gold survives same-world restart; the two results must not be represented as one combined run.",
+    "This is not M3 Exit and does not prove ordinary Hybrid or Rust Only selection, Rust physical world writes, arbitrary Fabric/Mixin/Create compatibility, performance, soak, release, or M0-M12 completion."
+  ],
+  "cleanup": {
+    "cargoClean": "removed 3168 files / 2.6 GiB from the task-specific Cargo target",
+    "gradleClean": "passed; removed the task worktree fabric-frontend/build output (15 MiB before cleanup)",
+    "taskTmpAndPythonCache": "removed",
+    "retainedEvidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-client-observation",
+    "retainedEvidenceSizeAfterCleanup": "988 KiB",
+    "filesystemFreeSpaceBeforeAndAfter": "93 GiB -> 95 GiB (rounded df output)",
+    "storage": "internal /home/nico/dev filesystem only"
+  }
+}
