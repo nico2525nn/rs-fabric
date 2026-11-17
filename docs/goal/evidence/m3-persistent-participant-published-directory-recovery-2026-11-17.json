@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "goalStatus": "active; M3 Critical/Open; no phase exit claimed",
-  "reviewStatus": "initial strict review 6/10 found one P2 and one P3; both corrected; final exact-head review pending",
+  "reviewStatus": "The initial 6/10 implementation review findings were fixed. Exact-head review of 7f933e93f514bd4398bffd5f803555b6ae6967e0 scored 8/10 and found one documentation P3; the runtime-source wording is corrected in this documentation-only follow-up. Final exact-head re-review is pending.",
   "branch": "goal/m3-participant-published-directory-recovery",
   "base": {
     "branch": "origin/main",
@@ -315,6 +315,20 @@
       "p3": "Environment guard admitted simultaneous region and participant force injectors.",
       "resolutionCommit": "3d0a354c7e5103ab58f99ec822358b7cdd8329ec",
       "faultedShutdown": "reviewer accepted unresolved-gate session-close failure as fail-closed injected stop; graceful shutdown is not claimed"
+    },
+    {
+      "reviewedHead": "7f933e93f514bd4398bffd5f803555b6ae6967e0",
+      "reviewedTree": "ddd55a9fecab19875c00a8e751fe26c9037da2c1",
+      "scoreOutOf10": 8,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 1
+      },
+      "mergeRecommendation": "hold until documentation correction and final exact-head re-review",
+      "p3": "The prior status and verification text incorrectly said runtime source was unchanged by the mixed-injector rejection fix. The Rust guard did change; its effect is limited to rejecting simultaneous fault variables, while the retained live run uses participant-only injection.",
+      "resolution": "STATUS.md and VERIFICATION.md now record the pre-review live binary hash, corrected build hash, guard behavior, and why the single-injector live result remains applicable. Final exact-head re-review pending."
     }
   ]
 }
