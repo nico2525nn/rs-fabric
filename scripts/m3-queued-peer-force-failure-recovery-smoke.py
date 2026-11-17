@@ -188,10 +188,18 @@ def validate_queued_peer_failure(
     gate = STOP_DRAIN.one_line(
         log_text, "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ", "durability gate arm"
     )
+    owner_claim = STOP_DRAIN.one_line(
+        log_text, "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER ", "owner START claim"
+    )
     deferred = STOP_DRAIN.one_line(
         log_text, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ", "queued peer START"
     )
-    if log_text.index(deferred) >= log_text.index(gate):
+    if (
+        STOP_DRAIN.field(owner_claim, "generation") != owner_generation
+        or STOP_DRAIN.field(owner_claim, "phase") != "start"
+        or log_text.index(owner_claim) >= log_text.index(deferred)
+        or log_text.index(deferred) >= log_text.index(gate)
+    ):
         raise ValueError("queued peer START was not deferred before the owner STOP armed durability")
     if (
         STOP_DRAIN.field(gate, "generation") != owner_generation
@@ -492,9 +500,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         world_before = read_world_id(world_identity_path)
         RECONCILE.write_prepared_action_target(target_file, world_before, baseline_position)
         wait_for_file(owner_ready, owner_process, args.timeout)
-        owner_release.write_text("release\n", encoding="ascii")
-        wait_for_file(owner_stop_ready, owner_process, args.timeout)
-
         peer_command = _player_command(
             username=peer_username,
             port=rust_port,
@@ -516,6 +521,15 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 start_new_session=True,
             )
         wait_for_file(peer_ready, peer_process, args.timeout)
+
+        owner_release.write_text("release\n", encoding="ascii")
+        wait_for_file(owner_stop_ready, owner_process, args.timeout)
+        TIME.wait_for_log_marker(
+            runtime_log,
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER ",
+            runtime_process,
+            args.timeout,
+        )
         peer_release.write_text("release\n", encoding="ascii")
         TIME.wait_for_log_marker(
             runtime_log,
