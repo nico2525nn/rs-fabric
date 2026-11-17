@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "result": "persistent_entry_rust_player_action_and_same_world_restart_passed_review_pending",
+  "scope": {
+    "proved": [
+      "The explicit opt-in --m3-hybrid-server path can combine Rust Overworld time admission with one durable Rust-authorized player block action under the same persistent runtime.",
+      "The Protocol 763 client observes Glass state 519 become Air state 0 immediately and again from chunk data after a graceful same-world restart.",
+      "Rust grants, Java acknowledgements, and Java server ticks match in both server processes; the same world UUID is reopened."
+    ],
+    "notProved": [
+      "M3 Exit or complete single-World-Authority acceptance",
+      "End Gold through this persistent entry; merged PR #401 is separate evidence for the End Gold acceptance",
+      "Rust physical Minecraft writes; Java remains the sole physical world/region/playerdata writer",
+      "ordinary Hybrid or Rust Only selection, general Fabric/Mixin/Create compatibility, arbitrary block actions",
+      "performance improvement, long-duration stability, public release, or M0-M12 completion"
+    ]
+  },
+  "pullRequest": {
+    "number": 407,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/407",
+    "visibility": "private",
+    "stateAtRecording": "open_draft",
+    "headBranch": "goal/m3-persistent-rust-action",
+    "implementationHead": "cd3ea90f4b53d62e0006c054e806965117391c16",
+    "implementationTree": "189b7290ea312ab9f6671230e634229a9d3073e7",
+    "mergeCommit": null,
+    "independentExactHeadReview": "pending",
+    "priorReview": {
+      "head": "e54eca7ca19d418eda23e6b276f8a213580e1611",
+      "tree": "99828c1f623e948717e36048888f924719fab0bc",
+      "scoreOutOf10": 8,
+      "actionableFindings": 2,
+      "findings": [
+        {
+          "priority": "P2",
+          "summary": "PR body incorrectly said first missing transform evidence selects Java fallback in the combined profile; combined time/action gate fails closed without a tick, while time-only profile can latch Java fallback."
+        },
+        {
+          "priority": "P3",
+          "summary": "Consumed client-1.json and client-2.json reports were not indexed by SHA-256."
+        }
+      ],
+      "resolution": "Clarified combined-profile fail-closed behavior in the PR description and authority/verification ledgers; added both client report hashes to retained evidence. Product code unchanged."
+    },
+    "subsequentReview": {
+      "head": "122da1ee280212211c15907dfa16541dd8a507c6",
+      "tree": "bf35e56bc0385abc9010e2f2706c8c63d2fcec86",
+      "scoreOutOf10": 8,
+      "actionableFindings": 1,
+      "finding": {
+        "priority": "P2",
+        "summary": "Generic actionsUsed=false report field contradicted the recorded Minecraft player action."
+      },
+      "resolution": "Smoke output and focused regression now use githubActionsDispatched and desktopInputUsed; original raw result preserved and a normalized result is hash-indexed. No server rerun; only environment metadata changed."
+    },
+    "finalReviewBeforeManifestPathCorrection": {
+      "head": "e2ccb7a760a4e1a3cec80ae9a6d078df718c5fcb",
+      "tree": "d5cb00605c92447a725e44553fe968ed09b908a9",
+      "scoreOutOf10": 9,
+      "actionableFindings": 1,
+      "finding": {
+        "priority": "P3",
+        "summary": "Manifest localPath referred to raw local report while sha256 referred to normalized report."
+      },
+      "resolution": "Split normalizedLocalPath/normalizedSha256 from originalRawLocalPath/originalRawReportSha256."
+    }
+  },
+  "source": {
+    "baseRevision": "4978757a1d7f672651900edbfd855c3e9ea54d83",
+    "revision": "cd3ea90f4b53d62e0006c054e806965117391c16",
+    "tree": "189b7290ea312ab9f6671230e634229a9d3073e7",
+    "branch": "goal/m3-persistent-rust-action",
+    "worktree": "/home/nico/dev/rs-fabric-m3-persistent-rust-action",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "sourceFilesCleanDuringRealRun": true
+  },
+  "localVerification": {
+    "rustDefault": {
+      "passed": {
+        "library": 353,
+        "binary": 33,
+        "integration": 1
+      },
+      "failed": 0,
+      "preExistingIgnored": 1,
+      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-default.log",
+      "sha256": "5a7d2647476736723a97f869cbc95893259e663fb88b327077e6ff0ac33b760e"
+    },
+    "rustJvmCallback": {
+      "passed": {
+        "library": 458,
+        "binary": 61,
+        "integration": 1
+      },
+      "failed": 0,
+      "preExistingIgnored": 1,
+      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-jvm-callback.log",
+      "sha256": "3f801fe8790779169d65e8b55d13d23411e24b6b31d7adf09629f71e504a2190"
+    },
+    "strictClippy": {
+      "passed": true,
+      "deniedGates": [
+        "clippy::correctness",
+        "clippy::suspicious",
+        "unsafe_op_in_unsafe_fn"
+      ],
+      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-clippy.log",
+      "sha256": "144310f4da470c330cd55c23f030d335b5e66963a203c63d857efc65ce91c566"
+    },
+    "jvmCallbackRuntimeBuild": {
+      "passed": true,
+      "runtimeSha256": "b50fe7cdce259861f469bb7ba390ffa107dfe6f8c9b67b7c5913daa6af09b7c9",
+      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-build.log",
+      "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
+    },
+    "focusedPython": {
+      "passed": 7,
+      "failed": 0,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_persistent_rust_player_action_smoke.py",
+      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-report-schema.log",
+      "sha256": "21c7e48d0b1ec908feef784bbce1fa55f2c9a7acf76382fa7578754a78bd1ed8"
+    },
+    "formatAndDiff": {
+      "cargoFmt": "cargo fmt --all -- --check passed",
+      "gitDiffCheck": "git diff --check passed",
+      "cargoFmtLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gitDiffCheckLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "runtime": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "protocol": 763,
+    "java": 17,
+    "headless": true,
+    "profile": [
+      "--m3-hybrid-server",
+      "--offline-loopback",
+      "--rust-player-action-once"
+    ],
+    "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4",
+    "action": {
+      "position": [
+        6,
+        76,
+        6
+      ],
+      "before": "minecraft:glass, Java state 519",
+      "after": "minecraft:air, state 0",
+      "clientImmediateUpdateObserved": true,
+      "sameWorldRestartReadbackStateId": 0
+    },
+    "tickCounts": {
+      "firstProcess": {
+        "rustGrants": 367,
+        "javaAcks": 367,
+        "javaServerTicks": 367,
+        "rustOverworldTimeTicks": 367,
+        "javaWorldDomainTicks": 1101,
+        "netherJavaTimeFallbackTicks": 367,
+        "endJavaTimeFallbackTicks": 367
+      },
+      "afterRestart": {
+        "rustGrants": 321,
+        "javaAcks": 321,
+        "javaServerTicks": 321,
+        "rustOverworldTimeTicks": 321,
+        "javaWorldDomainTicks": 963,
+        "netherJavaTimeFallbackTicks": 321,
+        "endJavaTimeFallbackTicks": 321
+      }
+    },
+    "ownerMasks": {
+      "minecraft:overworld": {
+        "rust": 4,
+        "java": 2043
+      },
+      "minecraft:the_nether": {
+        "rust": 0,
+        "java": 2047
+      },
+      "minecraft:the_end": {
+        "rust": 0,
+        "java": 2047
+      }
+    },
+    "runtimeSha256": "b50fe7cdce259861f469bb7ba390ffa107dfe6f8c9b67b7c5913daa6af09b7c9",
+    "artifactsSha256": {
+      "bridge": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00",
+      "frontend": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
+      "observerAgent": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+      "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "report": {
+      "repositoryPath": "evidence/m3-persistent-rust-player-action-2026-11-17-result.json",
+      "sha256": "2645566359bc5f2960f29ce185112e45709f7e45374cde9e58ddd0c0af93d67e",
+      "originalRawReportPath": "evidence/m3-persistent-rust-player-action-2026-11-17-result.raw.json",
+      "originalRawReportSha256": "b6ebd5cdaa49092555f5028053550576613ebf536914dea3bd4231a9ea422ae7",
+      "normalizedLocalPath": "/home/nico/dev/rs-fabric-m3-persistent-rust-action/docs/goal/evidence/m3-persistent-rust-player-action-2026-11-17-result.json",
+      "normalizedSha256": "2645566359bc5f2960f29ce185112e45709f7e45374cde9e58ddd0c0af93d67e",
+      "originalRawLocalPath": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c.json"
+    },
+    "retainedFiles": [
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/server-1.log",
+        "sha256": "476206d22f3b9b19f871c4b73ae7b12eafc793b80a047543a7fb7032830d5833"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/server-2.log",
+        "sha256": "2b1372e99ef71df488e46a9fefc9043517299928a8c167d5ba08e7e3de769f8f"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-1.log",
+        "sha256": "c9a8aba34fff87a7140b33974dc5d159c1608c17ee5d7d9475397ecde3cb66de"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-2.log",
+        "sha256": "885bebf1fcdbd04c3eff5706722a3d0ae3f146782e53f5f9723510a553f91e0d"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-default.log",
+        "sha256": "5a7d2647476736723a97f869cbc95893259e663fb88b327077e6ff0ac33b760e"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-jvm-callback.log",
+        "sha256": "3f801fe8790779169d65e8b55d13d23411e24b6b31d7adf09629f71e504a2190"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-clippy.log",
+        "sha256": "144310f4da470c330cd55c23f030d335b5e66963a203c63d857efc65ce91c566"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/cargo-build.log",
+        "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-focused.log",
+        "sha256": "65378dcad145da2497120819bebfc3c46534dce9714ce064b3d809a56654aca2"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-1.json",
+        "sha256": "3ad5d96335f53bad02f53f172a22a6c32ff9b505af3357a525948482b46661bd"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-2.json",
+        "sha256": "6f130cf24df21cf2839e5e18af4a080a8118779407a07abac33d6292639f6a0e"
+      },
+      {
+        "path": "docs/goal/evidence/m3-persistent-rust-player-action-2026-11-17-result.raw.json",
+        "sha256": "b6ebd5cdaa49092555f5028053550576613ebf536914dea3bd4231a9ea422ae7"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-report-schema.log",
+        "sha256": "21c7e48d0b1ec908feef784bbce1fa55f2c9a7acf76382fa7578754a78bd1ed8"
+      }
+    ],
+    "displayUsed": false,
+    "audioUsed": false,
+    "prismLaunched": false,
+    "githubActionsDispatched": false,
+    "fixtureRemoved": true,
+    "reportNormalization": {
+      "change": "Renamed ambiguous actionsUsed=false to githubActionsDispatched=false and added explicit desktopInputUsed=false/prismLaunched=false fields.",
+      "rawReportPreservedAt": "evidence/m3-persistent-rust-player-action-2026-11-17-result.raw.json",
+      "runtimeDataChanged": false,
+      "serverRerun": false,
+      "reason": "The correction changes only ambiguous environment metadata; the source-bound product behavior and retained server/client observations were unchanged. The raw report is preserved verbatim beside the normalized result."
+    }
+  },
+  "processCorrection": {
+    "decision": "After preparation stalled twice, switched to a new small standalone smoke script instead of extending the existing smoke.",
+    "cacheCorrection": "The shared world-writable cache could not create a launch snapshot; the final run used a private cache under /home/nico/.cache.",
+    "testCorrections": "Focused runner tests exposed timeout, immutable snapshot cleanup, packet budget, compression, and fixed-spawn assumptions; these were corrected before the successful source-bound server run."
+  },
+  "cleanup": {
+    "taskCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/target/m3-persistent-rust-action",
+      "sizeBytes": 5523471546,
+      "removed": true
+    },
+    "taskTmp": {
+      "path": "/home/nico/dev/rs-fabric-cache/tmp/m3-persistent-rust-action",
+      "removed": true
+    },
+    "obsoleteWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-time-merge-record",
+      "revision": "4978757a1d7f672651900edbfd855c3e9ea54d83",
+      "cleanBeforeRemoval": true,
+      "remoteBranchPresent": false,
+      "removed": true
+    },
+    "dfHumanReadableFreeSpaceSnapshot": {
+      "before": "91G",
+      "after": "95G",
+      "note": "rounded display from df -h; not exact byte counts"
+    }
+  }
+}
