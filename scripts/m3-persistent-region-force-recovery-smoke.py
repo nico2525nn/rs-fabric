@@ -25,6 +25,7 @@ ACTION_COMMITTED = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
 INTENT_PERSISTED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED "
 ACTION_SUMMARY = "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "
 CLIENT_TARGET_DISCOVERED = "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+ACTION_BASELINE_PREPARED = "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
 FIXTURE_MARKER = ".m3-persistent-region-force-recovery-fixture"
 FIXTURE_MARKER_TEXT = "m3-persistent-region-force-recovery-v1\n"
 ACTION_FIXTURE_MARKER = ".rs-fabric-m3-installed-fixture"
@@ -123,9 +124,26 @@ def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
     }
 
 
-def verify_client_action_attempt(client_log: str, server_log: str) -> None:
-    if not marker_rows(client_log, CLIENT_TARGET_DISCOVERED):
+def prepared_baseline_position(log: str) -> list[int]:
+    row = one_marker(log, ACTION_BASELINE_PREPARED)
+    fields = marker_fields(row, ACTION_BASELINE_PREPARED)
+    if fields.get("block") != "minecraft:glass" or fields.get("state_id") != "519":
+        raise ValueError("preparation login did not produce the exact durable Glass baseline")
+    match = re.search(r"\bposition=(-?\d+),(-?\d+),(-?\d+)\b", row)
+    if match is None:
+        raise ValueError("prepared Glass baseline has no canonical block position")
+    return [int(value) for value in match.groups()]
+
+
+def verify_client_action_attempt(client_log: str, server_log: str, position: list[int]) -> None:
+    targets = marker_rows(client_log, CLIENT_TARGET_DISCOVERED)
+    if len(targets) != 1:
         raise ValueError("Protocol 763 client did not discover the player-break target")
+    match = re.search(r"\bposition=\((-?\d+),\s*(-?\d+),\s*(-?\d+)\)", targets[0])
+    if match is None or [int(value) for value in match.groups()] != position:
+        raise ValueError("Protocol 763 client did not target the exact prepared Glass position")
+    if "state_id=519 " not in targets[0]:
+        raise ValueError("Protocol 763 client did not target the prepared Glass state")
     summary = marker_fields(one_marker(server_log, ACTION_SUMMARY), ACTION_SUMMARY)
     expected = {
         "start_packets": "1",
@@ -222,7 +240,16 @@ def _world_name(server_template: Path) -> str:
     return entries[0]
 
 
-def _client_command(run_directory: Path, number: int, port: int, timeout: float, username: str) -> tuple[list[str], Path, Path]:
+def _client_command(
+    run_directory: Path,
+    number: int,
+    port: int,
+    timeout: float,
+    username: str,
+    *,
+    break_action: bool = True,
+    position: list[int] | None = None,
+) -> tuple[list[str], Path, Path]:
     report = run_directory / f"fault-client-{number}.json"
     log = run_directory / f"fault-client-{number}.log"
     command = [
@@ -232,9 +259,22 @@ def _client_command(run_directory: Path, number: int, port: int, timeout: float,
         "--timeout", str(action_smoke._client_timeout(timeout)),
         "--allow-variable-spawn", "--fabric-server-budget", "--allow-uncompressed",
         "--username", username, "--report", str(report),
-        "--m3-break-block", "auto", "--m3-break-block-state-id", "auto",
-        "--m3-break-final-state-id", "0",
     ]
+    if break_action:
+        if position is None:
+            command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+        else:
+            command.extend(
+                (
+                    "--m3-break-block",
+                    ",".join(map(str, position)),
+                    "--m3-break-block-state-id",
+                    "519",
+                )
+            )
+        command.extend(("--m3-break-final-state-id", "0"))
+    else:
+        command.extend(("--hold-open-seconds", "5"))
     return command, report, log
 
 
@@ -341,7 +381,9 @@ def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_ho
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     server_log = directory / "fault-server.log"
-    client_command, client_report, client_log = _client_command(directory, 1, rust_port, timeout, username)
+    prepare_command, prepare_report, prepare_log = _client_command(
+        directory, 1, rust_port, timeout, username, break_action=False
+    )
     with server_log.open("xb") as output:
         server = subprocess.Popen(
             action_smoke._server_command(runtime, fixture, action_once=True),
@@ -358,6 +400,37 @@ def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_ho
                 server_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", server, timeout
             )
             time_smoke.wait_for_log_marker(server_log, "Done (", server, timeout)
+            prepared = subprocess.run(
+                prepare_command,
+                cwd=Path(__file__).resolve().parents[1],
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                capture_output=True,
+                text=True,
+                timeout=timeout + 10,
+                check=False,
+            )
+            prepare_log.write_text(
+                prepared.stdout + prepared.stderr, encoding="utf-8"
+            )
+            if prepared.returncode != 0:
+                raise RuntimeError(
+                    "baseline preparation Protocol 763 login failed; "
+                    f"see {prepare_log} (exit={prepared.returncode})"
+                )
+            time_smoke.wait_for_log_marker(
+                server_log, ACTION_BASELINE_PREPARED, server, timeout
+            )
+            baseline_position = prepared_baseline_position(
+                server_log.read_text(encoding="utf-8", errors="replace")
+            )
+            client_command, client_report, client_log = _client_command(
+                directory,
+                2,
+                rust_port,
+                timeout,
+                username,
+                position=baseline_position,
+            )
             with client_log.open("xb") as client_output:
                 client = subprocess.Popen(
                     client_command,
@@ -389,6 +462,10 @@ def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_ho
                 "serverStatus": server_status,
                 "clientStatus": client_status,
                 "serverLog": server_log,
+                "preparationClientStatus": prepared.returncode,
+                "preparationClientLog": prepare_log,
+                "preparationClientReport": prepare_report,
+                "position": baseline_position,
                 "clientLog": client_log,
                 "clientReport": client_report,
                 "text": text,
@@ -473,7 +550,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError("faulted run world identity is malformed")
         action = verify_faulted_action(faulted["text"], world_id)
         client_text = faulted["clientLog"].read_text(encoding="utf-8", errors="replace")
-        verify_client_action_attempt(client_text, faulted["text"])
+        position = action["position"]
+        if position != faulted["position"]:
+            raise ValueError("faulted action coordinate differs from the prepared Glass baseline")
+        verify_client_action_attempt(client_text, faulted["text"], position)
         if _client_saw_air(faulted["clientReport"], action["position"]):
             raise ValueError("Protocol 763 client observed Air before the durable packet gate was released")
 
@@ -484,8 +564,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         before_snapshot = wal_smoke.snapshot_participant(
             phase4_smoke, participant, directory, evidence, "participant-before-restart.dat"
         )
-        position = action["position"]
-
         _mark_action_fixture(fixture)
         restart = _start_recovery_server(
             runtime,
@@ -536,6 +614,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "faultedServerExitCode": faulted["serverStatus"],
             "faultedClientExitCode": faulted["clientStatus"],
             "faultedClientActionAttempted": True,
+            "preparationClientExitCode": faulted["preparationClientStatus"],
+            "preparedGlassPosition": faulted["position"],
             "faultedClientSawAir": False,
             "pendingReceiptFields": pending,
             "participantBeforeRestart": before_snapshot,
@@ -548,6 +628,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "rawLogDirectory": directory.name,
             "logs": {
                 "faultedServer": {"path": faulted["serverLog"].name, "sha256": time_smoke.sha256(faulted["serverLog"])},
+                "preparationClient": {"path": faulted["preparationClientLog"].name, "sha256": time_smoke.sha256(faulted["preparationClientLog"])},
                 "faultedClient": {"path": faulted["clientLog"].name, "sha256": time_smoke.sha256(faulted["clientLog"])},
                 "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             },

@@ -75,6 +75,20 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             ),
         )
 
+    def test_prepared_baseline_parser_requires_exact_glass_and_position(self):
+        self.assertEqual(
+            [-9, 71, 6],
+            SMOKE.prepared_baseline_position(
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+                "position=-9,71,6 block=minecraft:glass state_id=519 region_file_force=true"
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "exact durable Glass"):
+            SMOKE.prepared_baseline_position(
+                "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+                "position=-9,71,6 block=minecraft:stone state_id=112"
+            )
+
     def test_recovery_fixture_gets_the_required_owned_marker_without_overwrite(self):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary) / "server"
@@ -107,22 +121,37 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
     def test_client_attempt_allows_connection_close_before_durability_gate_release(self):
         client_log = (
             "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
-            "position=(-3, 74, 12) state_id=112 source=chunk-data\n"
+            "position=(6, 76, 6) state_id=519 source=chunk-data\n"
         )
         server_log = successful_fault_log() + (
             "\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
             "world_change=true action_transaction_committed=true"
         )
-        SMOKE.verify_client_action_attempt(client_log, server_log)
+        SMOKE.verify_client_action_attempt(client_log, server_log, list(POSITION))
 
     def test_client_attempt_requires_correlated_server_break(self):
-        client_log = "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(-3,74,12)\n"
+        client_log = (
+            "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+            "position=(6, 76, 6) state_id=519 source=chunk-data\n"
+        )
         server_log = successful_fault_log() + (
             "\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=0 "
             "world_change=false action_transaction_committed=false"
         )
         with self.assertRaisesRegex(ValueError, "did not receive and commit"):
-            SMOKE.verify_client_action_attempt(client_log, server_log)
+            SMOKE.verify_client_action_attempt(client_log, server_log, list(POSITION))
+
+    def test_client_attempt_rejects_a_neighboring_generated_block(self):
+        client_log = (
+            "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+            "position=(6, 76, 7) state_id=519 source=chunk-data\n"
+        )
+        server_log = successful_fault_log() + (
+            "\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+            "world_change=true action_transaction_committed=true"
+        )
+        with self.assertRaisesRegex(ValueError, "exact prepared Glass position"):
+            SMOKE.verify_client_action_attempt(client_log, server_log, list(POSITION))
 
     def test_empty_client_report_means_no_completed_observation(self):
         with tempfile.TemporaryDirectory() as temporary:
