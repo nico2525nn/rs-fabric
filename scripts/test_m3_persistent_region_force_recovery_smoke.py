@@ -75,6 +75,15 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             ),
         )
 
+    def test_recovery_fixture_gets_the_required_owned_marker_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary) / "server"
+            fixture.mkdir()
+            marker = SMOKE._mark_action_fixture(fixture)
+            self.assertEqual(SMOKE.ACTION_FIXTURE_MARKER_TEXT, marker.read_text(encoding="ascii"))
+            with self.assertRaisesRegex(ValueError, "already contains"):
+                SMOKE._mark_action_fixture(fixture)
+
     def test_marker_parser_rejects_duplicate_fields(self):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             SMOKE.marker_fields("MARKER one=1 one=2", "MARKER ")

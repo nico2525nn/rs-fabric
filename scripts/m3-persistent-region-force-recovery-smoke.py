@@ -27,6 +27,8 @@ ACTION_SUMMARY = "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "
 CLIENT_TARGET_DISCOVERED = "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
 FIXTURE_MARKER = ".m3-persistent-region-force-recovery-fixture"
 FIXTURE_MARKER_TEXT = "m3-persistent-region-force-recovery-v1\n"
+ACTION_FIXTURE_MARKER = ".rs-fabric-m3-installed-fixture"
+ACTION_FIXTURE_MARKER_TEXT = "created by scripts/m3-installed-player-session-smoke.py\n"
 
 
 def _load(name: str, module_name: str):
@@ -243,6 +245,14 @@ def _recovery_server_command(runtime: Path, fixture: Path, position: list[int]) 
         str(fixture),
         ",".join(map(str, position)),
     ]
+
+
+def _mark_action_fixture(fixture: Path) -> Path:
+    marker = fixture / ACTION_FIXTURE_MARKER
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("recovery fixture already contains an unexpected M3 action ownership marker")
+    marker.write_text(ACTION_FIXTURE_MARKER_TEXT, encoding="ascii")
+    return marker
 
 
 def _start_recovery_server(
@@ -476,6 +486,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         position = action["position"]
 
+        _mark_action_fixture(fixture)
         restart = _start_recovery_server(
             runtime,
             fixture,
@@ -552,6 +563,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 raise ValueError("refusing to remove a fixture without the exact task-owned cleanup marker")
             if fixture.parent.resolve(strict=True) != directory.resolve(strict=True):
                 raise ValueError("refusing to remove a fixture outside this exact task run directory")
+            action_marker = fixture / ACTION_FIXTURE_MARKER
+            if action_marker.exists() or action_marker.is_symlink():
+                if (
+                    action_marker.is_symlink()
+                    or not action_marker.is_file()
+                    or action_marker.read_text(encoding="ascii") != ACTION_FIXTURE_MARKER_TEXT
+                ):
+                    raise ValueError("refusing to remove a fixture with an unexpected M3 action marker")
             shutil.rmtree(fixture)
         if marker.is_symlink() or not marker.is_file() or marker.read_text(encoding="ascii") != FIXTURE_MARKER_TEXT:
             raise ValueError("refusing to remove an unexpected fixture cleanup marker")
