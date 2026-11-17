@@ -46,6 +46,9 @@ TRAVEL = load_script(
 )
 FAILURE_BOUNDARY = "participant-file"
 FAILURE_MARKER = RECOVERY.PARTICIPANT_FAILED
+RUNTIME_BUILD_COMMAND = (
+    "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime"
+)
 
 
 def read_world_id(path: Path) -> str:
@@ -66,6 +69,35 @@ def validate_air_readback(client: dict[str, object], position: list[int]) -> Non
         for item in blocks
     ):
         raise ValueError("Protocol 763 client did not read recovered Air from the restarted world")
+
+
+def validate_runtime_build_record(
+    source_identity: dict[str, object], build_record: dict[str, object], runtime_sha256: str
+) -> dict[str, object]:
+    expected_keys = {
+        "schemaVersion",
+        "result",
+        "command",
+        "sourceRevision",
+        "sourceTree",
+        "runtimeSha256",
+    }
+    if set(build_record) != expected_keys or build_record.get("schemaVersion") != 1:
+        raise ValueError("runtime build record is not the expected schema-one identity")
+    if (
+        build_record.get("result") != "passed"
+        or build_record.get("command") != RUNTIME_BUILD_COMMAND
+        or build_record.get("sourceRevision") != source_identity.get("sourceRevision")
+        or build_record.get("sourceTree") != source_identity.get("sourceTree")
+        or build_record.get("runtimeSha256") != runtime_sha256
+    ):
+        raise ValueError("runtime binary hash or build source does not match the exact clean test source")
+    return build_record
+
+
+def validate_task_cleanup(fixture_removed: bool, task_directories_removed: bool) -> None:
+    if not fixture_removed or not task_directories_removed:
+        raise RuntimeError("task fixture or temporary directories remain; refusing to report success")
 
 
 def validate_reconciliation(
@@ -122,14 +154,15 @@ def _private_run_directory(evidence: Path, run_id: str) -> Path:
 def _remove_task_directory(run_directory: Path, path: Path) -> None:
     if path.parent != run_directory or path.is_symlink() or not path.is_dir():
         raise ValueError(f"refusing to remove an unexpected task directory: {path}")
-    import shutil
-
     shutil.rmtree(path)
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
     source = TRAVEL.clean_source_identity()
-    runtime = args.runtime.resolve(strict=True)
+    runtime_argument = args.runtime.expanduser()
+    if runtime_argument.is_symlink():
+        raise ValueError("runtime must not be a symbolic link")
+    runtime = runtime_argument.resolve(strict=True)
     template = args.server_template.resolve(strict=True)
     artifacts = args.artifact_directory.resolve(strict=True)
     java_home = args.java_home.resolve(strict=True)
@@ -148,9 +181,20 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError(f"M3 runtime artifact pin mismatch: {name}")
         artifact_sources[name] = artifact
 
-    evidence = RECOVERY.prepare_private_evidence_directory(
-        args.evidence_directory.expanduser()
-    )
+    evidence_argument = args.evidence_directory.expanduser()
+    evidence_resolved = evidence_argument.resolve()
+    if ROOT in (evidence_resolved, *evidence_resolved.parents):
+        raise ValueError("evidence output must be outside the source worktree to preserve clean source identity")
+    evidence = RECOVERY.prepare_private_evidence_directory(evidence_argument)
+    build_record_path = args.runtime_build_record.expanduser()
+    if build_record_path.is_symlink() or not build_record_path.is_file():
+        raise ValueError("runtime build record must be a regular file outside the source worktree")
+    if ROOT in (build_record_path.resolve(), *build_record_path.resolve().parents):
+        raise ValueError("runtime build record must be outside the source worktree")
+    build_record = json.loads(build_record_path.read_text(encoding="utf-8"))
+    runtime_sha256 = TIME.sha256(runtime)
+    validate_runtime_build_record(source, build_record, runtime_sha256)
+
     run_id = uuid.uuid4().hex[:12]
     directory = _private_run_directory(evidence, run_id)
     fixture = directory / "server"
@@ -322,7 +366,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "acceptance": acceptance,
             "participantBeforeRestart": before_snapshot,
             "participantAfterRestart": after_snapshot,
-            "runtimeSha256": TIME.sha256(runtime),
+            "runtimeSha256": runtime_sha256,
+            "runtimeBuild": build_record,
             "artifactSha256": {
                 name: TIME.sha256(runtime_artifacts / name) for name in STOP_DRAIN.ARTIFACTS
             },
@@ -361,8 +406,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
 
     if result is None:
         raise RuntimeError("M3 terminal restart reconciliation ended without a validated result")
-    result["fixtureRemoved"] = not fixture.exists()
-    result["taskDirectoriesRemoved"] = all(
+    fixture_removed = not fixture.exists()
+    task_directories_removed = all(
         not path.exists()
         for path in (
             fixture,
@@ -373,6 +418,11 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             directory / "xdg-cache-recovery",
         )
     )
+    validate_task_cleanup(fixture_removed, task_directories_removed)
+    if TRAVEL.clean_source_identity() != source:
+        raise RuntimeError("source worktree identity changed while the M3 live check was running")
+    result["fixtureRemoved"] = fixture_removed
+    result["taskDirectoriesRemoved"] = task_directories_removed
     result_path = directory / "result.json"
     result["resultPath"] = str(result_path)
     result_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -382,7 +432,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("runtime", "server-template", "artifact-directory", "java-home", "evidence-directory"):
+    for name in (
+        "runtime",
+        "runtime-build-record",
+        "server-template",
+        "artifact-directory",
+        "java-home",
+        "evidence-directory",
+    ):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=180.0)
     args = parser.parse_args()

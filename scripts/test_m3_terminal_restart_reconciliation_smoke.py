@@ -36,6 +36,46 @@ class RestartReadbackTests(unittest.TestCase):
             )
 
 
+class RuntimeBuildIdentityTests(unittest.TestCase):
+    source = {"sourceRevision": "commit-a", "sourceTree": "tree-a"}
+    record = {
+        "schemaVersion": 1,
+        "result": "passed",
+        "command": RUNNER.RUNTIME_BUILD_COMMAND,
+        "sourceRevision": "commit-a",
+        "sourceTree": "tree-a",
+        "runtimeSha256": "binary-hash",
+    }
+
+    def test_accepts_runtime_bound_to_exact_source_and_binary(self):
+        self.assertEqual(
+            RUNNER.validate_runtime_build_record(self.source, self.record, "binary-hash"),
+            self.record,
+        )
+
+    def test_rejects_runtime_built_from_another_source(self):
+        stale = {**self.record, "sourceRevision": "commit-old"}
+        with self.assertRaisesRegex(ValueError, "does not match the exact clean test source"):
+            RUNNER.validate_runtime_build_record(self.source, stale, "binary-hash")
+
+    def test_rejects_runtime_binary_hash_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "does not match the exact clean test source"):
+            RUNNER.validate_runtime_build_record(self.source, self.record, "different-hash")
+
+
+class CleanupTests(unittest.TestCase):
+    def test_accepts_complete_fixture_and_temp_cleanup(self):
+        self.assertIsNone(RUNNER.validate_task_cleanup(True, True))
+
+    def test_rejects_a_fixture_that_remains(self):
+        with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
+            RUNNER.validate_task_cleanup(False, True)
+
+    def test_rejects_remaining_task_directories(self):
+        with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
+            RUNNER.validate_task_cleanup(True, False)
+
+
 class ReconciliationTests(unittest.TestCase):
     def _run_validated(self, *, before="world-a", after="world-a", committed=None, client=None):
         action = {"position": [-1, 74, 1], "revision": 1, "intentDigest": "digest"}
