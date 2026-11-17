@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "goal": "RS-Fabric M0-M12",
+  "phase": "M3",
+  "result": "passed_local_verification_and_real_two_process_restart_check",
+  "scope": {
+    "proved": [
+      "The opt-in persistent M3 server grants the existing Overworld time tick domain to Rust.",
+      "Java acknowledges every Rust time tick and remains the physical Minecraft world writer.",
+      "Saved Overworld Time and DayTime advance by exactly the Rust-owned time tick count.",
+      "A second real server process loads the exact saved values from the first process."
+    ],
+    "notProved": [
+      "M3 Exit or single-World-Authority integration acceptance",
+      "Player actions or End Gold through the persistent entry",
+      "Rust physical world writes",
+      "ordinary Hybrid selection",
+      "general Fabric, Mixin, or Create compatibility",
+      "performance improvement, long-duration stability, public release, or M0-M12 completion"
+    ]
+  },
+  "pullRequest": {
+    "number": 406,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/406",
+    "visibility": "private",
+    "stateAtRecording": "open_draft",
+    "mergeCommit": null,
+    "independentExactHeadReview": "pending"
+  },
+  "source": {
+    "revision": "fc0ce3690f3cbcdcfcb7d081b09cd7fd283d7d95",
+    "tree": "9fe2fc48a9e8a8f79d158bf7a40f7d6134d013aa",
+    "branch": "goal/m3-persistent-rust-time-domain",
+    "worktree": "/home/nico/dev/rs-fabric-m3-rust-time-domain",
+    "baseRevision": "5a3b626ebdbf29cdae03a4b3c488c1e7f1e0cc5d",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "sourceFilesCleanDuringRealRun": true
+  },
+  "localVerification": {
+    "rustDefault": {
+      "passed": 345,
+      "ignoredExisting": 1,
+      "binary": 33,
+      "integration": 1,
+      "doctest": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-default.log",
+      "sha256": "bc86655208ad9e7516ecc6e5900ddf1194a6c7cffff777bd28d94ceb64baf5d9"
+    },
+    "rustJvmCallback": {
+      "passed": 450,
+      "ignoredExisting": 1,
+      "binary": 61,
+      "integration": 1,
+      "doctest": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-jvm.log",
+      "sha256": "80e5f37dec87994d19d327b1e500318eecfb196085783ec225b00197a2cf9ac2"
+    },
+    "focusedPersistentProfileTest": {
+      "passed": 1,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-jvm-focused.log",
+      "sha256": "78bff715d689eab64857b74a2f5914a54bc244febf8adcc2ca5fcfc3cdb6e656"
+    },
+    "runnerTests": {
+      "passed": 6,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/python-focused.log",
+      "sha256": "6befe205ca34db388c5a488e9e590402af1dadc0477f8187ee955aaa637700f4"
+    },
+    "strictClippy": {
+      "passed": true,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-clippy.log",
+      "sha256": "bfc50fa6c279615275be952dde3099f0ac11708c5222c7ccb67032750c3a94c5",
+      "gates": [
+        "-D clippy::correctness",
+        "-D clippy::suspicious",
+        "-D unsafe_op_in_unsafe_fn"
+      ]
+    },
+    "runtimeBuild": {
+      "passed": true,
+      "command": "cargo build --locked -p rs-fabric-runtime --bin rs-fabric-runtime --features jvm-callback",
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-build-final.log",
+      "logSha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
+    },
+    "formatPythonAndDiffChecks": {
+      "passed": true
+    }
+  },
+  "runtime": {
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "java": 17,
+    "headless": true,
+    "displayUsed": false,
+    "audioUsed": false,
+    "prismLaunched": false,
+    "githubActionsDispatched": false,
+    "world": "m1-gui-9a9dda95626f",
+    "fixtureRemoved": true,
+    "runtimeSha256": "f6fb4eb16ff2f5d589dca0b9c262af968c377351f6aa49492063bcb008a4776f",
+    "artifacts": {
+      "frontendSha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
+      "bridgeSha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
+      "observerAgentSha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
+      "worldAuthorityAgentSha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "firstProcess": {
+      "rustGrants": 59,
+      "javaAcks": 59,
+      "rustOverworldTimeTicks": 59,
+      "javaServerTicks": 59,
+      "javaWorldDomainTicks": 177,
+      "owners": {
+        "minecraft:overworld": {
+          "rustMask": 4,
+          "javaMask": 2043
+        },
+        "minecraft:the_nether": {
+          "rustMask": 0,
+          "javaMask": 2047
+        },
+        "minecraft:the_end": {
+          "rustMask": 0,
+          "javaMask": 2047
+        }
+      },
+      "timeBefore": {
+        "Time": 5801,
+        "DayTime": 5801,
+        "doDaylightCycle": true
+      },
+      "timeAfterSave": {
+        "Time": 5860,
+        "DayTime": 5860,
+        "doDaylightCycle": true
+      },
+      "processExit": 0,
+      "rawLog": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-551a05e6be2e4e518fa88c5ec46eb741/server-1.log",
+      "rawLogSha256": "c5cc7937bb7531afaef697d45a2ee57eb112139723f8e0798c044d1ea24d1dbf"
+    },
+    "restartProcess": {
+      "rustGrants": 56,
+      "javaAcks": 56,
+      "rustOverworldTimeTicks": 56,
+      "javaServerTicks": 56,
+      "javaWorldDomainTicks": 168,
+      "owners": {
+        "minecraft:overworld": {
+          "rustMask": 4,
+          "javaMask": 2043
+        },
+        "minecraft:the_nether": {
+          "rustMask": 0,
+          "javaMask": 2047
+        },
+        "minecraft:the_end": {
+          "rustMask": 0,
+          "javaMask": 2047
+        }
+      },
+      "timeLoaded": {
+        "Time": 5860,
+        "DayTime": 5860,
+        "doDaylightCycle": true
+      },
+      "timeAfterSave": {
+        "Time": 5916,
+        "DayTime": 5916,
+        "doDaylightCycle": true
+      },
+      "processExit": 0,
+      "rawLog": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-551a05e6be2e4e518fa88c5ec46eb741/server-2.log",
+      "rawLogSha256": "96fb6301ca6fd7c5ca30cde1be2d1d10c2b065d4f663fbd71dfda2753bad5b7e"
+    },
+    "runnerReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-551a05e6be2e4e518fa88c5ec46eb741.json",
+      "sha256": "89ae64070268bb83991029d982322e77493f4b1b2d7a8ff72517307d93b9a9d1"
+    }
+  },
+  "limitations": [
+    "Java performed every physical Minecraft world, region, playerdata, stats, and advancement write.",
+    "The server was run without a player connection on this M3 entry.",
+    "Only the Overworld time tick domain was assigned to Rust; all other domains stayed Java-owned.",
+    "This test was a bounded runtime proof and not a long-duration stability or performance measurement."
+  ]
+}
