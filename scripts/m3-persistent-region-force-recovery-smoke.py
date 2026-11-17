@@ -502,10 +502,18 @@ def _client_saw_air(report_path: Path, position: list[int]) -> bool | None:
     if not report_path.is_file() or report_path.stat().st_size == 0:
         return None
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    if not isinstance(report, dict):
+        return None
     login = report.get("login", report)
-    action = login.get("playerAction") if isinstance(login, dict) else None
-    updates = action.get("postStopBlockUpdates") if isinstance(action, dict) else None
-    return isinstance(updates, list) and any(
+    if not isinstance(login, dict):
+        return None
+    action = login.get("playerAction")
+    if not isinstance(action, dict):
+        return None
+    updates = action.get("postStopBlockUpdates")
+    if not isinstance(updates, list):
+        return None
+    return any(
         isinstance(update, dict)
         and update.get("position") == position
         and update.get("stateId") == 0

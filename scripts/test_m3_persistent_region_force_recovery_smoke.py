@@ -181,6 +181,13 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             report.write_bytes(b"")
             self.assertIsNone(SMOKE._client_saw_air(report, list(POSITION)))
 
+    def test_partial_client_reports_mean_observation_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = Path(temporary) / "client.json"
+            for payload in ("{}", '{"login":{}}', '{"login":{"playerAction":{}}}'):
+                report.write_text(payload, encoding="utf-8")
+                self.assertIsNone(SMOKE._client_saw_air(report, list(POSITION)))
+
     def test_completed_client_report_can_prove_air_was_or_was_not_observed(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = Path(temporary) / "client.json"
