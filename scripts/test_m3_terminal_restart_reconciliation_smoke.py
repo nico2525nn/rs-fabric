@@ -81,6 +81,36 @@ class SingleSessionActionClientTests(unittest.TestCase):
         self.assertEqual(log.name, "fault-client-1.log")
 
 
+class RecoveryFixtureOwnershipTests(unittest.TestCase):
+    def test_accepts_the_marker_created_by_the_fixture_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "server"
+            fixture.mkdir()
+            marker = fixture / RUNNER.RECOVERY.ACTION_FIXTURE_MARKER
+            marker.write_text(RUNNER.RECOVERY.ACTION_FIXTURE_MARKER_TEXT, encoding="ascii")
+
+            self.assertEqual(RUNNER.validate_recovery_fixture_marker(fixture), marker)
+
+    def test_rejects_a_missing_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "server"
+            fixture.mkdir()
+
+            with self.assertRaisesRegex(ValueError, "missing a regular action ownership marker"):
+                RUNNER.validate_recovery_fixture_marker(fixture)
+
+    def test_rejects_a_marker_from_another_fixture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "server"
+            fixture.mkdir()
+            (fixture / RUNNER.RECOVERY.ACTION_FIXTURE_MARKER).write_text(
+                "wrong fixture\n", encoding="ascii"
+            )
+
+            with self.assertRaisesRegex(ValueError, "unexpected content"):
+                RUNNER.validate_recovery_fixture_marker(fixture)
+
+
 class CleanupTests(unittest.TestCase):
     def test_accepts_complete_fixture_and_temp_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:

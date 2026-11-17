@@ -168,6 +168,15 @@ def _fault_action_client_command(
     )
 
 
+def validate_recovery_fixture_marker(fixture: Path) -> Path:
+    marker = fixture / RECOVERY.ACTION_FIXTURE_MARKER
+    if marker.is_symlink() or not marker.is_file():
+        raise ValueError("recovery fixture is missing a regular action ownership marker")
+    if marker.read_text(encoding="ascii") != RECOVERY.ACTION_FIXTURE_MARKER_TEXT:
+        raise ValueError("recovery fixture action ownership marker has unexpected content")
+    return marker
+
+
 def _remove_task_directory(run_directory: Path, path: Path) -> None:
     if path.parent != run_directory or path.is_symlink() or not path.is_dir():
         raise ValueError(f"refusing to remove an unexpected task directory: {path}")
@@ -307,7 +316,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             RECOVERY.phase4_smoke, participant
         )
         RECOVERY.verify_pending_participant(participant_before, world_before, action)
-        RECOVERY._mark_action_fixture(fixture)
+        validate_recovery_fixture_marker(fixture)
         before_snapshot = RECOVERY.wal_smoke.snapshot_participant(
             RECOVERY.phase4_smoke,
             participant,
