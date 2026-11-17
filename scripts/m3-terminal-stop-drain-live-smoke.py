@@ -111,7 +111,7 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
 
     closed = [
         line for line in log_text.splitlines()
-        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_CLOSED ")
+        if "RS_FABRIC_M3_RUST_PLAYER_CLOSED " in line
         and field(line, "reason") == "Minecraft_server_stopped"
     ]
     if len(closed) != 1:

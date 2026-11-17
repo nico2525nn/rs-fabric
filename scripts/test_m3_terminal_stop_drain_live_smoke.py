@@ -22,7 +22,7 @@ def accepted_log():
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=participant boundary=file error=java.io.IOException",
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision=1 tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true",
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED revision=1 error=java.lang.IllegalStateException message=force-failed durable_receipt=false restart_reconciliation_required=true",
-            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped",
+            "[04:00:00] [Server thread/INFO]: [STDOUT]: RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped",
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=false java_materializer=false",
             "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
             "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED generation=7 world_snapshot_sequence=24 accepted_action_receipts=1 rust_grants=60 java_acks=60 durable_receipt=false packet_gate_released=false",
@@ -119,15 +119,16 @@ class TerminalStopDrainLiveSmokeTests(unittest.TestCase):
                     smoke.validate_stop_drain(accepted_log() + "\n" + marker, 0)
 
     def test_rejects_out_of_order_stop_callbacks(self):
+        terminal_close = "[04:00:00] [Server thread/INFO]: [STDOUT]: RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped"
         log = accepted_log().replace(
-            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped\n",
+            terminal_close + "\n",
             "",
         ).replace(
-            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=true",
-            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=true\n"
-            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=false java_materializer=false",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=false java_materializer=false\n"
+            + terminal_close,
         )
-        with self.assertRaisesRegex(ValueError, "terminal Java session close marker"):
+        with self.assertRaisesRegex(ValueError, "markers were reordered"):
             smoke.validate_stop_drain(log, 0)
 
 
