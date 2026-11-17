@@ -132,7 +132,7 @@
     "implementation_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
     "number": 423,
     "state": "open",
-    "status_note": "progress ledger and PR body synchronization in progress; no merge",
+    "status_note": "Ledger and PR body were synchronized at docs tip 9bc9a76239606b031d7555cd7e3e26564b869855. Its first exact-tip review scored 8/10 and found one P3 stale synchronization note; this docs-only follow-up corrects it. Final review of the corrected exact tip is pending; do not merge.",
     "url": "https://github.com/nico2525nn/rs-fabric/pull/423",
     "visibility": "private"
   },
@@ -190,13 +190,28 @@
     "head_tree": "bde9c73730d2da09a22161e3bd2336d911afb800"
   },
   "strict_review": {
+    "docs_tip_review_history": [
+      {
+        "finding": "BLOCKERS and manifest still said ledger/body synchronization was pending after docs tip 9bc9 completed it; VERIFICATION wording also carried the obsolete prerequisite.",
+        "findings": {
+          "P0": 0,
+          "P1": 0,
+          "P2": 0,
+          "P3": 1
+        },
+        "fixed_in_followup_docs_only_commit": true,
+        "head": "9bc9a76239606b031d7555cd7e3e26564b869855",
+        "score_10": 8,
+        "tree": "68055e7c00f65902f35f507714eb6caad534ea1d"
+      }
+    ],
     "findings": {
       "P0": 0,
       "P1": 0,
       "P2": 0,
       "P3": 0
     },
-    "merge_recommendation": "code review clear; keep PR open until progress ledger and PR body synchronization receive final exact-head review",
+    "merge_recommendation": "The implementation code-head review is clear. Keep PR Open/Draft until the corrected exact documentation tip receives an independent review with zero actionable P0-P3 findings.",
     "review_scope": "cumulative code diff, all 29 focused tests, restart result source binding, regular-file evidence checks, every result-log hash, server recovery markers, cleanup, architecture boundary",
     "reviewed_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
     "reviewed_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
