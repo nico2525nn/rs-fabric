@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
-  "result": "passed_corrected_review_findings_tests_and_exact_source_real_server_restart",
+  "result": "passed_exact_profile_post_mixin_admission_and_same_world_restart_review_pending",
   "scope": {
     "proved": [
-      "The opt-in persistent M3 server grants the existing Overworld time tick domain to Rust.",
-      "Java acknowledges every Rust time tick and remains the physical Minecraft world writer.",
+      "The opt-in persistent M3 server grants only the Overworld time tick domain to Rust after exact static and runtime post-Mixin admission.",
+      "Java acknowledges every admitted Rust time tick and remains the physical Minecraft world writer.",
       "Saved Overworld Time and DayTime advance by exactly the Rust-owned time tick count.",
-      "A second real server process loads the exact saved values from the first process."
+      "A second real server process loads the exact saved values from the first process and advances them."
     ],
     "notProved": [
       "M3 Exit or single-World-Authority integration acceptance",
@@ -24,12 +24,30 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/406",
     "visibility": "private",
     "stateAtRecording": "open_draft",
-    "mergeCommit": null,
-    "independentExactHeadReview": "pending"
+    "implementationHead": "79fbb8fef88bea28aa813fbdf7ec1bc5cfc8de1a",
+    "implementationTree": "72e06edcb28d49b41928ed2f5468dc2bf4660357",
+    "finalDocumentationHeadReview": "pending",
+    "mergeCommit": null
+  },
+  "previousReview": {
+    "head": "acf9cab8796701721409d32a18feb960d4435bf5",
+    "scoreOutOf10": 5,
+    "findings": [
+      {
+        "priority": "P1",
+        "finding": "Static profile gating allowed unverified installed Fabric profiles to receive Rust Overworld time authority.",
+        "resolution": "The exact pinned profile and artifact checks remain enforced; runtime Rust admission now additionally requires exact post-Mixin semantic transform evidence. Unknown or missing proof keeps Java ownership."
+      },
+      {
+        "priority": "P2",
+        "finding": "The runner did not reject inconsistent Java world-domain totals or time-fallback counts.",
+        "resolution": "The standalone runner checks exact Java domain totals and Nether/End fallback counts against Rust grants and Java server ticks."
+      }
+    ]
   },
   "source": {
-    "revision": "6a5c613c213905eddd4eb11c0720fdc78804457e",
-    "tree": "5036cec576fac17400823939960f105a719c3346",
+    "revision": "79fbb8fef88bea28aa813fbdf7ec1bc5cfc8de1a",
+    "tree": "72e06edcb28d49b41928ed2f5468dc2bf4660357",
     "branch": "goal/m3-persistent-rust-time-domain",
     "worktree": "/home/nico/dev/rs-fabric-m3-rust-time-domain",
     "baseRevision": "5a3b626ebdbf29cdae03a4b3c488c1e7f1e0cc5d",
@@ -38,185 +56,175 @@
     "sourceFilesCleanDuringRealRun": true
   },
   "localVerification": {
-    "rustDefault": {
-      "passed": 346,
+    "rustJvmCallbackLibrary": {
+      "command": "cargo test --features jvm-callback --lib",
+      "passed": 456,
+      "failed": 0,
       "ignoredExisting": 1,
-      "binary": 33,
-      "integration": 1,
-      "doctest": 1,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-default-corrected.log",
-      "sha256": "b4ac1d58132862ea94357d43db02d24876657ef84700944905faf6354f4aeb75"
-    },
-    "rustJvmCallback": {
-      "passed": 451,
-      "ignoredExisting": 1,
-      "binary": 61,
-      "integration": 1,
-      "doctest": 1,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-jvm-corrected.log",
-      "sha256": "b64a86ae16a7266df8197c036d716ea52db612a552f0067165cac0b7d4dd162e"
-    },
-    "focusedPersistentProfileTest": {
-      "passed": 1,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-jvm-profile-corrected.log",
-      "sha256": "8c088126b85f92b6a61209d030af377e96eba3bd9668511cb94ee5904cc2a4b7"
-    },
-    "runnerTests": {
-      "passed": 10,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/python-focused-corrected.log",
-      "sha256": "643c7cfc3921e5830e047bed28578bc933677c101c9c5a9f6610b6207052d03c"
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-jvm-rust-time-final.log",
+      "sha256": "1453e32a6e4afae9368216c7a61365832ae1add917c42984281949341b5d168e"
     },
     "strictClippy": {
+      "command": "cargo clippy --features jvm-callback --all-targets -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn",
       "passed": true,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-clippy-corrected.log",
-      "sha256": "e56e60c188f45a66bf1b7f8cf814371828d66e6a2ed18b5bc104bd784148b0f8",
-      "gates": [
-        "-D clippy::correctness",
-        "-D clippy::suspicious",
-        "-D unsafe_op_in_unsafe_fn"
+      "exitCode": 0,
+      "nonFatalWarnings": 44,
+      "warningsInChangedHunks": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-clippy-rust-time-final.log",
+      "sha256": "cecd87a0925114d048c461272d715c9d2ba57853649d5841f63fcf5870404704",
+      "deniedGates": [
+        "clippy::correctness",
+        "clippy::suspicious",
+        "unsafe_op_in_unsafe_fn"
       ]
     },
-    "runtimeBuild": {
+    "releaseRuntimeBuild": {
+      "command": "cargo build --release --features jvm-callback",
       "passed": true,
-      "command": "cargo build --locked -p rs-fabric-runtime --bin rs-fabric-runtime --features jvm-callback",
-      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-build-corrected.log",
-      "logSha256": "2461b00c8697c4189b2de92ca6fb05b5d72273c78a0a47b1ce4e83ccca077b70"
+      "runtimeSha256": "8b3c35a92df39f54eefe1b70b5afbfa3fe0926cb4d87819f26d9a50fae2081a8",
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-release-rust-time-final.log",
+      "sha256": "a70da5408e7a6da7efe97b23011504833b16a7875bda14543f2504b5b8c7d97a"
     },
-    "formatPythonAndDiffChecks": {
-      "passed": true,
-      "focusedRerun": {
-        "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_rust_time_authority_requires_the_exact_reviewed_modpack_profile",
-        "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-jvm-profile-corrected.log",
-        "sha256": "8c088126b85f92b6a61209d030af377e96eba3bd9668511cb94ee5904cc2a4b7"
-      }
+    "gradleFocusedTestsAndArtifacts": {
+      "passed": 5,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xmlReports": [
+        "TEST-dev.rsfabric.bridge.M3RuntimeProfileAdmissionTest.xml",
+        "TEST-dev.rsfabric.frontend.observer.M3RustTimeTransformAdmissionTest.xml"
+      ],
+      "build": "BUILD SUCCESSFUL; 53 actionable tasks (19 executed, 34 up-to-date)",
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/gradle-m3-rust-time-final.log",
+      "sha256": "bba932d0f60d9e61b5f97509254ee36396f560ff953b81c6eb34384ab50c7349"
+    },
+    "runnerTests": {
+      "command": "python3 -B scripts/test_m3_persistent_rust_time_smoke.py",
+      "passed": 12,
+      "failed": 0,
+      "log": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/python-rust-time-final.log",
+      "sha256": "9722367c7d5482817e38dbc6d56cb9bf6f0cce77a5759c35e38526ab2d9ada6f"
+    },
+    "formatAndDiffChecks": {
+      "cargoFmt": "cargo fmt --all -- --check passed",
+      "gitDiffCheck": "git diff --check passed"
     }
   },
   "runtime": {
+    "artifactSha256": {
+      "bridge": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00",
+      "frontend": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
+      "observerAgent": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+      "runtime": "8b3c35a92df39f54eefe1b70b5afbfa3fe0926cb4d87819f26d9a50fae2081a8",
+      "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "audioUsed": false,
+    "displayUsed": false,
+    "firstRun": {
+      "javaAcks": 54,
+      "javaServerTicks": 54,
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 54,
+        "minecraft:the_nether": 54
+      },
+      "javaWorldDomainTicks": 162,
+      "log": "server-1.log",
+      "logSha256": "29de93ccf99400a62e05e7681bad9236d4e2c957d235a32551548cbf87944dbe",
+      "modpackFingerprintSha256": "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5",
+      "owners": {
+        "minecraft:overworld": {
+          "javaMask": 2043,
+          "rustMask": 4
+        },
+        "minecraft:the_end": {
+          "javaMask": 2047,
+          "rustMask": 0
+        },
+        "minecraft:the_nether": {
+          "javaMask": 2047,
+          "rustMask": 0
+        }
+      },
+      "rustGrants": 54,
+      "rustOverworldTimeTicks": 54
+    },
+    "fixtureRemoved": true,
     "minecraft": "1.20.1",
     "protocol": 763,
+    "rawLogDirectory": "m3-rust-time-1c1face4c14a4788a958d27b4433ef56",
+    "restartRun": {
+      "javaAcks": 42,
+      "javaServerTicks": 42,
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 42,
+        "minecraft:the_nether": 42
+      },
+      "javaWorldDomainTicks": 126,
+      "log": "server-2.log",
+      "logSha256": "205bf07e61aac4195513bc1a34543ce374f640507a277f7bbd57f9f971a1e044",
+      "modpackFingerprintSha256": "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5",
+      "owners": {
+        "minecraft:overworld": {
+          "javaMask": 2043,
+          "rustMask": 4
+        },
+        "minecraft:the_end": {
+          "javaMask": 2047,
+          "rustMask": 0
+        },
+        "minecraft:the_nether": {
+          "javaMask": 2047,
+          "rustMask": 0
+        }
+      },
+      "rustGrants": 42,
+      "rustOverworldTimeTicks": 42
+    },
+    "result": "passed",
+    "schemaVersion": 1,
+    "sourceFilesClean": true,
+    "sourceRevision": "79fbb8fef88bea28aa813fbdf7ec1bc5cfc8de1a",
+    "sourceTree": "72e06edcb28d49b41928ed2f5468dc2bf4660357",
+    "timeAfterFirst": {
+      "DayTime": 5855,
+      "Time": 5855,
+      "doDaylightCycle": true
+    },
+    "timeAfterRestart": {
+      "DayTime": 5897,
+      "Time": 5897,
+      "doDaylightCycle": true
+    },
+    "timeBeforeFirst": {
+      "DayTime": 5801,
+      "Time": 5801,
+      "doDaylightCycle": true
+    },
+    "timeReadBackAfterRestart": {
+      "DayTime": 5855,
+      "Time": 5855,
+      "doDaylightCycle": true
+    },
+    "worldName": "m1-gui-9a9dda95626f",
     "java": 17,
     "headless": true,
-    "displayUsed": false,
-    "audioUsed": false,
     "prismLaunched": false,
     "githubActionsDispatched": false,
-    "world": "m1-gui-9a9dda95626f",
-    "fixtureRemoved": true,
-    "runtimeSha256": "6ab47ca963255f84c42bd9a9b5a1148ccfc016c6f653e0070b0ebdc43512c95c",
-    "artifacts": {
-      "frontendSha256": "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3",
-      "bridgeSha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
-      "observerAgentSha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
-      "worldAuthorityAgentSha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
-    },
-    "firstProcess": {
-      "rustGrants": 45,
-      "javaAcks": 45,
-      "rustOverworldTimeTicks": 45,
-      "javaServerTicks": 45,
-      "javaWorldDomainTicks": 135,
-      "javaTimeFallbackTicks": {
-        "minecraft:the_nether": 45,
-        "minecraft:the_end": 45
-      },
-      "owners": {
-        "minecraft:overworld": {
-          "rustMask": 4,
-          "javaMask": 2043
-        },
-        "minecraft:the_nether": {
-          "rustMask": 0,
-          "javaMask": 2047
-        },
-        "minecraft:the_end": {
-          "rustMask": 0,
-          "javaMask": 2047
-        }
-      },
-      "timeBefore": {
-        "Time": 5801,
-        "DayTime": 5801,
-        "doDaylightCycle": true
-      },
-      "timeAfterSave": {
-        "Time": 5846,
-        "DayTime": 5846,
-        "doDaylightCycle": true
-      },
-      "processExit": 0,
-      "rawLog": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-e582c7d971274fa9935346777b52421f/server-1.log",
-      "rawLogSha256": "c1ec61c375ee85c83c57ea4b7167a19a6b9f9cb7cc2819f15eb3451f51906fa1"
-    },
-    "restartProcess": {
-      "rustGrants": 41,
-      "javaAcks": 41,
-      "rustOverworldTimeTicks": 41,
-      "javaServerTicks": 41,
-      "javaWorldDomainTicks": 123,
-      "javaTimeFallbackTicks": {
-        "minecraft:the_nether": 41,
-        "minecraft:the_end": 41
-      },
-      "owners": {
-        "minecraft:overworld": {
-          "rustMask": 4,
-          "javaMask": 2043
-        },
-        "minecraft:the_nether": {
-          "rustMask": 0,
-          "javaMask": 2047
-        },
-        "minecraft:the_end": {
-          "rustMask": 0,
-          "javaMask": 2047
-        }
-      },
-      "timeLoaded": {
-        "Time": 5846,
-        "DayTime": 5846,
-        "doDaylightCycle": true
-      },
-      "timeAfterSave": {
-        "Time": 5887,
-        "DayTime": 5887,
-        "doDaylightCycle": true
-      },
-      "processExit": 0,
-      "rawLog": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-e582c7d971274fa9935346777b52421f/server-2.log",
-      "rawLogSha256": "592ff510c45c5649bc2db1fb8588a9076362d8a7b6b57eb7152d1e1e473cb4d1"
-    },
-    "runnerReport": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-e582c7d971274fa9935346777b52421f.json",
-      "sha256": "18bee209466ca42894c3f2a8c813b4e1fffc860f9b667611f94f1980a8b1c69b"
-    },
-    "profileFingerprintSha256": "b501ff38441c5988610dccea6628afd25e61b30b1eeb5cb0ef4fbae7fb5ee04f",
-    "runUuid": "e582c7d971274fa9935346777b52421f",
-    "correctedRunnerStdout": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/live-run-corrected.stdout.log",
-      "sha256": "2fe1707c9ff1d060ccafe607441e63a92395239f814afcfda0b27c2cbcada067"
-    }
+    "profileFingerprintSha256": "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5",
+    "classpathProfileSha256": "c32fab360af0309aa754accafab897b1be4a63142e99a6a6785c4cf39b4d50a0",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "transformSemanticEvidenceSha256": "abb53ac3b24cb8fffc3cf091bea2f1c0149b54f5fc7fcd0ba5f6892fb02ab9c0",
+    "runnerReportSha256": "18f9586e364483b49a0ea2be25357a22dd87c3099b0022085c926a0c1e1e95c3"
   },
-  "limitations": [
-    "Java performed every physical Minecraft world, region, playerdata, stats, and advancement write.",
-    "The server was run without a player connection on this M3 entry.",
-    "Only the Overworld time tick domain was assigned to Rust; all other domains stayed Java-owned.",
-    "This test was a bounded runtime proof and not a long-duration stability or performance measurement."
-  ],
-  "reviewHistory": {
-    "priorHead": "acf9cab8796701721409d32a18feb960d4435bf5",
-    "priorScoreOutOf10": 5,
-    "priorFindings": [
-      {
-        "priority": "P1",
-        "finding": "Rust Overworld time authority was enabled for unverified installed Fabric profiles.",
-        "resolution": "Product commit 6a5c613c gates Rust time on the exact pinned Modpack fingerprint; other profiles retain Java time authority."
-      },
-      {
-        "priority": "P2",
-        "finding": "The runner did not reject inconsistent Java world-domain tick totals or Java time-fallback counts.",
-        "resolution": "Product commit 6a5c613c validates unique summary evidence, world-domain tick totals, and per-dimension Nether/End fallback counts with regression tests."
-      }
-    ],
-    "currentHeadReview": "pending"
+  "retainedLogs": {
+    "directory": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-1c1face4c14a4788a958d27b4433ef56",
+    "firstRunLogSha256": "29de93ccf99400a62e05e7681bad9236d4e2c957d235a32551548cbf87944dbe",
+    "restartRunLogSha256": "205bf07e61aac4195513bc1a34543ce374f640507a277f7bbd57f9f971a1e044",
+    "runnerReport": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/m3-rust-time-1c1face4c14a4788a958d27b4433ef56.json",
+    "runnerReportSha256": "18f9586e364483b49a0ea2be25357a22dd87c3099b0022085c926a0c1e1e95c3",
+    "gradleLogSha256": "bba932d0f60d9e61b5f97509254ee36396f560ff953b81c6eb34384ab50c7349",
+    "rustTestLogSha256": "1453e32a6e4afae9368216c7a61365832ae1add917c42984281949341b5d168e",
+    "pythonTestLogSha256": "9722367c7d5482817e38dbc6d56cb9bf6f0cce77a5759c35e38526ab2d9ada6f",
+    "clippyLogSha256": "cecd87a0925114d048c461272d715c9d2ba57853649d5841f63fcf5870404704"
   }
 }
