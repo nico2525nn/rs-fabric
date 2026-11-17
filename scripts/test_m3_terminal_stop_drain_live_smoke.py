@@ -1,0 +1,94 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("m3-terminal-stop-drain-live-smoke.py")
+SPEC = importlib.util.spec_from_file_location("m3_terminal_stop_drain_live_smoke", SCRIPT)
+smoke = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(smoke)
+
+
+def accepted_log():
+    return "\n".join(
+        (
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=7 java_opened=true",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=24 operation_sequence=9 generation=7 position=1,64,2",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=world epoch=epoch operation_sequence=9 generation=7 phase=start",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision=1 tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true",
+            "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED generation=7 world_snapshot_sequence=24 accepted_action_receipts=0 rust_grants=24 java_acks=24 durable_receipt=false packet_gate_released=false",
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=true",
+            "RS_FABRIC_M3_RUST_TRANSPORT_STOP_CLIENT_DISCONNECTED generation=7 java_opened=true",
+            "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED generation=7 java_opened=true rust_disconnect=true java_close=true",
+            "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE retired_sessions=1 completed_sessions=1",
+        )
+    )
+
+
+class TerminalStopDrainLiveSmokeTests(unittest.TestCase):
+    def test_client_is_headless_loopback_only_and_uses_a_release_barrier(self):
+        command = smoke.build_client_command(
+            25565,
+            "M3Stop1234567",
+            90,
+            Path("/evidence/ready"),
+            Path("/evidence/release"),
+            Path("/evidence/client.json"),
+        )
+        self.assertIn("127.0.0.1", command)
+        self.assertIn("--m3-break-ready-file", command)
+        self.assertIn("--m3-break-release-file", command)
+        self.assertNotIn("flatpak", command)
+        self.assertNotIn("Prism", " ".join(command))
+
+    def test_accepts_unresolved_receipt_then_real_stop_drain(self):
+        result = smoke.validate_stop_drain(accepted_log(), 1)
+        self.assertTrue(result["fabricServerStoppedReferencesReleased"])
+        self.assertTrue(result["rustStopDrainCompleted"])
+        self.assertFalse(result["durableReceiptAccepted"])
+        self.assertFalse(result["packetGateReleased"])
+        self.assertEqual(7, result["playerGeneration"])
+
+    def test_rejects_runtime_success_when_failure_was_injected(self):
+        with self.assertRaisesRegex(ValueError, "did not fail the runtime"):
+            smoke.validate_stop_drain(accepted_log(), 0)
+
+    def test_rejects_missing_fabric_stop_event_completion(self):
+        log = accepted_log().replace("RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED ", "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED_MISSING ")
+        with self.assertRaisesRegex(ValueError, "Fabric stop callback completion"):
+            smoke.validate_stop_drain(log, 1)
+
+    def test_rejects_generation_mismatch_in_rust_stop_drain(self):
+        log = accepted_log().replace(
+            "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED generation=7",
+            "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED generation=8",
+        )
+        with self.assertRaisesRegex(ValueError, "did not consume the Java-closed live session"):
+            smoke.validate_stop_drain(log, 1)
+
+    def test_rejects_any_receipt_acceptance_or_gate_release(self):
+        for marker in (
+            "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED revision=1",
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT revision=1",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED generation=7",
+        ):
+            with self.subTest(marker=marker):
+                with self.assertRaisesRegex(ValueError, "received a durable receipt"):
+                    smoke.validate_stop_drain(accepted_log() + "\n" + marker, 1)
+
+    def test_rejects_out_of_order_stop_callbacks(self):
+        log = accepted_log().replace(
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped\n",
+            "",
+        ).replace(
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=true",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=true\n"
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped",
+        )
+        with self.assertRaisesRegex(ValueError, "markers were reordered"):
+            smoke.validate_stop_drain(log, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Verify live Fabric SERVER_STOPPED and Rust stop-drain under a held save gate."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE"
+FAILURE_BOUNDARY = "participant-file"
+
+
+def load_script(name: str, module_name: str):
+    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / name)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot import local M3 helper {name}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+sys.path.insert(0, str(SCRIPTS))
+TRAVEL = load_script("m3-travel-fabric-callback-smoke.py", "m3_terminal_stop_travel_helpers")
+TIME = load_script("m3-persistent-rust-time-smoke.py", "m3_terminal_stop_time_helpers")
+ARTIFACTS = {
+    "rs-fabric-frontend-0.1.0.jar": TIME.FRONTEND_SHA256,
+    "rs-fabric-bridge.jar": TIME.BRIDGE_SHA256,
+    "rs-fabric-frontend-agent.jar": TIME.OBSERVER_AGENT_SHA256,
+    "librs-fabric-world-authority.so": TIME.WORLD_AUTHORITY_AGENT_SHA256,
+}
+
+
+def one_line(log_text: str, prefix: str, label: str) -> str:
+    matches = [line for line in log_text.splitlines() if line.startswith(prefix)]
+    if len(matches) != 1:
+        raise ValueError(f"expected one {label} marker, got {len(matches)}")
+    return matches[0]
+
+
+def field(line: str, name: str) -> str:
+    matches = re.findall(rf"(?:^|\s){re.escape(name)}=(\S+)", line)
+    if len(matches) != 1:
+        raise ValueError(f"expected one {name}= field in {line}")
+    return matches[0]
+
+
+def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
+    if exit_code == 0:
+        raise ValueError("the injected participant force failure did not fail the runtime")
+    opened = one_line(log_text, "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED ", "player session open")
+    generation = field(opened, "generation")
+    gate = one_line(log_text, "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ", "durability gate arm")
+    failure = one_line(log_text, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED ", "participant failure latch")
+    if field(failure, "receipt_retry_blocked") != "true" or field(failure, "restart_reconciliation_required") != "true":
+        raise ValueError("participant failure did not leave the exact receipt pending for restart recovery")
+    expected = one_line(log_text, "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED ", "Rust failure acknowledgement")
+    if any(field(expected, key) != value for key, value in (
+        ("generation", generation), ("durable_receipt", "false"), ("packet_gate_released", "false")
+    )):
+        raise ValueError("Rust accepted another generation or released the failed action gate")
+
+    closed = one_line(log_text, "RS_FABRIC_M3_RUST_PLAYER_CLOSED ", "terminal Java session close")
+    if field(closed, "generation") != generation or field(closed, "reason") != "Minecraft_server_stopped":
+        raise ValueError("SERVER_STOPPED did not close the exact failed session generation")
+    references = one_line(log_text, "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED ", "Fabric stop callback completion")
+    if any(field(references, key) != "true" for key in ("server", "server_thread", "rust_dispatcher", "java_materializer")):
+        raise ValueError("Fabric SERVER_STOPPED did not release its exact server-thread references")
+
+    disconnected = one_line(log_text, "RS_FABRIC_M3_RUST_TRANSPORT_STOP_CLIENT_DISCONNECTED ", "Rust stop disconnect")
+    retired = one_line(log_text, "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED ", "Rust stop retirement")
+    drained = one_line(log_text, "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE ", "Rust stop-drain completion")
+    if any(field(marker, "generation") != generation or field(marker, "java_opened") != "true"
+           for marker in (disconnected, retired)):
+        raise ValueError("Rust stop-drain did not consume the Java-closed live session")
+    if field(retired, "rust_disconnect") != "true" or field(retired, "java_close") != "true":
+        raise ValueError("Rust and Java did not retire the same player session")
+    if field(drained, "retired_sessions") != "1" or field(drained, "completed_sessions") != "1":
+        raise ValueError("Rust stop-drain did not finish exactly one session")
+
+    forbidden = (
+        "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+        "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+    )
+    if any(marker in log_text for marker in forbidden):
+        raise ValueError("the failed action received a durable receipt or released its packet gate")
+    intents = [line for line in log_text.splitlines() if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")]
+    if not intents:
+        raise ValueError("the Protocol 763 client did not reach the Rust-authorized action route")
+    ordered = [log_text.index(marker) for marker in (gate, failure, closed, references, disconnected, retired, drained)]
+    if ordered != sorted(ordered):
+        raise ValueError("durability failure, Fabric stop, and Rust stop-drain markers were reordered")
+    return {
+        "playerGeneration": int(generation),
+        "playerActionIntentCount": len(intents),
+        "participantFailureLatched": True,
+        "durableReceiptAccepted": False,
+        "packetGateReleased": False,
+        "fabricServerStoppedReferencesReleased": True,
+        "rustStopDrainCompleted": True,
+    }
+
+
+def wait_for_file(path: Path, process: subprocess.Popen[bytes], timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.is_file():
+            return
+        if process.poll() is not None:
+            raise RuntimeError(f"Protocol 763 client exited before action barrier: {process.returncode}")
+        time.sleep(0.05)
+    raise TimeoutError(f"Protocol 763 client did not reach action barrier: {path}")
+
+
+def build_client_command(port: int, username: str, timeout: float, ready: Path, release: Path, report: Path) -> list[str]:
+    return [
+        sys.executable, str(SCRIPTS / "phase1-smoke.py"),
+        "--host", "127.0.0.1", "--port", str(port), "--timeout", str(timeout),
+        "--allow-variable-spawn", "--allow-uncompressed", "--fabric-server-budget",
+        "--username", username, "--m3-break-block", "auto", "--m3-break-block-state-id", "auto",
+        "--m3-break-final-state-id", "0", "--m3-break-ready-file", str(ready),
+        "--m3-break-release-file", str(release), "--report", str(report),
+    ]
+
+
+def run(args: argparse.Namespace) -> dict[str, object]:
+    source = TRAVEL.clean_source_identity()
+    runtime = args.runtime.resolve(strict=True)
+    template = args.server_template.resolve(strict=True)
+    artifacts = args.artifact_directory.resolve(strict=True)
+    java_home = args.java_home.resolve(strict=True)
+    evidence = args.evidence_directory.expanduser().resolve()
+    if Path("/tmp") in (evidence, *evidence.parents):
+        raise ValueError("M3 output must stay on persistent storage, never /tmp")
+    if not runtime.is_file() or not os.access(runtime, os.X_OK) or not all(path.is_dir() for path in (template, artifacts, java_home)):
+        raise ValueError("runtime, Fabric template, artifacts, or Java 17 home is invalid")
+    if TIME.sha256(template / "server.jar") != TIME.SERVER_JAR_SHA256:
+        raise ValueError("Fabric template is not pinned to Minecraft 1.20.1")
+    for name, expected in ARTIFACTS.items():
+        artifact = artifacts / name
+        if artifact.is_symlink() or not artifact.is_file() or TIME.sha256(artifact) != expected:
+            raise ValueError(f"M3 runtime artifact pin mismatch: {name}")
+
+    run_id = uuid.uuid4().hex[:12]
+    run_directory = evidence / f"m3-terminal-stop-drain-{run_id}"
+    run_directory.mkdir(parents=True, mode=0o700)
+    fixture, temp, xdg_cache = run_directory / "server", run_directory / "tmp", run_directory / "xdg-cache"
+    temp.mkdir(mode=0o700)
+    xdg_cache.mkdir(mode=0o700)
+    java_port, rust_port = TIME.reserve_port(), TIME.reserve_port()
+    while java_port == rust_port:
+        rust_port = TIME.reserve_port()
+    frontend = artifacts / "rs-fabric-frontend-0.1.0.jar"
+    TRAVEL.copy_fixture(template, fixture, frontend, java_port, run_id)
+
+    runtime_log, client_log = run_directory / "runtime.log", run_directory / "client.log"
+    client_report, ready, release = run_directory / "client.json", run_directory / "client-ready", run_directory / "client-release"
+    environment = {
+        "HOME": str(Path.home()),
+        "PATH": str(java_home / "bin") + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
+        "JAVA_HOME": str(java_home),
+        "TMPDIR": str(temp),
+        "PYTHONPYCACHEPREFIX": str(run_directory / "pycache"),
+        "XDG_CACHE_HOME": str(xdg_cache),
+        "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
+        "RS_FABRIC_JDK17_HOME": str(java_home),
+        "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
+        FAILURE_ENV: FAILURE_BOUNDARY,
+    }
+    runtime_command = [str(runtime), "--m3-hybrid-server", str(fixture), "1", "--offline-loopback", "--rust-player-action-once"]
+    client_command = build_client_command(rust_port, f"M3Stop{run_id[:7]}", args.timeout, ready, release, client_report)
+    runtime_process = client_process = None
+    result = None
+    try:
+        with runtime_log.open("xb") as output:
+            runtime_process = subprocess.Popen(
+                runtime_command, cwd=fixture, env=environment, stdin=subprocess.PIPE,
+                stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        TIME.wait_for_log_marker(runtime_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", runtime_process, args.timeout)
+        TIME.wait_for_log_marker(runtime_log, "Done (", runtime_process, args.timeout)
+        with client_log.open("xb") as output:
+            client_process = subprocess.Popen(
+                client_command, cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
+                stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        wait_for_file(ready, client_process, args.timeout)
+        release.write_text("release\n", encoding="ascii")
+        exit_code = runtime_process.wait(timeout=args.timeout)
+        client_exit = client_process.wait(timeout=30)
+        runtime_text = runtime_log.read_text(encoding="utf-8", errors="replace")
+        if "STATUS_OK version=1.20.1 protocol=763" not in client_log.read_text(encoding="utf-8", errors="replace"):
+            raise ValueError("headless client did not complete Minecraft 1.20.1 Protocol 763 status")
+        result = {
+            "schemaVersion": 1, "result": "passed", **source,
+            **validate_stop_drain(runtime_text, exit_code),
+            "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "minecraft": "1.20.1", "protocol": 763, "faultBoundary": FAILURE_BOUNDARY,
+            "runtimeExitCode": exit_code, "clientExitCodeAfterServerStop": client_exit,
+            "runtimeSha256": TIME.sha256(runtime),
+            "artifactSha256": {name: TIME.sha256(artifacts / name) for name in ARTIFACTS},
+            "serverJarSha256": TIME.sha256(fixture / "server.jar"),
+            "offlineAuthentication": "loopback-only test profile",
+            "displayUsed": False, "audioUsed": False, "prismLaunched": False,
+            "desktopInputUsed": False, "githubActionsDispatched": False,
+            "runtimeLog": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
+            "clientLog": {"path": client_log.name, "sha256": TIME.sha256(client_log)},
+        }
+    finally:
+        for process in (client_process, runtime_process):
+            if process is not None:
+                TRAVEL.terminate_runtime(process)
+        TRAVEL.cleanup_fixture(fixture)
+        for path in (temp, xdg_cache, run_directory / "pycache"):
+            if path.exists() and not path.is_symlink():
+                shutil.rmtree(path)
+    if result is None:
+        raise RuntimeError("terminal stop-drain runner exited without a validated result")
+    result["fixtureRemoved"] = not fixture.exists()
+    result["taskTemporaryDirectoriesRemoved"] = all(not path.exists() for path in (temp, xdg_cache, run_directory / "pycache"))
+    result_path = run_directory / "result.json"
+    result["resultPath"] = str(result_path)
+    result_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print("M3_TERMINAL_STOP_DRAIN_LIVE_OK " + json.dumps(result, sort_keys=True))
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("runtime", "server-template", "artifact-directory", "java-home", "evidence-directory"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--timeout", type=float, default=180.0)
+    args = parser.parse_args()
+    if not 30 <= args.timeout <= 600:
+        parser.error("timeout must be between 30 and 600 seconds")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()
