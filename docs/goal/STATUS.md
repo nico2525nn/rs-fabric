@@ -1,3 +1,13 @@
+## Latest status — M3 terminal durability-failure stop-drain candidate — 2026-11-18
+
+The M0–M12 Goal remains **active**; M3 remains **Critical/Open**. Work is isolated on `goal/m3-terminal-event-dispatch` in `/home/nico/dev/rs-fabric-m3-terminal-event-dispatch`, based on `origin/main` `fa8d7e40`. The retained real Fabric / Minecraft 1.20.1 / Protocol 763 run found and now covers a terminal stop boundary that PR #419's unit coverage did not exercise: after a participant-file force failure, Fabric `SERVER_STOPPED` releases its server references, Rust disconnects/retires the player session, and the unresolved plain-data world action gate stays closed with restart reconciliation required. A normal live-session close still rejects a commit-dispatched action without its exact durable receipt. This is a bounded follow-up, not M3 Exit.
+
+The live runtime and product code ran at `c757e98073d1f3f4ae18096c7a9a1fa586d0d68b`; the last commit `e8de21a36bd2257f3654b2f93acd1bc828a2970f` only fixes a validator's parsing of Fabric's logger-wrapped close line and adds regression coverage. The retained log was revalidated offline; the Minecraft server was not restarted. On current HEAD, the Rust build and focused terminal-gate regression passed, the new runner suite passed **9/9**, and formatting / `git diff --check` passed. Raw logs, hashes, identities, and limits are in [the source-bound evidence](evidence/m3-terminal-stop-drain-2026-11-18/result.json). The real client receives Protocol 763 status and reaches the action barrier; after the server stops it records the expected socket EOF while waiting for a post-stop packet. The runtime exits 0 and reports 330/330 Rust grants/Java acknowledgements.
+
+This branch is not yet a PR and has not received independent strict review. Keep it unmerged until a private draft PR receives exact-head review and all actionable findings are resolved. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. End Gold restart evidence is the existing PR #401 proof and was not repeated. Full M3 Exit, power-loss recovery, the shared production World Authority, broad Fabric/Mixin/Create compatibility, endurance, performance, release, and M4–M12 remain unproven. No hosted Actions, GUI, or audio was used.
+
+---
+
 <a id="m3-persistent-participant-directory-force-recovery-2026-11-17"></a>
 <a id="m3-terminal-session-close-2026-11-18"></a>
 ## Latest status — M3 End Gold and terminal stop-drain PR #419 merged; M3 remains open — 2026-11-18
