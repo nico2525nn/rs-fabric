@@ -1,7 +1,9 @@
 import importlib.util
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("m3-end-callback-client-observation-smoke.py")
@@ -95,6 +97,27 @@ class EndCallbackClientObservationSmokeTests(unittest.TestCase):
     def test_client_timeout_stays_within_the_phase1_probe_limit(self):
         self.assertEqual(120, SMOKE._client_timeout(180))
         self.assertEqual(60, SMOKE._client_timeout(60))
+
+    def test_partial_fixture_copy_is_cleaned_when_copy_raises(self):
+        with tempfile.TemporaryDirectory(
+            prefix="m3-fixture-copy-failure-",
+            dir=SMOKE.CACHE_DEFAULT / "verification",
+        ) as temporary:
+            fixture = Path(temporary) / "partial-fixture"
+
+            def fail_after_partial_copy(source, destination, frontend_jar, java_port, run_id):
+                destination.mkdir()
+                (destination / SMOKE.TRAVEL.FIXTURE_MARKER).write_text(
+                    SMOKE.TRAVEL.FIXTURE_MARKER_TEXT, encoding="ascii",
+                )
+                (destination / "partial-copy.bin").write_bytes(b"partial fixture")
+                raise OSError("simulated fixture copy failure")
+
+            with patch.object(SMOKE.TRAVEL, "copy_fixture", side_effect=fail_after_partial_copy):
+                with self.assertRaisesRegex(OSError, "simulated fixture copy failure"):
+                    SMOKE._copy_fixture_with_cleanup(None, fixture, None, 0, "run-id")
+
+            self.assertFalse(fixture.exists())
 
     def test_accepts_matching_fabric_callback_rust_receipt_and_client_update(self):
         result = SMOKE.validate_success_run(valid_server_log(), CLIENT_LOG, valid_client_report())
