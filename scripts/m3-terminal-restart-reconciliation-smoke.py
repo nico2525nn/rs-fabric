@@ -44,6 +44,10 @@ TRAVEL = load_script(
     "m3-travel-fabric-callback-smoke.py",
     "m3_terminal_restart_travel_helpers",
 )
+ACTION_CLIENT = load_script(
+    "m3-terminal-restart-action-client.py",
+    "m3_terminal_restart_action_client_helpers",
+)
 FAILURE_BOUNDARY = "participant-file"
 FAILURE_MARKER = RECOVERY.PARTICIPANT_FAILED
 RUNTIME_BUILD_COMMAND = (
@@ -158,14 +162,48 @@ def _private_run_directory(evidence: Path, run_id: str) -> Path:
 
 def _fault_action_client_command(
     directory: Path,
+    target_file: Path,
     rust_port: int,
     timeout: float,
     username: str,
 ) -> tuple[list[str], Path, Path]:
     """Break the prepared Glass during the one required player session."""
-    return RECOVERY._client_command(
+    phase1_command, report, log = RECOVERY._client_command(
         directory, 1, rust_port, timeout, username, break_action=True
     )
+    command = [
+        phase1_command[0],
+        str(SCRIPTS / "m3-terminal-restart-action-client.py"),
+        "--target-position-file",
+        str(target_file),
+        "--target-timeout",
+        str(timeout),
+        *phase1_command[2:],
+    ]
+    return command, report, log
+
+
+def write_prepared_action_target(
+    path: Path, world_id: str, position: list[int]
+) -> dict[str, object]:
+    if path.is_symlink() or path.exists():
+        raise ValueError("server action target record must be new and regular")
+    if path.parent.is_symlink() or not path.parent.is_dir():
+        raise ValueError("server action target parent must be a regular directory")
+    record: dict[str, object] = {
+        "schemaVersion": 1,
+        "worldId": world_id,
+        "position": position,
+        "stateId": 519,
+    }
+    ACTION_CLIENT.validate_target_record(record)
+    temporary = path.with_name(path.name + ".tmp")
+    if temporary.is_symlink() or temporary.exists():
+        raise ValueError("server action target staging record must be new")
+    temporary.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.chmod(0o600)
+    temporary.replace(path)
+    return record
 
 
 def validate_recovery_fixture_marker(fixture: Path) -> Path:
@@ -275,8 +313,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         TIME.wait_for_log_marker(runtime_log, "Done (", fault_process, args.timeout)
 
+        action_target_path = directory / "prepared-action-target.json"
         command, _action_report, action_log = _fault_action_client_command(
-            directory, rust_port, args.timeout, username
+            directory, action_target_path, rust_port, args.timeout, username
         )
         client_environment = {
             **os.environ,
@@ -294,6 +333,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         TIME.wait_for_log_marker(
             runtime_log, RECOVERY.ACTION_BASELINE_PREPARED, fault_process, args.timeout
         )
+        baseline_position = RECOVERY.prepared_baseline_position(
+            runtime_log.read_text(encoding="utf-8", errors="replace")
+        )
+        world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
+        world_before = read_world_id(world_identity_path)
+        action_target = write_prepared_action_target(
+            action_target_path, world_before, baseline_position
+        )
         TIME.wait_for_log_marker(
             runtime_log, RECOVERY.FORCE_INJECTED, fault_process, args.timeout
         )
@@ -307,9 +354,11 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             TRAVEL.terminate_runtime(action_process)
             action_exit = action_process.returncode
         action_text = action_log.read_text(encoding="utf-8", errors="replace")
-        world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
-        world_before = read_world_id(world_identity_path)
+        if read_world_id(world_identity_path) != world_before:
+            raise ValueError("participant failure changed the current Minecraft world identity")
         action = RECOVERY.verify_faulted_action(fault_text, world_before, FAILURE_BOUNDARY)
+        if action["position"] != baseline_position:
+            raise ValueError("client action did not target the exact durable Glass baseline")
         RECOVERY.verify_client_action_attempt(action_text, fault_text, action["position"])
         participant = fixture / world_name / RECOVERY.wal_smoke.PARTICIPANT_RELATIVE_PATH
         participant_before = RECOVERY.wal_smoke._read_participant(
@@ -373,6 +422,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "faultedServerExitCode": fault_exit,
             "faultedClientExitCode": action_exit,
             "restartServerExitCode": restart["exitCode"],
+            "serverPreparedActionTarget": action_target,
             "acceptance": acceptance,
             "participantBeforeRestart": before_snapshot,
             "participantAfterRestart": after_snapshot,
@@ -385,6 +435,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "logs": {
                 "terminalServer": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
                 "actionClient": {"path": action_log.name, "sha256": TIME.sha256(action_log)},
+                "actionTarget": {
+                    "path": action_target_path.name,
+                    "sha256": TIME.sha256(action_target_path),
+                },
                 "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             },
             "displayUsed": False,

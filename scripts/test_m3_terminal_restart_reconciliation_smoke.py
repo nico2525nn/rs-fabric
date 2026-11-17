@@ -67,10 +67,13 @@ class RuntimeBuildIdentityTests(unittest.TestCase):
 class SingleSessionActionClientTests(unittest.TestCase):
     def test_first_player_session_performs_the_glass_break_action(self):
         with tempfile.TemporaryDirectory() as directory:
+            target_file = Path(directory) / "prepared-action-target.json"
             command, report, log = RUNNER._fault_action_client_command(
-                Path(directory), 40685, 60.0, "M3ReconcileTest"
+                Path(directory), target_file, 40685, 60.0, "M3ReconcileTest"
             )
 
+        self.assertTrue(command[1].endswith("m3-terminal-restart-action-client.py"))
+        self.assertEqual(command[command.index("--target-position-file") + 1], str(target_file))
         self.assertEqual(command[command.index("--username") + 1], "M3ReconcileTest")
         self.assertEqual(command[command.index("--port") + 1], "40685")
         self.assertEqual(command[command.index("--m3-break-block") + 1], "auto")
@@ -79,6 +82,115 @@ class SingleSessionActionClientTests(unittest.TestCase):
         self.assertNotIn("--hold-open-seconds", command)
         self.assertEqual(report.name, "fault-client-1.json")
         self.assertEqual(log.name, "fault-client-1.log")
+
+
+class PreparedActionTargetTests(unittest.TestCase):
+    target = {
+        "schemaVersion": 1,
+        "worldId": "123e4567-e89b-12d3-a456-426614174000",
+        "position": [-9, 103, -51],
+        "stateId": 519,
+    }
+
+    def test_writes_an_atomic_world_bound_glass_target_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared-target.json"
+            record = RUNNER.write_prepared_action_target(
+                path, self.target["worldId"], self.target["position"]
+            )
+
+            self.assertEqual(
+                RUNNER.ACTION_CLIENT.read_target_record(path),
+                {**record, "position": tuple(record["position"])},
+            )
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(path.with_name(path.name + ".tmp").exists())
+
+    def test_refuses_to_overwrite_an_existing_target_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prepared-target.json"
+            path.write_text("{}\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must be new and regular"):
+                RUNNER.write_prepared_action_target(
+                    path, self.target["worldId"], self.target["position"]
+                )
+
+    def test_rejects_a_target_for_another_world_or_state(self):
+        wrong_world = {**self.target, "worldId": "not-a-uuid"}
+        wrong_state = {**self.target, "stateId": 284}
+        boolean_version = {**self.target, "schemaVersion": True}
+        for record in (wrong_world, wrong_state, boolean_version):
+            with self.subTest(record=record):
+                with self.assertRaises(ValueError):
+                    RUNNER.ACTION_CLIENT.validate_target_record(record)
+
+    def test_selects_only_the_server_prepared_glass_not_a_nearer_solid(self):
+        class ProtocolHelpers:
+            M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
+
+            @staticmethod
+            def decode_auto_player_action_observation(kind, observation, position, _dimension):
+                if kind == "block-update" and tuple(observation["position"]) == position:
+                    return observation
+                return None
+
+            @staticmethod
+            def player_view_ray_block_intersection_distance(*_args, **_kwargs):
+                return 3.5
+
+        position = tuple(self.target["position"])
+        selected = RUNNER.ACTION_CLIENT.select_prepared_glass_target(
+            ProtocolHelpers,
+            [
+                ("block-update", {"position": [-9, 103, -50], "stateId": 284}),
+                ("block-update", {"position": list(position), "stateId": 519}),
+            ],
+            (-8.5, 102.0, -54.5),
+            (0.0, 0.0),
+            "minecraft:overworld",
+            {**self.target, "position": position},
+        )
+        self.assertEqual(selected["position"], position)
+        self.assertEqual(selected["stateId"], 519)
+        self.assertEqual(selected["source"], "server-prepared-glass-baseline")
+
+    def test_rejects_a_prepared_glass_outside_the_view_ray(self):
+        class ProtocolHelpers:
+            M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
+            decode_auto_player_action_observation = staticmethod(
+                lambda kind, observation, position, _dimension: observation
+                if kind == "block-update" and tuple(observation["position"]) == position
+                else None
+            )
+            player_view_ray_block_intersection_distance = staticmethod(
+                lambda *_args, **_kwargs: None
+            )
+
+        with self.assertRaisesRegex(ValueError, "outside the Protocol 763 player's view ray"):
+            RUNNER.ACTION_CLIENT.select_prepared_glass_target(
+                ProtocolHelpers,
+                [("block-update", {"position": self.target["position"], "stateId": 519})],
+                (-8.5, 102.0, -54.5),
+                (0.0, 0.0),
+                "minecraft:overworld",
+                {**self.target, "position": tuple(self.target["position"])},
+            )
+
+    def test_waits_until_the_exact_glass_update_arrives(self):
+        class ProtocolHelpers:
+            M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
+            decode_auto_player_action_observation = staticmethod(lambda *_args: None)
+            player_view_ray_block_intersection_distance = staticmethod(lambda *_args, **_kwargs: 3.5)
+
+        selected = RUNNER.ACTION_CLIENT.select_prepared_glass_target(
+            ProtocolHelpers,
+            [("block-update", {"position": [-9, 103, -50], "stateId": 284})],
+            (-8.5, 102.0, -54.5),
+            (0.0, 0.0),
+            "minecraft:overworld",
+            {**self.target, "position": tuple(self.target["position"])},
+        )
+        self.assertIsNone(selected)
 
 
 class RecoveryFixtureOwnershipTests(unittest.TestCase):
