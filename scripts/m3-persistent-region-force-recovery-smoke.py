@@ -108,11 +108,20 @@ def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
         or "vanilla_handler=true server_thread=true" not in action
     ):
         raise ValueError("failed action was not the exact Rust-authorized Overworld Glass-to-Air transaction")
-    intent = marker_fields(one_marker(log, INTENT_PERSISTED), INTENT_PERSISTED)
+    intent_line = one_marker(log, INTENT_PERSISTED)
+    intent = marker_fields(intent_line, INTENT_PERSISTED)
     if intent.get("revision") != "1" or not re.fullmatch(r"[0-9a-f]{64}", intent.get("digest", "")):
         raise ValueError("failure did not occur after the revision-one WAL intent was persisted")
-    if not marker_rows(log, "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED "):
-        raise ValueError("region force was injected before the final Minecraft storage barrier")
+    barrier_prefix = "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED "
+    barrier = one_marker(log, barrier_prefix)
+    injection = one_marker(log, FORCE_INJECTED)
+    ordered_markers = [action, intent_line, barrier, injection, failed]
+    lines = log.splitlines()
+    marker_positions = [lines.index(marker) for marker in ordered_markers]
+    if marker_positions != sorted(marker_positions) or len(set(marker_positions)) != len(marker_positions):
+        raise ValueError(
+            "fault boundary markers must be ordered action, WAL intent, final storage barrier, injection, failure"
+        )
     return {
         "position": list(position),
         "revision": int(intent["revision"]),
@@ -153,6 +162,13 @@ def verify_client_action_attempt(client_log: str, server_log: str, position: lis
     }
     if any(summary.get(key) != value for key, value in expected.items()):
         raise ValueError(f"persistent server did not receive and commit the one client break action: {summary}")
+
+
+def verify_fault_server_exit_status(exit_status: int | None) -> None:
+    if exit_status != 1:
+        raise ValueError(
+            f"injected region force failure must terminate the faulted server with exit status 1, got {exit_status}"
+        )
 
 
 def verify_pending_participant(data: dict, world_id: str, action: dict[str, object]) -> list[str]:
@@ -510,6 +526,17 @@ def _client_saw_air(report_path: Path, position: list[int]) -> bool | None:
     action = login.get("playerAction")
     if not isinstance(action, dict):
         return None
+    action_position = action.get("position")
+    if (
+        not isinstance(action_position, list)
+        or len(action_position) != 3
+        or any(not isinstance(value, int) or isinstance(value, bool) for value in action_position)
+    ):
+        return None
+    if action_position != position:
+        raise ValueError(
+            f"Protocol 763 client action position {action_position} differs from requested position {position}"
+        )
     updates = action.get("postStopBlockUpdates")
     if not isinstance(updates, list):
         return None
@@ -565,6 +592,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         faulted = _start_faulted_server(
             runtime, fixture, artifacts, java_home, directory, args.timeout, username
         )
+        verify_fault_server_exit_status(faulted["serverStatus"])
         world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
         if world_identity_path.is_symlink() or not world_identity_path.is_file():
             raise ValueError("faulted run did not retain its exact world identity")

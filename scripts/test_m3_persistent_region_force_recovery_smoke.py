@@ -147,6 +147,27 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact injected fault"):
             SMOKE.verify_faulted_action(log, WORLD_ID)
 
+    def test_fault_log_rejects_reordered_boundary_events(self):
+        lines = successful_fault_log().splitlines()
+        lines[0], lines[1] = lines[1], lines[0]
+        with self.assertRaisesRegex(ValueError, "must be ordered"):
+            SMOKE.verify_faulted_action("\n".join(lines), WORLD_ID)
+
+    def test_fault_log_rejects_duplicate_final_storage_barrier(self):
+        barrier = (
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=0 chunk_z=0 "
+            "worker_future_completed=true server_thread_wait=false"
+        )
+        with self.assertRaisesRegex(ValueError, "expected one"):
+            SMOKE.verify_faulted_action(successful_fault_log() + "\n" + barrier, WORLD_ID)
+
+    def test_fault_server_must_exit_with_expected_failure_status(self):
+        SMOKE.verify_fault_server_exit_status(1)
+        for unexpected in (None, 0, 76, -9):
+            with self.subTest(exit_status=unexpected):
+                with self.assertRaisesRegex(ValueError, "exit status 1"):
+                    SMOKE.verify_fault_server_exit_status(unexpected)
+
     def test_client_attempt_allows_connection_close_before_durability_gate_release(self):
         client_log = "STATUS_OK version=1.20.1 protocol=763\n"
         server_log = successful_fault_log() + (
@@ -188,16 +209,29 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
                 report.write_text(payload, encoding="utf-8")
                 self.assertIsNone(SMOKE._client_saw_air(report, list(POSITION)))
 
+    def test_client_report_for_a_different_position_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = Path(temporary) / "client.json"
+            report.write_text(
+                '{"login":{"playerAction":{"position":[6,76,7],'
+                '"postStopBlockUpdates":[]}}}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "differs from requested position"):
+                SMOKE._client_saw_air(report, list(POSITION))
+
     def test_completed_client_report_can_prove_air_was_or_was_not_observed(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = Path(temporary) / "client.json"
             report.write_text(
-                '{"login":{"playerAction":{"postStopBlockUpdates":[]}}}',
+                '{"login":{"playerAction":{"position":[6,76,6],'
+                '"postStopBlockUpdates":[]}}}',
                 encoding="utf-8",
             )
             self.assertFalse(SMOKE._client_saw_air(report, list(POSITION)))
             report.write_text(
-                '{"login":{"playerAction":{"postStopBlockUpdates":'
+                '{"login":{"playerAction":{"position":[6,76,6],'
+                '"postStopBlockUpdates":'
                 '[{"position":[6,76,6],"stateId":0}]}}}',
                 encoding="utf-8",
             )
