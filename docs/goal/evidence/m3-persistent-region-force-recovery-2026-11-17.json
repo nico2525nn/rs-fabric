@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "scope": "One persistent offline-loopback Rust player action with an injected region-file force failure, followed by exact same-world WAL promotion and client Air readback after restart.",
+  "plan": {
+    "architectureFile": "PLAN.md",
+    "architectureSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "roadmapFile": "PLAN2.md (user workspace); docs/goal/MASTER_PLAN.md mirror",
+    "roadmapSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architectureChanged": false
+  },
+  "source": {
+    "baseBranch": "origin/main",
+    "baseRevision": "35f6e884f299232d28247f1a1f78365a0cb58ab9",
+    "branch": "goal/m3-persistent-region-force-recovery",
+    "revision": "df507fc13581c39310d99e941563e8d2683876d6",
+    "tree": "35b8a33925707b9e8cf5bede9b9c9de0cbc62cc9",
+    "workingTreeCleanAtRun": true,
+    "files": [
+      {
+        "path": "runtime-rust/src/main.rs",
+        "sha256": "2c9fc0064f75695b54bf6e0f43507c3a4edfb8d441d6f6d31830058f870d4206"
+      },
+      {
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
+        "sha256": "f48f510e89498005460928102a01d389d2b9577c3f181af114fee32b60cdcaea"
+      },
+      {
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "sha256": "760988bf3d45a2257abd1585e684d664453f2b59f9f61bbe3771279058736d30"
+      }
+    ]
+  },
+  "pullRequest": {
+    "number": 411,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/411",
+    "state": "open_draft",
+    "headRevisionAtEvidenceRun": "df507fc13581c39310d99e941563e8d2683876d6",
+    "baseBranch": "main",
+    "githubActionsDispatched": false,
+    "independentExactHeadReview": "pending"
+  },
+  "checks": {
+    "cargoBuild": {
+      "result": "passed",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "runtimeSha256": "3bafcd65ec3a5b9aed39a5ba80aafce7f672bc27e4241b45d9d91421ec128683",
+      "log": {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/cargo-build-df507fc.log",
+        "sha256": "9a30d54c8b16d7e49510b182028079bca120aeebb7d662e88f8566e6196a49f6",
+        "bytes": 72
+      }
+    },
+    "focusedRustRegression": {
+      "result": "passed",
+      "tests": 1,
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_m3_server_restricts_region_force_failure_to_offline_one_action_profile",
+      "log": {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/cargo-test-region-force-df507fc.log",
+        "sha256": "c2799e28df44e05fe1995abe42e20dc9e7af249713b0bda56dc5826479db23fd",
+        "bytes": 1013
+      }
+    },
+    "focusedPython": {
+      "result": "passed",
+      "tests": 17,
+      "command": "python3 scripts/test_m3_persistent_region_force_recovery_smoke.py",
+      "log": {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/python-focused-df507fc.log",
+        "sha256": "ca3691546a64a4d2c903e70a78b53a9453c2785cda14a3ed2f0c3bde38f8d3dd",
+        "bytes": 116
+      }
+    },
+    "pythonSyntax": "passed",
+    "gitDiffCheck": "passed"
+  },
+  "postRunVerifierCorrection": {
+    "revision": "28d0f970d5966e98e7daddfe9c0c8d5c5141f792",
+    "tree": "41cb2179a4a3194e85489dec47e54cb886cdc1d8",
+    "scope": "Treat nonempty but incomplete client JSON without playerAction.postStopBlockUpdates as an incomplete observation.",
+    "changedRuntimeBehavior": false,
+    "tests": 18,
+    "log": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/python-partial-report-review-fix.log",
+      "sha256": "7bc83929f79c8678737a5724da0d7fb69194a01ca52394499c61abcb93823e0b",
+      "bytes": 117
+    },
+    "files": [
+      {
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
+        "sha256": "523a2d2811ab880bc69342c60f4d4300b25e795264ab3e1762a1331397e59e32"
+      },
+      {
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "sha256": "7aa84ce12ec9afd0633e8a029e1bbeda2dac8e4b3f31423ffb09645e568ae69f"
+      }
+    ]
+  },
+  "strictReviewCorrections": {
+    "reviewedHead": "5682d9e7060c4d1a25085bf7f927f3183af57c1d",
+    "correctedSourceRevision": "02d15e80bcaf6c4e1152466c2a59bf507cb0b41d",
+    "correctedSourceTree": "ca82dc61fb724ebaca51eb54c9d1f7a2b0f09c31",
+    "latestVerifierRevision": "4a971f0e37582fc5e8ca7f80727b5e0ae1ba0397",
+    "latestVerifierTree": "24836f8121cd5767a55ce0c6bfe8770679a91a0e",
+    "independentReviewScore": 6,
+    "actionableFindingsResolved": true,
+    "finalExactHeadReview": {
+      "head": "c3de3e07d2b53c27a52c38476c873c78cbeda0a3",
+      "tree": "35c6836893fe912735dc88307f19874e3c7fa010",
+      "score": 9,
+      "actionableP0P3Findings": 0,
+      "recommendation": "merge",
+      "githubActionsDispatched": false
+    },
+    "findings": [
+      "Require ordered action, WAL intent, final storage barrier, injected failure, and region failure markers, with one final barrier.",
+      "Require the injected fault server to exit with status 1.",
+      "Require a completed client action report to name the requested position.",
+      "Index the zero-byte fault-client and consumed restart-client JSON reports."
+    ],
+    "archivedLiveEvidenceReplayedWithStrictVerifier": true,
+    "archivedLiveEvidenceReplayLog": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/archived-live-evidence-replay.log",
+      "sha256": "6982ba5f58f329ec7cd4db041b1fad9a4ea0002907ced726ef2a75a34a1a61cf",
+      "bytes": 88
+    },
+    "secondReview": {
+      "reviewedHead": "464dacd1d7a40bbda7bcee48f80fa712b1047ece",
+      "score": 8,
+      "finding": "P2: correlate intent, storage barrier, and region failure chunk coordinates with the action region.",
+      "resolvedAt": "4a971f0e37582fc5e8ca7f80727b5e0ae1ba0397",
+      "resolvedTree": "24836f8121cd5767a55ce0c6bfe8770679a91a0e"
+    },
+    "archivedLiveEvidenceReplayAfterChunkCorrelation": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/archived-live-evidence-replay-final.log",
+      "sha256": "cfd3a5618f93047d895e8888c75d1839130d7cdfbebc3f942a54a38821d6f6f7",
+      "bytes": 96
+    },
+    "focusedTestsAfterCorrections": 24,
+    "testLog": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/python-chunk-correlation-review-fix.log",
+      "sha256": "69eb091eb3ea272d1cfe2949acbb21411154539c8067224b1d5eb68f65d79828",
+      "bytes": 123
+    },
+    "files": [
+      {
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
+        "sha256": "4737776762d82246f41a4e2edcaeff5f26c6e6566277612c738b6fbf0875a18e"
+      },
+      {
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "sha256": "cd21b82e9b60dea9aed71d2800e3e290c10582224bdcddc45c06ba9fa150b1f5"
+      }
+    ]
+  },
+  "minecraftRun": {
+    "result": "passed",
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4",
+    "sequence": 714,
+    "revision": 1,
+    "dimension": "minecraft:overworld",
+    "position": [8, 69, -1],
+    "before": {
+      "block": "minecraft:glass",
+      "stateId": 519
+    },
+    "after": {
+      "block": "minecraft:air",
+      "stateId": 0
+    },
+    "fault": {
+      "artifact": "region",
+      "boundary": "file",
+      "durableReceiptAccepted": false,
+      "packetGateReleased": false,
+      "faultServerExitCode": 1,
+      "faultClientActionAttempted": true,
+      "faultClientObservationCompleted": false,
+      "faultClientSawAir": null
+    },
+    "recovery": {
+      "outcome": "promoted",
+      "participantReadback": true,
+      "regionFileForce": true,
+      "regionDirectoryForce": true,
+      "participantFileForce": true,
+      "participantDirectoryForce": true,
+      "restartServerExitCode": 0,
+      "restartClientReadback": {
+        "position": [8, 69, -1],
+        "stateId": 0
+      }
+    },
+    "intentDigest": "6fd13bce1b9ebc1bf9a8f6071a49ac6347f6edc1c8048d617f507ac420b1500c",
+    "runtimeSha256": "3bafcd65ec3a5b9aed39a5ba80aafce7f672bc27e4241b45d9d91421ec128683",
+    "sourceRevision": "df507fc13581c39310d99e941563e8d2683876d6",
+    "sourceTree": "35b8a33925707b9e8cf5bede9b9c9de0cbc62cc9",
+    "report": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/evidence/m3-persistent-region-force-225f5b5996eb4a6397bb476804c11c87.json",
+      "sha256": "852dcd117d41cd5b46dc023d4b56094a7d2ef7313b405a8b1418c40dc0759bcd",
+      "bytes": 4180
+    },
+    "rawEvidenceDirectory": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/evidence/m3-persistent-region-force-225f5b5996eb4a6397bb476804c11c87",
+    "rawEvidence": [
+      {
+        "path": "fault-server.log",
+        "sha256": "0c85fe2c38deab859d9677d0d97baaf25b1c3717d0d015fcd612865b0f8612a4",
+        "bytes": 44381
+      },
+      {
+        "path": "recovery-server.log",
+        "sha256": "2b7c5681c738c359d29d7e18cc9f53d1560106bb66e5dcc3867868c0f83ae4ff",
+        "bytes": 25705
+      },
+      {
+        "path": "fault-client-1.log",
+        "sha256": "5c553a1701a8a54cecf40d5207f6ac0a5f475aa68aca6523cb3784dd2f87c13d",
+        "bytes": 302
+      },
+      {
+        "path": "fault-client-2.json",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      {
+        "path": "fault-client-2.log",
+        "sha256": "bf19af4080b63d8f4ae6fe028f3efbfa901b1636b19e58f1e9c8751a64506983",
+        "bytes": 1866
+      },
+      {
+        "path": "client-2.json",
+        "sha256": "951aba6a4b518c011b0192ddc018c77d1f897a924630e0d43962f30740bb283a",
+        "bytes": 15071
+      },
+      {
+        "path": "participant-before-restart.dat",
+        "sha256": "3c07a2d1ce5dfa8dc7cf422a1450917d768f12a2f49d5c937db81dcd13a991ab",
+        "bytes": 338
+      },
+      {
+        "path": "participant-after-restart.dat",
+        "sha256": "cbe68e017d41c36c146b7e660854dc5c491c860c3888276c8ba9aafd142a9ef0",
+        "bytes": 333
+      }
+    ],
+    "fixtureRemoved": true,
+    "prismLaunched": false,
+    "desktopInputUsed": false,
+    "audioUsed": false
+  },
+  "limitations": [
+    "The injected failure intentionally interrupts the faulted server and client; the faulted client JSON was zero bytes and is represented as an incomplete observation (null). A post-run verifier correction also treats nonempty but incomplete JSON the same way. The pass is based on exact server transaction/WAL evidence and a separate restart client readback of Air.",
+    "This proves one offline-loopback region-file-force failure boundary only. It does not prove region-directory or playerdata force failure, arbitrary Mod behavior, M3 Exit, performance, endurance, or any M0-M12 phase exit."
+  ]
+}

@@ -3728,7 +3728,7 @@ fn preflight_m3_player_session(
     } = command
     {
         reject_ambient_jvm_option_variables(|name| env::var_os(name).is_some())?;
-        reject_m3_hybrid_test_environment()?;
+        reject_m3_hybrid_test_environment(*offline_loopback, *rust_player_action_once)?;
         let bind = env::var("RS_FABRIC_BIND").map_err(|_| {
             "--m3-hybrid-server requires an explicit RS_FABRIC_BIND listener address".to_string()
         })?;
@@ -4060,9 +4060,19 @@ fn reject_ambient_jvm_option_variables(mut is_set: impl FnMut(&str) -> bool) -> 
 }
 
 #[cfg(feature = "jvm-callback")]
-fn reject_m3_hybrid_test_environment() -> Result<(), String> {
-    validate_m3_hybrid_environment_names(
-        env::vars_os().map(|(name, _)| name.to_string_lossy().into_owned()),
+fn reject_m3_hybrid_test_environment(
+    offline_loopback: bool,
+    rust_player_action_once: bool,
+) -> Result<(), String> {
+    validate_m3_hybrid_environment(
+        env::vars_os().map(|(name, value)| {
+            (
+                name.to_string_lossy().into_owned(),
+                value.to_string_lossy().into_owned(),
+            )
+        }),
+        offline_loopback,
+        rust_player_action_once,
     )
 }
 
@@ -4098,15 +4108,26 @@ fn m3_hybrid_network_settings(
 }
 
 #[cfg(feature = "jvm-callback")]
-fn validate_m3_hybrid_environment_names(
-    names: impl IntoIterator<Item = String>,
+fn validate_m3_hybrid_environment(
+    variables: impl IntoIterator<Item = (String, String)>,
+    offline_loopback: bool,
+    rust_player_action_once: bool,
 ) -> Result<(), String> {
     const ALLOWED_RS_FABRIC_VARIABLES: &[&str] = &[
         "RS_FABRIC_BIND",
         "RS_FABRIC_JDK17_HOME",
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR",
     ];
-    for name in names {
+    const REGION_FILE_FORCE_FAILURE: &str = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    for (name, value) in variables {
+        if name == REGION_FILE_FORCE_FAILURE {
+            if offline_loopback && rust_player_action_once && value == "region-file" {
+                continue;
+            }
+            return Err(format!(
+                "--m3-hybrid-server accepts {REGION_FILE_FORCE_FAILURE}=region-file only with --offline-loopback --rust-player-action-once"
+            ));
+        }
         if name.starts_with("RS_FABRIC_") && !ALLOWED_RS_FABRIC_VARIABLES.contains(&name.as_str()) {
             return Err(format!(
                 "--m3-hybrid-server rejects unsupported profile, probe, and fault environment variable {name}; unset it before startup"
@@ -4174,7 +4195,7 @@ mod tests {
         max_active_sessions_for_m3_player_session, parse_m3_java_world_authority,
         parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
         reject_ambient_jvm_option_variables, require_m3_action_smoke_fixture,
-        required_sessions_for_m3_player_session, validate_m3_hybrid_environment_names,
+        required_sessions_for_m3_player_session, validate_m3_hybrid_environment,
         M3FailureRecoveryAction, Phase4SmokeMode, M3_ACTION_SMOKE_FIXTURE_MARKER,
         M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
     };
@@ -4263,27 +4284,63 @@ mod tests {
 
     #[cfg(feature = "jvm-callback")]
     #[test]
-    fn persistent_m3_server_rejects_test_probe_environment_names_only() {
-        assert!(validate_m3_hybrid_environment_names([
-            "RS_FABRIC_BIND".to_string(),
-            "RS_FABRIC_JDK17_HOME".to_string(),
-            "RS_FABRIC_RUNTIME_ARTIFACTS_DIR".to_string(),
-            "TMPDIR".to_string(),
-        ])
-        .is_ok());
-        assert!(validate_m3_hybrid_environment_names([
+    fn persistent_m3_server_restricts_region_force_failure_to_offline_one_action_profile() {
+        let base_variables = [
+            ("RS_FABRIC_BIND".to_string(), "127.0.0.1:25565".to_string()),
+            ("RS_FABRIC_JDK17_HOME".to_string(), "/jdk17".to_string()),
+            (
+                "RS_FABRIC_RUNTIME_ARTIFACTS_DIR".to_string(),
+                "/artifacts".to_string(),
+            ),
+            (
+                "TMPDIR".to_string(),
+                "/home/nico/dev/rs-fabric-cache/tmp/task-owned".to_string(),
+            ),
+        ];
+        assert!(validate_m3_hybrid_environment(base_variables.clone(), false, false).is_ok());
+
+        let region_file_failure = [(
             "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
-        ])
-        .is_err());
-        assert!(
-            validate_m3_hybrid_environment_names(["RS_FABRIC_PHASE4_MODE".to_string(),]).is_err()
-        );
-        assert!(validate_m3_hybrid_environment_names([
-            "RS_FABRIC_OFFLINE_AUTH".to_string(),
-            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK".to_string(),
-            "RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE".to_string(),
-        ])
-        .is_err());
+            "region-file".to_string(),
+        )];
+        assert!(validate_m3_hybrid_environment(region_file_failure.clone(), true, true).is_ok());
+        for (offline_loopback, rust_player_action_once) in
+            [(false, false), (false, true), (true, false)]
+        {
+            assert!(validate_m3_hybrid_environment(
+                region_file_failure.clone(),
+                offline_loopback,
+                rust_player_action_once,
+            )
+            .is_err());
+        }
+
+        for invalid_value in ["region-directory", "playerdata-file", ""] {
+            assert!(validate_m3_hybrid_environment(
+                [(
+                    "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
+                    invalid_value.to_string(),
+                )],
+                true,
+                true,
+            )
+            .is_err());
+        }
+
+        for unsupported_name in [
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+            "RS_FABRIC_PHASE4_MODE",
+            "RS_FABRIC_OFFLINE_AUTH",
+            "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK",
+            "RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE",
+        ] {
+            assert!(validate_m3_hybrid_environment(
+                [(unsupported_name.to_string(), "1".to_string())],
+                true,
+                true,
+            )
+            .is_err());
+        }
     }
 
     #[cfg(feature = "jvm-callback")]
