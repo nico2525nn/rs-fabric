@@ -224,6 +224,15 @@ def validate_recovery_action_position(
     return position
 
 
+def task_file_evidence(directory: Path, filename: str) -> dict[str, str]:
+    if Path(filename).name != filename:
+        raise ValueError("task evidence file must be an immediate run-directory child")
+    path = directory / filename
+    if path.parent != directory or path.is_symlink() or not path.is_file():
+        raise ValueError(f"task evidence file must be a regular run output: {filename}")
+    return {"path": path.name, "sha256": TIME.sha256(path)}
+
+
 def _remove_task_directory(run_directory: Path, path: Path) -> None:
     if path.parent != run_directory or path.is_symlink() or not path.is_dir():
         raise ValueError(f"refusing to remove an unexpected task directory: {path}")
@@ -447,6 +456,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                     "path": action_target_path.name,
                     "sha256": TIME.sha256(action_target_path),
                 },
+                "restartClientReport": task_file_evidence(directory, "client-2.json"),
+                "restartClientLog": task_file_evidence(directory, "client-2.log"),
                 "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             },
             "displayUsed": False,

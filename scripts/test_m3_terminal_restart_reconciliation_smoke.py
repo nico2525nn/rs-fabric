@@ -193,6 +193,32 @@ class PreparedActionTargetTests(unittest.TestCase):
         self.assertIsNone(selected)
 
 
+class TaskFileEvidenceTests(unittest.TestCase):
+    def test_hashes_a_regular_restart_client_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "client-2.json"
+            path.write_text('{"login":{}}\n', encoding="utf-8")
+
+            result = RUNNER.task_file_evidence(Path(directory), path.name)
+
+        self.assertEqual(result["path"], "client-2.json")
+        self.assertEqual(len(result["sha256"]), 64)
+
+    def test_rejects_a_symbolic_link_as_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / "actual.json").write_text("{}\n", encoding="utf-8")
+            (base / "client-2.json").symlink_to(base / "actual.json")
+
+            with self.assertRaisesRegex(ValueError, "regular run output"):
+                RUNNER.task_file_evidence(base, "client-2.json")
+
+    def test_rejects_a_nested_evidence_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "immediate run-directory child"):
+                RUNNER.task_file_evidence(Path(directory), "nested/client-2.json")
+
+
 class RecoveryFixtureOwnershipTests(unittest.TestCase):
     def test_accepts_the_marker_created_by_the_fixture_copy(self):
         with tempfile.TemporaryDirectory() as directory:
