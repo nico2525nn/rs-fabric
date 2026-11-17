@@ -24,7 +24,6 @@ RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
 ACTION_COMMITTED = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
 INTENT_PERSISTED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED "
 ACTION_SUMMARY = "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "
-CLIENT_TARGET_DISCOVERED = "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
 ACTION_BASELINE_PREPARED = "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
 FIXTURE_MARKER = ".m3-persistent-region-force-recovery-fixture"
 FIXTURE_MARKER_TEXT = "m3-persistent-region-force-recovery-v1\n"
@@ -136,14 +135,15 @@ def prepared_baseline_position(log: str) -> list[int]:
 
 
 def verify_client_action_attempt(client_log: str, server_log: str, position: list[int]) -> None:
-    targets = marker_rows(client_log, CLIENT_TARGET_DISCOVERED)
-    if len(targets) != 1:
-        raise ValueError("Protocol 763 client did not discover the player-break target")
-    match = re.search(r"\bposition=\((-?\d+),\s*(-?\d+),\s*(-?\d+)\)", targets[0])
-    if match is None or [int(value) for value in match.groups()] != position:
-        raise ValueError("Protocol 763 client did not target the exact prepared Glass position")
-    if "state_id=519 " not in targets[0]:
-        raise ValueError("Protocol 763 client did not target the prepared Glass state")
+    if "STATUS_OK version=1.20.1 protocol=763" not in client_log:
+        raise ValueError("Protocol 763 client did not complete the server status handshake")
+    action = one_marker(server_log, ACTION_COMMITTED)
+    if (
+        action_position(action) != tuple(position)
+        or "expected=minecraft:glass" not in action
+        or "result=minecraft:air state_id=0" not in action
+    ):
+        raise ValueError("server did not commit the exact client-sent Glass-to-Air action")
     summary = marker_fields(one_marker(server_log, ACTION_SUMMARY), ACTION_SUMMARY)
     expected = {
         "start_packets": "1",
