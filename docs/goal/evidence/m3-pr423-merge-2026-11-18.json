@@ -1,0 +1,71 @@
+{
+  "base_commit": "da3ce859b87ab9ae5786684359e49f204e4bc9f1",
+  "cleanup": {
+    "available_disk_gib": 94,
+    "cargo_target_absent": true,
+    "evidence_cache_retained_bytes": 396755,
+    "implementation_local_branch_deleted": true,
+    "implementation_worktree_removed": true,
+    "remote_topic_branch_deleted": true,
+    "root_dirty_main_preserved": true
+  },
+  "final_reviewed_head": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
+  "final_reviewed_tree": "a192c7dfef495bb52a0ebdd3262e23d898a44cfc",
+  "merge_commit": "42fb9b228ecf0078502b7f2f83c5d9715fdc0cea",
+  "merge_method": "squash",
+  "merge_tree": "a192c7dfef495bb52a0ebdd3262e23d898a44cfc",
+  "merge_tree_matches_final_reviewed_tree": true,
+  "merged_at": "2026-11-17T22:18:32Z",
+  "plan_identity": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pr_body_sha256": "b055eabf6299f9a9d557a19019708b4b5dc405826a880c119fa1fdca608db185",
+  "pr_number": 423,
+  "recorded_date": "2026-11-18",
+  "review": {
+    "final_docs_findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "final_docs_score_10": 10,
+    "first_docs_findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 1
+    },
+    "first_docs_head": "9bc9a76239606b031d7555cd7e3e26564b869855",
+    "first_docs_p3_fixed_in": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
+    "first_docs_score_10": 8,
+    "implementation_findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "implementation_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
+    "implementation_score_10": 9,
+    "implementation_tree": "bde9c73730d2da09a22161e3bd2336d911afb800"
+  },
+  "schema_version": 1,
+  "scope_limit": "This merges one participant-file force-failure terminal-stop and same-world software-restart recovery boundary. M3 Exit and M0-M12 remain open.",
+  "state": "merged",
+  "url": "https://github.com/nico2525nn/rs-fabric/pull/423",
+  "verification": {
+    "end_gold_reused_from": "PR #401; not repeated",
+    "focused_tests_passed": 29,
+    "github_actions_dispatched": false,
+    "hosted_checks": [],
+    "live_result": "passed",
+    "live_result_sha256": "4ab2639cc403f24e5c07433837434788232419c2a50a670dbc397cfd932e2771",
+    "live_run_id": "f9f747339de0",
+    "restart_client_log_sha256": "035b9398092b683b2aec9cff2e304ccf9bd45ceac843d1c9829a2f07b0db2a73",
+    "restart_client_report_sha256": "2750d9a6eab4bc6fe8b15985975be9061672fe183e7d1c3fd2499d05ee95fa28",
+    "runtime_sha256": "7d6afc414770f9aaa81439e0cd3108d8db28188f308d3a13cfb4eedc9df08cfe",
+    "tested_code_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9"
+  },
+  "visibility": "private"
+}

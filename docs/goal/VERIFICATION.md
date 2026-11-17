@@ -9870,7 +9870,7 @@ This preflight was superseded by the later exact-pin live run below. At the time
 
 <a id="m3-terminal-restart-reconciliation-2026-11-18"></a>
 
-## M3 terminal participant-failure restart reconciliation — live result at PR #423 code head — 2026-11-18
+## M3 terminal participant-failure restart reconciliation — live result and PR #423 merge — 2026-11-18
 
 ### Scope and exact source
 
@@ -9890,7 +9890,7 @@ All runtime artifacts matched their pins: server JAR `3af73a9dc5a102e38147946360
 
 ### Review, cleanup, and limits
 
-Independent exact-code-head review of `209cc64` / tree `bde9c737` scored **9/10 with zero P0–P3 findings**. The reviewer reran 29/29 focused tests, recomputed every result-log hash, checked the restart-client files are regular retained files, and checked the server logs against same-world receipt promotion and client state 0. The repository ledger and PR body were synchronized at docs-only head `9bc9a76239606b031d7555cd7e3e26564b869855`. The first exact-tip review scored **8/10** and found a P3 status inconsistency: the blocker and manifest still claimed the synchronization was pending. This docs-only correction updates those records; PR #423 stays Open/Draft for a fresh strict review of the corrected tip. Do not merge with an unresolved finding.
+Independent exact-code-head review of `209cc64` / tree `bde9c737` scored **9/10 with zero P0–P3 findings**. The reviewer reran 29/29 focused tests, recomputed every result-log hash, checked the restart-client files are regular retained files, and checked the server logs against same-world receipt promotion and client state 0. The first exact-doc-tip review of `9bc9a762` scored **8/10** and found one P3 status inconsistency: BLOCKERS and the manifest still described synchronization as pending. Docs-only commit `bf638459` corrected it. Independent exact-tip re-review of `bf638459be9d15ef7f11f1aab6423bf6627e7202` / tree `a192c7dfef495bb52a0ebdd3262e23d898a44cfc` scored **10/10 with zero P0–P3 findings**. Private PR #423 was squash-merged as `42fb9b228ecf0078502b7f2f83c5d9715fdc0cea`; merge tree `a192c7dfef495bb52a0ebdd3262e23d898a44cfc` exactly matches that final reviewed tip. GitHub reported no checks and no Actions runs were dispatched. Review rounds and merge cleanup are recorded in the [merge ledger](evidence/m3-pr423-merge-2026-11-18.json). Do not treat this bounded result as closing M3 or the Goal.
 
 The earlier two artifact-preparation stalls and their bounded pivot are retained in [the historical preflight record](#m3-terminal-restart-reconciliation-preflight-2026-11-18). Afterward the exact pinned artifacts were located in an internal cache and individually hash-verified; no mismatched artifacts were substituted and no broad Gradle setup or smoke was repeated. No Actions were dispatched, and no GUI, Prism, display, audio, desktop input, `/tmp` large output, or external disk was used. `cargo clean` removed 3,168 files / 2.5 GiB; staged artifacts and the live TMP directory were removed; the task Cargo target is absent and 94 GiB is free.
 

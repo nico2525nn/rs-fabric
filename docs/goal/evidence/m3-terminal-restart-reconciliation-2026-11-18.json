@@ -10,10 +10,14 @@
     "available_disk_gib": 94,
     "cargo_clean_removed_files": 3168,
     "cargo_clean_removed_size": "2.5 GiB",
+    "evidence_cache_retained_bytes_after_merge_record": 396755,
+    "implementation_local_branch_deleted_after_merge": true,
+    "implementation_worktree_removed_after_merge": true,
     "live_tmp_removed": true,
+    "remote_topic_branch_deleted_by_github": true,
+    "root_dirty_main_worktree_preserved": true,
     "staged_artifacts_removed": true,
-    "task_target_absent": true,
-    "worktree_changes_before_ledger_commit": "docs-only ledger and evidence record"
+    "task_target_absent": true
   },
   "goal_status": "active",
   "live_run": {
@@ -127,12 +131,19 @@
   "pr": {
     "base": "main",
     "base_commit": "da3ce859b87ab9ae5786684359e49f204e4bc9f1",
-    "draft": true,
+    "draft": false,
+    "final_pr_head": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
+    "final_pr_tree": "a192c7dfef495bb52a0ebdd3262e23d898a44cfc",
     "implementation_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
     "implementation_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
+    "merge_commit": "42fb9b228ecf0078502b7f2f83c5d9715fdc0cea",
+    "merge_method": "squash",
+    "merge_tree": "a192c7dfef495bb52a0ebdd3262e23d898a44cfc",
+    "merged_at": "2026-11-17T22:18:32Z",
     "number": 423,
-    "state": "open",
-    "status_note": "Ledger and PR body were synchronized at docs tip 9bc9a76239606b031d7555cd7e3e26564b869855. Its first exact-tip review scored 8/10 and found one P3 stale synchronization note; this docs-only follow-up corrects it. Final review of the corrected exact tip is pending; do not merge.",
+    "pr_body_sha256": "b055eabf6299f9a9d557a19019708b4b5dc405826a880c119fa1fdca608db185",
+    "state": "merged",
+    "status_note": "Private PR #423 was squash-merged after code-head review 9/10 with zero findings and final exact-doc-tip review 10/10 with zero findings. Merge tree equals the final reviewed tip tree. This closes only the bounded participant-file terminal-stop/same-world restart boundary; M3 and the M0-M12 Goal remain open.",
     "url": "https://github.com/nico2525nn/rs-fabric/pull/423",
     "visibility": "private"
   },
@@ -203,15 +214,42 @@
         "head": "9bc9a76239606b031d7555cd7e3e26564b869855",
         "score_10": 8,
         "tree": "68055e7c00f65902f35f507714eb6caad534ea1d"
+      },
+      {
+        "findings": {
+          "P0": 0,
+          "P1": 0,
+          "P2": 0,
+          "P3": 0
+        },
+        "fixed_previous_p3": "The current ledger and manifest consistently say synchronization completed; only the final-tip review remained pending at the time of that docs commit.",
+        "head": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
+        "merge_commit": "42fb9b228ecf0078502b7f2f83c5d9715fdc0cea",
+        "merge_tree_matches_reviewed_tree": true,
+        "score_10": 10,
+        "tree": "a192c7dfef495bb52a0ebdd3262e23d898a44cfc"
       }
     ],
+    "final_docs_review": {
+      "actions": "No tests, build, Minecraft, or Actions rerun on docs-only tip; result/build/test hashes independently verified.",
+      "findings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "head": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
+      "reviewer": "/root/m3_exit_acceptance_trace",
+      "score_10": 10,
+      "tree": "a192c7dfef495bb52a0ebdd3262e23d898a44cfc"
+    },
     "findings": {
       "P0": 0,
       "P1": 0,
       "P2": 0,
       "P3": 0
     },
-    "merge_recommendation": "The implementation code-head review is clear. Keep PR Open/Draft until the corrected exact documentation tip receives an independent review with zero actionable P0-P3 findings.",
+    "merge_recommendation": "Merged by squash after independent code and exact-tip reviews found zero actionable findings; merge tree exactly matches the final reviewed tip.",
     "review_scope": "cumulative code diff, all 29 focused tests, restart result source binding, regular-file evidence checks, every result-log hash, server recovery markers, cleanup, architecture boundary",
     "reviewed_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
     "reviewed_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
