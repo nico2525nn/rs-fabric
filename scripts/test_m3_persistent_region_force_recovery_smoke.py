@@ -81,7 +81,9 @@ def successful_participant_fault_log() -> str:
     )
 
 
-def successful_participant_file_fault_log() -> str:
+def successful_participant_prepublication_fault_log(boundary: str) -> str:
+    if boundary not in {"file", "directory"}:
+        raise ValueError("unsupported participant prepublication fixture boundary")
     digest = pending_fields(WORLD_ID)[-1]
     return "\n".join(
         (
@@ -105,8 +107,10 @@ def successful_participant_file_fault_log() -> str:
             "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=516 "
             "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
             "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true",
-            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
-            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=participant boundary=file error=java.io.IOException",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED "
+            f"artifact=participant boundary={boundary}",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED "
+            f"artifact=participant boundary={boundary} error=java.io.IOException",
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision=1 "
             "tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true",
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED revision=1 "
@@ -114,6 +118,14 @@ def successful_participant_file_fault_log() -> str:
             "durable_receipt=false restart_reconciliation_required=true",
         )
     )
+
+
+def successful_participant_file_fault_log() -> str:
+    return successful_participant_prepublication_fault_log("file")
+
+
+def successful_participant_directory_fault_log() -> str:
+    return successful_participant_prepublication_fault_log("directory")
 
 
 def pending_fields(world_id: str) -> list[str]:
@@ -310,14 +322,45 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             {SMOKE.FORCE_FAILURE_ENV: "region-directory"},
             SMOKE.failure_injection_environment("region-directory"),
         )
-        with self.assertRaisesRegex(ValueError, "unsupported"):
-            SMOKE.failure_injection_environment("participant-directory")
+        self.assertEqual(
+            {SMOKE.PARTICIPANT_FORCE_FAILURE_ENV: "participant-directory"},
+            SMOKE.failure_injection_environment("participant-directory"),
+        )
 
     def test_participant_file_fault_selects_the_participant_failure_variable(self):
         self.assertEqual(
             {SMOKE.PARTICIPANT_FORCE_FAILURE_ENV: "participant-file"},
             SMOKE.failure_injection_environment("participant-file"),
         )
+
+    def test_participant_directory_fault_requires_staging_directory_failure_and_pending_wal(self):
+        action = SMOKE.verify_faulted_action(
+            successful_participant_directory_fault_log(), WORLD_ID, "participant-directory"
+        )
+        self.assertEqual("pending-wal", action["participantState"])
+        self.assertEqual(7, action["participantSequence"])
+        self.assertFalse(action["durableReceiptAccepted"])
+        self.assertFalse(action["packetGateReleased"])
+        encoded = "|".join(pending_fields(WORLD_ID))
+        self.assertEqual(
+            pending_fields(WORLD_ID),
+            SMOKE.verify_pending_participant(pending_data(encoded), WORLD_ID, action),
+        )
+
+    def test_participant_directory_fault_rejects_wrong_stage_publication_or_boundary(self):
+        log = successful_participant_directory_fault_log().replace(
+            "boundary=directory", "boundary=published-directory stage=canonical-directory-after-atomic-replace "
+            "candidate_published=true", 1
+        )
+        with self.assertRaisesRegex(ValueError, "exact injected fault"):
+            SMOKE.verify_faulted_action(log, WORLD_ID, "participant-directory")
+        log = successful_participant_directory_fault_log() + (
+            "\nRS_FABRIC_M3_PARTICIPANT_DURABILITY_PUBLISH_FAILED "
+            "stage=canonical-directory-force candidate_published=true canonical_directory_force=false "
+            "canonical_path_readback_pending=true"
+        )
+        with self.assertRaisesRegex(ValueError, "unexpectedly published"):
+            SMOKE.verify_faulted_action(log, WORLD_ID, "participant-directory")
 
     def test_participant_fault_log_requires_published_candidate_then_directory_force_failure(self):
         action = SMOKE.verify_faulted_action(
