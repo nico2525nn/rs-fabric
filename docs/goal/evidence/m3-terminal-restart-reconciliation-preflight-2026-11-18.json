@@ -4,16 +4,16 @@
   "goal_status": "active",
   "m3_status": "critical_open",
   "branch": "goal/m3-terminal-restart-reconciliation",
-  "implementation_commit": "87a38271c2c22910e31cb31ae6c5d76692f83982",
-  "implementation_tree": "1a86ba6f633d7dad6edcd32860dbdff9f68318bb",
+  "implementation_commit": "c52554474f36d944c7852dd64ef26c4be384867a",
+  "implementation_tree": "b4cd0f452b04901d55668bcdbe82c5894d266af0",
   "files": {
     "runner": {
       "path": "scripts/m3-terminal-restart-reconciliation-smoke.py",
-      "git_blob": "f34e4daf9dd2c38cfd8ef85b24d0d7cc5bb8463b"
+      "git_blob": "2c855e5df14867a3dc01f9f53d28d82a5fec59f7"
     },
     "focused_tests": {
       "path": "scripts/test_m3_terminal_restart_reconciliation_smoke.py",
-      "git_blob": "31c9cf2fa62cfbc27ca1f35649001058a8705b37"
+      "git_blob": "d858828608e59be94a3a3a8f4ea9b25ab58abaa9"
     }
   },
   "plan_identity": {
@@ -29,7 +29,7 @@
     "minecraft_restart_performed": false,
     "end_gold_repeated": false,
     "end_gold_existing_evidence": "PR #401",
-    "pivot": "13 focused local tests plus offline validation of retained PR #421 stop-drain log; no Gradle rebuild or repeated server setup"
+    "pivot": "14 focused local tests plus offline validation of retained PR #421 stop-drain log; no Gradle rebuild or repeated server setup"
   },
   "artifact_preflight": {
     "server_jar_sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
@@ -38,8 +38,10 @@
     "matching_frontend_found_in_searched_cache_roots": false,
     "frontend_pin_search_roots": [
       "/home/nico/dev/rs-fabric-cache",
-      "/home/nico/.cache/rs-fabric-goal-m3"
+      "/home/nico/.cache/rs-fabric-goal-m3",
+      "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery"
     ],
+    "documented_terminal_session_cache_contains_matching_frontend_or_bridge": false,
     "required_bridge_sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
     "available_bridge_sha256": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00",
     "observer_agent_sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
@@ -49,7 +51,7 @@
   "local_verification": {
     "focused_python_tests": {
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_terminal_restart_reconciliation_smoke.py -v",
-      "passed": 13,
+      "passed": 14,
       "failed": 0
     },
     "rust_runtime_build": {
@@ -70,7 +72,7 @@
       "runtime_build_record_binds_source_revision_tree_and_binary_hash": true,
       "source_identity_rechecked_before_success": true,
       "incomplete_fixture_or_temp_cleanup_fails_closed": true,
-      "focused_regressions_added": 6
+      "focused_regressions_added": 7
     },
     "retained_log_revalidation": {
       "log": "docs/goal/evidence/m3-terminal-stop-drain-2026-11-18/runtime.log",
@@ -103,7 +105,18 @@
       ],
       "remaining_p2": "the combined live same-world restart path has not run because exact frontend and bridge pins are unavailable"
     },
-    "re_review": "pending at the next pushed PR head"
+    "re_review": {
+      "head": "f36e2b2518ead2a8e119d2f9da8c1b8437adb4a6",
+      "tree": "9c6d74abf0808fdb4c565634e57e4769a5e2cc51",
+      "score": 5,
+      "findings": {"P0": 0, "P1": 0, "P2": 1, "P3": 2},
+      "p3_fixes": [
+        "count dangling symlinks as remaining task output using exists() or is_symlink()",
+        "correct the stale STATUS test count from seven to fourteen"
+      ],
+      "remaining_p2": "the combined live same-world restart path has not run because exact frontend and bridge pins are unavailable"
+    },
+    "next_review": "pending at the next pushed PR head"
   },
   "not_proven": [
     "the combined live participant-failure terminal stop and same-world restart reconciliation sequence",
