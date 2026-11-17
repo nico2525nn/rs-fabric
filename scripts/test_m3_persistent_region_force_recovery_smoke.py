@@ -112,6 +112,21 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "already contains"):
                 SMOKE._mark_action_fixture(fixture)
 
+    def test_recovery_server_uses_offline_auth_properties_exactly_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            properties = Path(temporary) / "server.properties"
+            properties.write_text("online-mode=true\nserver-port=25565\n", encoding="ascii")
+            SMOKE._set_recovery_server_offline_mode(properties)
+            self.assertEqual(
+                "online-mode=false\nserver-port=25565\n",
+                properties.read_text(encoding="ascii"),
+            )
+            properties.write_text(
+                "online-mode=true\nonline-mode=true\n", encoding="ascii"
+            )
+            with self.assertRaisesRegex(ValueError, "one online-mode=true"):
+                SMOKE._set_recovery_server_offline_mode(properties)
+
     def test_marker_parser_rejects_duplicate_fields(self):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             SMOKE.marker_fields("MARKER one=1 one=2", "MARKER ")

@@ -295,6 +295,17 @@ def _mark_action_fixture(fixture: Path) -> Path:
     return marker
 
 
+def _set_recovery_server_offline_mode(properties: Path) -> None:
+    if properties.is_symlink() or not properties.is_file():
+        raise ValueError("recovery server.properties must be a regular fixture file")
+    lines = properties.read_text(encoding="utf-8").splitlines()
+    matches = [index for index, line in enumerate(lines) if line.startswith("online-mode=")]
+    if len(matches) != 1 or lines[matches[0]] != "online-mode=true":
+        raise ValueError("recovery server.properties must have one online-mode=true setting")
+    lines[matches[0]] = "online-mode=false"
+    properties.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def _start_recovery_server(
     runtime: Path,
     fixture: Path,
@@ -308,7 +319,9 @@ def _start_recovery_server(
     java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
     while rust_port == java_port:
         rust_port = time_smoke.reserve_port()
-    time_smoke.update_server_properties(fixture / "server.properties", java_port)
+    properties = fixture / "server.properties"
+    time_smoke.update_server_properties(properties, java_port)
+    _set_recovery_server_offline_mode(properties)
     temp, cache = directory / "tmp-recovery", directory / "xdg-cache-recovery"
     temp.mkdir(mode=0o700)
     cache.mkdir(mode=0o700)
