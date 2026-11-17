@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Focused fault-log, receipt, and recovery checks for the persistent M3 runner."""
+
+import hashlib
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("m3-persistent-region-force-recovery-smoke.py")
+SPEC = importlib.util.spec_from_file_location("m3_persistent_region_force_recovery_smoke", SCRIPT)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"cannot load smoke runner {SCRIPT}")
+SMOKE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(SMOKE)
+
+
+WORLD_ID = "11111111-2222-4333-8444-555555555555"
+POSITION = (6, 76, 6)
+
+
+def successful_fault_log() -> str:
+    return "\n".join(
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+            f"world_id={WORLD_ID} epoch=epoch operation_sequence=1 idempotency_key=key generation=1 "
+            "uuid=player dimension=minecraft:overworld "
+            "position=class_2338{x=6, y=76, z=6} expected=minecraft:glass result=minecraft:air "
+            "state_id=0 vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1 chunk_x=0 chunk_z=0 "
+            "file_force=true directory_force=true digest=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=0 chunk_z=0 "
+            "worker_future_completed=true server_thread_wait=false",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=file",
+            "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=0 chunk_z=0 error=java.io.IOException "
+            "message=injected durable_receipt=false restart_reconciliation_required=true",
+        )
+    )
+
+
+def pending_fields(world_id: str) -> list[str]:
+    fields = [
+        "RSFCP", "1", world_id, "epoch", "scope", "7", "1", "minecraft:overworld",
+        "6", "76", "6", "minecraft:glass", "519", "minecraft:air", "0", "",
+    ]
+    fields[-1] = hashlib.sha256("|".join(fields[:-1]).encode("ascii")).hexdigest()
+    return fields
+
+
+def pending_data(encoded: str) -> dict:
+    return {
+        "schema": 6,
+        "committed_receipt": "",
+        "pending_receipt": encoded,
+        "rollback_receipt": encoded,
+        "world_authority_checkpoint": "",
+        "committed_authority_owner": "unknown",
+        "pending_authority_owner": "rust",
+    }
+
+
+class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
+    def test_marker_parser_rejects_duplicate_fields(self):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            SMOKE.marker_fields("MARKER one=1 one=2", "MARKER ")
+
+    def test_fault_log_requires_region_file_force_failure_and_pending_commit(self):
+        action = SMOKE.verify_faulted_action(successful_fault_log(), WORLD_ID)
+        self.assertEqual(action["position"], list(POSITION))
+        self.assertFalse(action["durableReceiptAccepted"])
+        self.assertFalse(action["packetGateReleased"])
+
+    def test_fault_log_rejects_released_packet_gate(self):
+        log = successful_fault_log() + "\nRS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick=7"
+        with self.assertRaisesRegex(ValueError, "durable success marker"):
+            SMOKE.verify_faulted_action(log, WORLD_ID)
+
+    def test_fault_log_rejects_wrong_failure_boundary(self):
+        log = successful_fault_log().replace("boundary=file", "boundary=directory")
+        with self.assertRaisesRegex(ValueError, "exact injected fault"):
+            SMOKE.verify_faulted_action(log, WORLD_ID)
+
+    def test_pending_participant_must_match_exact_glass_to_air_receipt(self):
+        fields = pending_fields(WORLD_ID)
+        digest = fields[-1]
+        action = {"position": list(POSITION), "revision": 1, "intentDigest": digest}
+        parsed = SMOKE.verify_pending_participant(pending_data("|".join(fields)), WORLD_ID, action)
+        self.assertEqual(parsed[15], digest)
+
+    def test_pending_participant_rejects_wrong_action_coordinate(self):
+        fields = pending_fields(WORLD_ID)
+        digest = fields[-1]
+        action = {"position": [7, 76, 6], "revision": 1, "intentDigest": digest}
+        with self.assertRaisesRegex(ValueError, "exact first Rust action"):
+            SMOKE.verify_pending_participant(pending_data("|".join(fields)), WORLD_ID, action)
+
+    def test_recovery_requires_same_wal_identity_and_durable_promotion(self):
+        fields = pending_fields(WORLD_ID)
+        digest = fields[-1]
+        action = {"position": list(POSITION), "revision": 1, "intentDigest": digest}
+        marker = (
+            "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted revision=1 block=minecraft:air "
+            "region_file_force=true region_directory_force=true participant_readback=true "
+            "participant_file_force=true participant_directory_force=true region_file_absent=false "
+            f"digest={digest} world_id={WORLD_ID} sequence={fields[5]} dimension=minecraft:overworld "
+            "position=6,76,6 before=minecraft:glass before_state_id=519 after=minecraft:air after_state_id=0"
+        )
+        self.assertEqual(
+            SMOKE.verify_recovery(marker, WORLD_ID, action, fields)["outcome"], "promoted"
+        )
+        with self.assertRaisesRegex(ValueError, "exact pending region-write WAL"):
+            SMOKE.verify_recovery(marker.replace("sequence=7", "sequence=8"), WORLD_ID, action, fields)
+
+
+if __name__ == "__main__":
+    unittest.main()
