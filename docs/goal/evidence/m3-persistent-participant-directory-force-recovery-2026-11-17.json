@@ -230,7 +230,9 @@
       {
         "attempt": 2,
         "stage": "evidence-path preflight",
-        "result": "stopped before JVM because the task-specific cache parent was not mode 0700; after two preflight stops the minimal path was used: the task cache/evidence dirs were set to 0700 and one exact committed-head server run passed"
+        "result": "stopped at the runner protected-parent check before JVM startup; after two preflight stops, the task-owned cache and evidence directories were set to 0700 and one exact committed-head server run passed",
+        "diagnostic": "M3 smoke evidence path has a parent not protected from other users: /home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery",
+        "preRunOwnerModeCaptured": false
       }
     ],
     "cargoTargetCleanup": {
