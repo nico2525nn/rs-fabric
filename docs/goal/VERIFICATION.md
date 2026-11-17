@@ -1,9 +1,36 @@
+<a id="m3-terminal-player-session-close-2026-11-18"></a>
+## M3 terminal player-session close with an unresolved world receipt — PR #419 — 2026-11-18
+
+### Behavior and boundaries
+
+PR #419 keeps ordinary close semantics unchanged: `finishM3PlayerSessionClose` refuses to retire the gate-owning generation until its exact durable receipt arrives. The Fabric `SERVER_STOPPED` cleanup uses a distinct terminal method to retire that Java/Rust session generation while retaining the mailbox's world-wide pending sequence and owner. Session retirement clears that client's queue; sibling output stays blocked. A mismatched receipt or failed late future leaves the gate closed. Only the exact matching world receipt can release the gate, and it does not recreate the retired session. `PLAN.md`, the World Authority model, and Java's physical Minecraft writer role are unchanged.
+
+Implementation commit `c494d835a16ce710589bb3c3d1857a7b7f43cb13` / tree `43bbc68eb4c980508c20f57ed84544354ba61530` is on `goal/m3-session-terminal-close-recovery`, based on merged `origin/main` `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8`. Private [PR #419](https://github.com/nico2525nn/rs-fabric/pull/419) is Draft pending independent exact-head review. The implementation is limited to the M3 Java session bridge and mailbox lifecycle.
+
+### Local build and regression tests
+
+OpenJDK 25.0.5 / Gradle 9.8.1 ran the two focused JUnit classes locally. The bridge-level regression invokes the same reflective close selector used by `M3PlayerSessionBridge.close`, drives a controlled `CompletableFuture` failure after terminal retirement, and checks that normal close still waits, only the target generation closes, the shared gate remains closed, the sibling is unaffected, and an exact receipt remains authoritative.
+
+| Test class | Result | Retained evidence |
+|---|---:|---|
+| `dev.rsfabric.bridge.M3PlayerSessionMailboxTest` | **32/32 passed** | `/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/test-results/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml` |
+| `dev.rsfabric.frontend.M3PlayerSessionBridgeTest` | **8/8 passed** | `/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/test-results/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml` |
+| Combined | **40/40 passed; 0 failures, errors, or skips** | XMLs and Gradle log under `/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification` |
+
+Command (from `fabric-frontend/`): `TMPDIR=/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --tests dev.rsfabric.frontend.M3PlayerSessionBridgeTest --tests dev.rsfabric.bridge.M3PlayerSessionMailboxTest`. `git diff --check` passed. GitHub Actions were not dispatched.
+
+### Scope and remaining evidence
+
+This verifies the Java bridge/mailbox terminal-retirement contract and the late-failure interaction. It is not a fresh Minecraft process shutdown run and does not claim M3 Exit or dead-handle zero for every failure path. The latest source-bound headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 action and same-world restart readback remain in the merged [PR #418 evidence](evidence/m3-persistent-participant-directory-force-recovery-2026-11-17.json); the old shutdown log disclosed the gap, and its force boundary was not injected again. PR #401's End Gold-after-restart proof was not repeated. M3 remains Critical/Open and the M0–M12 Goal remains active.
+
+---
+
 <a id="m3-persistent-participant-directory-force-recovery-2026-11-17"></a>
 ## M3 persistent participant staging-directory force failure and same-world recovery — PR #418 — 2026-11-17
 
 ### Scope, architecture, and source
 
-Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) is on dedicated branch `goal/m3-participant-directory-force-recovery`, based on `origin/main` `2bae58d601ca926d80a17c29958fe1019542ac38`. Its implementation revision is `f073a4df893a2e6298657771b121b78172c9b5b7` / tree `c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293`. The Rust profile guard now admits `participant-directory` only with offline loopback and one Rust-authorized player action. The existing Java durability implementation and its existing `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` regression were not changed. The runner/verifier checks that the staging directory force fails before atomic publication, the pending WAL stays exact, no durable receipt or packet gate is released, staging artifacts are removed, and restart promotes that WAL.
+Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) was on dedicated branch `goal/m3-participant-directory-force-recovery`, based on `origin/main` `2bae58d601ca926d80a17c29958fe1019542ac38`, and merged as `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8` with the final reviewed tree. Its implementation revision is `f073a4df893a2e6298657771b121b78172c9b5b7` / tree `c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293`. The Rust profile guard now admits `participant-directory` only with offline loopback and one Rust-authorized player action. The existing Java durability implementation and its existing `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` regression were not changed. The runner/verifier checks that the staging directory force fails before atomic publication, the pending WAL stays exact, no durable receipt or packet gate is released, staging artifacts are removed, and restart promotes that WAL.
 
 PLAN.md hash remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and user-owned root `PLAN2.md` remain `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`; user-owned root `plan.md` remains `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`. The plan files were read-only and untouched. Java remains the physical Minecraft world and participant writer. PR #416's file boundary and PR #414's published-directory boundary are separate; PR #401's End Gold restart check was not repeated.
 
@@ -33,7 +60,7 @@ Two runner setup attempts stopped before JVM startup. The first emitted `real-se
 
 ### Scope and review state
 
-This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. Final metadata recheck on head `8ffb59a61356fada71173ee0b46a4ee6dc7d070b` / tree `44d3feec040cceabd6dec8ee5fc43fa019449a53` passed with zero findings; the PR is ready to transition from Draft.
+This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. Final metadata recheck on head `f42ab5bd956ee3cebf8d37779c413d9755045423` / tree `f21348f9a641f20e87bde2673cadbceacc66df62` scored **9/10 with zero actionable P0–P3 findings**; merge `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8` has that exact tree.
 
 ---
 

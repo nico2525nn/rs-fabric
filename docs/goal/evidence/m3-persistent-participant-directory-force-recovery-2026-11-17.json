@@ -31,19 +31,19 @@
     "implementationTree": "c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293",
     "files": [
       {
-        "path": "/home/nico/dev/rs-fabric-m3-participant-directory-force-recovery/runtime-rust/src/main.rs",
+        "path": "runtime-rust/src/main.rs",
         "bytes": 321798,
         "sha256": "49da867fd71171af5149d9af3817604e3bae96400c3e671b6639e3784cbbe083",
         "label": "runtime-rust/src/main.rs"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-participant-directory-force-recovery/scripts/m3-persistent-region-force-recovery-smoke.py",
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
         "bytes": 53848,
         "sha256": "a7c00adc9b2167d8caf53fc0e51bf19483754fae8969fffcc33a9052255709d9",
         "label": "scripts/m3-persistent-region-force-recovery-smoke.py"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-participant-directory-force-recovery/scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
         "bytes": 35591,
         "sha256": "e4d07eac4bf8f9c1670a7c325035c2e8d6e8202cc62a6b027dfb6f6cd1dcbfb4",
         "label": "scripts/test_m3_persistent_region_force_recovery_smoke.py"
@@ -51,13 +51,13 @@
     ],
     "javaProductAndExistingRegressionTestUnchanged": [
       {
-        "path": "/home/nico/dev/rs-fabric-m3-participant-directory-force-recovery/fabric-frontend/src/main/java/dev/rsfabric/frontend/M3ParticipantDurabilityIo.java",
+        "path": "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3ParticipantDurabilityIo.java",
         "bytes": 12638,
         "sha256": "be034784ac713dc34c1e1d9e0ab1699bdcc7cf483cd44893ccdd6f6b32acb2f4",
         "label": "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3ParticipantDurabilityIo.java"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-participant-directory-force-recovery/fabric-frontend/src/test/java/dev/rsfabric/frontend/M3ParticipantDurabilityIoTest.java",
+        "path": "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3ParticipantDurabilityIoTest.java",
         "bytes": 12602,
         "sha256": "5ef46e816f6cf4c6e0be952f4e682740a70495c4a19b696ee735faec51ecc9f8",
         "label": "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3ParticipantDurabilityIoTest.java"
@@ -89,11 +89,12 @@
     "runtimeBuild": {
       "result": "passed",
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
-      "runtimePath": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/cargo-target/debug/rs-fabric-runtime",
+      "runtimePath": null,
       "runtimeSha256": "64abe941253e4c766b11c446920de80fab7649fabc24d90c24bdeb6e662420ad",
       "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-build-final.log",
       "bytes": 72,
-      "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710"
+      "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710",
+      "runtimeArtifactRemovedByCargoClean": true
     },
     "pythonFocusedVerifierTests": {
       "result": "passed",
@@ -408,9 +409,9 @@
   "pr": {
     "number": 418,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/418",
-    "state": "open",
-    "draft": true,
-    "review": "independent exact-head implementation/evidence review passed at 9/10 with zero actionable P0-P3 findings; final metadata recheck passed with zero findings",
+    "state": "merged",
+    "draft": false,
+    "review": "independent exact-head review and final metadata recheck passed at 9/10 with zero actionable P0-P3 findings; PR merged with exact reviewed tree",
     "mergeAllowed": true,
     "hostedActions": "none",
     "reviewedHead": "0667d52ada951bd1be88f0f3d7af756789e6b783",
@@ -429,10 +430,32 @@
       "planHashChecks": "passed for PLAN.md, docs/goal/MASTER_PLAN.md, user-owned PLAN2.md, and plan.md",
       "implementationAndEvidenceReview": "passed; implementation code unchanged since source-bound live run",
       "recommendation": "ready",
-      "metadataRecheck": "passed on exact head 8ffb59a61356fada71173ee0b46a4ee6dc7d070b / tree 44d3feec040cceabd6dec8ee5fc43fa019449a53; zero findings; reviewer recommends Ready"
+      "metadataRecheck": "passed on exact final PR head f42ab5bd956ee3cebf8d37779c413d9755045423 / tree f21348f9a641f20e87bde2673cadbceacc66df62; 9/10; zero actionable findings; Ready recommended"
     },
-    "metadataRecheckedHead": "8ffb59a61356fada71173ee0b46a4ee6dc7d070b",
-    "metadataRecheckedTree": "44d3feec040cceabd6dec8ee5fc43fa019449a53"
+    "metadataRecheckedHead": "f42ab5bd956ee3cebf8d37779c413d9755045423",
+    "metadataRecheckedTree": "f21348f9a641f20e87bde2673cadbceacc66df62",
+    "finalMetadataRecheck": {
+      "head": "f42ab5bd956ee3cebf8d37779c413d9755045423",
+      "tree": "f21348f9a641f20e87bde2673cadbceacc66df62",
+      "scoreOutOf10": 9,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "recommendation": "ready"
+    },
+    "finalHead": "f42ab5bd956ee3cebf8d37779c413d9755045423",
+    "finalTree": "f21348f9a641f20e87bde2673cadbceacc66df62",
+    "merge": {
+      "commit": "bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8",
+      "tree": "f21348f9a641f20e87bde2673cadbceacc66df62",
+      "mergedAt": "2026-11-17T15:15:53Z",
+      "reviewedTreeMatchesMergeTree": true,
+      "postMergeProductTestsRerun": false,
+      "reasonNoRerun": "merge tree equals the final reviewed and source-verified tree; merge recorded without changing product source"
+    }
   },
   "workspaceCleanup": {
     "gradleBuildDirectory": "removed; 13 MiB generated output",
@@ -444,11 +467,13 @@
     "largeTmpOutputUsed": false
   },
   "nextAcceptanceSlice": {
-    "status": "selected; not implemented or tested in this PR",
+    "status": "implemented and locally verified in private PR #419; independent exact-head review pending",
     "boundary": "terminal close of a pending Rust player session after durable participant commit failure",
     "basis": "PR #418 faulted shutdown logged RUST_PLAYER_CLOSE_FAILED and PHASE4_SMOKE_FAILED because close was deferred while the durable gate remained unresolved",
     "planClause": "M3 single player session and zero dead handles under failure",
-    "minimalRegression": "controlled failed future: close the affected generation exactly once, retain fail-closed durable gate/receipt state, and prove late future completion neither reopens the gate nor closes another generation",
-    "reuse": "retain PR #418 same-world restart and Air readback evidence; do not repeat participant force injection or End Gold"
+    "implementationCommit": "c494d835a16ce710589bb3c3d1857a7b7f43cb13",
+    "verification": "controlled failed future; normal close still waits; terminal close retires only the affected generation; unmatched receipt leaves the shared packet gate closed; exact receipt alone can release sibling output",
+    "reuse": "retain PR #418 same-world restart and Air readback evidence; do not repeat participant force injection or End Gold",
+    "remainingLimit": "no fresh Minecraft server run on the terminal-close implementation; M3 Exit remains open"
   }
 }

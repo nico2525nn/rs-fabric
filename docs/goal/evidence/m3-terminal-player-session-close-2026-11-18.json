@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "goalStatus": "active; M3 Critical/Open; no M3 or M0-M12 exit claimed",
+  "scope": "terminal retirement of the affected Rust player-session generation at Fabric SERVER_STOPPED while preserving an unresolved world durability gate",
+  "basis": {
+    "pr": 418,
+    "mergeCommit": "bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8",
+    "mergeTree": "f21348f9a641f20e87bde2673cadbceacc66df62",
+    "reviewedHead": "f42ab5bd956ee3cebf8d37779c413d9755045423",
+    "reviewScoreOutOf10": 9,
+    "actionableP0P3": 0,
+    "observedGap": "RUST_PLAYER_CLOSE_FAILED / PHASE4_SMOKE_FAILED at terminal stop with the durability gate unresolved",
+    "reuse": "same-world restart and Protocol 763 readback from merged #418; no participant-force re-injection or End Gold rerun"
+  },
+  "architecture": {
+    "planHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "user-owned PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "user-owned plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa"
+    },
+    "planFilesChanged": false,
+    "worldAuthorityChanged": false,
+    "javaRemainsPhysicalMinecraftWriter": true,
+    "normalDisconnectWaitsForExactReceipt": true,
+    "terminalStopRetiresSessionWithoutReleasingWorldGate": true
+  },
+  "source": {
+    "branch": "goal/m3-session-terminal-close-recovery",
+    "base": "origin/main",
+    "baseCommit": "bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8",
+    "implementationCommit": "c494d835a16ce710589bb3c3d1857a7b7f43cb13",
+    "implementationTree": "43bbc68eb4c980508c20f57ed84544354ba61530",
+    "files": [
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java",
+        "bytes": 31277,
+        "sha256": "9397bd7f007ff20a7ddfbe2c3a6a225a2c16656066668426c8abf0af6bbde897",
+        "label": "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
+        "bytes": 101081,
+        "sha256": "e9593b48ecdee76ec7a8969abb34a46a4b444328a6b115ca86325f7aa08c36da",
+        "label": "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java",
+        "bytes": 243641,
+        "sha256": "44ffed9cbe64a0e4cbd345280292adb858a9353fc2f83e643b32c994be62e141",
+        "label": "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java",
+        "bytes": 45160,
+        "sha256": "2ebe748fb81f3edea1e5a970bc24a571ae448ead835e41acc04143d20316bf13",
+        "label": "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerSessionBridgeTest.java",
+        "bytes": 9265,
+        "sha256": "366e545889aa5cd5108d5c9c2fdd219a0e4470e2dbafcb88f3781e05e315f41e",
+        "label": "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerSessionBridgeTest.java"
+      }
+    ]
+  },
+  "localVerification": {
+    "jdk": "OpenJDK 25.0.5",
+    "gradle": "9.8.1",
+    "command": "TMPDIR=/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --tests dev.rsfabric.frontend.M3PlayerSessionBridgeTest --tests dev.rsfabric.bridge.M3PlayerSessionMailboxTest",
+    "workingDirectory": "fabric-frontend/",
+    "testClasses": [
+      {
+        "class": "dev.rsfabric.bridge.M3PlayerSessionMailboxTest",
+        "tests": 32,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "evidence": {
+          "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/test-results/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+          "bytes": 5280,
+          "sha256": "f4eb95ba56b21452cec2c82c16cc33a746b457635579b6b14948554fdc0a5b65",
+          "label": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/test-results/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml"
+        }
+      },
+      {
+        "class": "dev.rsfabric.frontend.M3PlayerSessionBridgeTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "evidence": {
+          "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/test-results/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+          "bytes": 1596,
+          "sha256": "9094b3bfad0b57b8b7346272bc7fa2b10a2fc5def229526a5e9fd0a8605349a2",
+          "label": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/test-results/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml"
+        }
+      }
+    ],
+    "total": {
+      "tests": 40,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "gradleLog": {
+      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/gradle-m3-terminal-close-jdk25.log",
+      "bytes": 6132,
+      "sha256": "1bf0cf53ef9e22eb38f6fee7e18c7832668fe673d8e663cbe6593b90b7ffdb2a",
+      "label": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/gradle-m3-terminal-close-jdk25.log"
+    },
+    "diffCheck": "passed",
+    "hostedActionsDispatched": false,
+    "minecraftRuntimeRunOnThisImplementation": false,
+    "minecraftRuntimeLimit": "focused tests exercise the same bridge selector and mailbox APIs but not a newly launched Minecraft server; merged #418 runtime recovery is reused only as prior boundary evidence"
+  },
+  "pullRequest": {
+    "number": 419,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/419",
+    "state": "open",
+    "draft": true,
+    "baseCommit": "bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8",
+    "codeHead": "c494d835a16ce710589bb3c3d1857a7b7f43cb13",
+    "review": "pending independent exact-head strict review",
+    "mergeAllowed": false,
+    "hostedActions": "none"
+  },
+  "workspace": {
+    "workspace": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery",
+    "tmpdir": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp",
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false,
+    "gradleBuildCleanup": {
+      "status": "complete",
+      "removedDirectories": {
+        "fabric-frontend/build": "14 MiB",
+        "fabric-frontend/.gradle": "57 MiB"
+      },
+      "testXmlAndLogRetainedUnder": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification",
+      "cargoTarget": "none generated",
+      "internalNvmeFreeGiBAfter": 94
+    }
+  }
+}
