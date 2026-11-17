@@ -35,8 +35,14 @@ def accepted_log(
     owner_masks="4,2043|0,2047|0,2047",
     world_ticks=120,
     fallback_ticks="minecraft:the_end=40|minecraft:the_nether=40",
-    time_authority="enabled",
+    time_authority="runtime_pending",
+    transform_state="verified",
+    runtime_admission="rust evidence_verified=true",
     profile_sha256=smoke.RUST_TIME_PROFILE_SHA256,
+    classpath_profile_sha256=smoke.CLASSPATH_PROFILE_SHA256,
+    observer_agent_sha256=smoke.OBSERVER_AGENT_SHA256,
+    world_authority_agent_sha256=smoke.WORLD_AUTHORITY_AGENT_SHA256,
+    server_jar_sha256=smoke.SERVER_JAR_SHA256,
 ):
     assignments = "|".join(
         f"{dimension},{masks}"
@@ -51,7 +57,16 @@ def accepted_log(
             "rust-overworld-time=profile-gated java-other-domains=java-unless-admitted "
             "rust-transport=valence max_active_sessions=1 bind=127.0.0.1:40000",
             f"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={time_authority} "
-            f"modpack_fingerprint_sha256={profile_sha256}",
+            f"modpack_fingerprint_sha256={profile_sha256} "
+            f"classpath_profile_sha256={classpath_profile_sha256} "
+            f"observer_agent_sha256={observer_agent_sha256} "
+            f"world_authority_native_agent_sha256={world_authority_agent_sha256} "
+            f"server_jar_sha256={server_jar_sha256}",
+            "RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION "
+            f"state={transform_state} class_sha256={'a' * 64} "
+            f"semantic_evidence_sha256={smoke.TIME_TRANSFORM_EVIDENCE_SHA256 if transform_state == 'verified' else 'none'} "
+            "observed_methods=12",
+            f"RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode={runtime_admission}",
             "All dimensions are saved",
             f"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants={grants} java_acks={acknowledgements} failure=None",
             f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={rust_time_ticks} domain_world_ticks={world_ticks} domain_server_ticks=40 all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks={fallback_ticks}",
@@ -124,6 +139,16 @@ class PersistentRustTimeSmokeTests(unittest.TestCase):
             smoke.validate_run(accepted_log(time_authority="java_fallback"), 0)
         with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
             smoke.validate_run(accepted_log(profile_sha256="0" * 64), 0)
+        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
+            smoke.validate_run(accepted_log(classpath_profile_sha256="f" * 64), 0)
+        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
+            smoke.validate_run(accepted_log(observer_agent_sha256="f" * 64), 0)
+
+    def test_rejects_missing_or_failed_post_mixin_runtime_evidence(self):
+        with self.assertRaisesRegex(ValueError, "admitted post-Mixin evidence"):
+            smoke.validate_run(accepted_log(transform_state="java_fallback"), 0)
+        with self.assertRaisesRegex(ValueError, "admitted post-Mixin evidence"):
+            smoke.validate_run(accepted_log(runtime_admission="java_fallback evidence_verified=false"), 0)
 
     def test_rejects_java_owned_overworld_time(self):
         with self.assertRaisesRegex(ValueError, "owner map differs"):

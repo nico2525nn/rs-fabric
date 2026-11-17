@@ -2139,6 +2139,7 @@ fn start_optional_java_runtime(
                     m3_java_world_authority,
                     m3_rust_world_time,
                     m3_persistent_server_rust_world_time: false,
+                    m3_persistent_server_rust_world_time_requested: false,
                     m3_rust_world_time_state_divergence,
                     m3_rust_world_time_finish_failure: mode
                         == Phase4SmokeMode::M3RustWorldTimeFinishFailure,

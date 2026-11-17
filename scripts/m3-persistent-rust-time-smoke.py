@@ -20,9 +20,14 @@ import time
 import uuid
 
 
-FRONTEND_SHA256 = "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3"
-BRIDGE_SHA256 = "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
-RUST_TIME_PROFILE_SHA256 = "b501ff38441c5988610dccea6628afd25e61b30b1eeb5cb0ef4fbae7fb5ee04f"
+FRONTEND_SHA256 = "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4"
+BRIDGE_SHA256 = "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00"
+RUST_TIME_PROFILE_SHA256 = "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5"
+CLASSPATH_PROFILE_SHA256 = "c32fab360af0309aa754accafab897b1be4a63142e99a6a6785c4cf39b4d50a0"
+OBSERVER_AGENT_SHA256 = "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+WORLD_AUTHORITY_AGENT_SHA256 = "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+SERVER_JAR_SHA256 = "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+TIME_TRANSFORM_EVIDENCE_SHA256 = "abb53ac3b24cb8fffc3cf091bea2f1c0149b54f5fc7fcd0ba5f6892fb02ab9c0"
 MAX_LEVEL_DAT_BYTES = 16 * 1024 * 1024
 
 
@@ -206,17 +211,40 @@ def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
         if "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY " in line
     ]
     authority = re.fullmatch(
-        r"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time=(enabled|java_fallback) "
-        r"modpack_fingerprint_sha256=([0-9a-f]{64})",
+        r"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time=(runtime_pending|java_fallback) "
+        r"modpack_fingerprint_sha256=([0-9a-f]{64}) classpath_profile_sha256=([0-9a-f]{64}) "
+        r"observer_agent_sha256=([0-9a-f]{64}) world_authority_native_agent_sha256=([0-9a-f]{64}) "
+        r"server_jar_sha256=([0-9a-f]{64})",
         authority_rows[0] if len(authority_rows) == 1 else "",
+    )
+    transform_rows = [
+        line for line in log_text.splitlines() if "RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION " in line
+    ]
+    transform = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION state=verified class_sha256=[0-9a-f]{64} "
+        rf"semantic_evidence_sha256={TIME_TRANSFORM_EVIDENCE_SHA256} observed_methods=(?:[1-9]\d*)",
+        transform_rows[0] if len(transform_rows) == 1 else "",
+    )
+    runtime_admission_rows = [
+        line for line in log_text.splitlines() if "RS_FABRIC_M3_RUNTIME_TIME_ADMISSION " in line
+    ]
+    runtime_admission = re.fullmatch(
+        r"RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode=rust evidence_verified=true",
+        runtime_admission_rows[0] if len(runtime_admission_rows) == 1 else "",
     )
     if (
         profile is None
         or authority is None
-        or authority.group(1) != "enabled"
+        or authority.group(1) != "runtime_pending"
         or authority.group(2) != RUST_TIME_PROFILE_SHA256
+        or authority.group(3) != CLASSPATH_PROFILE_SHA256
+        or authority.group(4) != OBSERVER_AGENT_SHA256
+        or authority.group(5) != WORLD_AUTHORITY_AGENT_SHA256
+        or authority.group(6) != SERVER_JAR_SHA256
+        or transform is None
+        or runtime_admission is None
     ):
-        raise ValueError("persistent server did not start the exact split-domain profile")
+        raise ValueError("persistent server did not start the exact split-domain profile with admitted post-Mixin evidence")
     tick = re.search(
         r"RS_FABRIC_M3_TICK_GATE_COMPLETE [^\n]*rust_grants=(\d+) java_acks=(\d+) failure=None",
         log_text,

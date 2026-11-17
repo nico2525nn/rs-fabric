@@ -74,7 +74,8 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeRegisterM3MarkerPosition(Object server, int x, int y, int z);
 
-    private static native long nativeRequestM3Tick(Object server, int tickCounterBefore, String loadedWorldSnapshot);
+    private static native long nativeRequestM3Tick(
+            Object server, int tickCounterBefore, String loadedWorldSnapshot, String timeTransformEvidence);
 
     private static native boolean nativeBeginM3Tick(Object server, long sequence);
 
@@ -547,11 +548,12 @@ public final class Phase4NativeEventBridge {
         return nativeRegisterM3MarkerPosition(server, x, y, z);
     }
 
-    public static long requestM3Tick(Object server, int tickCounterBefore, String loadedWorldSnapshot) {
+    public static long requestM3Tick(
+            Object server, int tickCounterBefore, String loadedWorldSnapshot, String timeTransformEvidence) {
         if (!m3TickGateEnabled() || loadedWorldSnapshot == null || requireLiveServerThread() != server) {
             return 0;
         }
-        return nativeRequestM3Tick(server, tickCounterBefore, loadedWorldSnapshot);
+        return nativeRequestM3Tick(server, tickCounterBefore, loadedWorldSnapshot, timeTransformEvidence);
     }
 
     public static boolean beginM3Tick(Object server, long sequence) {
@@ -1292,7 +1294,7 @@ public final class Phase4NativeEventBridge {
         return javaWorldTimeStartupCheckpointDiscardAllowed(
                         m3TickGateEnabled(),
                         Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
-                        Boolean.getBoolean("rsfabric.m3.rustWorldTime"),
+                        M3RuntimeProfileAdmission.isRustWorldTimeEnabled(),
                         Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
                         Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
                 && requireLiveServerThread() == server

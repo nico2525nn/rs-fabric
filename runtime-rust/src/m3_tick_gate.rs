@@ -38,6 +38,8 @@ struct GateState<'world> {
     marker_position: Option<(i32, i32, i32)>,
     pending_request: Option<TickRequest>,
     pending_loaded_worlds: Option<M3LoadedWorldSet>,
+    pending_rust_world_time_admitted: bool,
+    runtime_rust_world_time_admission: Option<bool>,
     response: Option<Option<u64>>,
     permit: Option<TickPermit<'world>>,
     tick_started: bool,
@@ -109,6 +111,7 @@ pub struct M3TickGate<'world> {
     input_mode: M3TickInputMode,
     require_player_action_world_commit: bool,
     require_rust_player_action_world_mutation: bool,
+    require_runtime_world_time_transform_evidence: bool,
     allow_startup_world_authority_restore: bool,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
@@ -158,6 +161,16 @@ impl<'world> M3TickGate<'world> {
         Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)
     }
 
+    /// Creates the persistent installed-server profile whose Rust time authority is enabled only
+    /// after this JVM reports the exact expected post-Mixin ServerWorld method evidence.
+    pub fn new_profiled_rust_world_time_authority(
+        world_authority: &'world WorldAuthorityLease,
+    ) -> Result<Self, TickCoordinatorError> {
+        let mut gate = Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)?;
+        gate.require_runtime_world_time_transform_evidence = true;
+        Ok(gate)
+    }
+
     /// Creates an opt-in Rust-time gate that requires an applied receipt for each admitted
     /// Rust-bound player action before tick acknowledgement, then accepts durability only after
     /// the Java persistence participant has flushed and read back that exact commit.
@@ -198,6 +211,7 @@ impl<'world> M3TickGate<'world> {
             input_mode,
             require_player_action_world_commit: false,
             require_rust_player_action_world_mutation: false,
+            require_runtime_world_time_transform_evidence: false,
             allow_startup_world_authority_restore: false,
             state: Mutex::new(GateState {
                 coordinator: TickPermitCoordinator::new(
@@ -207,6 +221,8 @@ impl<'world> M3TickGate<'world> {
                 marker_position: None,
                 pending_request: None,
                 pending_loaded_worlds: None,
+                pending_rust_world_time_admitted: false,
+                runtime_rust_world_time_admission: None,
                 response: None,
                 permit: None,
                 tick_started: false,
@@ -295,6 +311,22 @@ impl<'world> M3TickGate<'world> {
         tick_counter_before: u32,
         loaded_world_snapshot: &str,
     ) -> Option<u64> {
+        self.request_and_wait_with_transform_evidence(
+            tick_counter_before,
+            loaded_world_snapshot,
+            !self.require_runtime_world_time_transform_evidence,
+        )
+    }
+
+    /// Requests a tick with the semantic post-Mixin evidence observed by the current JVM.
+    /// Only the profiled persistent gate consumes this evidence; other M3 fixtures retain their
+    /// existing explicit Rust-time selection.
+    pub fn request_and_wait_with_transform_evidence(
+        &self,
+        tick_counter_before: u32,
+        loaded_world_snapshot: &str,
+        transform_evidence_verified: bool,
+    ) -> Option<u64> {
         let loaded_worlds = match self.input_mode {
             M3TickInputMode::MarkerFixture => None,
             M3TickInputMode::JavaWorldEmpty | M3TickInputMode::RustWorldTime => {
@@ -310,6 +342,34 @@ impl<'world> M3TickGate<'world> {
             }
         };
         let mut state = lock_state(&self.state);
+        let rust_world_time_admitted = if self.input_mode != M3TickInputMode::RustWorldTime {
+            false
+        } else if !self.require_runtime_world_time_transform_evidence {
+            true
+        } else {
+            match state.runtime_rust_world_time_admission {
+                Some(true) if !transform_evidence_verified => {
+                    fail_gate(&mut state, TickGateFault::WorldTimeRuntimeEvidenceChanged);
+                    self.wake.notify_all();
+                    return None;
+                }
+                Some(admitted) => admitted,
+                None => {
+                    state.runtime_rust_world_time_admission = Some(transform_evidence_verified);
+                    let rust_world_time_admitted = transform_evidence_verified;
+                    println!(
+                        "RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode={} evidence_verified={}",
+                        if rust_world_time_admitted {
+                            "rust"
+                        } else {
+                            "java_fallback"
+                        },
+                        transform_evidence_verified
+                    );
+                    rust_world_time_admitted
+                }
+            }
+        };
         let epoch = state.coordinator.epoch()?;
         let request = match state.coordinator.request_tick(epoch, tick_counter_before) {
             Ok(request) => request,
@@ -317,6 +377,7 @@ impl<'world> M3TickGate<'world> {
         };
         state.pending_request = Some(request);
         state.pending_loaded_worlds = loaded_worlds;
+        state.pending_rust_world_time_admitted = rust_world_time_admitted;
         state.response = None;
         self.wake.notify_all();
 
@@ -379,7 +440,7 @@ impl<'world> M3TickGate<'world> {
                     .and_then(|worlds| java_world_empty_batch_for_tick_gate(request, worlds)),
                 None,
             ),
-            M3TickInputMode::RustWorldTime => {
+            M3TickInputMode::RustWorldTime if state.pending_rust_world_time_admitted => {
                 let Some(worlds) = state.pending_loaded_worlds.as_ref() else {
                     fail_gate(&mut state, TickGateFault::InvalidWorldOwnerMap);
                     self.wake.notify_all();
@@ -394,6 +455,16 @@ impl<'world> M3TickGate<'world> {
                     }
                 };
                 let batch = rust_world_time_batch_for_tick_gate(request, &owners);
+                (batch, Some(owners))
+            }
+            M3TickInputMode::RustWorldTime => {
+                let Some(worlds) = state.pending_loaded_worlds.as_ref() else {
+                    fail_gate(&mut state, TickGateFault::InvalidWorldOwnerMap);
+                    self.wake.notify_all();
+                    return Err(TickGateFault::InvalidWorldOwnerMap);
+                };
+                let owners = M3WorldOwnerMap::java_owned_worlds(worlds);
+                let batch = java_world_empty_batch_for_tick_gate(request, worlds);
                 (batch, Some(owners))
             }
         };
@@ -426,6 +497,7 @@ impl<'world> M3TickGate<'world> {
         state.transaction_taken = false;
         state.pending_request = None;
         state.pending_loaded_worlds = None;
+        state.pending_rust_world_time_admitted = false;
         state.response = Some(Some(sequence));
         self.wake.notify_all();
         Ok(true)
@@ -2445,6 +2517,7 @@ impl<'world> M3TickGate<'world> {
         if !clean {
             state.pending_request = None;
             state.pending_loaded_worlds = None;
+            state.pending_rust_world_time_admitted = false;
             state.response = Some(None);
             state.permit = None;
             state.tick_started = false;
@@ -4891,6 +4964,198 @@ mod tests {
             assert_eq!(gate.failure(), None);
         });
 
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn profiled_rust_world_time_gate_falls_back_to_java_when_transform_evidence_is_absent() {
+        let directory = TestDirectory::new("m3-profiled-world-time-java-fallback");
+        let prepared =
+            prepare_world_root(&directory, "m3-profiled-world-time-java-fallback").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            Arc::new(M3TickGate::new_profiled_rust_world_time_authority(&authority).unwrap());
+        let snapshot = "RSFW|1|3|minecraft:overworld|minecraft:the_end|minecraft:the_nether";
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter =
+                scope.spawn(move || waiter_gate.request_and_wait_with_world_snapshot(17, snapshot));
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            let transaction = gate.take_started_transaction(sequence).unwrap();
+            let fields: Vec<_> = std::str::from_utf8(&transaction)
+                .unwrap()
+                .split('|')
+                .collect();
+            assert_eq!(
+                fields[10..],
+                [
+                    "minecraft:overworld",
+                    "0",
+                    "2047",
+                    "minecraft:the_end",
+                    "0",
+                    "2047",
+                    "minecraft:the_nether",
+                    "0",
+                    "2047"
+                ]
+            );
+            assert!(gate.acknowledge_tick(sequence, 18));
+            assert_eq!(gate.failure(), None);
+        });
+
+        assert!(gate.close_after_server_stop());
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn profiled_rust_world_time_gate_admits_only_the_verified_overworld_time_domain() {
+        let directory = TestDirectory::new("m3-profiled-world-time-rust-admission");
+        let prepared =
+            prepare_world_root(&directory, "m3-profiled-world-time-rust-admission").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            Arc::new(M3TickGate::new_profiled_rust_world_time_authority(&authority).unwrap());
+        let snapshot = "RSFW|1|3|minecraft:overworld|minecraft:the_end|minecraft:the_nether";
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_transform_evidence(17, snapshot, true)
+            });
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            let transaction = gate.take_started_transaction(sequence).unwrap();
+            let fields: Vec<_> = std::str::from_utf8(&transaction)
+                .unwrap()
+                .split('|')
+                .collect();
+            assert_eq!(
+                fields[10..],
+                [
+                    "minecraft:overworld",
+                    "4",
+                    "2043",
+                    "minecraft:the_end",
+                    "0",
+                    "2047",
+                    "minecraft:the_nether",
+                    "0",
+                    "2047"
+                ]
+            );
+            complete_test_rust_world_time_tick(&gate, sequence);
+            assert!(gate.acknowledge_tick(sequence, 18));
+            assert_eq!(gate.failure(), None);
+        });
+
+        assert!(gate.close_after_server_stop());
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn profiled_rust_world_time_gate_keeps_java_fallback_after_late_evidence() {
+        let directory = TestDirectory::new("m3-profiled-world-time-late-evidence");
+        let prepared =
+            prepare_world_root(&directory, "m3-profiled-world-time-late-evidence").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            Arc::new(M3TickGate::new_profiled_rust_world_time_authority(&authority).unwrap());
+        let snapshot = "RSFW|1|1|minecraft:overworld";
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_transform_evidence(0, snapshot, false)
+            });
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            gate.take_started_transaction(sequence).unwrap();
+            assert!(gate.acknowledge_tick(sequence, 1));
+        });
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_transform_evidence(1, snapshot, true)
+            });
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            let transaction = gate.take_started_transaction(sequence).unwrap();
+            let fields: Vec<_> = std::str::from_utf8(&transaction)
+                .unwrap()
+                .split('|')
+                .collect();
+            assert_eq!(fields[11..13], ["0", "2047"]);
+            assert!(gate.acknowledge_tick(sequence, 2));
+        });
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn profiled_rust_world_time_gate_stops_if_admitted_transform_evidence_disappears() {
+        let directory = TestDirectory::new("m3-profiled-world-time-evidence-loss");
+        let prepared =
+            prepare_world_root(&directory, "m3-profiled-world-time-evidence-loss").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            Arc::new(M3TickGate::new_profiled_rust_world_time_authority(&authority).unwrap());
+        let snapshot = "RSFW|1|1|minecraft:overworld";
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_transform_evidence(0, snapshot, true)
+            });
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            gate.take_started_transaction(sequence).unwrap();
+            complete_test_rust_world_time_tick(&gate, sequence);
+            assert!(gate.acknowledge_tick(sequence, 1));
+        });
+
+        assert_eq!(
+            gate.request_and_wait_with_transform_evidence(1, snapshot, false),
+            None
+        );
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::WorldTimeRuntimeEvidenceChanged)
+        );
+        assert!(gate.close_after_server_stop());
         drop(gate);
         drop(authority);
     }

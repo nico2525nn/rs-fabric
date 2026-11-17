@@ -49,6 +49,8 @@ const EXPECTED_FABRIC_SERVER_CLASS: &str =
 // pinned build.10 mappings map this exact class_3176 name to the named class
 // above; the Loom development launcher uses the named namespace directly.
 const EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS: &str = "net.minecraft.class_3176";
+const M3_RUST_TIME_TRANSFORM_EVIDENCE_SHA256: &str =
+    "abb53ac3b24cb8fffc3cf091bea2f1c0149b54f5fc7fcd0ba5f6892fb02ab9c0";
 const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
 const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
@@ -2782,6 +2784,8 @@ pub struct EmbeddedFabricProbes {
     pub m3_rust_world_time: bool,
     /// Explicit capability used only by the persistent `--m3-hybrid-server` entry.
     pub m3_persistent_server_rust_world_time: bool,
+    /// Records an explicit persistent-profile request even when its static artifact pin fails.
+    pub m3_persistent_server_rust_world_time_requested: bool,
     pub m3_rust_world_time_state_divergence: bool,
     pub m3_rust_world_time_finish_failure: bool,
     pub m3_player_session_runtime: bool,
@@ -3100,13 +3104,17 @@ impl JavaCallbackRuntime {
             && launch.rust_overworld_time_profile_admitted;
         if persistent_server_rust_world_time_requested {
             println!(
-                "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={} modpack_fingerprint_sha256={}",
+                "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={} modpack_fingerprint_sha256={} classpath_profile_sha256={} observer_agent_sha256={} world_authority_native_agent_sha256={} server_jar_sha256={}",
                 if persistent_server_rust_world_time {
-                    "enabled"
+                    "runtime_pending"
                 } else {
                     "java_fallback"
                 },
-                launch.modpack_fingerprint
+                launch.modpack_fingerprint,
+                launch.classpath_profile_sha256,
+                launch.observer_agent_sha256,
+                launch.world_authority_native_agent_sha256,
+                launch.server_jar_sha256,
             );
         }
         let dimension_travel_options = m3_player_dimension_travel_jvm_options(
@@ -3253,6 +3261,8 @@ impl JavaCallbackRuntime {
             m3_java_world_authority: true,
             m3_rust_world_time: durable_player_action || persistent_server_rust_world_time,
             m3_persistent_server_rust_world_time: persistent_server_rust_world_time,
+            m3_persistent_server_rust_world_time_requested:
+                persistent_server_rust_world_time_requested,
             m3_rust_world_time_state_divergence: false,
             m3_rust_world_time_finish_failure: false,
             m3_player_session_runtime: true,
@@ -3299,6 +3309,7 @@ impl JavaCallbackRuntime {
             m3_java_world_authority: m3_java_world_authority_probe,
             m3_rust_world_time: m3_rust_world_time_probe,
             m3_persistent_server_rust_world_time,
+            m3_persistent_server_rust_world_time_requested,
             m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
             m3_player_session_runtime: m3_player_session_runtime_probe,
@@ -3839,8 +3850,15 @@ impl JavaCallbackRuntime {
             if m3_java_world_authority_probe {
                 jvm_options.push("-Drsfabric.m3.javaWorldAuthority=true".into());
             }
-            if m3_rust_world_time_probe {
+            if m3_rust_world_time_probe
+                && (!m3_persistent_server_rust_world_time_requested
+                    || m3_persistent_server_rust_world_time)
+            {
                 jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
+            }
+            if m3_persistent_server_rust_world_time {
+                jvm_options
+                    .push("-Drsfabric.m3.rustWorldTime.requireTransformEvidence=true".into());
             }
             if m3_player_action_durable_commit_probe {
                 jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
@@ -4264,6 +4282,20 @@ impl JavaCallbackRuntime {
                             .get()
                             .expect("world authority was retained immediately above"),
                     )
+                } else if m3_persistent_server_rust_world_time_requested {
+                    if m3_persistent_server_rust_world_time {
+                        M3TickGate::new_profiled_rust_world_time_authority(
+                            EMBEDDED_WORLD_AUTHORITY
+                                .get()
+                                .expect("world authority was retained immediately above"),
+                        )
+                    } else {
+                        M3TickGate::new_java_world_authority(
+                            EMBEDDED_WORLD_AUTHORITY
+                                .get()
+                                .expect("world authority was retained immediately above"),
+                        )
+                    }
                 } else if m3_rust_world_time_probe {
                     M3TickGate::new_rust_world_time_authority(
                         EMBEDDED_WORLD_AUTHORITY
@@ -5492,7 +5524,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRequestM3Tick"),
-                            jni_str!("(Ljava/lang/Object;ILjava/lang/String;)J"),
+                            jni_str!("(Ljava/lang/Object;ILjava/lang/String;Ljava/lang/String;)J"),
                             m3_request_tick as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -6186,6 +6218,7 @@ extern "system" fn m3_request_tick<'local>(
     server: JObject<'local>,
     tick_counter_before: jint,
     loaded_world_snapshot: JString<'local>,
+    time_transform_evidence: JString<'local>,
 ) -> jlong {
     unowned_env
         .with_env(|environment| -> jni::errors::Result<jlong> {
@@ -6214,8 +6247,28 @@ extern "system" fn m3_request_tick<'local>(
                     return Ok(0);
                 }
             };
-            let sequence =
-                gate.request_and_wait_with_world_snapshot(tick_counter_before as u32, &snapshot);
+            let time_transform_evidence = if time_transform_evidence.is_null() {
+                String::new()
+            } else {
+                match jstring_to_rust(
+                    environment,
+                    &time_transform_evidence,
+                    "M3 world-time transform evidence",
+                ) {
+                    Ok(evidence) => evidence,
+                    Err(error) => {
+                        callbacks.fail(error);
+                        return Ok(0);
+                    }
+                }
+            };
+            let transform_evidence_verified =
+                time_transform_evidence == M3_RUST_TIME_TRANSFORM_EVIDENCE_SHA256;
+            let sequence = gate.request_and_wait_with_transform_evidence(
+                tick_counter_before as u32,
+                &snapshot,
+                transform_evidence_verified,
+            );
             if sequence.is_none() {
                 if let Some(fault) = gate.failure() {
                     callbacks.fail(format!("M3 tick request rejected: {fault:?}"));
