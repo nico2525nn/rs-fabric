@@ -43,6 +43,17 @@
         }
       ],
       "resolution": "Clarified combined-profile fail-closed behavior in the PR description and authority/verification ledgers; added both client report hashes to retained evidence. Product code unchanged."
+    },
+    "subsequentReview": {
+      "head": "122da1ee280212211c15907dfa16541dd8a507c6",
+      "tree": "bf35e56bc0385abc9010e2f2706c8c63d2fcec86",
+      "scoreOutOf10": 8,
+      "actionableFindings": 1,
+      "finding": {
+        "priority": "P2",
+        "summary": "Generic actionsUsed=false report field contradicted the recorded Minecraft player action."
+      },
+      "resolution": "Smoke output and focused regression now use githubActionsDispatched and desktopInputUsed; original raw result preserved and a normalized result is hash-indexed. No server rerun; only environment metadata changed."
     }
   },
   "source": {
@@ -95,11 +106,11 @@
       "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
     },
     "focusedPython": {
-      "passed": 6,
+      "passed": 7,
       "failed": 0,
-      "command": "python3 -B scripts/test_m3_persistent_rust_player_action_smoke.py",
-      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-focused.log",
-      "sha256": "65378dcad145da2497120819bebfc3c46534dce9714ce064b3d809a56654aca2"
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_persistent_rust_player_action_smoke.py",
+      "log": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-report-schema.log",
+      "sha256": "21c7e48d0b1ec908feef784bbce1fa55f2c9a7acf76382fa7578754a78bd1ed8"
     },
     "formatAndDiff": {
       "cargoFmt": "cargo fmt --all -- --check passed",
@@ -175,8 +186,10 @@
     },
     "report": {
       "repositoryPath": "evidence/m3-persistent-rust-player-action-2026-11-17-result.json",
-      "sha256": "b6ebd5cdaa49092555f5028053550576613ebf536914dea3bd4231a9ea422ae7",
-      "localPath": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c.json"
+      "sha256": "2645566359bc5f2960f29ce185112e45709f7e45374cde9e58ddd0c0af93d67e",
+      "localPath": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c.json",
+      "originalRawReportPath": "evidence/m3-persistent-rust-player-action-2026-11-17-result.raw.json",
+      "originalRawReportSha256": "b6ebd5cdaa49092555f5028053550576613ebf536914dea3bd4231a9ea422ae7"
     },
     "retainedFiles": [
       {
@@ -222,13 +235,28 @@
       {
         "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-2.json",
         "sha256": "6f130cf24df21cf2839e5e18af4a080a8118779407a07abac33d6292639f6a0e"
+      },
+      {
+        "path": "docs/goal/evidence/m3-persistent-rust-player-action-2026-11-17-result.raw.json",
+        "sha256": "b6ebd5cdaa49092555f5028053550576613ebf536914dea3bd4231a9ea422ae7"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-report-schema.log",
+        "sha256": "21c7e48d0b1ec908feef784bbce1fa55f2c9a7acf76382fa7578754a78bd1ed8"
       }
     ],
     "displayUsed": false,
     "audioUsed": false,
     "prismLaunched": false,
     "githubActionsDispatched": false,
-    "fixtureRemoved": true
+    "fixtureRemoved": true,
+    "reportNormalization": {
+      "change": "Renamed ambiguous actionsUsed=false to githubActionsDispatched=false and added explicit desktopInputUsed=false/prismLaunched=false fields.",
+      "rawReportPreservedAt": "evidence/m3-persistent-rust-player-action-2026-11-17-result.raw.json",
+      "runtimeDataChanged": false,
+      "serverRerun": false,
+      "reason": "The correction changes only ambiguous environment metadata; the source-bound product behavior and retained server/client observations were unchanged. The raw report is preserved verbatim beside the normalized result."
+    }
   },
   "processCorrection": {
     "decision": "After preparation stalled twice, switched to a new small standalone smoke script instead of extending the existing smoke.",

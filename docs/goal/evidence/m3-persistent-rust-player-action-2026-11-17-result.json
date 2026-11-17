@@ -4,7 +4,6 @@
     76,
     6
   ],
-  "actionsUsed": false,
   "artifactSha256": {
     "bridge": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00",
     "frontend": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
@@ -13,6 +12,7 @@
     "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
   },
   "audioUsed": false,
+  "desktopInputUsed": false,
   "displayUsed": false,
   "firstRun": {
     "action": {
@@ -78,7 +78,9 @@
     }
   },
   "fixtureRemoved": true,
+  "githubActionsDispatched": false,
   "minecraft": "1.20.1",
+  "prismLaunched": false,
   "protocol": 763,
   "rawLogDirectory": "m3-persistent-rust-action-e385f75598134a01b114531349eb437c",
   "restartRun": {

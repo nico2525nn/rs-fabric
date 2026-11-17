@@ -74,6 +74,13 @@ class PersistentRustPlayerActionSmokeTests(unittest.TestCase):
             self.assertFalse(cache.exists())
             self.assertEqual("preserve", outside.read_text(encoding="utf-8"))
 
+    def test_execution_report_distinguishes_game_action_from_hosted_actions(self):
+        fields = smoke._execution_environment_fields()
+        self.assertFalse(fields["githubActionsDispatched"])
+        self.assertFalse(fields["desktopInputUsed"])
+        self.assertFalse(fields["prismLaunched"])
+        self.assertNotIn("actionsUsed", fields)
+
     def test_both_runs_use_loopback_auth_but_only_first_authorizes_action(self):
         action_command = smoke._server_command(Path("runtime"), Path("world"), action_once=True)
         restart_command = smoke._server_command(Path("runtime"), Path("world"), action_once=False)

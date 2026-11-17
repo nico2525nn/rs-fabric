@@ -1,0 +1,136 @@
+{
+  "actionPosition": [
+    6,
+    76,
+    6
+  ],
+  "actionsUsed": false,
+  "artifactSha256": {
+    "bridge": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00",
+    "frontend": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
+    "observerAgent": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "runtime": "b50fe7cdce259861f469bb7ba390ffa107dfe6f8c9b67b7c5913daa6af09b7c9",
+    "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+  },
+  "audioUsed": false,
+  "displayUsed": false,
+  "firstRun": {
+    "action": {
+      "epoch": "3f1f050a-421c-4004-a76c-a12e0ba6035b",
+      "javaAcks": 367,
+      "javaServerTicks": 367,
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 367,
+        "minecraft:the_nether": 367
+      },
+      "javaWorldDomainTicks": 1101,
+      "modpackFingerprintSha256": "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5",
+      "owners": {
+        "minecraft:overworld": {
+          "javaMask": 2043,
+          "rustMask": 4
+        },
+        "minecraft:the_end": {
+          "javaMask": 2047,
+          "rustMask": 0
+        },
+        "minecraft:the_nether": {
+          "javaMask": 2047,
+          "rustMask": 0
+        }
+      },
+      "position": [
+        6,
+        76,
+        6
+      ],
+      "rustGrants": 367,
+      "rustOverworldTimeTicks": 367,
+      "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4"
+    },
+    "log": "server-1.log",
+    "logSha256": "476206d22f3b9b19f871c4b73ae7b12eafc793b80a047543a7fb7032830d5833",
+    "time": {
+      "javaAcks": 367,
+      "javaServerTicks": 367,
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 367,
+        "minecraft:the_nether": 367
+      },
+      "javaWorldDomainTicks": 1101,
+      "modpackFingerprintSha256": "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5",
+      "owners": {
+        "minecraft:overworld": {
+          "javaMask": 2043,
+          "rustMask": 4
+        },
+        "minecraft:the_end": {
+          "javaMask": 2047,
+          "rustMask": 0
+        },
+        "minecraft:the_nether": {
+          "javaMask": 2047,
+          "rustMask": 0
+        }
+      },
+      "rustGrants": 367,
+      "rustOverworldTimeTicks": 367
+    }
+  },
+  "fixtureRemoved": true,
+  "minecraft": "1.20.1",
+  "protocol": 763,
+  "rawLogDirectory": "m3-persistent-rust-action-e385f75598134a01b114531349eb437c",
+  "restartRun": {
+    "log": "server-2.log",
+    "logSha256": "2b1372e99ef71df488e46a9fefc9043517299928a8c167d5ba08e7e3de769f8f",
+    "readback": [
+      {
+        "chunk": [
+          0,
+          0
+        ],
+        "packetBodySha256": "cabe8541ffe1a3c798e3f3ce7ff03ab883e57fc30da895cbfc65fca24b93badd",
+        "position": [
+          6,
+          76,
+          6
+        ],
+        "stateId": 0
+      }
+    ],
+    "time": {
+      "javaAcks": 321,
+      "javaServerTicks": 321,
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 321,
+        "minecraft:the_nether": 321
+      },
+      "javaWorldDomainTicks": 963,
+      "modpackFingerprintSha256": "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5",
+      "owners": {
+        "minecraft:overworld": {
+          "javaMask": 2043,
+          "rustMask": 4
+        },
+        "minecraft:the_end": {
+          "javaMask": 2047,
+          "rustMask": 0
+        },
+        "minecraft:the_nether": {
+          "javaMask": 2047,
+          "rustMask": 0
+        }
+      },
+      "rustGrants": 321,
+      "rustOverworldTimeTicks": 321
+    }
+  },
+  "result": "passed",
+  "schemaVersion": 1,
+  "sourceFilesClean": true,
+  "sourceRevision": "cd3ea90f4b53d62e0006c054e806965117391c16",
+  "sourceTree": "189b7290ea312ab9f6671230e634229a9d3073e7",
+  "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4",
+  "worldName": "m1-gui-9a9dda95626f"
+}

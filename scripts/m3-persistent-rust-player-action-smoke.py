@@ -39,6 +39,16 @@ def _one(log: str, marker: str) -> str:
     return rows[0]
 
 
+def _execution_environment_fields() -> dict[str, bool]:
+    return {
+        "displayUsed": False,
+        "audioUsed": False,
+        "prismLaunched": False,
+        "desktopInputUsed": False,
+        "githubActionsDispatched": False,
+    }
+
+
 def validate_action_run(log: str, client: dict, world_id: str) -> dict[str, object]:
     summary = time_smoke.validate_run(log, 0)
     _one(log, "RS_FABRIC_M3_HYBRID_AUTH_PROFILE mode=offline-loopback-test bind=127.0.0.1:")
@@ -293,7 +303,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "firstRun": {"time": first["time"], "action": first["action"], "log": first["log"].name, "logSha256": first["logSha256"]},
             "restartRun": {"time": second["time"], "readback": blocks, "log": second["log"].name, "logSha256": second["logSha256"]},
             "artifactSha256": {"runtime": time_smoke.sha256(runtime), **hashes},
-            "rawLogDirectory": directory.name, "displayUsed": False, "audioUsed": False, "actionsUsed": False,
+            "rawLogDirectory": directory.name, **_execution_environment_fields(),
         }
     finally:
         if fixture.exists():
