@@ -337,8 +337,8 @@
     }
   },
   "review": {
-    "status": "prior exact-head review scored 8/10 with one P3; shutdown limitation was documented; final metadata recheck pending",
-    "mergeAllowed": false,
+    "status": "independent exact-head review scored 9/10 with zero actionable P0-P3 findings",
+    "mergeAllowed": true,
     "initialReview": {
       "head": "a4c82115eef7b316d9068c8bb792896fe4900145",
       "tree": "2c77cbf2b08683cbcc46fee96c496e94cabfed00",
@@ -355,7 +355,7 @@
         "P3-preflight-cause": "resolved by documenting only the exact runner diagnostic and stating that pre-failure owner/mode was not captured"
       }
     },
-    "reason": "final exact-head metadata recheck is pending after explicit faulted-shutdown disclosure",
+    "reason": "final exact-head review and metadata recheck passed",
     "latestReview": {
       "head": "6bc715f6c7d7e1155f00b4bc5df94576ca4ecbf7",
       "tree": "e8db88cfeabb3e303f64c759a71de5ad171df8c9",
@@ -367,16 +367,35 @@
         "P3": 1
       },
       "p3": "PR body and status omitted the faulted process shutdown failure caused by session close being deferred by the unresolved durability gate.",
-      "resolution": "STATUS.md, VERIFICATION.md, BLOCKERS.md, manifest, and PR body now state the faulted process did not shut down gracefully; the process logged PHASE4_SMOKE_FAILED and the fresh restart recovered the world. Final exact-head metadata recheck pending."
+      "resolution": "STATUS.md, VERIFICATION.md, BLOCKERS.md, manifest, and PR body explicitly disclose the faulted-process shutdown failure; final exact-head review found zero actionable findings."
+    },
+    "finalReview": {
+      "head": "ea0cf46def31fd8ffed18eeeea502c7540ba9913",
+      "tree": "09f4f2cd631f5e1fe025ae1a8e701e429a1e511f",
+      "scoreOutOf10": 9,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "recommendation": "merge",
+      "metadataRecheck": "passed; exact head unchanged, stale review-pending text removed, faulted shutdown limitation retained"
     }
   },
   "pr": {
     "number": 416,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/416",
-    "state": "open",
-    "draft": true,
-    "merged": false,
-    "hostedActions": "none"
+    "state": "merged",
+    "draft": false,
+    "merged": true,
+    "hostedActions": "none",
+    "headRevision": "ea0cf46def31fd8ffed18eeeea502c7540ba9913",
+    "headTree": "09f4f2cd631f5e1fe025ae1a8e701e429a1e511f",
+    "mergeCommit": "463beda306b7a4538a1ad90855d56fce74bb01de",
+    "mergeTree": "09f4f2cd631f5e1fe025ae1a8e701e429a1e511f",
+    "mergedAt": "2026-11-17T14:11:01Z",
+    "reviewedTreeMatchesMergeTree": true
   },
   "scopeLimits": [
     "one persistent participant staging-file force failure and software-restart recovery boundary only",
@@ -387,5 +406,16 @@
   ],
   "otherAcceptance": {
     "endGoldAfterRestart": "already proven separately by merged private PR #401; not repeated in this slice"
+  },
+  "postMergeVerification": {
+    "kind": "exact-tree-integration-check",
+    "mainRevision": "463beda306b7a4538a1ad90855d56fce74bb01de",
+    "mainTree": "09f4f2cd631f5e1fe025ae1a8e701e429a1e511f",
+    "reviewedHead": "ea0cf46def31fd8ffed18eeeea502c7540ba9913",
+    "reviewedTree": "09f4f2cd631f5e1fe025ae1a8e701e429a1e511f",
+    "treeMatches": true,
+    "buildTestsRuntimeRerun": false,
+    "reason": "the merged tree is byte-for-byte the exact tree already built, tested, independently reviewed, and exercised in the headless persistent server run; no product source changed after those gates",
+    "githubActionsDispatched": false
   }
 }
