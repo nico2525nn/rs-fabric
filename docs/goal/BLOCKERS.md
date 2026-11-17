@@ -1,3 +1,11 @@
+## B-M3 update — persistent participant staging-file recovery is locally covered, live boundary remains unproven — PR #416 Draft — 2026-11-17
+
+PR #416 adds admission and focused verifier coverage for the participant staging-file force failure in the persistent one-action profile. The Rust guard test passed 1/1, the runtime built, and the focused Python suite passed 41/41. The single direct live-run attempt stopped in a private evidence-path permission preflight before server startup. The task cache permissions were corrected, but no real-server run has yet proven the fault, same-world WAL promotion, or client readback. Keep PR #416 Draft and unmerged until that exact path is proven and the final exact-head independent review has zero actionable findings. See [verification](VERIFICATION.md#m3-persistent-participant-file-force-recovery-2026-11-17) and [the evidence manifest](evidence/m3-persistent-participant-file-force-recovery-2026-11-17.json).
+
+The working method for the next M3 boundary is fixed: choose one unmet acceptance clause, reuse already pinned server inputs, run local focused gates, then make one direct headless live attempt. If preparation fails twice, pivot to the minimum method; do not spend another loop rebuilding unrelated Gradle/toolchain state. This attempt used no Actions, GUI, Prism, host display/audio, `/tmp` large output, or external disk. The persistent failure/recovery gap and M3 Exit remain open; M0–M12 remains active.
+
+---
+
 ## B-M3 update — persistent Rust-time entry now carries one durable player action; PR #407 merged — 2026-11-17
 
 Private [PR #407](https://github.com/nico2525nn/rs-fabric/pull/407) merged as `4d13d3364b79f84ec4096fe41ef8f9f8d7601e7b`; merge tree `30ff2cfe0dec76ba89cafda7ff3cd7ebc7cbebfd` matches the final independently reviewed head. The review scored **10/10 with zero actionable P0–P3 findings** after correcting three evidence/claim findings. The bounded headless run combines persistent Rust Overworld time with one Rust-authorized durable Glass-to-Air action and same-world restart readback. Java remains the physical writer; ordinary launch remains Full Java. End Gold is the separate PR #401 acceptance. See [verification](VERIFICATION.md#m3-persistent-rust-player-action-2026-11-17) and [the result manifest](evidence/m3-persistent-rust-player-action-2026-11-17.json).

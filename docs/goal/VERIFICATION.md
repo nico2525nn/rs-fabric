@@ -1,3 +1,44 @@
+<a id="m3-persistent-participant-file-force-recovery-2026-11-17"></a>
+## M3 persistent participant staging-file force boundary — PR #416 Draft, live recovery unproven — 2026-11-17
+
+### Scope and source
+
+Private [PR #416](https://github.com/nico2525nn/rs-fabric/pull/416) uses dedicated branch `goal/m3-participant-file-force-recovery`, based on `origin/main` `6cf1b25f7ecaedd3d1ef2159b5afa7a9eeb2492b`. Implementation commit `138d2d7f180f7b9a99322278be385c0fea6536eb` / tree `0db7c13f1ccb79c71a6639a21d504861927f3448` changes the Rust opt-in profile guard and the existing persistent force-recovery runner/verifier plus focused tests. The allowed `participant-file` fault is restricted to `--m3-hybrid-server --offline-loopback --rust-player-action-once`; the verifier expects the failure before atomic publication, pending WAL retained, no participant publish marker, no staging temp left behind, and same-world restart promotion. It does not change authority assignment or `PLAN.md`; Java remains the physical world and playerdata writer. The standalone End Gold-after-restart check is already recorded in the merged PR #401 evidence and is not repeated.
+
+Architecture/reference hashes are unchanged: `PLAN.md` `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and the user-owned root `PLAN2.md` both `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`; the separate user-owned root `plan.md` is `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`. These root-only plan files were read-only and untouched.
+
+### Local verification
+
+All commands ran locally against implementation commit `138d2d7`. No Actions were dispatched.
+
+| Gate | Result | Retained output |
+|---|---|---|
+| Rust profile guard | `cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_m3_server_restricts_force_failure_to_offline_one_action_profile` — **1 passed**. | `/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/cargo-test-final.log`, 1,282 bytes, SHA-256 `7422cb1db9123c7dd96b63b5ecc91e4f9a593053593af4ead24c90c75659619f` |
+| Rust runtime build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` — passed; built runtime SHA-256 `755f1c75976d9ceaaa4f7853b82d3e6cd752600fe727d526a18a92a8f46e5784`. The exact task Cargo target was later cleaned. | `cargo-build.log`, 72 bytes, SHA-256 `8a2933ae25e59188be988ea6218274cb341f13d8bc4b533f57b12ececd4be8b3` |
+| Focused verifier tests | `python3 scripts/test_m3_persistent_region_force_recovery_smoke.py` — **41/41 passed**. | `python-focused-final.log`, 140 bytes, SHA-256 `239e8ce10cb1c762eb20713938057f1ca6b85e75c9143e9b349b3429a302e85d` |
+| Format, syntax, CLI, patch | `cargo fmt --all -- --check`, Python compilation of the runner and test module, runner `--help`, and `git diff --check origin/main...HEAD` all passed. | `cargo-fmt.log`, `python-compile.log`, `runner-help.log`, `git-diff-check.log` under `/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/`; hashes are in the manifest. |
+| Java JUnit | **Not run to test execution.** First invocation used the repository root, which has no Gradle wrapper. The corrected invocation from `fabric-frontend/` reached configuration but failed before compilation: Loom 1.18.3 requires JVM 25 and the Gradle daemon selected JVM 21. The second attempt was the pivot point; Java source is unchanged, and no third Gradle setup attempt was made. | `/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/gradle-participant-force-test.log`, 1,267 bytes, SHA-256 `6249842805566f78ef2870736cad3e4bd57c1d6c65b63462686d8d2b5fa777d4` |
+
+### Persistent runner attempt and limits
+
+The direct command was:
+
+```text
+PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/tmp python3 scripts/m3-persistent-region-force-recovery-smoke.py --runtime /home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/cargo-target/debug/rs-fabric-runtime --server-template /home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture --artifact-directory /home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts --java-home /home/nico/.cache/rs-fabric-goal-m3/internal-toolchains/jdk-17 --evidence-directory /home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/evidence --failure-boundary participant-file --timeout 90
+```
+
+The runner rejected the parent of its evidence directory because `/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery` was mode `0755`. It exited before the JVM or Minecraft server started, before the Rust transport listened, before a client action, and before any world access or mutation. The runtime/template/artifact inputs were checked, but no integration result was produced. The exact failure transcript is 1,043 bytes, SHA-256 `679bb5a77d3b8cd895dbe6f4e0530f296878f7a2eea3750e83b2cdfae2285bcd`. The task-owned cache and evidence directories were then corrected to mode `0700`; the live runner was not retried. The retry is the next direct action, using the existing fixture/artifacts without another Gradle setup.
+
+Pinned fixture artifacts: frontend `f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4`, bridge `6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00`, observer `e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c`, and world-authority agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`. No successful real-server boundary or restart evidence exists for this change, so PR #416 stays Draft and unmerged.
+
+### Cleanup
+
+`cargo clean` removed **3,670 files / 3.2 GiB** from the task-local Cargo target. The failed Gradle invocation's ignored `fabric-frontend/build/` and `fabric-frontend/.gradle/` outputs and task-worktree Python bytecode were removed with `git clean -fdX` after a preview showed only those three generated paths. The internal NVMe returned to **95 GiB free**. No large `/tmp` output or external storage was used. The small test and failure logs remain under `/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/verification/`.
+
+This is local focused proof only. It does not prove the persistent participant-file fault/restart route, M3 Exit, power-loss safety, broad Fabric/Mixin/Create compatibility, or any M0–M12 phase exit. Goal remains active.
+
+---
+
 <a id="m3-persistent-participant-published-directory-recovery-2026-11-17"></a>
 ## M3 persistent participant published-directory force failure and exact same-world recovery — PR #414 merged — 2026-11-17
 
