@@ -1,3 +1,46 @@
+<a id="m3-end-callback-client-observation-2026-11-17"></a>
+## M3 live End callback, Rust snapshot/receipt, and client observation — 2026-11-17
+
+### Scope and source
+
+This bounded follow-up adds a new standalone runner and focused tests on dedicated branch `goal/m3-end-callback-client-observation`, based on `origin/main` `a91346c5753592ea1032d337274100f8938a2e8a`. Tested source is commit `b42168ce85604da196294bb16463567b9381769f` / tree `bf14cd73093d2bc195dff2712e6e18a458a90e12`. It does not edit Rust/Java runtime code, modify the older smoke, or change `PLAN.md`/`PLAN2.md`. The runner reuses only the small installed-server/client helpers from `m3-travel-fabric-callback-smoke.py`; it runs its own Protocol 763 client through Overworld → Nether → End, performs one End action, and validates ordered callback, snapshot, receipt, and client-update evidence.
+
+### Exact-source local gates
+
+| Gate | Result |
+|---|---|
+| Gradle artifact build | Passed, 20 actionable tasks: `bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar`. Log SHA-256 `75a82b9bcf47f0a35811f66a08fa52e805c9f8b56c10c72ec659872d4a6769a4`. |
+| Rust runtime build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed. Runtime SHA-256 `d2e6cdae0807bcf7fb5221bedbb6a308563b5b85a67c4bc0963b8ef2ebd03c34`; log SHA-256 `f4403412cb20dc7d8a0a94c08c9c8853e4bac9b3e8489158834f30512311ed97`. |
+| Focused runner tests | **6/6 passed**, including rejection of mismatched snapshot, durable receipt, client state, and marker ordering, plus the 120-second client limit. Log SHA-256 `c6b9b1f09add0403cc07e90bfdf272129b1ddfa2f8f7675ea8218862f2516371`. |
+| Python syntax and patch | `py_compile` and `git diff --check` passed. |
+
+### Headless real-server observation
+
+The installed Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API 0.92.12+1.20.1 fixture ran headlessly with a Protocol 763 client. The server confirmed the same player object, network handler, and Rust generation across Overworld → Nether → End. At End `(100,200,0)`, Glass state 519 was changed through the real Fabric `PlayerBlockBreakEvents.AFTER` route to Gold state 2091. The runner correlated the one-shot Rust callback authorization with the Fabric mutation, committed action, same-world Rust snapshot, Rust snapshot acceptance, and durable receipt gate release. The client report and log both show the immediate Gold Block Update. Client and runtime exited 0.
+
+| Identity / result | Value |
+|---|---|
+| Run / source | `a224dfa86d6a4285a8d52447725271ca` / `b42168ce85604da196294bb16463567b9381769f` |
+| World / epoch / sequence | `fcfdd85c-779b-4cd3-a7b3-d5e8c491cf4c` / `6154ccd6-6109-4581-bc95-1888a1188ef4` / `259` |
+| Player generation / action sequence | `69d1bbb9-1f3d-3af7-bc07-468d513863c6` / `1` |
+| Action idempotency key | `a5fb6887-2b9c-428f-a437-068ca2add70f` |
+| End block before → after | Glass `519` → Gold `2091` at `(100,200,0)` |
+| Rust snapshot / durable receipt / client update | accepted / accepted / observed |
+
+This run is not a crash/restart result: `forcedCrashInjected=false` and `sameProcessRestarted=false`. The separate End Gold after restart acceptance remains PR #401; the two runs are not represented as a single combined run. The raw runner report SHA-256 is `22bf586b3dc68e84946b666000be90b3ac638697306c1596b71d3388124ed7f8`. The report, consumed client JSON, server/client logs, builds, focused tests, and their retained filesystem paths are hash-indexed in the [evidence manifest](evidence/m3-end-callback-client-observation-2026-11-17.json).
+
+### Failed preflight and method correction
+
+The first live attempt (`cdbc464c8b2f4527a8718fa8b40f90f9`) failed before client login. The runner supplied 180 seconds to `phase1-smoke.py`, which rejects probe timeouts above 120 seconds. No client logged in, no M3 action ran, and no acceptance is claimed for that attempt. The runner now clamps its client timeout to the helper's 120-second contract; the focused regression covers `180 → 120` and `60 → 60`. The corrected exact-source run above passed once. Its failed and successful logs are separately indexed in the manifest.
+
+No GitHub Actions workflow was dispatched; no display, desktop input, audio, or Prism was used. All task caches and generated files stayed on the internal `/home/nico/dev` filesystem. `PLAN.md` and `docs/goal/MASTER_PLAN.md` remain unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+After the build/run, Cargo cleaned the task-specific target (**3,168 files / 2.6 GiB**), Gradle `clean` removed the 15 MiB worktree build output, and the task TMP/Python cache were removed. The indexed raw logs and reports remain at about 988 KiB under `/home/nico/dev/rs-fabric-cache`; free space changed from 93 GiB to 95 GiB in rounded `df` output. No other target, worktree, or shared cache was removed.
+
+This proves same-process client observation of one real Fabric callback plus matching Rust snapshot and durable receipt only. It does not prove M3 Exit, ordinary Hybrid/Rust Only selection, Rust physical world writes, arbitrary Fabric/Mixin/Create compatibility, the full fault matrix, performance, soak, release, or M0–M12 completion. Keep M3 Critical/Open and continue to the next still-unproven Plan2 clause.
+
+---
+
 <a id="m3-persistent-rust-player-action-2026-11-17"></a>
 ## M3 durable player action through the persistent Rust-time entry — private PR #407 merged — 2026-11-17
 

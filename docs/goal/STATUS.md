@@ -1,3 +1,18 @@
+<a id="m3-end-callback-client-observation-2026-11-17"></a>
+## Latest status — live End callback and Rust receipt observed by a Protocol 763 client — 2026-11-17
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. On dedicated branch `goal/m3-end-callback-client-observation`, source commit `b42168ce85604da196294bb16463567b9381769f` / tree `bf14cd73093d2bc195dff2712e6e18a458a90e12` adds a new, narrow `scripts/m3-end-callback-client-observation-smoke.py` and six focused tests. It does not modify Java/Rust product code or extend the older large smoke. `PLAN.md` and `PLAN2.md` remain unchanged; their hashes and the exact run evidence are in the [manifest](evidence/m3-end-callback-client-observation-2026-11-17.json).
+
+The exact-source local build passed (20 Gradle tasks and the Rust `jvm-callback` runtime build), the focused Python suite passed **6/6**, and Python syntax plus `git diff --check` passed. One headless Fabric 1.20.1 / Protocol 763 run traversed Overworld → Nether → End and observed the real End `PlayerBlockBreakEvents.AFTER` callback authorize Glass → Gold at `(100,200,0)`, accept the matching Rust snapshot and durable receipt, then deliver Gold state 2091 to the connected client. The run exited 0 and is indexed by hashes in the manifest.
+
+The first live attempt stopped before client login because the runner passed a 180-second timeout to a client probe capped at 120 seconds. The runner now clamps that value and has a regression for the boundary; one replacement live run passed. This fixes the setup contract at its source instead of repeating server launches. The corrected method is now: choose one unproven Plan2 clause, reuse the smallest installed headless fixture, preflight the helper's limits, run only the local checks required by that slice, and retain one exact-source live result. Do not repeat an already-proven End restart check or escalate to GUI/Prism. The new run itself did **not** restart or inject a crash; PR #401 remains the separate proof that End Gold survives restart.
+
+After capturing hashes, the task-specific Cargo target (3,168 files / 2.6 GiB), Gradle `build` output, TMP, and Python cache were cleaned. The retained raw evidence is 988 KiB under the internal `/home/nico/dev/rs-fabric-cache`; local free space went from 93 GiB to 95 GiB (rounded). No `/tmp` or external disk was used.
+
+Next: publish this bounded slice as a private Draft PR and require independent zero-finding review of its exact head before merge. Then select the next still-open M3 Exit clause from `PLAN2.md`; do not call this M3 Exit or combine separate runs into a stronger claim. Full M3 and M0–M12 acceptance remain open.
+
+---
+
 <a id="m3-persistent-rust-player-action-2026-11-17"></a>
 ## Latest status — persistent Rust time and one durable player action merged; M3 remains open — 2026-11-17
 
