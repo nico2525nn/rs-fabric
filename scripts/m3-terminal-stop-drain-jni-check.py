@@ -100,6 +100,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 "cargoTargetRemoved": True,
                 "gradleBuildRemoved": True,
                 "gradleProjectCacheRemoved": True,
+                "gradleLogsRemoved": True,
                 "taskRunRemoved": True,
             }
         cleanup_log.parent.mkdir(parents=True, exist_ok=True)
@@ -119,7 +120,11 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                     raise RuntimeError(f"cargo clean failed with exit {result.returncode}: {cleanup_log}")
             if test_xml.is_file() and not retained_test_xml.exists():
                 shutil.copyfile(test_xml, retained_test_xml)
-            for generated in (REPOSITORY / "fabric-frontend/build", REPOSITORY / "fabric-frontend/.gradle"):
+            for generated in (
+                REPOSITORY / "fabric-frontend/build",
+                REPOSITORY / "fabric-frontend/.gradle",
+                REPOSITORY / "fabric-frontend/logs",
+            ):
                 if generated.is_dir():
                     shutil.rmtree(generated)
             if run_directory.exists():
@@ -129,6 +134,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "cargoTargetRemoved": not runtime_target.exists(),
             "gradleBuildRemoved": not (REPOSITORY / "fabric-frontend/build").exists(),
             "gradleProjectCacheRemoved": not (REPOSITORY / "fabric-frontend/.gradle").exists(),
+            "gradleLogsRemoved": not (REPOSITORY / "fabric-frontend/logs").exists(),
             "taskRunRemoved": not run_directory.exists(),
         }
 
@@ -211,6 +217,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         if marker not in rust_text:
             raise RuntimeError(f"Rust/JNI test log lacks required stop-drain marker: {marker}")
 
+    shutil.copyfile(test_xml, retained_test_xml)
+    cleanup_result = cleanup_outputs()
+    if not all(cleanup_result.values()):
+        raise RuntimeError(f"verification outputs were not fully removed: {cleanup_result}")
     source_status = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=REPOSITORY,
@@ -226,10 +236,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     tree = subprocess.run(
         ["git", "rev-parse", "HEAD^{tree}"], cwd=REPOSITORY, check=True, capture_output=True, text=True
     ).stdout.strip()
-    shutil.copyfile(test_xml, retained_test_xml)
-    cleanup_result = cleanup_outputs()
-    if not all(cleanup_result.values()):
-        raise RuntimeError(f"verification outputs were not fully removed: {cleanup_result}")
     atexit.unregister(cleanup_on_exit)
     report = {
         "schemaVersion": 1,

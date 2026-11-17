@@ -3935,6 +3935,7 @@ mod tests {
         time::{Duration, Instant},
     };
     use uuid::Uuid;
+    use valence::client::Client;
     use valence::protocol::{
         packets::play::{
             keep_alive_c2s::KeepAliveC2s, player_action_c2s::PlayerAction, PlayerActionC2s,
