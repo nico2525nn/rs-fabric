@@ -19,6 +19,8 @@ PR #416 merged as `463beda306b7a4538a1ad90855d56fce74bb01de`, tree `09f4f2cd631f
 | Java durability regression | `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` passed **1/1** with OpenJDK 25.0.5. | `M3ParticipantDurabilityIoTest.xml` and `gradle-participant-directory-test-jdk25.log` |
 | Format / syntax / runner / diff | `cargo fmt --all -- --check`, Python compilation, runner `--help`, and `git diff --check` passed. | Logs and hashes are in the manifest. |
 
+After verification, `cargo clean` removed 3,864 files / 3.3 GiB from the task-local target; it is absent and the internal NVMe had 95 GiB free. The generated 13 MiB Gradle build, 57 MiB project cache, Python bytecode, and empty smoke log directory were removed from the dedicated worktree.
+
 The first Gradle attempt selected JVM 21 due to `/home/nico/.gradle/gradle.properties` despite setting `JAVA_HOME`; it stopped during configuration before tests. The successful retry used `--no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64`, ran the targeted JUnit, and did not modify user Gradle configuration.
 
 ### Headless persistent server proof
