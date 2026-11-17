@@ -3,10 +3,14 @@
   "cleanup": {
     "available_disk_gib": 94,
     "cargo_target_absent": true,
-    "evidence_cache_retained_bytes": 396755,
+    "evidence_cache_bytes_at_initial_merge_ledger_snapshot": 396755,
     "implementation_local_branch_deleted": true,
     "implementation_worktree_removed": true,
+    "remote_topic_branch_absence_verified_by_git_ls_remote": true,
+    "remote_topic_branch_delete_method": "GitHub REST ref deletion after PR merge",
     "remote_topic_branch_deleted": true,
+    "remote_topic_branch_previous_sha": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
+    "remote_topic_branch_ref": "refs/heads/goal/m3-terminal-restart-reconciliation",
     "root_dirty_main_preserved": true
   },
   "final_reviewed_head": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
@@ -20,6 +24,21 @@
     "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "docs/goal/MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
+  "post_merge_ledger_review_history": [
+    {
+      "findings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 1
+      },
+      "fixed": "The merged topic ref was deleted via GitHub and absence was verified before correcting this record.",
+      "head": "9af6860e1e3356d78ff89faaaa5ede8e922ea8ad",
+      "pr_number": 424,
+      "score_10": 8,
+      "tree": "e3b6e52bde16e9b8e162261c2201d6beebd91681"
+    }
+  ],
   "pr_body_sha256": "b055eabf6299f9a9d557a19019708b4b5dc405826a880c119fa1fdca608db185",
   "pr_number": 423,
   "recorded_date": "2026-11-18",

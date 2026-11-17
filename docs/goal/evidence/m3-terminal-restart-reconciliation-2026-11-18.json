@@ -10,11 +10,14 @@
     "available_disk_gib": 94,
     "cargo_clean_removed_files": 3168,
     "cargo_clean_removed_size": "2.5 GiB",
-    "evidence_cache_retained_bytes_after_merge_record": 396755,
+    "evidence_cache_bytes_at_initial_merge_ledger_snapshot": 396755,
     "implementation_local_branch_deleted_after_merge": true,
     "implementation_worktree_removed_after_merge": true,
     "live_tmp_removed": true,
-    "remote_topic_branch_deleted_by_github": true,
+    "remote_topic_branch_absence_verified_by_git_ls_remote": true,
+    "remote_topic_branch_deleted_after_merge": true,
+    "remote_topic_branch_ref": "refs/heads/goal/m3-terminal-restart-reconciliation",
+    "remote_topic_branch_sha_before_deletion": "bf638459be9d15ef7f11f1aab6423bf6627e7202",
     "root_dirty_main_worktree_preserved": true,
     "staged_artifacts_removed": true,
     "task_target_absent": true
@@ -201,6 +204,7 @@
     "head_tree": "bde9c73730d2da09a22161e3bd2336d911afb800"
   },
   "strict_review": {
+    "current_followup_status": "The remote ref was deleted and its absence verified; corrected docs-only tip awaits exact-head re-review.",
     "docs_tip_review_history": [
       {
         "finding": "BLOCKERS and manifest still said ledger/body synchronization was pending after docs tip 9bc9 completed it; VERIFICATION wording also carried the obsolete prerequisite.",
@@ -250,6 +254,22 @@
       "P3": 0
     },
     "merge_recommendation": "Merged by squash after independent code and exact-tip reviews found zero actionable findings; merge tree exactly matches the final reviewed tip.",
+    "post_merge_ledger_review_history": [
+      {
+        "corrected_by": "Delete the merged remote topic ref through GitHub, verify git ls-remote returns no ref, and update both ledgers in a docs-only follow-up.",
+        "finding": "The merge record claimed the remote implementation branch was deleted, but refs/heads/goal/m3-terminal-restart-reconciliation still pointed to bf638459.",
+        "findings": {
+          "P0": 0,
+          "P1": 0,
+          "P2": 0,
+          "P3": 1
+        },
+        "head": "9af6860e1e3356d78ff89faaaa5ede8e922ea8ad",
+        "pr_number": 424,
+        "score_10": 8,
+        "tree": "e3b6e52bde16e9b8e162261c2201d6beebd91681"
+      }
+    ],
     "review_scope": "cumulative code diff, all 29 focused tests, restart result source binding, regular-file evidence checks, every result-log hash, server recovery markers, cleanup, architecture boundary",
     "reviewed_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
     "reviewed_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
