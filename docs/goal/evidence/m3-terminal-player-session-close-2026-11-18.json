@@ -33,31 +33,31 @@
     "implementationTree": "43bbc68eb4c980508c20f57ed84544354ba61530",
     "files": [
       {
-        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java",
+        "path": "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java",
         "bytes": 31277,
         "sha256": "9397bd7f007ff20a7ddfbe2c3a6a225a2c16656066668426c8abf0af6bbde897",
         "label": "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
+        "path": "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
         "bytes": 101081,
         "sha256": "e9593b48ecdee76ec7a8969abb34a46a4b444328a6b115ca86325f7aa08c36da",
         "label": "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java",
+        "path": "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java",
         "bytes": 243641,
         "sha256": "44ffed9cbe64a0e4cbd345280292adb858a9353fc2f83e643b32c994be62e141",
         "label": "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java",
+        "path": "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java",
         "bytes": 45160,
         "sha256": "2ebe748fb81f3edea1e5a970bc24a571ae448ead835e41acc04143d20316bf13",
         "label": "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery/fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerSessionBridgeTest.java",
+        "path": "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerSessionBridgeTest.java",
         "bytes": 9265,
         "sha256": "366e545889aa5cd5108d5c9c2fdd219a0e4470e2dbafcb88f3781e05e315f41e",
         "label": "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerSessionBridgeTest.java"
