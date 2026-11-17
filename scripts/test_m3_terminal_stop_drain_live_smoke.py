@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -41,6 +42,18 @@ class TerminalStopDrainLiveSmokeTests(unittest.TestCase):
         self.assertIn("--m3-break-release-file", command)
         self.assertNotIn("flatpak", command)
         self.assertNotIn("Prism", " ".join(command))
+
+    def test_fixture_uses_online_mode_required_by_the_loopback_runtime_profile(self):
+        with tempfile.TemporaryDirectory(dir=Path.home() / ".cache") as temporary:
+            fixture = Path(temporary)
+            properties = fixture / "server.properties"
+            properties.write_text("online-mode=false\nserver-port=25565\n", encoding="ascii")
+            smoke.configure_online_mode(fixture)
+            self.assertEqual("online-mode=true\nserver-port=25565\n", properties.read_text(encoding="ascii"))
+
+            properties.write_text("online-mode=false\nonline-mode=false\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "exactly one online-mode"):
+                smoke.configure_online_mode(fixture)
 
     def test_accepts_unresolved_receipt_then_real_stop_drain(self):
         result = smoke.validate_stop_drain(accepted_log(), 1)

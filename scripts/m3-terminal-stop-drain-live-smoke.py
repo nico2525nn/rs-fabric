@@ -136,6 +136,16 @@ def build_client_command(port: int, username: str, timeout: float, ready: Path, 
     ]
 
 
+def configure_online_mode(fixture: Path) -> None:
+    properties = fixture / "server.properties"
+    lines = properties.read_text(encoding="ascii").splitlines()
+    matches = [index for index, line in enumerate(lines) if line.startswith("online-mode=")]
+    if len(matches) != 1:
+        raise ValueError("the copied Fabric fixture must have exactly one online-mode setting")
+    lines[matches[0]] = "online-mode=true"
+    properties.write_text("\n".join(lines) + "\n", encoding="ascii")
+
+
 def run(args: argparse.Namespace) -> dict[str, object]:
     source = TRAVEL.clean_source_identity()
     runtime = args.runtime.resolve(strict=True)
@@ -174,6 +184,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     frontend = artifacts / "rs-fabric-frontend-0.1.0.jar"
     try:
         TRAVEL.copy_fixture(template, fixture, frontend, java_port, run_id)
+        configure_online_mode(fixture)
     except BaseException:
         TRAVEL.cleanup_fixture(fixture)
         for path in (temp, xdg_cache, cache_home):
