@@ -156,6 +156,18 @@ def _private_run_directory(evidence: Path, run_id: str) -> Path:
     return run_directory
 
 
+def _fault_action_client_command(
+    directory: Path,
+    rust_port: int,
+    timeout: float,
+    username: str,
+) -> tuple[list[str], Path, Path]:
+    """Break the prepared Glass during the one required player session."""
+    return RECOVERY._client_command(
+        directory, 1, rust_port, timeout, username, break_action=True
+    )
+
+
 def _remove_task_directory(run_directory: Path, path: Path) -> None:
     if path.parent != run_directory or path.is_symlink() or not path.is_dir():
         raise ValueError(f"refusing to remove an unexpected task directory: {path}")
@@ -254,41 +266,25 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         TIME.wait_for_log_marker(runtime_log, "Done (", fault_process, args.timeout)
 
-        prepare_command, _prepare_report, prepare_log = RECOVERY._client_command(
-            directory, 1, rust_port, args.timeout, username, break_action=False
+        command, _action_report, action_log = _fault_action_client_command(
+            directory, rust_port, args.timeout, username
         )
-        prepared = subprocess.run(
-            prepare_command,
-            cwd=ROOT,
-            env={**environment, "PYTHONDONTWRITEBYTECODE": "1"},
-            capture_output=True,
-            text=True,
-            timeout=args.timeout + 10,
-            check=False,
-        )
-        prepare_log.write_text(prepared.stdout + prepared.stderr, encoding="utf-8")
-        if prepared.returncode != 0:
-            raise RuntimeError(
-                f"baseline Protocol 763 preparation failed once; see {prepare_log}"
-            )
-        TIME.wait_for_log_marker(
-            runtime_log, RECOVERY.ACTION_BASELINE_PREPARED, fault_process, args.timeout
-        )
-        position = RECOVERY.prepared_baseline_position(
-            runtime_log.read_text(encoding="utf-8", errors="replace")
-        )
-        command, action_report, action_log = RECOVERY._client_command(
-            directory, 2, rust_port, args.timeout, username, position=position
-        )
+        client_environment = {
+            **os.environ,
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         with action_log.open("xb") as output:
             action_process = subprocess.Popen(
                 command,
                 cwd=ROOT,
-                env={**environment, "PYTHONDONTWRITEBYTECODE": "1"},
+                env=client_environment,
                 stdout=output,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
+        TIME.wait_for_log_marker(
+            runtime_log, RECOVERY.ACTION_BASELINE_PREPARED, fault_process, args.timeout
+        )
         TIME.wait_for_log_marker(
             runtime_log, RECOVERY.FORCE_INJECTED, fault_process, args.timeout
         )
@@ -305,7 +301,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
         world_before = read_world_id(world_identity_path)
         action = RECOVERY.verify_faulted_action(fault_text, world_before, FAILURE_BOUNDARY)
-        RECOVERY.verify_client_action_attempt(action_text, fault_text, position)
+        RECOVERY.verify_client_action_attempt(action_text, fault_text, action["position"])
         participant = fixture / world_name / RECOVERY.wal_smoke.PARTICIPANT_RELATIVE_PATH
         participant_before = RECOVERY.wal_smoke._read_participant(
             RECOVERY.phase4_smoke, participant
@@ -379,7 +375,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "serverJarSha256": TIME.sha256(fixture / "server.jar"),
             "logs": {
                 "terminalServer": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
-                "preparationClient": {"path": prepare_log.name, "sha256": TIME.sha256(prepare_log)},
                 "actionClient": {"path": action_log.name, "sha256": TIME.sha256(action_log)},
                 "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             },

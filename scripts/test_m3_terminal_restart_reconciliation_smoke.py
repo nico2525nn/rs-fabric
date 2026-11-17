@@ -64,6 +64,23 @@ class RuntimeBuildIdentityTests(unittest.TestCase):
             RUNNER.validate_runtime_build_record(self.source, self.record, "different-hash")
 
 
+class SingleSessionActionClientTests(unittest.TestCase):
+    def test_first_player_session_performs_the_glass_break_action(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command, report, log = RUNNER._fault_action_client_command(
+                Path(directory), 40685, 60.0, "M3ReconcileTest"
+            )
+
+        self.assertEqual(command[command.index("--username") + 1], "M3ReconcileTest")
+        self.assertEqual(command[command.index("--port") + 1], "40685")
+        self.assertEqual(command[command.index("--m3-break-block") + 1], "auto")
+        self.assertEqual(command[command.index("--m3-break-block-state-id") + 1], "auto")
+        self.assertEqual(command[command.index("--m3-break-final-state-id") + 1], "0")
+        self.assertNotIn("--hold-open-seconds", command)
+        self.assertEqual(report.name, "fault-client-1.json")
+        self.assertEqual(log.name, "fault-client-1.log")
+
+
 class CleanupTests(unittest.TestCase):
     def test_accepts_complete_fixture_and_temp_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
