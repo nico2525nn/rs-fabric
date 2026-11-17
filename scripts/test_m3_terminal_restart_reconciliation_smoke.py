@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+
+SCRIPT = Path(__file__).with_name("m3-terminal-restart-reconciliation-smoke.py")
+SPEC = importlib.util.spec_from_file_location("m3_terminal_restart_reconciliation_under_test", SCRIPT)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("cannot load the M3 terminal restart reconciliation runner")
+RUNNER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RUNNER)
+
+
+class RestartReadbackTests(unittest.TestCase):
+    def test_accepts_air_at_the_action_coordinate(self):
+        RUNNER.validate_air_readback(
+            {"chunkBlockStates": [{"position": [-1, 74, 1], "stateId": 0}]},
+            [-1, 74, 1],
+        )
+
+    def test_rejects_air_at_another_coordinate(self):
+        with self.assertRaisesRegex(ValueError, "did not read recovered Air"):
+            RUNNER.validate_air_readback(
+                {"chunkBlockStates": [{"position": [0, 74, 1], "stateId": 0}]},
+                [-1, 74, 1],
+            )
+
+    def test_rejects_non_air_at_the_action_coordinate(self):
+        with self.assertRaisesRegex(ValueError, "did not read recovered Air"):
+            RUNNER.validate_air_readback(
+                {"chunkBlockStates": [{"position": [-1, 74, 1], "stateId": 519}]},
+                [-1, 74, 1],
+            )
+
+
+class ReconciliationTests(unittest.TestCase):
+    def _run_validated(self, *, before="world-a", after="world-a", committed=None, client=None):
+        action = {"position": [-1, 74, 1], "revision": 1, "intentDigest": "digest"}
+        pending = ["exact", "receipt"]
+        participant_after = {
+            "committed_receipt": "encoded",
+            "pending_receipt": "",
+            "rollback_receipt": "",
+            "committed_authority_owner": "rust",
+            "pending_authority_owner": "unknown",
+        }
+        if client is None:
+            client = {"chunkBlockStates": [{"position": action["position"], "stateId": 0}]}
+        with (
+            patch.object(RUNNER.STOP_DRAIN, "validate_stop_drain", return_value={"passed": True}),
+            patch.object(RUNNER.RECOVERY, "verify_faulted_action", return_value=action),
+            patch.object(RUNNER.RECOVERY, "verify_client_action_attempt"),
+            patch.object(RUNNER.RECOVERY, "verify_pending_participant", return_value=pending),
+            patch.object(RUNNER.RECOVERY, "verify_recovery", return_value={"outcome": "promoted"}),
+            patch.object(RUNNER.RECOVERY, "verify_participant_file_recovery_owners"),
+            patch.object(
+                RUNNER.RECOVERY.phase4_smoke,
+                "m3_persisted_receipt_fields",
+                return_value=pending if committed is None else committed,
+            ),
+        ):
+            return RUNNER.validate_reconciliation(
+                "All dimensions are saved",
+                0,
+                "Protocol 763 action attempted",
+                "All dimensions are saved",
+                0,
+                before,
+                after,
+                {},
+                participant_after,
+                client,
+            )
+
+    def test_accepts_exact_world_and_receipt_reconciliation(self):
+        result = self._run_validated()
+        self.assertTrue(result["worldIdentityPreserved"])
+        self.assertTrue(result["pendingReceiptPromotedExactly"])
+
+    def test_rejects_a_different_world_after_restart(self):
+        with self.assertRaisesRegex(ValueError, "different Minecraft world identity"):
+            self._run_validated(after="world-b")
+
+    def test_rejects_a_different_committed_receipt(self):
+        with self.assertRaisesRegex(ValueError, "exact pending participant receipt"):
+            self._run_validated(committed=["different", "receipt"])
+
+    def test_rejects_recovery_readback_at_the_wrong_state(self):
+        with self.assertRaisesRegex(ValueError, "did not read recovered Air"):
+            self._run_validated(
+                client={"chunkBlockStates": [{"position": [-1, 74, 1], "stateId": 519}]}
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
