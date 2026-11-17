@@ -100,6 +100,8 @@
     "reviewedHead": "5682d9e7060c4d1a25085bf7f927f3183af57c1d",
     "correctedSourceRevision": "02d15e80bcaf6c4e1152466c2a59bf507cb0b41d",
     "correctedSourceTree": "ca82dc61fb724ebaca51eb54c9d1f7a2b0f09c31",
+    "latestVerifierRevision": "4a971f0e37582fc5e8ca7f80727b5e0ae1ba0397",
+    "latestVerifierTree": "24836f8121cd5767a55ce0c6bfe8770679a91a0e",
     "independentReviewScore": 6,
     "actionableFindingsResolved": true,
     "finalExactHeadReview": "pending",
@@ -115,20 +117,32 @@
       "sha256": "6982ba5f58f329ec7cd4db041b1fad9a4ea0002907ced726ef2a75a34a1a61cf",
       "bytes": 88
     },
-    "focusedTestsAfterCorrections": 22,
+    "secondReview": {
+      "reviewedHead": "464dacd1d7a40bbda7bcee48f80fa712b1047ece",
+      "score": 8,
+      "finding": "P2: correlate intent, storage barrier, and region failure chunk coordinates with the action region.",
+      "resolvedAt": "4a971f0e37582fc5e8ca7f80727b5e0ae1ba0397",
+      "resolvedTree": "24836f8121cd5767a55ce0c6bfe8770679a91a0e"
+    },
+    "archivedLiveEvidenceReplayAfterChunkCorrelation": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/archived-live-evidence-replay-final.log",
+      "sha256": "cfd3a5618f93047d895e8888c75d1839130d7cdfbebc3f942a54a38821d6f6f7",
+      "bytes": 96
+    },
+    "focusedTestsAfterCorrections": 24,
     "testLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/python-review-fix.log",
-      "sha256": "ab96c78076f829e47ea0302c62578f1a69d7908f3c9f0dcf594af7663beb9367",
-      "bytes": 121
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/python-chunk-correlation-review-fix.log",
+      "sha256": "69eb091eb3ea272d1cfe2949acbb21411154539c8067224b1d5eb68f65d79828",
+      "bytes": 123
     },
     "files": [
       {
         "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
-        "sha256": "95e83858e00d3b094051d29eb99775edde7e0d70d1f9efa3b6ee4d9de77b1384"
+        "sha256": "4737776762d82246f41a4e2edcaeff5f26c6e6566277612c738b6fbf0875a18e"
       },
       {
         "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
-        "sha256": "df8a2e584c0086462e051ca0a1ce45ad5217036c89406437f2728550fce46a02"
+        "sha256": "cd21b82e9b60dea9aed71d2800e3e290c10582224bdcddc45c06ba9fa150b1f5"
       }
     ]
   },
