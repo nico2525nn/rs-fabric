@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
-  "result": "persistent_entry_rust_player_action_and_same_world_restart_passed_review_pending",
+  "result": "persistent_entry_rust_player_action_and_same_world_restart_passed",
   "scope": {
     "proved": [
       "The explicit opt-in --m3-hybrid-server path can combine Rust Overworld time admission with one durable Rust-authorized player block action under the same persistent runtime.",
