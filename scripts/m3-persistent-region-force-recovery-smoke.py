@@ -23,6 +23,8 @@ REGION_FAILED = "RS_FABRIC_M3_REGION_DURABILITY_FAILED "
 RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
 ACTION_COMMITTED = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
 INTENT_PERSISTED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED "
+ACTION_SUMMARY = "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "
+CLIENT_TARGET_DISCOVERED = "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
 FIXTURE_MARKER = ".m3-persistent-region-force-recovery-fixture"
 FIXTURE_MARKER_TEXT = "m3-persistent-region-force-recovery-v1\n"
 
@@ -117,6 +119,20 @@ def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
         "durableReceiptAccepted": False,
         "packetGateReleased": False,
     }
+
+
+def verify_client_action_attempt(client_log: str, server_log: str) -> None:
+    if not marker_rows(client_log, CLIENT_TARGET_DISCOVERED):
+        raise ValueError("Protocol 763 client did not discover the player-break target")
+    summary = marker_fields(one_marker(server_log, ACTION_SUMMARY), ACTION_SUMMARY)
+    expected = {
+        "start_packets": "1",
+        "stop_packets": "1",
+        "world_change": "true",
+        "action_transaction_committed": "true",
+    }
+    if any(summary.get(key) != value for key, value in expected.items()):
+        raise ValueError(f"persistent server did not receive and commit the one client break action: {summary}")
 
 
 def verify_pending_participant(data: dict, world_id: str, action: dict[str, object]) -> list[str]:
@@ -372,8 +388,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError("faulted run world identity is malformed")
         action = verify_faulted_action(faulted["text"], world_id)
         client_text = faulted["clientLog"].read_text(encoding="utf-8", errors="replace")
-        if "M3_PLAYER_ACTION_TARGET_DISCOVERED" not in client_text or "M3_PLAYER_BREAK_BARRIER_RELEASED" not in client_text:
-            raise ValueError("Protocol 763 client did not issue the player break before the forced failure")
+        verify_client_action_attempt(client_text, faulted["text"])
         if _client_saw_air(faulted["clientReport"], action["position"]):
             raise ValueError("Protocol 763 client observed Air before the durable packet gate was released")
 

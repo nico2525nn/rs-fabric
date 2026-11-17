@@ -81,6 +81,26 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact injected fault"):
             SMOKE.verify_faulted_action(log, WORLD_ID)
 
+    def test_client_attempt_allows_connection_close_before_durability_gate_release(self):
+        client_log = (
+            "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
+            "position=(-3, 74, 12) state_id=112 source=chunk-data\n"
+        )
+        server_log = successful_fault_log() + (
+            "\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=1 "
+            "world_change=true action_transaction_committed=true"
+        )
+        SMOKE.verify_client_action_attempt(client_log, server_log)
+
+    def test_client_attempt_requires_correlated_server_break(self):
+        client_log = "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(-3,74,12)\n"
+        server_log = successful_fault_log() + (
+            "\nRS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=1 start_packets=1 stop_packets=0 "
+            "world_change=false action_transaction_committed=false"
+        )
+        with self.assertRaisesRegex(ValueError, "did not receive and commit"):
+            SMOKE.verify_client_action_attempt(client_log, server_log)
+
     def test_pending_participant_must_match_exact_glass_to_air_receipt(self):
         fields = pending_fields(WORLD_ID)
         digest = fields[-1]
