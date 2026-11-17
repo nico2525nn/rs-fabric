@@ -1,3 +1,18 @@
+<a id="m3-persistent-participant-directory-force-recovery-2026-11-17"></a>
+## Latest status — persistent participant staging-directory recovery verified; PR #418 Draft — 2026-11-17
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private PR #416 (participant staging-file force recovery) merged as `463beda306b7a4538a1ad90855d56fce74bb01de`; private docs-only PR #417 then recorded that merge and was merged as `2bae58d601ca926d80a17c29958fe1019542ac38`. Both received independent strict review at **9/10 with zero actionable P0–P3 findings**, and both merge trees match their reviewed head trees. Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) is Draft on dedicated branch `goal/m3-participant-directory-force-recovery`, based on `origin/main` `2bae58d601ca926d80a17c29958fe1019542ac38`.
+
+Implementation commit `f073a4df893a2e6298657771b121b78172c9b5b7` / tree `c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293` allows the already-implemented `participant-directory` injector only in the offline-loopback, single-Rust-action profile. Its focused runner verifies failure before atomic publication, exact pending WAL, no durable receipt or packet-gate release, no staging temp, and same-world restart promotion. No PLAN.md, Java product source, or world-authority assignment changed; Java remains the physical Minecraft writer.
+
+A headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 run injected the directory-force failure at `(-2,72,-3)`, sequence 718 / revision 1. Before restart, the exact WAL was still pending and staging cleanup reported zero files. The faulted process exited 1; session close was deferred by the unresolved durable gate and the log records `PHASE4_SMOKE_FAILED`, so no graceful shutdown is claimed. The same-world restart promoted the WAL, changed participant owner state from unknown/rust-pending to rust-committed/unknown-pending, exited 0, and the Protocol 763 client read Air state 0. The interrupted fault-client observation is null. Exact report and raw hashes are in the [evidence manifest](evidence/m3-persistent-participant-directory-force-recovery-2026-11-17.json).
+
+Local gates passed: Rust profile guard 1/1, runtime build, focused verifier 44/44, targeted Java JUnit 1/1 on JDK 25, formatting, Python syntax, runner help, and diff checks. A first Gradle attempt selected Java 21 from the user Gradle properties; the exact JDK 25 command override passed without changing user configuration. Two runner preflights stopped before JVM startup (uncommitted source, then task-cache permissions); following the two-stop rule, the task-local cache was made private and one exact committed-head run passed. No GitHub Actions ran, and no GUI, Prism, display, or audio was used.
+
+This closes only the participant staging-directory force-failure software-restart boundary. Do not repeat the completed PR #401 End Gold, participant-file, or participant-published-directory checks. M3 Exit and all M0–M12 acceptance remain open; continue with the next trace-selected unproven M3 clause after this PR's strict review.
+
+---
+
 <a id="m3-persistent-participant-file-force-recovery-2026-11-17"></a>
 ## Latest status — persistent participant staging-file recovery merged in PR #416 — 2026-11-17
 
