@@ -529,6 +529,11 @@ public final class Phase4NativeEventBridge {
         return M3_PLAYER_SESSION.finishClose(generation, playerCount);
     }
 
+    /** Retires the Java session at SERVER_STOPPED while preserving any unresolved world receipt gate. */
+    public static boolean finishM3PlayerSessionCloseAfterServerStop(long generation, int playerCount) {
+        return M3_PLAYER_SESSION.finishCloseAfterServerStop(generation, playerCount);
+    }
+
     public static int m3PlayerSessionClosedPlayerCount(long generation) {
         return M3_PLAYER_SESSION.closedPlayerCount(generation);
     }
