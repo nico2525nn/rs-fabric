@@ -74,6 +74,28 @@
     "pythonSyntax": "passed",
     "gitDiffCheck": "passed"
   },
+  "postRunVerifierCorrection": {
+    "revision": "28d0f970d5966e98e7daddfe9c0c8d5c5141f792",
+    "tree": "41cb2179a4a3194e85489dec47e54cb886cdc1d8",
+    "scope": "Treat nonempty but incomplete client JSON without playerAction.postStopBlockUpdates as an incomplete observation.",
+    "changedRuntimeBehavior": false,
+    "tests": 18,
+    "log": {
+      "path": "/home/nico/.cache/rs-fabric-m3-persistent-region-force-recovery/verification/python-partial-report-review-fix.log",
+      "sha256": "7bc83929f79c8678737a5724da0d7fb69194a01ca52394499c61abcb93823e0b",
+      "bytes": 117
+    },
+    "files": [
+      {
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
+        "sha256": "523a2d2811ab880bc69342c60f4d4300b25e795264ab3e1762a1331397e59e32"
+      },
+      {
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "sha256": "7aa84ce12ec9afd0633e8a029e1bbeda2dac8e4b3f31423ffb09645e568ae69f"
+      }
+    ]
+  },
   "minecraftRun": {
     "result": "passed",
     "minecraft": "1.20.1",
@@ -162,7 +184,7 @@
     "audioUsed": false
   },
   "limitations": [
-    "The injected failure intentionally interrupts the faulted server and client; the faulted client JSON was zero bytes and is represented as an incomplete observation (null). The pass is based on exact server transaction/WAL evidence and a separate restart client readback of Air.",
+    "The injected failure intentionally interrupts the faulted server and client; the faulted client JSON was zero bytes and is represented as an incomplete observation (null). A post-run verifier correction also treats nonempty but incomplete JSON the same way. The pass is based on exact server transaction/WAL evidence and a separate restart client readback of Air.",
     "This proves one offline-loopback region-file-force failure boundary only. It does not prove region-directory or playerdata force failure, arbitrary Mod behavior, M3 Exit, performance, endurance, or any M0-M12 phase exit."
   ]
 }
