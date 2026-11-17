@@ -1,41 +1,45 @@
 <a id="m3-persistent-rust-overworld-time-2026-11-17"></a>
-## M3 persistent Rust Overworld time domain and same-world restart — private PR #406 — 2026-11-17
+## M3 persistent Rust Overworld time profile and same-world restart — private PR #406 — 2026-11-17
 
-### Source and architecture
+### Review correction and source
 
-Private [PR #406](https://github.com/nico2525nn/rs-fabric/pull/406) carries product commit `fc0ce3690f3cbcdcfcb7d081b09cd7fd283d7d95` / tree `9fe2fc48a9e8a8f79d158bf7a40f7d6134d013aa`, on dedicated branch `goal/m3-persistent-rust-time-domain` and worktree `/home/nico/dev/rs-fabric-m3-rust-time-domain`. It is based on merged PR #405 `5a3b626ebdbf29cdae03a4b3c488c1e7f1e0cc5d`. The code grants the existing Rust Overworld time transition only in the explicit persistent M3 entry. Java remains the physical writer; Java owns all other domains, blocks, entities, inventory, and player state. The regular launch selector is unchanged. No `PLAN.md` architecture change was made.
+Private [PR #406](https://github.com/nico2525nn/rs-fabric/pull/406) is based on merged PR #405, 5a3b626ebdbf29cdae03a4b3c488c1e7f1e0cc5d, and uses dedicated branch goal/m3-persistent-rust-time-domain in /home/nico/dev/rs-fabric-m3-rust-time-domain. The first independent review of head acf9cab8796701721409d32a18feb960d4435bf5 scored **5/10**. It found (P1) Rust Overworld time was enabled for any installed Fabric directory and (P2) the runner failed to compare Java world-domain ticks and Java fallback counts. Both findings are fixed in product commit 6a5c613c213905eddd4eb11c0720fdc78804457e / tree 5036cec576fac17400823939960f105a719c3346.
 
-### Local verification
+Rust time is admitted only for the exact Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API 0.92.12+1.20.1 profile containing the pinned Fabric API and RS-Fabric frontend artifacts, with Modpack fingerprint b501ff38441c5988610dccea6628afd25e61b30b1eeb5cb0ef4fbae7fb5ee04f. A different Modpack leaves the time domain Java-owned. The standalone runner now requires one exact profile marker, exact Rust grants/Java ACK/time-tick/server-tick equality, Java world-domain ticks equal to server ticks times loaded dimensions, and exact Nether/End Java fallback counts. Regression cases reject mismatched counts and unadmitted profiles. This remains an explicit opt-in proof, not ordinary Hybrid selection. Java is still the physical world writer, and PLAN.md was not changed.
+
+### Exact-source local verification
 
 | Gate | Result |
 |---|---|
-| Rust default | **345 passed, 1 existing ignored**, 33 binary, 1 integration, and 1 doctest. Command: `cargo test --locked -p rs-fabric-runtime --quiet`. Log: `/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/cargo-default.log`; SHA-256 `bc86655208ad9e7516ecc6e5900ddf1194a6c7cffff777bd28d94ceb64baf5d9`. |
-| Rust `jvm-callback` | **450 passed, 1 existing ignored**, 61 binary, 1 integration, and 1 doctest. Command: `cargo test --locked --features jvm-callback -p rs-fabric-runtime --quiet`. Log SHA-256 `80e5f37dec87994d19d327b1e500318eecfb196085783ec225b00197a2cf9ac2`. |
-| Focused persistent-profile test | **1/1 passed**. Log SHA-256 `78bff715d689eab64857b74a2f5914a54bc244febf8adcc2ca5fcfc3cdb6e656`. |
-| New runner tests | **6/6 passed**, covering owner masks, NBT parsing, tick/grant/ACK equality, and failure rejection. Log SHA-256 `6befe205ca34db388c5a488e9e590402af1dadc0477f8187ee955aaa637700f4`. |
-| Clippy and build | Strict Clippy gates passed. The exact product source built with `jvm-callback`; build log SHA-256 `299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887`. Clippy log SHA-256 `bfc50fa6c279615275be952dde3099f0ac11708c5222c7ccb67032750c3a94c5`. |
-| Source checks | Rust formatting, Python compilation, runner help, and `git diff --check` passed. Java source is unchanged; pinned Java artifacts were reused. |
+| Rust default | 346 passed, 1 existing ignored; 33 binary, 1 integration, and 1 doctest. Log SHA-256 b4ac1d58132862ea94357d43db02d24876657ef84700944905faf6354f4aeb75. |
+| Rust jvm-callback | 451 passed, 1 existing ignored; 61 binary, 1 integration, and 1 doctest. Log SHA-256 b64a86ae16a7266df8197c036d716ea52db612a552f0067165cac0b7d4dd162e. |
+| Focused exact-profile regression | 1/1 passed on the final product source. Log SHA-256 8c088126b85f92b6a61209d030af377e96eba3bd9668511cb94ee5904cc2a4b7. |
+| Standalone runner regressions | 10/10 passed, including bad Java world tick counts, missing/mismatched fallback counts, duplicate summaries, and unadmitted profiles. Log SHA-256 643c7cfc3921e5830e047bed28578bc933677c101c9c5a9f6610b6207052d03c. |
+| Strict Clippy | Passed with -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn. Log SHA-256 e56e60c188f45a66bf1b7f8cf814371828d66e6a2ed18b5bc104bd784148b0f8. |
+| Runtime build | cargo build --locked -p rs-fabric-runtime --bin rs-fabric-runtime --features jvm-callback passed. Log SHA-256 2461b00c8697c4189b2de92ca6fb05b5d72273c78a0a47b1ce4e83ccca077b70. |
+| Formatting / source checks | cargo fmt --all -- --check, Python compilation/help, and git diff --check passed. |
 
-### Headless installed-server run
+The full corrected Rust suites, Clippy, and runtime build were run with Cargo output in /home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain; the focused rerun also used that persistent target/cache path. The temporary accidental 1.8 GiB worktree-local target created by an initially unconfigured focused command was immediately removed with cargo clean; no generated output was put in /tmp.
 
-The new `scripts/m3-persistent-rust-time-smoke.py` ran twice against the same copied installed Fabric 1.20.1 / Protocol 763 world using the pinned Frontend and bridge, Java 17, and the exact product-source runtime. The fixture and process artifacts remained on internal storage; the runner removed its exact copied server fixture after the run. No Prism, GUI, display, or audio route was used.
+### Exact-source headless installed-server run
+
+The standalone scripts/m3-persistent-rust-time-smoke.py ran two server processes against the same copied Minecraft 1.20.1 / Fabric / Protocol 763 world on product source 6a5c613c. It required the pinned profile marker, correct domain routing, all-dimension saves, and saved time readback after restart.
 
 | Observation | First process | After restart |
 |---|---:|---:|
-| Rust grants / Java ACKs | 59 / 59 | 56 / 56 |
-| Rust Overworld time ticks | 59 | 56 |
-| Java server ticks | 59 | 56 |
-| Overworld owners | Rust 4 / Java 2043 | Rust 4 / Java 2043 |
-| Nether and End owners | Rust 0 / Java 2047 | Rust 0 / Java 2047 |
-| Saved `Time` and `DayTime` | 5801 → 5860 | 5860 → 5916 |
+| Rust grants / Java ACKs / Rust Overworld time ticks / Java server ticks | 45 / 45 / 45 / 45 | 41 / 41 / 41 / 41 |
+| Java world-domain ticks across three dimensions | 135 | 123 |
+| Java time fallback ticks in Nether / End | 45 / 45 | 41 / 41 |
+| Owner map | Overworld Rust 4 / Java 2043; Nether and End Rust 0 / Java 2047 | Same |
+| Saved Time and DayTime | 5801 → 5846 | Loaded 5846 → 5887 |
 
-Both processes saved all dimensions and exited 0. The second process loaded the first process's exact saved values. `doDaylightCycle` was true throughout. The per-process raw log hashes are `c5cc7937bb7531afaef697d45a2ee57eb112139723f8e0798c044d1ea24d1dbf` and `96fb6301ca6fd7c5ca30cde1be2d1d10c2b065d4f663fbd71dfda2753bad5b7e`; the runner report SHA-256 is `89ae64070268bb83991029d982322e77493f4b1b2d7a8ff72517307d93b9a9d1`. All raw logs are retained under `/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/evidence/`.
+Both processes saved every dimension and exited 0. doDaylightCycle stayed enabled. The exact authority marker reported profile fingerprint b501ff38441c5988610dccea6628afd25e61b30b1eeb5cb0ef4fbae7fb5ee04f. The two raw server log SHA-256 values are c1ec61c375ee85c83c57ea4b7167a19a6b9f9cb7cc2819f15eb3451f51906fa1 and 592ff510c45c5649bc2db1fb8588a9076362d8a7b6b57eb7152d1e1e473cb4d1; runner report SHA-256 is 18bee209466ca42894c3f2a8c813b4e1fffc860f9b667611f94f1980a8b1c69b. Run UUID is e582c7d971274fa9935346777b52421f. The exact product source tree was clean during both processes.
 
-The runtime SHA-256 is `f6fb4eb16ff2f5d589dca0b9c262af968c377351f6aa49492063bcb008a4776f`. Artifact pins: Frontend `04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3`; bridge `6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219`; observer agent `415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d`; world-authority agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`.
+The runtime SHA-256 is 6ab47ca963255f84c42bd9a9b5a1148ccfc016c6f653e0070b0ebdc43512c95c. Artifact hashes were: Frontend 04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36cc3; bridge 6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219; observer agent 415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d; world-authority agent 5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a. The runner's corrected stdout SHA-256 is 2fe1707c9ff1d060ccafe607441e63a92395239f814afcfda0b27c2cbcada067.
 
-This result proves one existing Rust-owned tick domain in the opt-in persistent path and persistence of its time values after a normal process restart. It does not prove player actions or End Gold through that entry, Rust physical world writes, M3 Exit, ordinary Hybrid selection, broad Fabric/Mixin/Create behavior, performance, long-duration stability, or any M0–M12 phase exit. The separate [PR #401 evidence](#m3-focused-end-gold-restart-check-2026-11-17) remains the bounded End-Gold route acceptance. The PR remains Draft until independent exact-head review has no actionable findings. Hosted Actions were not run.
+This proves the existing Rust Overworld time domain in the opt-in persistent entry and its saved values across a normal server restart. The End Gold callback route and restart acceptance are already proven separately by merged [PR #401](https://github.com/nico2525nn/rs-fabric/pull/401); they were not repeated here. This run does not prove player actions through the persistent entry, Rust physical world writes, M3 Exit, ordinary Hybrid selection, broad Fabric/Mixin/Create compatibility, performance, long-duration stability, or an M0–M12 phase exit. Hosted Actions were not run.
 
-Structured evidence: [manifest](evidence/m3-persistent-rust-overworld-time-2026-11-17.json). `PLAN.md` and `docs/goal/MASTER_PLAN.md` hashes remain recorded in the manifest.
+The PR remains Draft pending an independent strict review of its final documentation head. Structured evidence is in the [manifest](evidence/m3-persistent-rust-overworld-time-2026-11-17.json).
 
 <a id="m3-same-coordinate-dimension-actions-stopped-2026-11-17"></a>
 ## M3 same-coordinate dimension-action follow-up stopped before server readiness — 2026-11-17
