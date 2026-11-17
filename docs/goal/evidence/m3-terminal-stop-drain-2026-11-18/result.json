@@ -4,8 +4,16 @@
     "path": "PLAN.md",
     "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
   },
+  "cleanup_manifest": "docs/goal/evidence/m3-terminal-stop-drain-merge-2026-11-18.json",
   "goal_status": "active",
   "local_verification": {
+    "final_merge_tree": {
+      "head_tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a",
+      "hosted_checks": "none",
+      "merge_commit": "af6e4b2c320b645d275c24316b2acbccf93cac2a",
+      "merge_tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a",
+      "same_tree": true
+    },
     "focused_rust_regression": {
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime terminal_server_stop_retires_session_without_releasing_pending_world_action_gate -- --nocapture",
       "failed": 0,
@@ -80,12 +88,40 @@
   },
   "pull_request": {
     "branch": "goal/m3-terminal-event-dispatch",
+    "cleanup_manifest": "docs/goal/evidence/m3-terminal-stop-drain-merge-2026-11-18.json",
+    "merge_commit": "af6e4b2c320b645d275c24316b2acbccf93cac2a",
+    "merge_method": "squash",
+    "merge_tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a",
+    "merged_at_utc": "2026-11-17T19:56:30Z",
     "number": 421,
-    "state": "open_draft",
+    "reviewed_head": "9a1659ee5e0d122763d35763f135307f686dc430",
+    "reviewed_tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a",
+    "state": "merged",
     "url": "https://github.com/nico2525nn/rs-fabric/pull/421"
   },
   "recorded_date": "2026-11-18",
   "review_history": {
+    "final_exact_head_review": {
+      "findings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "head": "9a1659ee5e0d122763d35763f135307f686dc430",
+      "recommendation": "ready and merge",
+      "reviewer_checks": [
+        "full PR diff and body",
+        "all START/STOP identity fields and mismatch negatives",
+        "PLAN/master-plan hashes",
+        "runtime/client log hashes and sizes",
+        "validator/test source blob IDs",
+        "private PR state, base, and checks"
+      ],
+      "reviewer_test_scope": "Python 10/10 had passed in the preceding exact code/test review; final docs-only review confirmed those files unchanged and did not rerun Rust build, Clippy, live Minecraft, or Actions.",
+      "score": "9/10",
+      "tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a"
+    },
     "initial_independent_review": {
       "findings": [
         {
@@ -103,7 +139,7 @@
       "score": "withheld pending correction and re-review",
       "tree": "5ca959de67a7b8e2cc4f4ff1aed93a083d9e3d8f"
     },
-    "re_review": "pending final exact head including corrected PR body and documentation ledger; PR remains Draft and unmerged",
+    "re_review": "passed at exact head 9a1659ee: 9/10, zero P0-P3 findings",
     "second_independent_review": {
       "finding": {
         "priority": "P3",

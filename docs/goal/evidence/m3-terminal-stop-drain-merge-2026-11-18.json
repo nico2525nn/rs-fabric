@@ -1,0 +1,109 @@
+{
+  "canonical_plan": {
+    "path": "PLAN.md",
+    "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
+  },
+  "cleanup": {
+    "disk_free_after_cleanup": "94 GiB",
+    "external_disk_used": false,
+    "remote_topic_ref_absent_after_cleanup": true,
+    "removed": [
+      {
+        "method": "cargo clean",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch/cargo-target",
+        "reported_files": 5319,
+        "reported_size": "4.3 GiB"
+      },
+      {
+        "measured_size": "16 MiB",
+        "method": "git clean on this exact ignored generated path",
+        "path": "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/fabric-frontend/build"
+      },
+      {
+        "measured_size": "58 MiB",
+        "method": "git clean on this exact ignored generated path",
+        "path": "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/fabric-frontend/.gradle"
+      },
+      {
+        "measured_size": "116 KiB",
+        "method": "git clean on this exact ignored generated path",
+        "path": "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/__pycache__"
+      },
+      {
+        "measured_size": "4.6 MiB plus the Cargo target before cargo clean",
+        "method": "guarded task-specific cache removal after raw logs were committed",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch"
+      },
+      {
+        "method": "git worktree remove after merge; clean worktree",
+        "path": "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch"
+      },
+      {
+        "method": "git branch -D after verified PR merge",
+        "path": "refs/heads/goal/m3-terminal-event-dispatch"
+      },
+      {
+        "method": "explicitly deleted through GitHub refs API after verifying PR #421 had merged; then git fetch --prune",
+        "path": "origin/goal/m3-terminal-event-dispatch"
+      },
+      {
+        "method": "guarded removal of temporary PR description JSON after PR body update",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch"
+      }
+    ],
+    "runtime_prism_or_gui_process_left_running": false,
+    "temporary_storage": "task output and TMPDIR were under /home/nico/dev/rs-fabric-cache; no task output under /tmp"
+  },
+  "goal_scope": "PR #421 closes only terminal player-session retirement with an unresolved participant durability failure. M3/M0-M12 remain open; next is a distinct same-world restart reconciliation case.",
+  "goal_status": "active",
+  "phase_plan": {
+    "path": "docs/goal/MASTER_PLAN.md",
+    "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pull_request": {
+    "exact_tree_match": true,
+    "hosted_actions": "no checks or runs used",
+    "independent_review": {
+      "findings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "score": "9/10"
+    },
+    "merge_commit": "af6e4b2c320b645d275c24316b2acbccf93cac2a",
+    "merge_tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a",
+    "number": 421,
+    "private_repository": true,
+    "reviewed_head": "9a1659ee5e0d122763d35763f135307f686dc430",
+    "reviewed_tree": "584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a",
+    "state": "merged",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/421"
+  },
+  "recorded_date": "2026-11-18",
+  "schema_version": 1,
+  "workspace_audit": {
+    "current_ledger_worktree": "/home/nico/dev/rs-fabric-m3-pr421-merge-ledger",
+    "generated_output_scan": "No target, build, .gradle, or __pycache__ output directories were found in the remaining worktrees at the audited search depth.",
+    "other_existing_reference_phase8_poc_worktrees_preserved": true,
+    "pr421_worktree_removed": true,
+    "root_main_worktree_preserved": {
+      "local_head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+      "modified_content_touched": false,
+      "path": "/home/nico/dev/rs-fabric",
+      "relation_to_origin_main": "341 ahead / 192 behind at audit",
+      "untracked_user_plan_files_preserved": [
+        "PLAN2.md",
+        "plan.md"
+      ]
+    },
+    "shared_cache_audit": {
+      "apparent_total": "17 GiB",
+      "generated_rust_target_directories": "none; only a vendor crate source directory named src/target was found",
+      "retained": "shared Gradle/toolchain/cross-tools and source-bound historical runtime/evidence caches; no unrelated cache was deleted",
+      "root": "/home/nico/dev/rs-fabric-cache"
+    },
+    "worktree_count_after_ledger_worktree_created": 15
+  }
+}
