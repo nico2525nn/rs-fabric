@@ -1,4 +1,18 @@
-## Latest B-M3 blocker — terminal participant-failure stop-drain PR #421 merged — 2026-11-18
+## Latest B-M3 update — PR #423 restart-reconciliation live boundary passed; broader M3 blockers remain — 2026-11-18
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #423](https://github.com/nico2525nn/rs-fabric/pull/423) has now passed its bounded real-server participant-file force-failure, terminal `SERVER_STOPPED`, same-world WAL promotion, and Protocol 763 Air-readback case at implementation head `209cc64ae5112fe1dd04090e0f3c32f50893c0a9`. Independent exact-code-head review scored **9/10 with zero P0–P3 findings**. The focused suite passed 29/29; the build is bound to the tested source revision/tree and runtime hash. The result, client-report/log hashes, server logs, and artifact pins are recorded in [the verification entry](VERIFICATION.md#m3-terminal-restart-reconciliation-2026-11-18) and [the structured evidence manifest](evidence/m3-terminal-restart-reconciliation-2026-11-18.json).
+
+The PR body and repository ledger were synchronized at docs-only head `9bc9a76239606b031d7555cd7e3e26564b869855`. Its first exact-tip review scored **8/10** and found one P3 because `BLOCKERS.md`, `VERIFICATION.md`, and the manifest still said synchronization was pending. This docs-only correction aligns those statements with the completed sync. Keep PR #423 Open/Draft until an independent review of the corrected exact tip finds no actionable issue.
+
+This bounded run does not prove M3 Exit, the full durability/failure matrix, every dead-handle path, the single production World Authority contract, broad Fabric/Mixin/Create compatibility, performance, soak stability, release, or M4–M12. End Gold-after-restart remains covered separately by PR #401 and was not repeated here. Continue the M3/M0–M12 Goal after this PR; do not mark the Goal complete.
+
+---
+
+## Previous B-M3 blocker — artifact preflight before pinned cache recovery and live run — 2026-11-18
+
+---
+
+## Previous B-M3 update — terminal participant-failure stop-drain PR #421 merged — 2026-11-18
 
 Private [PR #421](https://github.com/nico2525nn/rs-fabric/pull/421) merged as `af6e4b2c320b645d275c24316b2acbccf93cac2a`. Final exact-head review of `9a1659ee5e0d122763d35763f135307f686dc430` / tree `584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a` scored **9/10** with zero actionable P0–P3 findings; merge tree is identical. The headless live failure path verified participant-file force failure, no false durable receipt or packet-gate release, Fabric `SERVER_STOPPED` Java-reference release, Rust session retirement, clean exit, and 330/330 tick grants/ACKs. Its focused Python validator passes 10/10 with START/STOP identity mismatch negatives.
 
