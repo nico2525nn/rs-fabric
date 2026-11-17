@@ -1,4 +1,18 @@
-## Latest status — M3 restart-reconciliation approach narrowed; live case remains unproven — 2026-11-18
+## Latest status — M3 terminal failure and same-world restart reconciliation passed — 2026-11-18
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Dedicated private [PR #423](https://github.com/nico2525nn/rs-fabric/pull/423), branch `goal/m3-terminal-restart-reconciliation`, now passes the bounded participant-file failure → terminal `SERVER_STOPPED` → same-world recovery case on code head `209cc64ae5112fe1dd04090e0f3c32f50893c0a9` / tree `bde9c73730d2da09a22161e3bd2336d911afb800`, based on `origin/main` `da3ce859b87ab9ae5786684359e49f204e4bc9f1`. The change adds a small standalone runner, a separate exact-target Protocol 763 action client, and focused tests; it does not extend an existing smoke or change Rust/Java product behavior, the World Authority model, `PLAN.md`, or the master-plan mirror.
+
+At this exact code head, the focused Python suite passed **29/29**, `cargo fmt --all -- --check`, Python syntax/CLI checks, and `git diff --check` passed. The locked Rust `jvm-callback` runtime build passed with SHA-256 `7d6afc414770f9aaa81439e0cd3108d8db28188f308d3a13cfb4eedc9df08cfe`; the build record binds the source revision, tree, command, result, and runtime hash.
+
+Headless real Fabric/Minecraft 1.20.1 / Protocol 763 run `f9f747339de0` passed. A participant-file force failure withheld the durable receipt and kept the packet gate closed. The terminal `SERVER_STOPPED` path released the Java references and completed Rust session stop-drain. The same world UUID `d6562497-4b92-4df7-9501-bfadea182f7b` restarted; revision 1 / sequence 327 promoted the exact pending WAL, and the restarted Protocol 763 client read Air/state 0 at `(10,74,-6)` where it had observed Glass/state 519 before the fault. Both restart client report and log are SHA-256 bound in the result. The server and client exited as expected, and the runner verified fixture and task cleanup. Full details and hashes are in the [verification entry](VERIFICATION.md#m3-terminal-restart-reconciliation-2026-11-18) and [evidence manifest](evidence/m3-terminal-restart-reconciliation-2026-11-18.json).
+
+Independent strict review of exact code head `209cc64ae5112fe1dd04090e0f3c32f50893c0a9` scored **9/10 with zero P0–P3 findings**; the reviewer reran all 29 tests and verified every result-log hash, including the restart client files. PR #423 remains Open/Draft while the progress ledger and PR body are synchronized and the final documentation head receives its strict review. Do not merge with stale metadata or any unresolved finding.
+
+The two earlier artifact preflight stalls were followed by a bounded inspection of the internal cache and exact-pin verification; no mismatched artifact was substituted and no Gradle rebuild or broad smoke was repeated. No Actions, GUI, Prism, display, audio, or desktop input was used. The task Cargo target was cleaned after the run (3,168 files / 2.5 GiB removed); staged artifacts and live TMP were removed and 94 GiB is free. End Gold-after-restart remains covered by the separate PR #401 evidence and was not repeated. This closes only this M3 failure/restart boundary; M3 Exit and all M0–M12 acceptance remain open.
+
+---
+
+## Previous status — M3 restart-reconciliation artifact preflight before cache recovery and live run — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Dedicated branch `goal/m3-terminal-restart-reconciliation` adds a new, focused runner and fourteen focused tests without extending either existing M3 smoke. The runner connects the already-verified terminal participant-failure stop-drain path to exact same-world WAL promotion and Protocol 763 Air readback. It reuses the existing strict validators and makes no product or architecture change.
 
@@ -11,7 +25,7 @@ No M3 restart-reconciliation acceptance is claimed. The exact build/test results
 ---
 
 <a id="m3-terminal-stop-drain-merge-2026-11-18"></a>
-## Latest status — M3 terminal participant-failure stop-drain PR #421 merged; M3 remains open — 2026-11-18
+## Previous status — M3 terminal participant-failure stop-drain PR #421 merged; M3 remains open — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #421](https://github.com/nico2525nn/rs-fabric/pull/421) was squash-merged on `2026-11-17T19:56:30Z` as `af6e4b2c320b645d275c24316b2acbccf93cac2a` with `[skip ci]`. Final independent exact-head review of `9a1659ee5e0d122763d35763f135307f686dc430` / tree `584f4918ddc8d7e13c5c53ffb3d5e8a649aa0a8a` scored **9/10 with zero P0–P3 findings**. The merge tree exactly matches the reviewed tree.
 
@@ -25,7 +39,7 @@ This closes one terminal failure boundary only. It does not prove restart reconc
 
 <a id="m3-persistent-participant-directory-force-recovery-2026-11-17"></a>
 <a id="m3-terminal-session-close-2026-11-18"></a>
-## Latest status — M3 End Gold and terminal stop-drain PR #419 merged; M3 remains open — 2026-11-18
+## Previous status — M3 End Gold and terminal stop-drain PR #419 merged; M3 remains open — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) merged at `2026-11-17T15:15:53Z` as `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8`; its reviewed tree matched the merge tree and strict review scored **9/10 with zero actionable P0–P3 findings**.
 

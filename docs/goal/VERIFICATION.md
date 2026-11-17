@@ -9848,7 +9848,7 @@ This proves only this injected terminal stop path. It does not establish restart
 
 <a id="m3-terminal-restart-reconciliation-preflight-2026-11-18"></a>
 
-## M3 terminal participant-failure restart-reconciliation preflight — 2026-11-18
+## Historical M3 terminal participant-failure restart-reconciliation preflight — superseded by the live result below — 2026-11-18
 
 ### Method and scope
 
@@ -9866,4 +9866,32 @@ The first independent review of PR #423 at `b0eca95d63a6b5ce60055ea81afb4684062b
 
 ### Acceptance limit
 
-The combined stop-drain plus same-world restart reconciliation path remains **unproven**. The result must not be marked passed or used to close M3. The next attempt requires the exact pinned frontend and bridge artifacts; reuse the new runner once they are available. The M0–M12 Goal remains active.
+This preflight was superseded by the later exact-pin live run below. At the time of this record, the combined stop-drain plus same-world restart reconciliation path was unproven. The M0–M12 Goal remains active.
+
+<a id="m3-terminal-restart-reconciliation-2026-11-18"></a>
+
+## M3 terminal participant-failure restart reconciliation — live result at PR #423 code head — 2026-11-18
+
+### Scope and exact source
+
+Private [PR #423](https://github.com/nico2525nn/rs-fabric/pull/423) uses dedicated branch `goal/m3-terminal-restart-reconciliation`, based on `origin/main` `da3ce859b87ab9ae5786684359e49f204e4bc9f1`. The tested implementation head is `209cc64ae5112fe1dd04090e0f3c32f50893c0a9` / tree `bde9c73730d2da09a22161e3bd2336d911afb800`. The change adds [`m3-terminal-restart-reconciliation-smoke.py`](../../scripts/m3-terminal-restart-reconciliation-smoke.py), a separate exact-target [`m3-terminal-restart-action-client.py`](../../scripts/m3-terminal-restart-action-client.py), and focused tests. It does not extend existing M3 or Phase 1 smokes, alter Rust/Java product code, change the single-World-Authority design, or change `PLAN.md` or `docs/goal/MASTER_PLAN.md`; their SHA-256 values remain `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d` and `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+### Exact-head local verification
+
+At implementation head `209cc64`, the focused Python suite passed **29/29** using `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_terminal_restart_reconciliation_smoke.py -v`. `cargo fmt --all -- --check`, Python syntax and runner CLI checks, and `git diff --check` passed. `cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime` passed; runtime SHA-256 is `7d6afc414770f9aaa81439e0cd3108d8db28188f308d3a13cfb4eedc9df08cfe`. The external build record binds command, successful result, source revision, source tree, and runtime hash.
+
+The evidence paths are on the internal NVMe under `/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/`. The 29-test log SHA-256 is `5b68c612f04114ed4b6fe238b627a642fd9586f94338eeddff7589d079d39b83`; the build log SHA-256 is `5da8c4404423381bce5260b29604e79bd86c58778a71c8b8426b4d9bcb222327`; the source-bound runtime build-record SHA-256 is `f7a8e6076a1d9d146cf0dfcbba2065e30447bf304d6a8d853e91ab94fb6f2441`.
+
+### Headless real-server result
+
+Run `f9f747339de0` passed on the exact source head and build above using a real headless Fabric/Minecraft 1.20.1 server and Protocol 763 client. The injected participant-file force failure withheld the durable receipt and kept the packet gate closed. Terminal `SERVER_STOPPED` released Java server references and completed the Rust session stop-drain. The server exited 0 after the harness-requested stop; the faulted client exited 1 at the injected failure. The world UUID stayed `d6562497-4b92-4df7-9501-bfadea182f7b`. The exact pending revision 1 / sequence 327 WAL was promoted on restart, and the restarted server exited 0. The action coordinate `(10,74,-6)` was Glass/state 519 before failure and Air/state 0 after recovery. The Protocol 763 restart-client JSON independently reports state 0 at that coordinate. Participant file and region file/directory force and readback checks passed.
+
+All runtime artifacts matched their pins: server JAR `3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0`, frontend `39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10`, bridge `65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e`, observer agent `e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c`, and world-authority agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`. The runner reports fixture and task temp cleanup complete and the worktree clean before success. The retained [result JSON](evidence/m3-terminal-restart-reconciliation-2026-11-18.json) includes every result-log path and SHA-256, including the restart-client report and log. The result JSON itself is 5,540 bytes, SHA-256 `4ab2639cc403f24e5c07433837434788232419c2a50a670dbc397cfd932e2771`; the restart-client report is SHA-256 `2750d9a6eab4bc6fe8b15985975be9061672fe183e7d1c3fd2499d05ee95fa28`; its log is SHA-256 `035b9398092b683b2aec9cff2e304ccf9bd45ceac843d1c9829a2f07b0db2a73`.
+
+### Review, cleanup, and limits
+
+Independent exact-code-head review of `209cc64` / tree `bde9c737` scored **9/10 with zero P0–P3 findings**. The reviewer reran 29/29 focused tests, recomputed every result-log hash, checked the restart-client files are regular retained files, and checked the server logs against same-world receipt promotion and client state 0. The PR remains Open/Draft until this ledger and its body are synchronized and the final documentation head receives strict review. Do not merge with an unresolved finding.
+
+The earlier two artifact-preparation stalls and their bounded pivot are retained in [the historical preflight record](#m3-terminal-restart-reconciliation-preflight-2026-11-18). Afterward the exact pinned artifacts were located in an internal cache and individually hash-verified; no mismatched artifacts were substituted and no broad Gradle setup or smoke was repeated. No Actions were dispatched, and no GUI, Prism, display, audio, desktop input, `/tmp` large output, or external disk was used. `cargo clean` removed 3,168 files / 2.5 GiB; staged artifacts and the live TMP directory were removed; the task Cargo target is absent and 94 GiB is free.
+
+This proves the one participant-file force-failure terminal-stop and same-world software-restart recovery boundary only. End Gold-after-restart is separately proven by PR #401 and was not repeated. It does not close M3 Exit, prove power-loss recovery or every dead-handle path, complete the whole single-World-Authority matrix, establish broad Fabric/Mixin/Create compatibility, performance or soak criteria, or close M4–M12. The Goal remains active.
