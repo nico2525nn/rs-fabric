@@ -15,14 +15,20 @@ def accepted_log():
     return "\n".join(
         (
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=7 java_opened=true",
-            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=24 operation_sequence=9 generation=7 position=1,64,2",
-            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=world epoch=epoch operation_sequence=9 generation=7 phase=start",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 generation=7 phase=start position=1,70,2",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 generation=7 phase=stop position=1,70,2",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=24 operation_sequence=1 generation=7 position=1,70,2",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=participant boundary=file error=java.io.IOException",
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision=1 tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED revision=1 error=java.lang.IllegalStateException message=force-failed durable_receipt=false restart_reconciliation_required=true",
             "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Minecraft_server_stopped",
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=false java_materializer=false",
             "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
             "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED generation=7 world_snapshot_sequence=24 accepted_action_receipts=1 rust_grants=60 java_acks=60 durable_receipt=false packet_gate_released=false",
             "RS_FABRIC_M3_RUST_TRANSPORT_STOP_CLIENT_DISCONNECTED generation=7 java_opened=true",
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=7 players=0 reason=Rust_transport_closed",
+            "RS_FABRIC_M3_WORLD_ACTION_GATE_PRESERVED generation=7 world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 world_sequence=24 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 receipt_pending=true packet_gate_released=false restart_reconciliation_required=true",
             "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED generation=7 java_opened=true rust_disconnect=true java_close=true",
             "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE retired_sessions=1 completed_sessions=1",
         )
@@ -106,6 +112,7 @@ class TerminalStopDrainLiveSmokeTests(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED revision=1",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT revision=1",
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED generation=7",
+            "RS_FABRIC_M3_WORLD_ACTION_GATE_RELEASED generation=7",
         ):
             with self.subTest(marker=marker):
                 with self.assertRaisesRegex(ValueError, "received a durable receipt"):

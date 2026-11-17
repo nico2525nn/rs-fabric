@@ -63,9 +63,20 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
     opened = one_line(log_text, "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED ", "player session open")
     generation = field(opened, "generation")
     gate = one_line(log_text, "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ", "durability gate arm")
+    if field(gate, "generation") != generation:
+        raise ValueError("the action durability gate belongs to another player generation")
+    injected = one_line(log_text, "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED ", "participant force failure injection")
+    force_failed = one_line(log_text, "RS_FABRIC_M3_DURABILITY_FORCE_FAILED ", "participant force failure")
     failure = one_line(log_text, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED ", "participant failure latch")
-    if field(failure, "receipt_retry_blocked") != "true" or field(failure, "restart_reconciliation_required") != "true":
-        raise ValueError("participant failure did not leave the exact receipt pending for restart recovery")
+    durability_failed = one_line(log_text, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED ", "participant durability failure")
+    if any(field(marker, key) != value for marker, key, value in (
+        (injected, "artifact", "participant"), (injected, "boundary", "file"),
+        (force_failed, "artifact", "participant"), (force_failed, "boundary", "file"),
+        (failure, "receipt_retry_blocked", "true"), (failure, "restart_reconciliation_required", "true"),
+        (durability_failed, "durable_receipt", "false"),
+        (durability_failed, "restart_reconciliation_required", "true"),
+    )):
+        raise ValueError("participant force failure did not leave the exact receipt pending for restart recovery")
     expected = one_line(log_text, "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED ", "Rust failure acknowledgement")
     if any(field(expected, key) != value for key, value in (
         ("generation", generation), ("accepted_action_receipts", "1"),
@@ -77,6 +88,26 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
     if (field(expected, "rust_grants") != field(expected, "java_acks")
             or int(field(expected, "java_acks")) < 40):
         raise ValueError("Rust and Java tick grants diverged or fell below the 40-tick stop profile")
+    forbidden = (
+        "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+        "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+        "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT_SCOPE ",
+        "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED ",
+        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
+        "RS_FABRIC_M3_WORLD_ACTION_GATE_RELEASED ",
+        "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED ",
+    )
+    if any(marker in log_text for marker in forbidden):
+        raise ValueError("the failed action received a durable receipt or released its packet gate")
+    intents = [line for line in log_text.splitlines() if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")]
+    if not intents:
+        raise ValueError("the Protocol 763 client did not reach the Rust-authorized action route")
+    operation_sequences = {field(line, "operation_sequence") for line in intents}
+    action_phases = [field(line, "phase") for line in intents]
+    if (any(field(line, "generation") != generation for line in intents)
+            or operation_sequences != {field(gate, "operation_sequence")}
+            or action_phases != ["start", "stop"]):
+        raise ValueError("the live action intents did not belong to one player generation and operation")
 
     closed = [
         line for line in log_text.splitlines()
@@ -94,6 +125,29 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
     stop_complete = one_line(log_text, "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE", "Fabric stop callback completion")
 
     disconnected = one_line(log_text, "RS_FABRIC_M3_RUST_TRANSPORT_STOP_CLIENT_DISCONNECTED ", "Rust stop disconnect")
+    rust_closed = [
+        line for line in log_text.splitlines()
+        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_CLOSED ")
+        and field(line, "reason") == "Rust_transport_closed"
+    ]
+    if len(rust_closed) != 1:
+        raise ValueError(f"expected one Rust transport close marker, got {len(rust_closed)}")
+    rust_closed = rust_closed[0]
+    if field(rust_closed, "generation") != generation:
+        raise ValueError("Rust transport close did not retire the Java-closed session generation")
+    preserved = one_line(log_text, "RS_FABRIC_M3_WORLD_ACTION_GATE_PRESERVED ", "unresolved world action gate")
+    if any(field(preserved, key) != value for key, value in (
+        ("generation", generation), ("receipt_pending", "true"),
+        ("packet_gate_released", "false"), ("restart_reconciliation_required", "true")
+    )):
+        raise ValueError("terminal session retirement released or detached the unresolved world action gate")
+    if (field(preserved, "world_sequence") != field(expected, "world_snapshot_sequence")
+            or field(preserved, "operation_sequence") != field(gate, "operation_sequence")
+            or field(preserved, "world_id") != field(intents[0], "world_id")
+            or field(preserved, "epoch") != field(intents[0], "epoch")
+            or field(preserved, "idempotency_key") != field(intents[0], "idempotency_key")
+            or field(gate, "position") != field(intents[0], "position")):
+        raise ValueError("the terminal world action gate does not match the failed receipt and generation")
     retired = one_line(log_text, "RS_FABRIC_M3_RUST_TRANSPORT_STOP_SESSION_RETIRED ", "Rust stop retirement")
     drained = one_line(log_text, "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE ", "Rust stop-drain completion")
     if any(field(marker, "generation") != generation or field(marker, "java_opened") != "true"
@@ -104,18 +158,10 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
     if field(drained, "retired_sessions") != "1" or field(drained, "completed_sessions") != "1":
         raise ValueError("Rust stop-drain did not finish exactly one session")
 
-    forbidden = (
-        "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
-        "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
-        "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
-    )
-    if any(marker in log_text for marker in forbidden):
-        raise ValueError("the failed action received a durable receipt or released its packet gate")
-    intents = [line for line in log_text.splitlines() if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")]
-    if not intents:
-        raise ValueError("the Protocol 763 client did not reach the Rust-authorized action route")
-    ordered = [log_text.index(marker) for marker in (gate, failure, closed, references, stop_complete,
-                                                     expected, disconnected, retired, drained)]
+    ordered = [log_text.index(marker) for marker in (
+        intents[0], intents[1], gate, injected, force_failed, failure, durability_failed, closed, references,
+        stop_complete, expected, disconnected, rust_closed, preserved, retired, drained,
+    )]
     if ordered != sorted(ordered):
         raise ValueError("durability failure, Fabric stop, and Rust stop-drain markers were reordered")
     return {

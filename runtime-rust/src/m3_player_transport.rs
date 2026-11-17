@@ -1440,7 +1440,7 @@ fn run_on_app_profile(
         }
         transfer_rust_packets_to_java(app, runtime)?;
         transfer_java_packets_to_rust(app, runtime)?;
-        retire_closed_session(app, runtime)?;
+        retire_closed_session(app, runtime, false)?;
 
         let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
         if matches!(failure_injection, FailureInjection::AfterAcknowledgements(threshold) if acknowledged >= threshold)
@@ -2437,6 +2437,61 @@ fn release_uncommitted_action_owner_after_session_close(
         "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation={generation} reason=session-closed-before-commit-dispatch"
     );
     Ok(true)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ClosedActionOwnerDisposition {
+    None,
+    ReleasedBeforeCommitDispatch,
+    PreservedPendingDurability,
+}
+
+fn finish_action_owner_after_session_close(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    terminal_server_stopped: bool,
+) -> Result<ClosedActionOwnerDisposition, String> {
+    if state.action_owner_generation != Some(generation) {
+        return Ok(ClosedActionOwnerDisposition::None);
+    }
+    if terminal_server_stopped && state.action_owner_commit_dispatched {
+        if !state.action_owner_awaiting_receipt {
+            return Err(format!(
+                "terminal M3 generation {generation} dispatched a commit without a pending world-action receipt"
+            ));
+        }
+        let snapshot = state
+            .pending_durable_action_snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.session_generation() == generation)
+            .ok_or_else(|| {
+                format!(
+                    "terminal M3 generation {generation} lost the world snapshot for its pending durable action"
+                )
+            })?;
+        let receipt = snapshot.player_action_receipt().ok_or_else(|| {
+            format!(
+                "terminal M3 generation {generation} lost the action receipt for its pending durable action"
+            )
+        })?;
+        // The session and its sockets can retire after the terminal Java stop,
+        // while this plain-data world gate remains held for restart reconciliation.
+        // Keep the generation token and snapshot; never accept or release the action.
+        println!(
+            "RS_FABRIC_M3_WORLD_ACTION_GATE_PRESERVED generation={generation} world_id={} epoch={} world_sequence={} operation_sequence={} idempotency_key={} receipt_pending=true packet_gate_released=false restart_reconciliation_required=true",
+            snapshot.world_id(),
+            snapshot.epoch(),
+            snapshot.sequence(),
+            receipt.operation_sequence(),
+            receipt.idempotency_key(),
+        );
+        return Ok(ClosedActionOwnerDisposition::PreservedPendingDurability);
+    }
+    if release_uncommitted_action_owner_after_session_close(state, generation)? {
+        Ok(ClosedActionOwnerDisposition::ReleasedBeforeCommitDispatch)
+    } else {
+        Ok(ClosedActionOwnerDisposition::None)
+    }
 }
 
 fn confirm_player_action_world_snapshot(
@@ -3625,7 +3680,7 @@ fn close_persistent_sessions_after_java_stop(
     // Disconnect packet and closes the Rust-side connection; this existing
     // path then observes that removal and verifies Java's matching close.
     handle_rust_disconnect(app, runtime)?;
-    retire_closed_session(app, runtime)?;
+    retire_closed_session(app, runtime, true)?;
 
     let (active_sessions_after_stop, completed_sessions_after_stop) = {
         let state = app.world().resource::<M3PlayerTransportState>();
@@ -3698,7 +3753,11 @@ fn retire_unopened_session_after_java_stop(app: &mut App, generation: u64) -> Re
     Ok(())
 }
 
-fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result<(), String> {
+fn retire_closed_session(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    terminal_server_stopped: bool,
+) -> Result<(), String> {
     let generations = app
         .world()
         .resource::<M3PlayerTransportState>()
@@ -3743,8 +3802,11 @@ fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result
                 "M3 disconnected generation {generation} retained deferred inbound packets at retirement"
             ));
         }
-        let released_uncommitted_owner =
-            release_uncommitted_action_owner_after_session_close(&mut state, generation)?;
+        let action_owner_disposition = finish_action_owner_after_session_close(
+            &mut state,
+            generation,
+            terminal_server_stopped,
+        )?;
         let active = state
             .active
             .remove(&generation)
@@ -3758,7 +3820,7 @@ fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result
             java_outbound_bytes: active.outbound_bytes,
         };
         record_completed_session(&mut state, completed)?;
-        if released_uncommitted_owner {
+        if action_owner_disposition == ClosedActionOwnerDisposition::ReleasedBeforeCommitDispatch {
             if let Err(error) = promote_deferred_inbound(&mut state) {
                 state.failure = Some(error.clone());
                 clear_inbound_queues(&mut state);
@@ -3911,18 +3973,20 @@ mod tests {
         confirm_player_action_durable_world_receipt, confirm_player_action_world_snapshot,
         decode_nonnegative_varint, defer_inbound_packet, encode_frame, encode_varint,
         enqueue_inbound_frame, ensure_backpressured_start_tracker_available,
-        is_serverbound_play_keepalive, live_packet_replay_timing, mark_action_abort_dispatched,
-        observe_deferred_action, observe_deferred_action_at, parse_max_active_sessions,
-        parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
+        finish_action_owner_after_session_close, is_serverbound_play_keepalive,
+        live_packet_replay_timing, mark_action_abort_dispatched, observe_deferred_action,
+        observe_deferred_action_at, parse_max_active_sessions, parse_queue_drain_pause,
+        parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, promote_deferred_inbound,
         promote_deferred_inbound_at, protocol_763_block_update_trace,
         release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
         require_player_action_world_receipt, take_next_inbound_keepalive,
         take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
-        AuthenticatedProfile, BlockUpdateTrace, DeferredAction, M3PlayerActionObservation,
-        M3PlayerTransportState, M3WorldCommitReceipt, M3WorldSnapshotExpectation,
-        PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
-        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        AuthenticatedProfile, BlockUpdateTrace, ClosedActionOwnerDisposition, DeferredAction,
+        M3PlayerActionObservation, M3PlayerTransportState, M3WorldCommitReceipt,
+        M3WorldSnapshotExpectation, PendingJavaPacket, PlayerActionAbortAcknowledgement,
+        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::java_bridge::JavaCallbackRuntime;
     use crate::m3_player_action::{
@@ -5250,6 +5314,64 @@ mod tests {
         assert!(
             next_start_error.contains("before the prior action completed"),
             "{next_start_error}"
+        );
+    }
+
+    #[test]
+    fn terminal_server_stop_retires_session_without_releasing_pending_world_action_gate() {
+        let mut state = receipt_backpressure_state();
+        let generation = 1;
+        let receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            1,
+            Uuid::from_u128(104),
+            1,
+            2,
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap();
+        let snapshot = M3WorldSnapshot::new_at(
+            Uuid::from_u128(101),
+            Uuid::from_u128(102),
+            Uuid::from_u128(103),
+            24,
+            generation,
+            Uuid::from_u128(generation.into()),
+            "minecraft:overworld".into(),
+            1,
+            70,
+            2,
+            "minecraft:air".into(),
+            0,
+            receipt,
+            Instant::now(),
+        )
+        .unwrap();
+        state.action_owner_generation = Some(generation);
+        state.action_owner_awaiting_receipt = true;
+        state.action_owner_commit_dispatched = true;
+        state.pending_durable_action_snapshot = Some(snapshot.clone());
+
+        assert!(finish_action_owner_after_session_close(&mut state, generation, false).is_err());
+        assert_eq!(
+            finish_action_owner_after_session_close(&mut state, generation, true).unwrap(),
+            ClosedActionOwnerDisposition::PreservedPendingDurability
+        );
+        assert_eq!(state.action_owner_generation, Some(generation));
+        assert!(state.action_owner_awaiting_receipt);
+        assert!(state.action_owner_commit_dispatched);
+        assert_eq!(
+            state.pending_durable_action_snapshot.as_ref(),
+            Some(&snapshot)
+        );
+
+        state.active.remove(&generation);
+        assert!(!state.active.contains_key(&generation));
+        assert_eq!(state.action_owner_generation, Some(generation));
+        assert_eq!(
+            state.pending_durable_action_snapshot.as_ref(),
+            Some(&snapshot)
         );
     }
 
