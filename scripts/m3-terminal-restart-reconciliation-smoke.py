@@ -95,9 +95,14 @@ def validate_runtime_build_record(
     return build_record
 
 
-def validate_task_cleanup(fixture_removed: bool, task_directories_removed: bool) -> None:
-    if not fixture_removed or not task_directories_removed:
-        raise RuntimeError("task fixture or temporary directories remain; refusing to report success")
+def _task_path_exists(path: Path) -> bool:
+    return path.exists() or path.is_symlink()
+
+
+def validate_task_cleanup(paths: tuple[Path, ...]) -> None:
+    remaining = [str(path) for path in paths if _task_path_exists(path)]
+    if remaining:
+        raise RuntimeError(f"task fixture or temporary directories remain; refusing to report success: {remaining}")
 
 
 def validate_reconciliation(
@@ -398,7 +403,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             directory / "tmp-recovery",
             directory / "xdg-cache-recovery",
         ):
-            if path.exists():
+            if _task_path_exists(path):
                 if path.name.startswith("xdg-cache-"):
                     ACTION._remove_task_cache(directory, path)
                 else:
@@ -406,19 +411,17 @@ def run(args: argparse.Namespace) -> dict[str, object]:
 
     if result is None:
         raise RuntimeError("M3 terminal restart reconciliation ended without a validated result")
-    fixture_removed = not fixture.exists()
-    task_directories_removed = all(
-        not path.exists()
-        for path in (
-            fixture,
-            temp_fault,
-            cache_fault,
-            runtime_artifacts,
-            directory / "tmp-recovery",
-            directory / "xdg-cache-recovery",
-        )
+    task_paths = (
+        fixture,
+        temp_fault,
+        cache_fault,
+        runtime_artifacts,
+        directory / "tmp-recovery",
+        directory / "xdg-cache-recovery",
     )
-    validate_task_cleanup(fixture_removed, task_directories_removed)
+    validate_task_cleanup(task_paths)
+    fixture_removed = not _task_path_exists(fixture)
+    task_directories_removed = all(not _task_path_exists(path) for path in task_paths[1:])
     if TRAVEL.clean_source_identity() != source:
         raise RuntimeError("source worktree identity changed while the M3 live check was running")
     result["fixtureRemoved"] = fixture_removed

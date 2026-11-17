@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -65,15 +66,31 @@ class RuntimeBuildIdentityTests(unittest.TestCase):
 
 class CleanupTests(unittest.TestCase):
     def test_accepts_complete_fixture_and_temp_cleanup(self):
-        self.assertIsNone(RUNNER.validate_task_cleanup(True, True))
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(RUNNER.validate_task_cleanup((Path(directory) / "removed",)))
 
     def test_rejects_a_fixture_that_remains(self):
-        with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
-            RUNNER.validate_task_cleanup(False, True)
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "fixture"
+            fixture.mkdir()
+            with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
+                RUNNER.validate_task_cleanup((fixture,))
 
     def test_rejects_remaining_task_directories(self):
-        with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
-            RUNNER.validate_task_cleanup(True, False)
+        with tempfile.TemporaryDirectory() as directory:
+            task_directory = Path(directory) / "task-cache"
+            task_directory.mkdir()
+            with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
+                RUNNER.validate_task_cleanup((task_directory,))
+
+    def test_rejects_a_dangling_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dangling = Path(directory) / "leftover"
+            dangling.symlink_to(Path(directory) / "missing-target")
+            self.assertFalse(dangling.exists())
+            self.assertTrue(dangling.is_symlink())
+            with self.assertRaisesRegex(RuntimeError, "refusing to report success"):
+                RUNNER.validate_task_cleanup((dangling,))
 
 
 class ReconciliationTests(unittest.TestCase):
