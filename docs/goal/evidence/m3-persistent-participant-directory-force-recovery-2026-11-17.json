@@ -214,6 +214,11 @@
         "bytes": 4227,
         "sha256": "7c7dbb36bb0b0174e1556bbe7ff1d2d73a65b487a96c5e5491d3445213fd2206",
         "label": "participant-directory-smoke-run.log"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-clean.log",
+        "bytes": 38,
+        "sha256": "6c59b108a81c6ba55f4a91046d1df3514a2ab5a3fab41ac53e0310273a618cc3"
       }
     ],
     "setupStallsAndPivot": [
@@ -227,7 +232,19 @@
         "stage": "evidence-path preflight",
         "result": "stopped before JVM because the task-specific cache parent was not mode 0700; after two preflight stops the minimal path was used: the task cache/evidence dirs were set to 0700 and one exact committed-head server run passed"
       }
-    ]
+    ],
+    "cargoTargetCleanup": {
+      "result": "passed",
+      "command": "cargo clean",
+      "filesRemoved": 3864,
+      "reportedBytesRemoved": "3.3 GiB",
+      "targetPath": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/cargo-target",
+      "targetExistsAfter": false,
+      "internalNvmeFreeGiBAfter": 95,
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-clean.log",
+      "bytes": 38,
+      "sha256": "6c59b108a81c6ba55f4a91046d1df3514a2ab5a3fab41ac53e0310273a618cc3"
+    }
   },
   "persistentRun": {
     "sourceRevision": "f073a4df893a2e6298657771b121b78172c9b5b7",
@@ -394,5 +411,14 @@
     "review": "independent exact-head review pending",
     "mergeAllowed": false,
     "hostedActions": "none"
+  },
+  "workspaceCleanup": {
+    "gradleBuildDirectory": "removed; 13 MiB generated output",
+    "gradleProjectCache": "removed; 57 MiB generated output",
+    "pythonBytecode": "removed",
+    "taskCargoTarget": "removed; 3.3 GiB",
+    "taskSpecificEvidence": "retained under /home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery",
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false
   }
 }
