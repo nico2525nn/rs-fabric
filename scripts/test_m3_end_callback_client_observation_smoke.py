@@ -98,26 +98,50 @@ class EndCallbackClientObservationSmokeTests(unittest.TestCase):
         self.assertEqual(120, SMOKE._client_timeout(180))
         self.assertEqual(60, SMOKE._client_timeout(60))
 
-    def test_partial_fixture_copy_is_cleaned_when_copy_raises(self):
+    def test_fixture_copy_failures_at_each_creation_stage_are_cleaned(self):
+        stages = ("empty-directory", "partial-marker", "invalid-marker", "partial-copy")
+        for stage in stages:
+            with self.subTest(stage=stage):
+                with tempfile.TemporaryDirectory(
+                    prefix="m3-fixture-copy-failure-",
+                    dir=Path(__file__).resolve().parent,
+                ) as temporary:
+                    fixture = Path(temporary) / "partial-fixture"
+
+                    def fail_during_copy(source, destination, frontend_jar, java_port, run_id):
+                        destination.mkdir()
+                        marker = destination / SMOKE.TRAVEL.FIXTURE_MARKER
+                        if stage == "partial-marker":
+                            marker.write_text("partial marker", encoding="ascii")
+                        elif stage == "invalid-marker":
+                            marker.write_bytes(b"\xff")
+                        elif stage == "partial-copy":
+                            marker.write_text(SMOKE.TRAVEL.FIXTURE_MARKER_TEXT, encoding="ascii")
+                            (destination / "partial-copy.bin").write_bytes(b"partial fixture")
+                        raise OSError("simulated fixture copy failure")
+
+                    with patch.object(SMOKE.TRAVEL, "copy_fixture", side_effect=fail_during_copy):
+                        with self.assertRaisesRegex(OSError, "simulated fixture copy failure"):
+                            SMOKE._copy_fixture_with_cleanup(None, fixture, None, 0, "run-id")
+
+                    self.assertFalse(fixture.exists())
+
+    def test_existing_fixture_path_is_preserved(self):
         with tempfile.TemporaryDirectory(
-            prefix="m3-fixture-copy-failure-",
-            dir=SMOKE.CACHE_DEFAULT / "verification",
+            prefix="m3-fixture-copy-existing-",
+            dir=Path(__file__).resolve().parent,
         ) as temporary:
-            fixture = Path(temporary) / "partial-fixture"
+            fixture = Path(temporary) / "fixture"
+            fixture.mkdir()
+            owned_content = fixture / "user-data"
+            owned_content.write_text("preserve", encoding="utf-8")
 
-            def fail_after_partial_copy(source, destination, frontend_jar, java_port, run_id):
-                destination.mkdir()
-                (destination / SMOKE.TRAVEL.FIXTURE_MARKER).write_text(
-                    SMOKE.TRAVEL.FIXTURE_MARKER_TEXT, encoding="ascii",
-                )
-                (destination / "partial-copy.bin").write_bytes(b"partial fixture")
-                raise OSError("simulated fixture copy failure")
-
-            with patch.object(SMOKE.TRAVEL, "copy_fixture", side_effect=fail_after_partial_copy):
-                with self.assertRaisesRegex(OSError, "simulated fixture copy failure"):
+            with patch.object(SMOKE.TRAVEL, "copy_fixture") as copy_fixture:
+                with self.assertRaisesRegex(FileExistsError, "refusing to overwrite"):
                     SMOKE._copy_fixture_with_cleanup(None, fixture, None, 0, "run-id")
 
-            self.assertFalse(fixture.exists())
+            copy_fixture.assert_not_called()
+            self.assertEqual("preserve", owned_content.read_text(encoding="utf-8"))
 
     def test_accepts_matching_fabric_callback_rust_receipt_and_client_update(self):
         result = SMOKE.validate_success_run(valid_server_log(), CLIENT_LOG, valid_client_report())
