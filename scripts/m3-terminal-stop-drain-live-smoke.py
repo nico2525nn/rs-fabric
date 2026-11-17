@@ -142,9 +142,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     template = args.server_template.resolve(strict=True)
     artifacts = args.artifact_directory.resolve(strict=True)
     java_home = args.java_home.resolve(strict=True)
-    evidence = args.evidence_directory.expanduser().resolve()
+    evidence_argument = args.evidence_directory.expanduser()
+    if evidence_argument.is_symlink():
+        raise ValueError("M3 evidence directory must not be a symlink")
+    evidence = evidence_argument.resolve()
     if Path("/tmp") in (evidence, *evidence.parents):
         raise ValueError("M3 output must stay on persistent storage, never /tmp")
+    evidence.mkdir(parents=True, exist_ok=True, mode=0o700)
+    evidence.chmod(0o700)
     if not runtime.is_file() or not os.access(runtime, os.X_OK) or not all(path.is_dir() for path in (template, artifacts, java_home)):
         raise ValueError("runtime, Fabric template, artifacts, or Java 17 home is invalid")
     if TIME.sha256(template / "server.jar") != TIME.SERVER_JAR_SHA256:
@@ -157,14 +162,24 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     run_id = uuid.uuid4().hex[:12]
     run_directory = evidence / f"m3-terminal-stop-drain-{run_id}"
     run_directory.mkdir(parents=True, mode=0o700)
-    fixture, temp, xdg_cache = run_directory / "server", run_directory / "tmp", run_directory / "xdg-cache"
+    fixture, temp = run_directory / "server", run_directory / "tmp"
     temp.mkdir(mode=0o700)
+    cache_home = Path.home() / ".cache" / f"rs-fabric-m3-terminal-stop-drain-{run_id}"
+    cache_home.mkdir(mode=0o700)
+    xdg_cache = cache_home / "xdg-cache"
     xdg_cache.mkdir(mode=0o700)
     java_port, rust_port = TIME.reserve_port(), TIME.reserve_port()
     while java_port == rust_port:
         rust_port = TIME.reserve_port()
     frontend = artifacts / "rs-fabric-frontend-0.1.0.jar"
-    TRAVEL.copy_fixture(template, fixture, frontend, java_port, run_id)
+    try:
+        TRAVEL.copy_fixture(template, fixture, frontend, java_port, run_id)
+    except BaseException:
+        TRAVEL.cleanup_fixture(fixture)
+        for path in (temp, xdg_cache, cache_home):
+            if path.exists() and not path.is_symlink():
+                shutil.rmtree(path)
+        raise
 
     runtime_log, client_log = run_directory / "runtime.log", run_directory / "client.log"
     client_report, ready, release = run_directory / "client.json", run_directory / "client-ready", run_directory / "client-release"
@@ -227,10 +242,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         for path in (temp, xdg_cache, run_directory / "pycache"):
             if path.exists() and not path.is_symlink():
                 shutil.rmtree(path)
+        if cache_home.is_dir() and not cache_home.is_symlink():
+            shutil.rmtree(cache_home)
     if result is None:
         raise RuntimeError("terminal stop-drain runner exited without a validated result")
     result["fixtureRemoved"] = not fixture.exists()
-    result["taskTemporaryDirectoriesRemoved"] = all(not path.exists() for path in (temp, xdg_cache, run_directory / "pycache"))
+    result["taskTemporaryDirectoriesRemoved"] = all(
+        not path.exists() for path in (temp, xdg_cache, cache_home, run_directory / "pycache")
+    )
     result_path = run_directory / "result.json"
     result["resultPath"] = str(result_path)
     result_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
