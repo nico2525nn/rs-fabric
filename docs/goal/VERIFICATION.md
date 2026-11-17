@@ -1,5 +1,44 @@
+<a id="m3-persistent-region-directory-force-recovery-2026-11-17"></a>
+## M3 persistent region-directory force failure and exact same-world WAL recovery — PR #412 Draft — 2026-11-17
+
+### Scope and source
+
+Private [PR #412](https://github.com/nico2525nn/rs-fabric/pull/412) is on `goal/m3-persistent-region-directory-recovery`, based on PR #411 merge `7d7414f068e751aba56f1ff25433f99267ce4fe0`. Tested implementation source is `949d3faa18e9585fb9b5cfc099cf664148f58860` / tree `b0e372b53330ef0dcab14cb7a283e56eacedb7e7`. The later documentation commit does not change the source-bound run or code. Java implementation was unchanged; its focused unit test ran before the Python-only private-evidence preflight follow-up. It enables the existing `region-directory` force injection only in the bounded `--offline-loopback --rust-player-action-once` profile and adds an explicit private-evidence-directory preflight. Existing Java code already forces the exact region file before its parent directory; no production world-writer or authority code changes. Java remains the physical Minecraft world and region writer.
+
+`PLAN.md` is unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`. The tracked roadmap mirror `docs/goal/MASTER_PLAN.md` is unchanged at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. The untracked user-owned `PLAN2.md` remains untouched. This is one M3 persistent-profile recovery boundary, not M3 Exit or an M0–M12 phase completion.
+
+### Local checks
+
+All builds and tests were local. No Actions workflow was dispatched. Existing fixture and pinned artifacts were reused; frontend/Java artifacts were not rebuilt because no Java implementation changed.
+
+| Gate | Result | Transcript |
+|---|---|---|
+| Rust profile guard | One targeted `jvm-callback` test passed; both supported force boundaries are accepted only for offline loopback plus one action, and all other profile combinations/values remain rejected. | `/home/nico/.cache/rs-fabric-m3-persistent-region-directory-recovery/verification/cargo-targeted-exact-head.log` |
+| Runtime build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed; runtime SHA-256 `6a09febc273058fdccd4e17ad98bb3453b9fbe88130f16e8d3087d4fef87ee13`. | `/home/nico/.cache/rs-fabric-m3-persistent-region-directory-recovery/verification/cargo-build-exact-head.log` |
+| Java region-force unit test | `M3RegionDurabilityIoTest`: **4/4**, zero failures; the focused Gradle task graph ran 42 actionable tasks. | `/home/nico/.cache/rs-fabric-m3-persistent-region-directory-recovery/verification/gradle-region-io-test.log` |
+| Persistent-region standalone verifier | **28/28**. | `/home/nico/.cache/rs-fabric-m3-persistent-region-directory-recovery/verification/python-focused-exact-head.log` |
+| Format, syntax, help, patch | `cargo fmt --all -- --check`, in-memory Python compilation, runner `--help`, and `git diff --check` passed. | Reproducible from the source commit; no bytecode cache required. |
+
+The fixture frontend JAR SHA-256 is `f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4`; bridge `6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00`; observer `e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c`; World Authority agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`.
+
+### Independent exact-head review
+
+Independent strict review of implementation/evidence head `963f6eddd0d843f2a4bfcdc143ecee7d35af1ff7` / tree `81f4b3987941c2517de2d99e278b78ed4ff234e2` scored **9/10** with zero actionable P0–P3 findings and recommended merge. The reviewer reran the 28 focused Python tests, checked all 21 manifest path/hash references, source and artifact digests, plan hashes, cleanup records, and the PR body. An initial P3 metadata mismatch in the draft PR body was fixed through GitHub's REST API; the reviewer confirmed the corrected body distinguishes the implementation/run commit from the documentation head. The follow-up documentation-only commit records this review; the final docs head is independently rechecked before merge.
+
+### Live failure and same-world restart
+
+One headless Minecraft 1.20.1 / Fabric Loader 0.19.5 server used the real persistent Rust one-action entry and a Protocol 763 loopback client. The client action at Overworld `(-4,73,1)` in world `f59eb009-77d6-44d0-9cc2-9914409b64f4` committed Glass state 519 → Air state 0 as revision 1 / sequence 722, WAL digest `756edd95950fb3f2dea555499d66c88be6367fdd6a8a80779f9eb4a06230f414`. The file force completed; the subsequent parent-directory force failed at the exact injected `artifact=region boundary=directory` hook. The force-failure log marker matches that exact boundary and `java.io.IOException`, ordered after the final storage barrier and before `REGION_DURABILITY_FAILED`. No region-write success, durable-receipt acceptance, or packet-gate-release marker appeared. Durable receipt remained false and the faulted server exited 1.
+
+The fault interrupted the action client's report. It exited 1 and its JSON was empty, so the runner records the client observation as `null`; server-side transaction, WAL, and exact force-failure markers establish the injected path. The recovery process reopened the same world UUID, promoted the exact WAL after forcing and reading back the region and participant, exited 0, and a Protocol 763 client read Air state 0 at the same coordinate. The disposable fixture was removed. This is a process-failure injection on the same filesystem; it does not demonstrate physical power-loss behavior.
+
+The first start attempt failed before transport listen because the task evidence directory mode `0775` violated the runtime's owner-only cache-parent policy. The runner now checks for private evidence-directory permissions before server launch; only this task-owned directory was changed to `0700`. The next single live attempt passed, so no second retry or broad smoke was run. The failed attempt is retained and clearly marked as non-evidence.
+
+The [evidence manifest](evidence/m3-persistent-region-directory-recovery-2026-11-17.json) binds the tested source, plan hashes, focused test transcripts, runtime/artifact hashes, report, all consumed client JSON files, raw fault/recovery logs, participant snapshots, and the failed-start diagnostic. Cleanup removed the **3,663-file / 3.2-GiB** Cargo target, the 13-MiB Gradle build, the 57-MiB worktree Gradle cache, task TMP, and Python bytecode; 95 GiB remained free. No display, audio, Prism, desktop input, GitHub Actions, `/tmp` large output, or external storage was used. The PR remains Draft for independent exact-head review; merge requires zero actionable findings. This result does not claim M3 Exit, general Fabric/Mixin/Create compatibility, performance, soak, release, or any M0–M12 phase exit.
+
+---
+
 <a id="m3-persistent-region-force-recovery-2026-11-17"></a>
-## M3 persistent region-file force failure and exact same-world WAL recovery — PR #411 Draft — 2026-11-17
+## M3 persistent region-file force failure and exact same-world WAL recovery — PR #411 merged — 2026-11-17
 
 ### Scope, source, and architecture
 
@@ -24,11 +63,11 @@ After the live run, verifier review found that a nonempty but partial JSON objec
 
 Independent exact-head review of `5682d9e7060c4d1a25085bf7f927f3183af57c1d` / tree `6d91c3bd43b721ff5c88b2873f7a2c7f0af65575` scored **6/10** and held merge for four evidence-verifier findings. Commit `02d15e80bcaf6c4e1152466c2a59bf507cb0b41d` / tree `ca82dc61fb724ebaca51eb54c9d1f7a2b0f09c31` fixes them. The stricter runner now enforces the exact order `action → WAL intent → final storage barrier → injected force failure → region failure`, requires one final storage-barrier marker, and rejects an unexpected fault-server exit code (the observed expected exit code is 1). Client report observation is only complete when its reported position matches the requested block; a mismatched position is rejected. Regressions cover reordered/duplicated event markers, unexpected exit statuses, and mismatched client coordinates.
 
-The review also found that the consumed restart-client JSON and zero-byte fault-client JSON were not hash-indexed. Both are now listed in the evidence manifest with path, byte count, and SHA-256. The original head's fault-server log was replayed through the stricter event-order, exit-status, exact client action, and incomplete-report checks and passed with source `df507fc13581c39310d99e941563e8d2683876d6`, action position `(8,69,-1)`, and expected exit 1. No runtime code changed; the live-server interaction and recovery behavior are unchanged. The expanded focused suite passes **22/22**; transcript SHA-256 is `ab96c78076f829e47ea0302c62578f1a69d7908f3c9f0dcf594af7663beb9367`. A final independent review of the corrected head is pending; PR #411 remains Draft.
+The review also found that the consumed restart-client JSON and zero-byte fault-client JSON were not hash-indexed. Both are now listed in the evidence manifest with path, byte count, and SHA-256. The original head's fault-server log was replayed through the stricter event-order, exit-status, exact client action, and incomplete-report checks and passed with source `df507fc13581c39310d99e941563e8d2683876d6`, action position `(8,69,-1)`, and expected exit 1. No runtime code changed; the live-server interaction and recovery behavior are unchanged. The expanded focused suite passes **22/22**; transcript SHA-256 is `ab96c78076f829e47ea0302c62578f1a69d7908f3c9f0dcf594af7663beb9367`. A final independent review of the corrected head scored 9/10 with zero actionable findings; PR #411 was squash-merged as `7d7414f068e751aba56f1ff25433f99267ce4fe0` with the exact reviewed tree.
 
 The second exact-head review of `464dacd1d7a40bbda7bcee48f80fa712b1047ece` / tree `e50c5007171be35e54b928fba9b2d8f7d4631fcc` scored **8/10** and found one P2: force-failure markers were not tied to the action's MCA chunk. Commit `4a971f0e37582fc5e8ca7f80727b5e0ae1ba0397` / tree `24836f8121cd5767a55ce0c6bfe8770679a91a0e` now requires the WAL intent, final storage barrier, and region failure markers all to match `(x // 16, z // 16)` from the committed action. Tests reject a mismatch at each marker and cover negative block coordinates. All three markers in the archived live run are chunk `(0,-1)`, matching the action at `(8,69,-1)`; the raw log was replayed through the updated verifier and passed. No runtime behavior changed and no Minecraft restart was repeated. The focused suite passes **24/24**, transcript SHA-256 `69eb091eb3ea272d1cfe2949acbb21411154539c8067224b1d5eb68f65d79828`; the replay transcript SHA-256 is `cfd3a5618f93047d895e8888c75d1839130d7cdfbebc3f942a54a38821d6f6f7`.
 
-Final independent exact-head review of `c3de3e07d2b53c27a52c38476c873c78cbeda0a3` / tree `35c6836893fe912735dc88307f19874e3c7fa010` scored **9/10 with zero actionable P0–P3 findings** and recommended merge. The reviewer verified the five fixes, all 24 focused tests, Rust build/targeted test/formatting, archived live evidence replay, both client JSON hashes, unchanged plan hashes, and consistency across the PR body, STATUS, VERIFICATION, and manifest. PR #411 is still Draft; only this review-result documentation update remains to be checked on the final head before it is marked ready and merged.
+Final independent exact-head review of `c3de3e07d2b53c27a52c38476c873c78cbeda0a3` / tree `35c6836893fe912735dc88307f19874e3c7fa010` scored **9/10 with zero actionable P0–P3 findings** and recommended merge. The reviewer verified the five fixes, all 24 focused tests, Rust build/targeted test/formatting, archived live evidence replay, both client JSON hashes, unchanged plan hashes, and consistency across the PR body, STATUS, VERIFICATION, and manifest. PR #411 was squash-merged with the exact reviewed tree; no hosted Actions were dispatched.
 
 ### Headless server fault and restart recovery
 
@@ -42,7 +81,7 @@ The sanitized machine-readable [evidence manifest](evidence/m3-persistent-region
 
 ### Method correction and review state
 
-Earlier setup iterations for this slice spent too long correcting fixture/action timing and recovery-profile prerequisites. The process is now bounded: reuse the installed fixture and pinned artifacts, preflight once, and after two preparation failures switch to the smallest local proof or document the limitation. Do not rerun broad integration for a narrow verifier-only change; rerun integration only when a review correction changes the behavior being proven. PR #411 remains Draft pending independent exact-head review. Do not merge until review finds zero actionable issues. No claim is made for region-directory/playerdata force failures, arbitrary Mod compatibility, M3 Exit, performance, long-duration stability, public release, or any M0–M12 phase exit.
+Earlier setup iterations for this slice spent too long correcting fixture/action timing and recovery-profile prerequisites. The process is now bounded: reuse the installed fixture and pinned artifacts, preflight once, and after two preparation failures switch to the smallest local proof or document the limitation. Do not rerun broad integration for a narrow verifier-only change; rerun integration only when a review correction changes the behavior being proven. PR #411 was merged after zero-actionable exact-head review. Its scope is only region-file-force recovery; region-directory failure is tested separately in the following entry. No claim is made for playerdata force failures, arbitrary Mod compatibility, M3 Exit, performance, long-duration stability, public release, or any M0–M12 phase exit.
 
 ---
 

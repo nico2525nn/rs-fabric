@@ -20,7 +20,7 @@ WORLD_ID = "11111111-2222-4333-8444-555555555555"
 POSITION = (6, 76, 6)
 
 
-def successful_fault_log() -> str:
+def successful_fault_log(boundary: str = "file") -> str:
     return "\n".join(
         (
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
@@ -33,7 +33,10 @@ def successful_fault_log() -> str:
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=0 chunk_z=0 "
             "worker_future_completed=true server_thread_wait=false",
-            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=file",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED "
+            f"artifact=region boundary={boundary}",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED "
+            f"artifact=region boundary={boundary} error=java.io.IOException",
             "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=0 chunk_z=0 error=java.io.IOException "
             "message=injected durable_receipt=false restart_reconciliation_required=true",
         )
@@ -131,11 +134,38 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             SMOKE.marker_fields("MARKER one=1 one=2", "MARKER ")
 
+    def test_evidence_directory_is_created_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = Path(temporary) / "evidence"
+            self.assertEqual(evidence, SMOKE.prepare_private_evidence_directory(evidence))
+            self.assertEqual(0o700, evidence.stat().st_mode & 0o777)
+
+    def test_evidence_directory_rejects_group_or_other_access(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = Path(temporary) / "evidence"
+            evidence.mkdir(mode=0o700)
+            evidence.chmod(0o770)
+            with self.assertRaisesRegex(ValueError, "must be private"):
+                SMOKE.prepare_private_evidence_directory(evidence)
+
     def test_fault_log_requires_region_file_force_failure_and_pending_commit(self):
         action = SMOKE.verify_faulted_action(successful_fault_log(), WORLD_ID)
         self.assertEqual(action["position"], list(POSITION))
         self.assertFalse(action["durableReceiptAccepted"])
         self.assertFalse(action["packetGateReleased"])
+
+    def test_fault_log_accepts_region_directory_force_failure_only_when_requested(self):
+        action = SMOKE.verify_faulted_action(
+            successful_fault_log("directory"), WORLD_ID, "region-directory"
+        )
+        self.assertEqual(
+            {"artifact": "region", "boundary": "directory"},
+            action["regionForceFailure"],
+        )
+        with self.assertRaisesRegex(ValueError, "exact injected fault"):
+            SMOKE.verify_faulted_action(
+                successful_fault_log("directory"), WORLD_ID, "region-file"
+            )
 
     def test_fault_log_rejects_released_packet_gate(self):
         log = successful_fault_log() + "\nRS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick=7"
@@ -146,6 +176,14 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         log = successful_fault_log().replace("boundary=file", "boundary=directory")
         with self.assertRaisesRegex(ValueError, "exact injected fault"):
             SMOKE.verify_faulted_action(log, WORLD_ID)
+
+    def test_fault_log_rejects_force_failure_at_a_different_boundary(self):
+        log = successful_fault_log("directory").replace(
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=directory",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=file",
+        )
+        with self.assertRaisesRegex(ValueError, "exact injected boundary"):
+            SMOKE.verify_faulted_action(log, WORLD_ID, "region-directory")
 
     def test_fault_log_rejects_reordered_boundary_events(self):
         lines = successful_fault_log().splitlines()
