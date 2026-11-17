@@ -4120,6 +4120,9 @@ fn validate_m3_hybrid_environment(
     ];
     const REGION_FORCE_FAILURE: &str = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     const REGION_FORCE_FAILURE_BOUNDARIES: &[&str] = &["region-file", "region-directory"];
+    const PARTICIPANT_FORCE_FAILURE: &str =
+        "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE";
+    const PARTICIPANT_FORCE_FAILURE_BOUNDARIES: &[&str] = &["participant-published-directory"];
     for (name, value) in variables {
         if name == REGION_FORCE_FAILURE {
             if offline_loopback
@@ -4130,6 +4133,17 @@ fn validate_m3_hybrid_environment(
             }
             return Err(format!(
                 "--m3-hybrid-server accepts {REGION_FORCE_FAILURE}=region-file or region-directory only with --offline-loopback --rust-player-action-once"
+            ));
+        }
+        if name == PARTICIPANT_FORCE_FAILURE {
+            if offline_loopback
+                && rust_player_action_once
+                && PARTICIPANT_FORCE_FAILURE_BOUNDARIES.contains(&value.as_str())
+            {
+                continue;
+            }
+            return Err(format!(
+                "--m3-hybrid-server accepts {PARTICIPANT_FORCE_FAILURE}=participant-published-directory only with --offline-loopback --rust-player-action-once"
             ));
         }
         if name.starts_with("RS_FABRIC_") && !ALLOWED_RS_FABRIC_VARIABLES.contains(&name.as_str()) {
@@ -4288,7 +4302,7 @@ mod tests {
 
     #[cfg(feature = "jvm-callback")]
     #[test]
-    fn persistent_m3_server_restricts_region_force_failure_to_offline_one_action_profile() {
+    fn persistent_m3_server_restricts_force_failure_to_offline_one_action_profile() {
         let base_variables = [
             ("RS_FABRIC_BIND".to_string(), "127.0.0.1:25565".to_string()),
             ("RS_FABRIC_JDK17_HOME".to_string(), "/jdk17".to_string()),
@@ -4323,10 +4337,44 @@ mod tests {
             }
         }
 
+        let participant_force_failure = [(
+            "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE".to_string(),
+            "participant-published-directory".to_string(),
+        )];
+        assert!(
+            validate_m3_hybrid_environment(participant_force_failure.clone(), true, true).is_ok()
+        );
+        for (offline_loopback, rust_player_action_once) in
+            [(false, false), (false, true), (true, false)]
+        {
+            assert!(validate_m3_hybrid_environment(
+                participant_force_failure.clone(),
+                offline_loopback,
+                rust_player_action_once,
+            )
+            .is_err());
+        }
+
         for invalid_value in ["playerdata-file", "region", "", "REGION-FILE"] {
             assert!(validate_m3_hybrid_environment(
                 [(
                     "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
+                    invalid_value.to_string(),
+                )],
+                true,
+                true,
+            )
+            .is_err());
+        }
+        for invalid_value in [
+            "participant-file",
+            "participant-directory",
+            "",
+            "PUBLISHED-DIRECTORY",
+        ] {
+            assert!(validate_m3_hybrid_environment(
+                [(
+                    "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE".to_string(),
                     invalid_value.to_string(),
                 )],
                 true,

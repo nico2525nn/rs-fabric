@@ -43,6 +43,44 @@ def successful_fault_log(boundary: str = "file") -> str:
     )
 
 
+def successful_participant_fault_log() -> str:
+    digest = "a" * 64
+    return "\n".join(
+        (
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+            f"world_id={WORLD_ID} epoch=epoch operation_sequence=1 idempotency_key=key generation=1 "
+            "uuid=player dimension=minecraft:overworld "
+            "position=class_2338{x=6, y=76, z=6} expected=minecraft:glass result=minecraft:air "
+            "state_id=0 vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1 chunk_x=0 chunk_z=0 "
+            f"file_force=true directory_force=true digest={digest}",
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=0 chunk_z=0 "
+            "storage_worker_batch_future_completed=true region_file_force=true region_directory_force=true "
+            "region_readback=true region_durability_worker=true final_storage_worker_batch_future_completed=true "
+            "server_thread_wait=false",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED revision=1 cells=1 bytes=164",
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=1 chunk_x=0 chunk_z=0 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true "
+            "candidate_serialized=true candidate_wal_cleared=true canonical_wal_preserved=true "
+            f"participant_file_force_pending=true digest={digest}",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED sequence=7 revision=1 "
+            "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=516 "
+            "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
+            "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant "
+            "boundary=published-directory stage=canonical-directory-after-atomic-replace candidate_published=true",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=participant boundary=directory error=java.io.IOException",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_PUBLISH_FAILED stage=canonical-directory-force "
+            "candidate_published=true canonical_directory_force=false canonical_path_readback_pending=true",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED revision=1 "
+            "tick_fence_held=true receipt_retry_blocked=true restart_reconciliation_required=true",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED revision=1 "
+            "error=java.lang.IllegalStateException message=M3 participant force/readback worker failed "
+            "durable_receipt=false restart_reconciliation_required=true",
+        )
+    )
+
+
 def pending_fields(world_id: str) -> list[str]:
     fields = [
         "RSFCP", "1", world_id, "epoch", "scope", "7", "1", "minecraft:overworld",
@@ -61,6 +99,18 @@ def pending_data(encoded: str) -> dict:
         "world_authority_checkpoint": "",
         "committed_authority_owner": "unknown",
         "pending_authority_owner": "rust",
+    }
+
+
+def published_candidate_data(encoded: str) -> dict:
+    return {
+        "schema": 6,
+        "committed_receipt": encoded,
+        "pending_receipt": "",
+        "rollback_receipt": "",
+        "world_authority_checkpoint": "checkpoint-v1",
+        "committed_authority_owner": "rust",
+        "pending_authority_owner": "unknown",
     }
 
 
@@ -166,6 +216,70 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             SMOKE.verify_faulted_action(
                 successful_fault_log("directory"), WORLD_ID, "region-file"
             )
+
+    def test_participant_published_directory_fault_selects_only_its_narrow_environment_variable(self):
+        self.assertEqual(
+            {SMOKE.PARTICIPANT_FORCE_FAILURE_ENV: "participant-published-directory"},
+            SMOKE.failure_injection_environment("participant-published-directory"),
+        )
+        self.assertEqual(
+            {SMOKE.FORCE_FAILURE_ENV: "region-directory"},
+            SMOKE.failure_injection_environment("region-directory"),
+        )
+        with self.assertRaisesRegex(ValueError, "unsupported"):
+            SMOKE.failure_injection_environment("participant-directory")
+
+    def test_participant_fault_log_requires_published_candidate_then_directory_force_failure(self):
+        action = SMOKE.verify_faulted_action(
+            successful_participant_fault_log(), WORLD_ID, "participant-published-directory"
+        )
+        self.assertEqual("published-committed-candidate", action["participantState"])
+        self.assertEqual(7, action["participantSequence"])
+        self.assertFalse(action["durableReceiptAccepted"])
+        self.assertFalse(action["packetGateReleased"])
+
+    def test_participant_fault_log_rejects_candidate_not_published_or_gate_release(self):
+        log = successful_participant_fault_log().replace("candidate_published=true", "candidate_published=false", 1)
+        with self.assertRaisesRegex(ValueError, "exact injected fault"):
+            SMOKE.verify_faulted_action(log, WORLD_ID, "participant-published-directory")
+        log = successful_participant_fault_log() + (
+            "\nRS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick=1"
+        )
+        with self.assertRaisesRegex(ValueError, "durable success marker"):
+            SMOKE.verify_faulted_action(log, WORLD_ID, "participant-published-directory")
+
+    def test_published_participant_candidate_must_match_exact_action_and_checkpoint(self):
+        fields = pending_fields(WORLD_ID)
+        fields[5] = "7"
+        fields[-1] = hashlib.sha256("|".join(fields[:-1]).encode("ascii")).hexdigest()
+        action = {
+            "position": list(POSITION),
+            "revision": 1,
+            "participantSequence": 7,
+            "intentDigest": fields[-1],
+        }
+        data = published_candidate_data("|".join(fields))
+        self.assertEqual(
+            fields, SMOKE.verify_published_candidate_participant(data, WORLD_ID, action)
+        )
+        data["world_authority_checkpoint"] = ""
+        with self.assertRaisesRegex(ValueError, "exact committed Rust action"):
+            SMOKE.verify_published_candidate_participant(data, WORLD_ID, action)
+
+    def test_already_published_candidate_restart_rejects_replay_or_pending_wal_recovery(self):
+        action = {"revision": 1, "intentDigest": "a" * 64, "participantSequence": 7}
+        committed = ["RSFCP", "1", WORLD_ID, "epoch", "scope", "7", "1"] + [""] * 9
+        committed[15] = action["intentDigest"]
+        self.assertEqual(
+            "accepted-already-published-candidate",
+            SMOKE.verify_published_candidate_restart("", WORLD_ID, action, committed)["outcome"],
+        )
+        for marker in (
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED replay=true",
+            "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted",
+        ):
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "replayed|pending WAL"):
+                SMOKE.verify_published_candidate_restart(marker, WORLD_ID, action, committed)
 
     def test_fault_log_rejects_released_packet_gate(self):
         log = successful_fault_log() + "\nRS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick=7"
