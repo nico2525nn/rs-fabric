@@ -26,7 +26,24 @@
     "implementationHead": "cd3ea90f4b53d62e0006c054e806965117391c16",
     "implementationTree": "189b7290ea312ab9f6671230e634229a9d3073e7",
     "mergeCommit": null,
-    "independentExactHeadReview": "pending"
+    "independentExactHeadReview": "pending",
+    "priorReview": {
+      "head": "e54eca7ca19d418eda23e6b276f8a213580e1611",
+      "tree": "99828c1f623e948717e36048888f924719fab0bc",
+      "scoreOutOf10": 8,
+      "actionableFindings": 2,
+      "findings": [
+        {
+          "priority": "P2",
+          "summary": "PR body incorrectly said first missing transform evidence selects Java fallback in the combined profile; combined time/action gate fails closed without a tick, while time-only profile can latch Java fallback."
+        },
+        {
+          "priority": "P3",
+          "summary": "Consumed client-1.json and client-2.json reports were not indexed by SHA-256."
+        }
+      ],
+      "resolution": "Clarified combined-profile fail-closed behavior in the PR description and authority/verification ledgers; added both client report hashes to retained evidence. Product code unchanged."
+    }
   },
   "source": {
     "baseRevision": "4978757a1d7f672651900edbfd855c3e9ea54d83",
@@ -197,6 +214,14 @@
       {
         "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/verification/python-focused.log",
         "sha256": "65378dcad145da2497120819bebfc3c46534dce9714ce064b3d809a56654aca2"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-1.json",
+        "sha256": "3ad5d96335f53bad02f53f172a22a6c32ff9b505af3357a525948482b46661bd"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-persistent-rust-action/evidence/m3-persistent-rust-action-e385f75598134a01b114531349eb437c/client-2.json",
+        "sha256": "6f130cf24df21cf2839e5e18af4a080a8118779407a07abac33d6292639f6a0e"
       }
     ],
     "displayUsed": false,
@@ -209,5 +234,25 @@
     "decision": "After preparation stalled twice, switched to a new small standalone smoke script instead of extending the existing smoke.",
     "cacheCorrection": "The shared world-writable cache could not create a launch snapshot; the final run used a private cache under /home/nico/.cache.",
     "testCorrections": "Focused runner tests exposed timeout, immutable snapshot cleanup, packet budget, compression, and fixed-spawn assumptions; these were corrected before the successful source-bound server run."
+  },
+  "cleanup": {
+    "taskCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/target/m3-persistent-rust-action",
+      "sizeBytes": 5523471546,
+      "removed": true
+    },
+    "taskTmp": {
+      "path": "/home/nico/dev/rs-fabric-cache/tmp/m3-persistent-rust-action",
+      "removed": true
+    },
+    "obsoleteWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-time-merge-record",
+      "revision": "4978757a1d7f672651900edbfd855c3e9ea54d83",
+      "cleanBeforeRemoval": true,
+      "remoteBranchPresent": false,
+      "removed": true
+    },
+    "internalDiskFreeBeforeBytes": 97710505984,
+    "internalDiskFreeAfterBytes": 102005473280
   }
 }
