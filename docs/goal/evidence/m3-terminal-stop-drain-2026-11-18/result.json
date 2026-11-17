@@ -103,7 +103,25 @@
       "score": "withheld pending correction and re-review",
       "tree": "5ca959de67a7b8e2cc4f4ff1aed93a083d9e3d8f"
     },
-    "re_review": "pending revised exact head; PR remains Draft and unmerged"
+    "re_review": "pending final exact head including corrected PR body and documentation ledger; PR remains Draft and unmerged",
+    "second_independent_review": {
+      "finding": {
+        "priority": "P3",
+        "resolution": "Updated PR #421 body via the GitHub API to 10/10 and accurately describe the identity-validation change; updated this manifest and verification ledger. Final exact-head review is pending the docs-only commit.",
+        "summary": "The GitHub PR body still said 9/9 and described the last change as parser-only, despite the 10-test identity-validation correction."
+      },
+      "head": "7018ed9732bd4a0e92b614674bfeec7dc2fc3962",
+      "score": "withheld pending final exact-head review",
+      "tree": "83c374d692b6d34dcaedae9279d79135ce55376b",
+      "verification": {
+        "archive_log_hashes": "match",
+        "hosted_checks": "none",
+        "plan_hashes": "match",
+        "pr_state": "open_draft",
+        "python_tests": "10/10",
+        "retained_runtime_log_validation": "passed"
+      }
+    }
   },
   "runtime": {
     "artifact_sha256": {
@@ -128,7 +146,7 @@
     "base_commit": "fa8d7e40f64b7c9a1f0347c2bf45125449f04bf2",
     "log_validator_commit": "e8de21a36bd2257f3654b2f93acd1bc828a2970f",
     "log_validator_tree": "4f5ce9cbdffdd85497f94d5a2f22d6515bbe9360",
-    "note": "The live run executed Rust and runner code at c757e980. e8de21a3 changes only Python logger-wrapper parsing/tests; that validator was run offline against these retained logs. Rust product files did not change after the live run.",
+    "note": "The live run used Rust/runner source c757e980. The logger-wrapper parser fix e8de21a3 was run offline against the retained logs. After strict review, current validator source blob 52c0ba12c59bdb909cb4aaae654a37eda49961a1 added START/STOP full-identity matching; the same retained logs pass that strengthened validator and its negative cases pass the focused suite. No Rust source changed and no Minecraft server was rerun.",
     "post_review_test_git_blob_sha1": "ab97493e3e32ac71f0221b1fb267c8b4f03a6b67",
     "post_review_validator_git_blob_sha1": "52c0ba12c59bdb909cb4aaae654a37eda49961a1",
     "runtime_source_commit": "c757e98073d1f3f4ae18096c7a9a1fa586d0d68b",
