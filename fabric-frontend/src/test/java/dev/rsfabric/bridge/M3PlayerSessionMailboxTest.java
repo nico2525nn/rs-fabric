@@ -602,6 +602,40 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void terminalServerStopRetiresGateOwnerButKeepsWorldGateClosedForOtherSessions() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        byte[] ownerFrame = {2, 1, 1};
+        byte[] siblingFrame = {2, 1, 2};
+
+        assertTrue(mailbox.open(12, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(13, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(12, 43));
+        assertTrue(mailbox.offerOutbound(12, ownerFrame));
+        assertTrue(mailbox.offerOutbound(13, siblingFrame));
+        assertTrue(mailbox.requestClose(12));
+        assertFalse(mailbox.finishClose(12, 0), "normal close must wait for the exact world receipt");
+
+        assertTrue(mailbox.finishCloseAfterServerStop(12, 0));
+        assertArrayEquals(new long[] {13}, mailbox.activeGenerations());
+        assertNull(mailbox.pollOutbound(13), "terminal cleanup must not release sibling world output");
+        mailbox.fail(12, "late playerdata worker failure");
+        assertNull(mailbox.failure(13), "a late failure for a retired generation cannot fail its sibling");
+        assertFalse(mailbox.releaseDurableOutboundGate(12, 44), "a late mismatched completion cannot reopen the gate");
+        assertNull(mailbox.pollOutbound(13));
+        assertEquals(0, mailbox.closedPlayerCount(12));
+        assertFalse(mailbox.finishCloseAfterServerStop(12, 0), "a duplicate late stop cannot retire another generation");
+        assertArrayEquals(new long[] {13}, mailbox.activeGenerations(), "retiring one generation cannot close its sibling");
+
+        assertTrue(mailbox.open(14, "323e4567-e89b-12d3-a456-426614174000", "Player_3", "[]", "127.0.0.1"));
+        assertArrayEquals(new long[] {13, 14}, mailbox.activeGenerations());
+        assertTrue(mailbox.releaseDurableOutboundGate(12, 43), "only the exact late world receipt may release the gate");
+        assertArrayEquals(siblingFrame, mailbox.pollOutbound(13));
+        assertNull(mailbox.pollOutbound(12), "the retired owner must not be reopened by its late receipt");
+        assertArrayEquals(new long[] {13, 14}, mailbox.activeGenerations());
+    }
+
+    @Test
     void durableOutboundGateSequenceAndReceiptAreWorldScopedAcrossSessions() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         byte[] frame = {2, 0, 1};

@@ -508,6 +508,22 @@ final class M3PlayerSessionMailbox {
         if (pendingDurableOutboundGeneration == generation && pendingDurableOutboundSequence != 0) {
             return false;
         }
+        return retire(generation, session, playerCount);
+    }
+
+    /**
+     * Retires a Java session after the server has stopped, without releasing a pending world receipt gate.
+     * A late exact receipt may still release healthy sessions; a failed or missing receipt keeps them gated.
+     */
+    synchronized boolean finishCloseAfterServerStop(long generation, int playerCount) {
+        Session session = active.get(generation);
+        if (session == null) {
+            return closed.containsKey(generation);
+        }
+        return retire(generation, session, playerCount);
+    }
+
+    private boolean retire(long generation, Session session, int playerCount) {
         active.remove(generation);
         clearQueues(session);
         if (consumedActionAbort != null && consumedActionAbort.generation == generation) {

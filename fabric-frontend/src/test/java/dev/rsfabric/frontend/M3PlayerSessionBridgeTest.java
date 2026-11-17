@@ -1,15 +1,66 @@
 package dev.rsfabric.frontend;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.rsfabric.bridge.Phase4NativeEventBridge;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionBridgeTest {
+    @Test
+    void terminalSessionCloseRetiresOnlyItsGenerationAndPreservesWorldGate() throws Exception {
+        String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
+        System.setProperty("rsfabric.m3.tickGate", "true");
+        long ownerGeneration = System.currentTimeMillis() * 1_000;
+        long siblingGeneration = ownerGeneration + 1;
+        long tickSequence = ownerGeneration;
+        String ownerUuid = UUID.randomUUID().toString();
+        String siblingUuid = UUID.randomUUID().toString();
+        byte[] siblingFrame = {2, 1, 2};
+        CompletableFuture<Void> pendingDurability = new CompletableFuture<>();
+        pendingDurability.whenComplete((ignored, failure) -> {
+            if (failure != null) {
+                Phase4NativeEventBridge.failM3PlayerSession(ownerGeneration, failure.getMessage());
+            }
+        });
+        try {
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(
+                    ownerGeneration, ownerUuid, "Owner", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(
+                    siblingGeneration, siblingUuid, "Sibling", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.beginM3PlayerActionDurabilityGate(ownerGeneration, tickSequence));
+            assertTrue(Phase4NativeEventBridge.publishM3PlayerPacket(siblingGeneration, siblingFrame));
+            assertTrue(Phase4NativeEventBridge.closeM3PlayerSession(ownerGeneration));
+
+            assertFalse(M3PlayerSessionBridge.finishSessionGeneration(ownerGeneration, 0, false));
+            assertTrue(M3PlayerSessionBridge.finishSessionGeneration(ownerGeneration, 0, true));
+            assertEquals(0, Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(ownerGeneration));
+            pendingDurability.completeExceptionally(new IllegalStateException("late playerdata worker failure"));
+            assertNull(Phase4NativeEventBridge.m3PlayerSessionFailure(siblingGeneration));
+            assertFalse(Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(
+                    ownerGeneration, tickSequence + 1));
+            assertNull(Phase4NativeEventBridge.pollM3PlayerPacket(siblingGeneration));
+
+            assertTrue(Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(ownerGeneration, tickSequence));
+            assertArrayEquals(siblingFrame, Phase4NativeEventBridge.pollM3PlayerPacket(siblingGeneration));
+            assertTrue(M3PlayerSessionBridge.finishSessionGeneration(siblingGeneration, 0, true));
+            assertEquals(0, Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(siblingGeneration));
+        } finally {
+            if (priorTickGate == null) {
+                System.clearProperty("rsfabric.m3.tickGate");
+            } else {
+                System.setProperty("rsfabric.m3.tickGate", priorTickGate);
+            }
+        }
+    }
+
     @Test
     void worldCommitDispatchDistinguishesNoReservationFromFailure() {
         assertEquals(0, M3PlayerSessionBridge.requireM3PlayerActionWorldCommitRevision(0L));
