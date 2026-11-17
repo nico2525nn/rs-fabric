@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import uuid
@@ -18,6 +20,8 @@ import xml.etree.ElementTree as ET
 REPOSITORY = Path(__file__).resolve().parents[1]
 TEST_CLASS = "dev.rsfabric.frontend.M3PlayerSessionBridgeTest"
 CARGO_TEST = "terminal_java_bridge_close_keeps_world_gate_then_rust_stop_drain_retires_sessions"
+EXPECTED_JAVA_TESTS = 9
+EXPECTED_BRIDGE_JAR_SHA256 = "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e"
 
 
 def sha256(path: Path) -> str:
@@ -48,8 +52,9 @@ def run_logged(command: list[str], cwd: Path, environment: dict[str, str], log: 
 def run(args: argparse.Namespace) -> dict[str, object]:
     cache_root = args.cache_root.expanduser().resolve()
     cache_root.mkdir(parents=True, exist_ok=True)
-    temporary_directory = cache_root / "tmp"
-    temporary_directory.mkdir(parents=True, exist_ok=True)
+    run_id = uuid.uuid4().hex[:16]
+    run_directory = cache_root / "runs" / run_id
+    temporary_directory = run_directory / "tmp"
     verification_directory = cache_root / "verification" / "m3-terminal-stop-drain-jni"
     verification_directory.mkdir(parents=True, exist_ok=True)
     evidence_directory = cache_root / "evidence"
@@ -59,7 +64,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     java17 = args.jdk17_home.resolve(strict=True)
     if not (gradle_jdk / "bin/java").is_file() or not (java17 / "bin/java").is_file():
         raise ValueError("Gradle JDK and Java 17 homes must contain bin/java")
-    runtime_target = cache_root / "cargo-target"
+    runtime_target = run_directory / "cargo-target"
 
     environment = dict(os.environ)
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PULSE_SERVER", "PIPEWIRE_REMOTE"):
@@ -68,12 +73,74 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     environment["CARGO_TARGET_DIR"] = str(runtime_target)
     environment["RS_FABRIC_JDK17_HOME"] = str(java17)
-    run_id = uuid.uuid4().hex[:16]
     gradle_log = verification_directory / f"{run_id}-gradle.log"
     rust_format_log = verification_directory / f"{run_id}-cargo-fmt.log"
     rust_test_log = verification_directory / f"{run_id}-cargo-test.log"
+    cleanup_log = verification_directory / f"{run_id}-cleanup.log"
     bridge_jar = REPOSITORY / "fabric-frontend/build/libs/rs-fabric-bridge.jar"
+    test_xml = REPOSITORY / "fabric-frontend/build/test-results/test/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml"
+    retained_test_xml = evidence_directory / f"{run_id}-TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml"
 
+    initial_status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=REPOSITORY,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    if initial_status.strip():
+        raise RuntimeError("source-bound JNI verification requires a clean Git worktree")
+
+    cleanup_done = False
+
+    def cleanup_outputs() -> dict[str, bool]:
+        nonlocal cleanup_done
+        if cleanup_done:
+            return {
+                "cargoTargetRemoved": True,
+                "gradleBuildRemoved": True,
+                "gradleProjectCacheRemoved": True,
+                "taskRunRemoved": True,
+            }
+        cleanup_log.parent.mkdir(parents=True, exist_ok=True)
+        with cleanup_log.open("wb") as output:
+            if runtime_target.exists():
+                result = subprocess.run(
+                    ["cargo", "clean", "--target-dir", str(runtime_target)],
+                    cwd=REPOSITORY,
+                    env=environment,
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    timeout=120,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(f"cargo clean failed with exit {result.returncode}: {cleanup_log}")
+            if test_xml.is_file() and not retained_test_xml.exists():
+                shutil.copyfile(test_xml, retained_test_xml)
+            for generated in (REPOSITORY / "fabric-frontend/build", REPOSITORY / "fabric-frontend/.gradle"):
+                if generated.is_dir():
+                    shutil.rmtree(generated)
+            if run_directory.exists():
+                shutil.rmtree(run_directory)
+        cleanup_done = True
+        return {
+            "cargoTargetRemoved": not runtime_target.exists(),
+            "gradleBuildRemoved": not (REPOSITORY / "fabric-frontend/build").exists(),
+            "gradleProjectCacheRemoved": not (REPOSITORY / "fabric-frontend/.gradle").exists(),
+            "taskRunRemoved": not run_directory.exists(),
+        }
+
+    def cleanup_on_exit() -> None:
+        try:
+            cleanup_outputs()
+        except Exception as error:
+            print(f"M3_TERMINAL_STOP_DRAIN_CLEANUP_FAILED {type(error).__name__}: {error}", file=sys.stderr)
+
+    atexit.register(cleanup_on_exit)
+
+    temporary_directory.mkdir(parents=True, exist_ok=True)
     run_logged(
         [
             "./gradlew",
@@ -91,8 +158,19 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     )
     if not bridge_jar.is_file():
         raise RuntimeError(f"Gradle did not produce the production bridge jar: {bridge_jar}")
-    test_xml = REPOSITORY / "fabric-frontend/build/test-results/test/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml"
+    bridge_jar_sha256 = sha256(bridge_jar)
+    if bridge_jar_sha256 != EXPECTED_BRIDGE_JAR_SHA256:
+        raise RuntimeError(
+            f"production bridge jar hash changed: expected {EXPECTED_BRIDGE_JAR_SHA256}, found {bridge_jar_sha256}"
+        )
+    if not test_xml.is_file():
+        raise RuntimeError(f"Gradle did not produce the focused Java test XML: {test_xml}")
     test_summary = ET.parse(test_xml).getroot()
+    java_tests = int(test_summary.attrib.get("tests", "0"))
+    if java_tests != EXPECTED_JAVA_TESTS:
+        raise RuntimeError(
+            f"focused Java test XML has {java_tests} tests; expected exactly {EXPECTED_JAVA_TESTS}: {test_xml}"
+        )
     if any(int(test_summary.attrib.get(key, "0")) != 0 for key in ("failures", "errors", "skipped")):
         raise RuntimeError(f"focused Java test XML contains a failure: {test_xml}")
 
@@ -127,50 +205,53 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     required_markers = (
         "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE retired_sessions=2 completed_sessions=2",
         "RS_FABRIC_M3_TERMINAL_STOP_DRAIN_JNI_TEST_PASS owner_generation=1 sibling_generation=2",
+        "RS_FABRIC_M3_TERMINAL_STOP_DRAIN_RUST_CLIENTS_DISCONNECTED clients=2 disconnect_packets=2",
     )
     for marker in required_markers:
         if marker not in rust_text:
             raise RuntimeError(f"Rust/JNI test log lacks required stop-drain marker: {marker}")
 
-    revision = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=REPOSITORY,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    tree = subprocess.run(
-        ["git", "rev-parse", "HEAD^{tree}"],
-        cwd=REPOSITORY,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    status = subprocess.run(
+    source_status = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=REPOSITORY,
         check=True,
         capture_output=True,
         text=True,
     ).stdout
+    if source_status.strip():
+        raise RuntimeError("source-bound JNI verification ended with a dirty Git worktree")
+    revision = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPOSITORY, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    tree = subprocess.run(
+        ["git", "rev-parse", "HEAD^{tree}"], cwd=REPOSITORY, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    shutil.copyfile(test_xml, retained_test_xml)
+    cleanup_result = cleanup_outputs()
+    if not all(cleanup_result.values()):
+        raise RuntimeError(f"verification outputs were not fully removed: {cleanup_result}")
+    atexit.unregister(cleanup_on_exit)
     report = {
         "schemaVersion": 1,
         "result": "passed",
         "capturedAtUtc": datetime.now(timezone.utc).isoformat(),
         "sourceCommit": revision,
         "sourceTree": tree,
-        "workingTreeClean": not status.strip(),
+        "workingTreeClean": True,
         "javaTestClass": TEST_CLASS,
-        "javaTests": int(test_summary.attrib["tests"]),
+        "javaTests": java_tests,
         "javaFailures": int(test_summary.attrib["failures"]),
-        "productionBridgeJarSha256": sha256(bridge_jar),
+        "productionBridgeJarSha256": bridge_jar_sha256,
         "rustTest": CARGO_TEST,
         "rustStopDrain": "retired_sessions=2 completed_sessions=2 active_sessions=0",
+        "rustClients": "2 present Client components removed; 2 DisconnectS2c packets reached mock transports",
         "worldReceiptGate": "mismatched receipt rejected; exact receipt accepted after drain",
         "gradleLog": {"path": str(gradle_log), "sha256": sha256(gradle_log)},
-        "javaTestXml": {"path": str(test_xml), "sha256": sha256(test_xml)},
+        "javaTestXml": {"path": str(retained_test_xml), "sha256": sha256(retained_test_xml)},
         "rustFormatLog": {"path": str(rust_format_log), "sha256": sha256(rust_format_log)},
         "rustTestLog": {"path": str(rust_test_log), "sha256": sha256(rust_test_log)},
+        "cleanup": cleanup_result,
+        "cleanupLog": {"path": str(cleanup_log), "sha256": sha256(cleanup_log)},
         "hostedActionsDispatched": False,
         "minecraftServerLaunched": False,
         "guiOrAudioLaunched": False,

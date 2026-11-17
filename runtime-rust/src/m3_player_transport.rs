@@ -4033,10 +4033,10 @@ mod tests {
         }
     }
 
-    fn opened_java_session(generation: u64) -> ActiveSession {
+    fn opened_java_session(generation: u64, client_entity: Entity) -> ActiveSession {
         ActiveSession {
             generation,
-            client_entity: Entity::PLACEHOLDER,
+            client_entity,
             profile: AuthenticatedProfile {
                 uuid: Uuid::from_u128(generation as u128),
                 username: format!("Player{generation}"),
@@ -4128,18 +4128,37 @@ mod tests {
             .test_release_m3_player_action_durability_gate(owner_generation, world_sequence + 1)
             .unwrap());
 
-        let mut transport = M3PlayerTransportState::new(None, 2, false, None, false, false);
-        transport
-            .active
-            .insert(owner_generation, opened_java_session(owner_generation));
-        transport
-            .active
-            .insert(sibling_generation, opened_java_session(sibling_generation));
         let mut app = App::new();
+        let (owner_client_bundle, mut owner_client) =
+            valence::testing::create_mock_client("M3StopDrainOwner");
+        let owner_client_entity = app.world_mut().spawn(owner_client_bundle).id();
+        let (sibling_client_bundle, mut sibling_client) =
+            valence::testing::create_mock_client("M3StopDrainSibling");
+        let sibling_client_entity = app.world_mut().spawn(sibling_client_bundle).id();
+        let mut transport = M3PlayerTransportState::new(None, 2, false, None, false, false);
+        transport.active.insert(
+            owner_generation,
+            opened_java_session(owner_generation, owner_client_entity),
+        );
+        transport.active.insert(
+            sibling_generation,
+            opened_java_session(sibling_generation, sibling_client_entity),
+        );
         app.insert_resource(transport);
 
         close_persistent_sessions_after_java_stop(&mut app, &runtime).unwrap();
 
+        assert!(app.world().get::<Client>(owner_client_entity).is_none());
+        assert!(app.world().get::<Client>(sibling_client_entity).is_none());
+        let owner_disconnect = owner_client.collect_received();
+        let sibling_disconnect = sibling_client.collect_received();
+        owner_disconnect.assert_count::<valence::protocol::packets::play::DisconnectS2c>(1);
+        sibling_disconnect.assert_count::<valence::protocol::packets::play::DisconnectS2c>(1);
+        assert_eq!(owner_disconnect.0.len(), 1);
+        assert_eq!(sibling_disconnect.0.len(), 1);
+        println!(
+            "RS_FABRIC_M3_TERMINAL_STOP_DRAIN_RUST_CLIENTS_DISCONNECTED clients=2 disconnect_packets=2"
+        );
         let state = app.world().resource::<M3PlayerTransportState>();
         assert!(
             state.active.is_empty(),

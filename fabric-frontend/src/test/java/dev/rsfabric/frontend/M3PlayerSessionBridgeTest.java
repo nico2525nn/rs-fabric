@@ -15,6 +15,76 @@ import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionBridgeTest {
     @Test
+    void serverStoppedRetiresEveryGenerationAndKeepsPendingWorldReceiptGate() throws Exception {
+        String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
+        String priorDimensionSequence = System.getProperty("rsfabric.m3.testDimensionTravelSequence");
+        java.lang.reflect.Field pendingReceiptServer =
+                M3PlayerSessionBridge.class.getDeclaredField("actionReceiptPendingServer");
+        pendingReceiptServer.setAccessible(true);
+        Object priorPendingReceiptServer = pendingReceiptServer.get(null);
+        System.setProperty("rsfabric.m3.tickGate", "true");
+        System.clearProperty("rsfabric.m3.testDimensionTravelSequence");
+        long ownerGeneration = System.currentTimeMillis() * 1_000;
+        long siblingGeneration = ownerGeneration + 1;
+        long tickSequence = ownerGeneration;
+        byte[] siblingFrame = {2, 1, 2};
+        try {
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(
+                    ownerGeneration, UUID.randomUUID().toString(), "Owner", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(
+                    siblingGeneration, UUID.randomUUID().toString(), "Sibling", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.beginM3PlayerActionDurabilityGate(ownerGeneration, tickSequence));
+            assertTrue(Phase4NativeEventBridge.publishM3PlayerPacket(siblingGeneration, siblingFrame));
+            assertTrue(Phase4NativeEventBridge.closeM3PlayerSession(ownerGeneration));
+            assertFalse(Phase4NativeEventBridge.finishM3PlayerSessionClose(ownerGeneration, 0));
+            assertNull(Phase4NativeEventBridge.pollM3PlayerPacket(siblingGeneration));
+
+            // The synthetic callback has no server object. Give the unrelated pending-receipt guard
+            // a distinct, unused server identity so the real SERVER_STOPPED method reaches cleanup.
+            pendingReceiptServer.set(null, allocateServerSentinel());
+            try {
+                M3PlayerSessionBridge.serverStopped(null);
+            } finally {
+                pendingReceiptServer.set(null, priorPendingReceiptServer);
+            }
+
+            assertArrayEquals(new long[0], Phase4NativeEventBridge.m3PlayerSessionGenerations());
+            assertEquals(-1, Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(ownerGeneration));
+            assertEquals(-1, Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(siblingGeneration));
+            assertFalse(Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(
+                    ownerGeneration, tickSequence + 1));
+            assertTrue(Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(
+                    ownerGeneration, tickSequence));
+        } finally {
+            pendingReceiptServer.set(null, priorPendingReceiptServer);
+            for (long generation : Phase4NativeEventBridge.m3PlayerSessionGenerations()) {
+                Phase4NativeEventBridge.finishM3PlayerSessionCloseAfterServerStop(generation, 0);
+            }
+            Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(ownerGeneration, tickSequence);
+            if (priorTickGate == null) {
+                System.clearProperty("rsfabric.m3.tickGate");
+            } else {
+                System.setProperty("rsfabric.m3.tickGate", priorTickGate);
+            }
+            if (priorDimensionSequence == null) {
+                System.clearProperty("rsfabric.m3.testDimensionTravelSequence");
+            } else {
+                System.setProperty("rsfabric.m3.testDimensionTravelSequence", priorDimensionSequence);
+            }
+        }
+    }
+
+    private static Object allocateServerSentinel() throws Exception {
+        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        java.lang.reflect.Field singleton = unsafeClass.getDeclaredField("theUnsafe");
+        singleton.setAccessible(true);
+        Object unsafe = singleton.get(null);
+        return unsafeClass
+                .getMethod("allocateInstance", Class.class)
+                .invoke(unsafe, net.minecraft.server.dedicated.MinecraftDedicatedServer.class);
+    }
+
+    @Test
     void terminalSessionCloseRetiresOnlyItsGenerationAndPreservesWorldGate() throws Exception {
         String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
         System.setProperty("rsfabric.m3.tickGate", "true");
