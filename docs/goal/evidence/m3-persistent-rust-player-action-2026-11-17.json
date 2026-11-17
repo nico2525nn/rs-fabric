@@ -21,12 +21,19 @@
     "number": 407,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/407",
     "visibility": "private",
-    "stateAtRecording": "open_draft",
+    "stateAtRecording": "merged",
     "headBranch": "goal/m3-persistent-rust-action",
     "implementationHead": "cd3ea90f4b53d62e0006c054e806965117391c16",
     "implementationTree": "189b7290ea312ab9f6671230e634229a9d3073e7",
-    "mergeCommit": null,
-    "independentExactHeadReview": "pending",
+    "mergeCommit": "4d13d3364b79f84ec4096fe41ef8f9f8d7601e7b",
+    "independentExactHeadReview": {
+      "head": "28c97932fa608acf9e27522c3f713d22ee0a683b",
+      "tree": "30ff2cfe0dec76ba89cafda7ff3cd7ebc7cbebfd",
+      "base": "4978757a1d7f672651900edbfd855c3e9ea54d83",
+      "scoreOutOf10": 10,
+      "actionableFindings": 0,
+      "recommendation": "mergeable"
+    },
     "priorReview": {
       "head": "e54eca7ca19d418eda23e6b276f8a213580e1611",
       "tree": "99828c1f623e948717e36048888f924719fab0bc",
@@ -65,7 +72,11 @@
         "summary": "Manifest localPath referred to raw local report while sha256 referred to normalized report."
       },
       "resolution": "Split normalizedLocalPath/normalizedSha256 from originalRawLocalPath/originalRawReportSha256."
-    }
+    },
+    "finalHead": "28c97932fa608acf9e27522c3f713d22ee0a683b",
+    "finalTree": "30ff2cfe0dec76ba89cafda7ff3cd7ebc7cbebfd",
+    "mergeTree": "30ff2cfe0dec76ba89cafda7ff3cd7ebc7cbebfd",
+    "mergedAtUtc": "2026-11-17T05:58:44Z"
   },
   "source": {
     "baseRevision": "4978757a1d7f672651900edbfd855c3e9ea54d83",
@@ -297,6 +308,22 @@
       "before": "91G",
       "after": "95G",
       "note": "rounded display from df -h; not exact byte counts"
+    },
+    "featureWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-persistent-rust-action",
+      "localBranch": "goal/m3-persistent-rust-action",
+      "remoteBranch": "goal/m3-persistent-rust-action",
+      "removedAfterMerge": true,
+      "localBranchRemoved": true,
+      "remoteBranchRemoved": true
     }
+  },
+  "postMerge": {
+    "mainRevision": "4d13d3364b79f84ec4096fe41ef8f9f8d7601e7b",
+    "mergeTree": "30ff2cfe0dec76ba89cafda7ff3cd7ebc7cbebfd",
+    "matchesFinalReviewedTree": true,
+    "actionsRuns": 0,
+    "freshPostMergeBuildOrServerRun": false,
+    "reason": "The squash merge tree is identical to the independently reviewed tree; local build/test/runtime evidence is bound to the same product source and no code changed at merge."
   }
 }
