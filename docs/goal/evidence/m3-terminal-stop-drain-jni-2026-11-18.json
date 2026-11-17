@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "result": "passed",
+  "capturedAtUtc": "2026-11-17T17:14:46.075350+00:00",
+  "sourceCommit": "398a6ed0a4a6de61c71cb18ef338f7e4ed0275d0",
+  "sourceTree": "0937c07fb85851c07e7d85a09da407788aa1f28b",
+  "workingTreeClean": true,
+  "javaTestClass": "dev.rsfabric.frontend.M3PlayerSessionBridgeTest",
+  "javaTests": 8,
+  "javaFailures": 0,
+  "productionBridgeJarSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+  "rustTest": "terminal_java_bridge_close_keeps_world_gate_then_rust_stop_drain_retires_sessions",
+  "rustStopDrain": "retired_sessions=2 completed_sessions=2 active_sessions=0",
+  "worldReceiptGate": "mismatched receipt rejected; exact receipt accepted after drain",
+  "gradleLog": {
+    "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/18e46d0ba59b422f-gradle.log",
+    "sha256": "348ac5b9aef46e2374741f878356bf2bfd5df91a8a3acae3822906dab4f9690a"
+  },
+  "javaTestXml": {
+    "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/18e46d0ba59b422f-TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+    "sha256": "77d769deee6c5916efaf1b3ea0fc9d2caee9b3ddeba972d0d6de26e5a728d4d2"
+  },
+  "rustFormatLog": {
+    "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/18e46d0ba59b422f-cargo-fmt.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "rustTestLog": {
+    "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/18e46d0ba59b422f-cargo-test.log",
+    "sha256": "48423bb12a2a51a736805a35303327ce76abe43803ad1672499efdb4a36dadb6"
+  },
+  "hostedActionsDispatched": false,
+  "minecraftServerLaunched": false,
+  "guiOrAudioLaunched": false,
+  "pullRequest": {
+    "number": 419,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/419",
+    "state": "open",
+    "draft": true,
+    "baseCommit": "bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8",
+    "headCommit": "398a6ed0a4a6de61c71cb18ef338f7e4ed0275d0",
+    "headTree": "0937c07fb85851c07e7d85a09da407788aa1f28b",
+    "hostedActions": "none",
+    "mergeAllowed": false,
+    "review": "independent exact-head strict review pending"
+  },
+  "coveredFinding": {
+    "priority": "P2",
+    "description": "Unresolved world receipt gate through Java terminal mailbox close and Rust persistent stop-drain retirement.",
+    "result": "covered by this production-bridge JNI test: Rust active sessions reached zero; two generations were completed; wrong receipt rejected; exact receipt alone released retained world gate."
+  },
+  "limits": {
+    "minecraftServerLaunched": false,
+    "realServerEndGoldAcceptance": "separately passed on product-source commit 05c2ea0e24ba30d4338c7dabce51cb10b15335c8 and remains valid because this follow-up changes only cfg(test) Rust integration code and does not change frontend or bridge artifacts",
+    "m3Exit": "not claimed",
+    "m0ToM12Goal": "remains active"
+  }
+}
