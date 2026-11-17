@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import tempfile
+import uuid
 import unittest
 
 
@@ -42,6 +43,25 @@ class TerminalStopDrainLiveSmokeTests(unittest.TestCase):
         self.assertIn("--m3-break-release-file", command)
         self.assertNotIn("flatpak", command)
         self.assertNotIn("Prism", " ".join(command))
+        long_timeout_command = smoke.build_client_command(
+            25565,
+            "M3Stop1234567",
+            600,
+            Path("/evidence/ready"),
+            Path("/evidence/release"),
+            Path("/evidence/client.json"),
+        )
+        self.assertEqual("120.0", long_timeout_command[long_timeout_command.index("--timeout") + 1])
+
+    def test_private_launch_cache_cleanup_handles_immutable_snapshot_directories(self):
+        cache_home = Path.home() / ".cache" / f"rs-fabric-m3-terminal-stop-drain-{uuid.uuid4().hex}"
+        snapshot = cache_home / "xdg-cache" / "rs-fabric-launch-snapshots" / "snapshot"
+        snapshot.mkdir(parents=True, mode=0o700)
+        (snapshot / "artifact.jar").write_bytes(b"evidence")
+        snapshot.chmod(0o500)
+        cache_home.chmod(0o500)
+        smoke.cleanup_launch_cache(cache_home)
+        self.assertFalse(cache_home.exists())
 
     def test_fixture_uses_online_mode_required_by_the_loopback_runtime_profile(self):
         with tempfile.TemporaryDirectory(dir=Path.home() / ".cache") as temporary:

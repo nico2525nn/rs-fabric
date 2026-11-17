@@ -128,12 +128,32 @@ def wait_for_file(path: Path, process: subprocess.Popen[bytes], timeout: float) 
 def build_client_command(port: int, username: str, timeout: float, ready: Path, release: Path, report: Path) -> list[str]:
     return [
         sys.executable, str(SCRIPTS / "phase1-smoke.py"),
-        "--host", "127.0.0.1", "--port", str(port), "--timeout", str(timeout),
+        "--host", "127.0.0.1", "--port", str(port), "--timeout", str(min(timeout, 120.0)),
         "--allow-variable-spawn", "--allow-uncompressed", "--fabric-server-budget",
         "--username", username, "--m3-break-block", "auto", "--m3-break-block-state-id", "auto",
         "--m3-break-final-state-id", "0", "--m3-break-ready-file", str(ready),
         "--m3-break-release-file", str(release), "--report", str(report),
     ]
+
+
+def cleanup_launch_cache(cache_home: Path) -> None:
+    expected_parent = Path.home() / ".cache"
+    if (cache_home.parent != expected_parent
+            or not cache_home.name.startswith("rs-fabric-m3-terminal-stop-drain-")
+            or cache_home.is_symlink()):
+        raise ValueError("refusing to clean outside this run's private launch cache")
+    if not cache_home.exists():
+        return
+    for current, directories, _files in os.walk(cache_home, topdown=False, followlinks=False):
+        current_path = Path(current)
+        for name in directories:
+            child = current_path / name
+            if child.is_symlink():
+                child.unlink()
+            else:
+                child.chmod(0o700)
+        current_path.chmod(0o700)
+    shutil.rmtree(cache_home)
 
 
 def configure_online_mode(fixture: Path) -> None:
@@ -187,9 +207,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         configure_online_mode(fixture)
     except BaseException:
         TRAVEL.cleanup_fixture(fixture)
-        for path in (temp, xdg_cache, cache_home):
-            if path.exists() and not path.is_symlink():
-                shutil.rmtree(path)
+        if temp.exists() and not temp.is_symlink():
+            shutil.rmtree(temp)
+        cleanup_launch_cache(cache_home)
         raise
 
     runtime_log, client_log = run_directory / "runtime.log", run_directory / "client.log"
@@ -250,11 +270,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             if process is not None:
                 TRAVEL.terminate_runtime(process)
         TRAVEL.cleanup_fixture(fixture)
-        for path in (temp, xdg_cache, run_directory / "pycache"):
+        for path in (temp, run_directory / "pycache"):
             if path.exists() and not path.is_symlink():
                 shutil.rmtree(path)
-        if cache_home.is_dir() and not cache_home.is_symlink():
-            shutil.rmtree(cache_home)
+        cleanup_launch_cache(cache_home)
     if result is None:
         raise RuntimeError("terminal stop-drain runner exited without a validated result")
     result["fixtureRemoved"] = not fixture.exists()
