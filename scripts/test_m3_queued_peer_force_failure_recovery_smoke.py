@@ -27,8 +27,8 @@ def valid_runtime_log() -> str:
         (
             f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid=00000000-0000-0000-0000-000000000001 username={OWNER}",
             f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid=00000000-0000-0000-0000-000000000002 username={PEER}",
-            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3",
             "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3",
             "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=start",
             "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
@@ -86,6 +86,20 @@ class QueuedPeerForceFailureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "only dispatched action"):
                 RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
 
+    def test_rejects_peer_queued_after_owner_durability_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = write_peer_report(Path(temporary) / "peer.json")
+            log = valid_runtime_log().replace(
+                "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
+                "",
+            ).replace(
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n"
+                "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
+            )
+            with self.assertRaisesRegex(ValueError, "not deferred before"):
+                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+
     def test_rejects_released_gate_or_peer_stop_packet(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = write_peer_report(Path(temporary) / "peer.json", stop_sent=True)
@@ -107,6 +121,27 @@ class QueuedPeerForceFailureTests(unittest.TestCase):
             report = write_peer_report(Path(temporary) / "peer.json")
             with self.assertRaisesRegex(ValueError, "did not finish the terminal stop-drain"):
                 RUNNER.validate_queued_peer_failure(valid_runtime_log(), 1, OWNER, PEER, report)
+
+    def test_task_cleanup_reopens_snapshot_dirs_and_does_not_follow_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            task = root / "task"
+            task.mkdir()
+            cache = task / "cache"
+            launch_snapshot = cache / "launch-snapshot"
+            launch_snapshot.mkdir(parents=True)
+            (launch_snapshot / "artifact.jar").write_text("owned", encoding="ascii")
+            external = root / "preserve"
+            external.mkdir()
+            (external / "keep.txt").write_text("preserve", encoding="ascii")
+            (cache / "external-link").symlink_to(external, target_is_directory=True)
+            launch_snapshot.chmod(0o500)
+            cache.chmod(0o500)
+
+            RUNNER._remove_private_tree(cache, task)
+
+            self.assertFalse(cache.exists())
+            self.assertEqual((external / "keep.txt").read_text(encoding="ascii"), "preserve")
 
 
 if __name__ == "__main__":

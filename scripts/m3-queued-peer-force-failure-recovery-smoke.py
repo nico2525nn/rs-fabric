@@ -191,6 +191,8 @@ def validate_queued_peer_failure(
     deferred = STOP_DRAIN.one_line(
         log_text, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ", "queued peer START"
     )
+    if log_text.index(deferred) >= log_text.index(gate):
+        raise ValueError("queued peer START was not deferred before the owner STOP armed durability")
     if (
         STOP_DRAIN.field(gate, "generation") != owner_generation
         or STOP_DRAIN.field(deferred, "generation") != peer_generation
@@ -342,6 +344,15 @@ def _remove_private_tree(path: Path, parent: Path) -> None:
         return
     if not path.is_dir():
         raise ValueError(f"task-owned cleanup target is not a directory: {path}")
+    for current, directories, _files in os.walk(path, topdown=False, followlinks=False):
+        current_path = Path(current)
+        current_path.chmod(0o700)
+        for name in directories:
+            child = current_path / name
+            if child.is_symlink():
+                child.unlink()
+            else:
+                child.chmod(0o700)
     shutil.rmtree(path)
 
 
@@ -483,12 +494,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         wait_for_file(owner_ready, owner_process, args.timeout)
         owner_release.write_text("release\n", encoding="ascii")
         wait_for_file(owner_stop_ready, owner_process, args.timeout)
-        TIME.wait_for_log_marker(
-            runtime_log,
-            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ",
-            runtime_process,
-            args.timeout,
-        )
 
         peer_command = _player_command(
             username=peer_username,
