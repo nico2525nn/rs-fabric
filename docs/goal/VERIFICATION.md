@@ -1,3 +1,43 @@
+<a id="m3-persistent-participant-published-directory-recovery-2026-11-17"></a>
+## M3 persistent participant published-directory force failure and exact same-world recovery — review pending — 2026-11-17
+
+### Scope and source
+
+The dedicated branch \`goal/m3-participant-published-directory-recovery\` is based on \`origin/main\` \`c65eb50195a39f4a87e3a7085f4c4ffc8dae8c83\`. Implementation commit \`8391aa2fef4078a4320a12ae76a93ac436d61f64\` / tree \`9df02d1b5885a052f0b9ee65c30f100bb027d7cd\` adds only the participant-published-directory injection admission to the existing offline-loopback, one-action Rust profile, a boundary-specific verifier path, and focused regressions. Commit \`565d13a8bcfc72dd5801d6075708e6499f63c314\` / tree \`f687f928e8227b070b0706bb14e62c01bfbff34f\` adds a preflight for the full evidence-directory ancestor chain after the first start exposed an unsafe parent. The live result was captured at the identical tree under pre-reword commit \`f74c1880cb1270dbad2740e12898ffa038c1a4f3\`; only commit messages changed afterward to include \`[skip ci]\`, and no files changed. No Java product code or authority model changed. Rust authorizes the bounded action; Java remains the physical Minecraft world, region, and participant writer.
+
+\`PLAN.md\` remains unchanged at SHA-256 \`fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d\`; \`docs/goal/MASTER_PLAN.md\` remains unchanged at SHA-256 \`410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70\`. The root-only, user-owned untracked \`PLAN2.md\` was not edited or copied into this branch. This is one persistent M3 failure/recovery boundary. It does not claim M3 Exit.
+
+### Local verification
+
+All gates ran locally against the exact source. No GitHub Actions run was dispatched. The existing Fabric fixture and pinned artifacts were reused; Java sources were unchanged.
+
+| Gate | Result | Retained transcript |
+|---|---|---|
+| Rust profile restriction | Targeted \`jvm-callback\` test passed: participant-published-directory injection is accepted only for offline loopback plus one Rust action; other values/profile combinations remain rejected. | \`/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-test-profile.log\` |
+| Runtime build | \`cargo build --locked --features jvm-callback -p rs-fabric-runtime\` passed. Runtime SHA-256: \`a4b4d6f78d343df7ac37fd0c904afb6b2b054c35ac31f6443e9b3346f08f5137\`. | \`/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-build.log\` |
+| Focused runner tests | **34/34** passed. Tests cover exact fault ordering, candidate/action/checkpoint identity, post-restart state, interrupted client report handling, and private evidence ancestry. | \`/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/python-focused.log\` |
+| Format and command contract | \`cargo fmt --all -- --check\`, runner \`--help\`, and \`git diff --check\` passed. | \`cargo-fmt.log\`, \`runner-help.log\`, and \`git-diff-check.log\` in the same verification directory |
+
+Changed source SHA-256 values: runtime main \`3270f606a1b37eeafed590994046d704894ba6914e8df018442a97d52ff96651\`, runner \`2e0680709cc00ac894f49a0e4009c6716d4f0c117c41217399824700c81b915a\`, focused tests \`de4b80ca915cec5bfc723dc0eba8d1b0a98e7dbbfd7d30a6e29296689d6edeac\`. Pinned fixture artifacts: frontend \`f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4\`, bridge \`6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00\`, observer agent \`e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c\`, World Authority agent \`5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a\`.
+
+### Real-server failure and restart
+
+The headless Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 run used the persistent Rust one-action profile and a loopback client. In world \`f59eb009-77d6-44d0-9cc2-9914409b64f4\`, one authorized action changed Overworld Glass state 519 to Air state 0 at \`(-8,71,0)\`, sequence 724 / revision 1, digest \`50904e2837aeb7f0bdce3220ca64b0e29fffdad84f154d96202de908245d2cd9\`. The exact participant candidate was atomically published; the injected failure occurred while forcing its canonical parent directory. The report confirms no durable receipt acceptance and no packet-gate release. The faulted server exited 1.
+
+The fault interrupted the action client's JSON report; it is zero bytes and the report records \`faultedClientSawAir=null\`, not a completed negative observation. Before restart, the published participant candidate had the exact action receipt identity. Restarting the same world accepted that already-published candidate, completed recovery, exited 0, and a Protocol 763 client read Air state 0 at the same coordinate. The before/after participant files are byte-identical: 407 bytes and SHA-256 \`d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5\`.
+
+At injected-failure shutdown, the server log records that session close was deferred by the unresolved durable world gate and reports \`PHASE4_SMOKE_FAILED\`; the faulted server is therefore not represented as a clean graceful stop. Same-world restart recovery passed. This behavior is part of the reviewed failure boundary and limits the claim to fail-closed process exit followed by recovery.
+
+### Preparation, evidence, and cleanup
+
+The first live startup stopped before transport listen: runtime admission rejected the task path because an ancestor under \`/home/nico/dev\` was group/world writable. No client action or world mutation occurred. The root cause was the path permission topology. The runner now checks all evidence-path ancestors before launching Java. The single subsequent run moved evidence and runtime cache under private \`/home/nico/.cache\` on internal NVMe and passed. The prior failed-start output is retained separately; no repeated broad smoke was run.
+
+The [machine-readable evidence manifest](evidence/m3-persistent-participant-published-directory-recovery-2026-11-17.json) binds source and plan hashes, the test/build transcripts, artifact hashes, the run report, client/server logs, participant snapshots, and failed-preflight log. All **29** path/hash/size references were revalidated against their retained files; the validator transcript SHA-256 is \`2113b6fc3aec711d7a99e06d7ca5844c6900dd69b464531376242e53afcb3b2a\` at \`/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/manifest-integrity.log\`. Cargo removed the exact task target (**3,663 files / 3.2 GiB**) after verification; the cleanup transcript and post-clean state are indexed. The raw run directory is 103,702 apparent bytes (128 KiB allocated). No large output was placed in \`/tmp\` or external storage. No display, audio, Prism, desktop input, or Actions workflow was used.
+
+PR #401 separately proves the minimal Rust-authorized callback route plus End Gold after restart; this run is not a repeat of that acceptance. The Goal remains active; M3 Exit, broad Fabric/Mixin/Create compatibility, performance, soak, release, and all M0–M12 completion remain open.
+
+---
+
 <a id="m3-persistent-region-directory-force-recovery-2026-11-17"></a>
 ## M3 persistent region-directory force failure and exact same-world WAL recovery — PR #412 merged — 2026-11-17
 
