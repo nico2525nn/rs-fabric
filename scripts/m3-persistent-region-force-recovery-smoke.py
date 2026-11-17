@@ -322,7 +322,7 @@ def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_ho
 
 
 def _client_saw_air(report_path: Path, position: list[int]) -> bool:
-    if not report_path.is_file() or report_path.is_symlink():
+    if not report_path.is_file() or report_path.is_symlink() or report_path.stat().st_size == 0:
         return False
     report = json.loads(report_path.read_text(encoding="utf-8"))
     login = report.get("login", report)

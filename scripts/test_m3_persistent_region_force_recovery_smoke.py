@@ -4,6 +4,7 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -100,6 +101,12 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "did not receive and commit"):
             SMOKE.verify_client_action_attempt(client_log, server_log)
+
+    def test_empty_client_report_means_no_completed_observation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = Path(temporary) / "client.json"
+            report.write_bytes(b"")
+            self.assertFalse(SMOKE._client_saw_air(report, list(POSITION)))
 
     def test_pending_participant_must_match_exact_glass_to_air_receipt(self):
         fields = pending_fields(WORLD_ID)
