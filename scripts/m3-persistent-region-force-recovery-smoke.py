@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import uuid
@@ -72,6 +73,20 @@ def marker_fields(line: str, prefix: str) -> dict[str, str]:
             raise ValueError(f"malformed or duplicate marker field: {token}")
         fields[key] = value
     return fields
+
+
+def prepare_private_evidence_directory(path: Path) -> Path:
+    if path.is_symlink():
+        raise ValueError("M3 smoke evidence directory must not be a symbolic link")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError("M3 smoke evidence path must be a regular directory")
+    mode = stat.S_IMODE(path.stat(follow_symlinks=False).st_mode)
+    if mode & 0o077:
+        raise ValueError(
+            f"M3 smoke evidence directory must be private (mode 0700 or stricter), got {mode:04o}"
+        )
+    return path
 
 
 def action_position(action_line: str) -> tuple[int, int, int]:
@@ -590,7 +605,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError(f"smoke input must not be a symlink: {path}")
     runtime, template = args.runtime.resolve(strict=True), args.server_template.resolve(strict=True)
     artifacts, java_home = args.artifact_directory.resolve(strict=True), args.java_home.resolve(strict=True)
-    evidence = args.evidence_directory.expanduser().resolve()
+    evidence = args.evidence_directory.expanduser()
+    if evidence.is_symlink():
+        raise ValueError("M3 smoke evidence directory must not be a symbolic link")
+    evidence = evidence.resolve()
     if Path("/tmp") in (evidence, *evidence.parents):
         raise ValueError("M3 smoke output must remain off /tmp")
     if not runtime.is_file() or not os.access(runtime, os.X_OK) or not all(
@@ -612,7 +630,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if time_smoke.uncommitted_source_status(repository):
         raise ValueError("real-server smoke requires committed runtime and script sources")
 
-    evidence.mkdir(parents=True, exist_ok=True)
+    prepare_private_evidence_directory(evidence)
     run_id = uuid.uuid4().hex
     directory = evidence / f"m3-persistent-region-force-{run_id}"
     directory.mkdir(mode=0o700)

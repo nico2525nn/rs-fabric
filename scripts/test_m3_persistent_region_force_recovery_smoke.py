@@ -134,6 +134,20 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             SMOKE.marker_fields("MARKER one=1 one=2", "MARKER ")
 
+    def test_evidence_directory_is_created_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = Path(temporary) / "evidence"
+            self.assertEqual(evidence, SMOKE.prepare_private_evidence_directory(evidence))
+            self.assertEqual(0o700, evidence.stat().st_mode & 0o777)
+
+    def test_evidence_directory_rejects_group_or_other_access(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = Path(temporary) / "evidence"
+            evidence.mkdir(mode=0o700)
+            evidence.chmod(0o770)
+            with self.assertRaisesRegex(ValueError, "must be private"):
+                SMOKE.prepare_private_evidence_directory(evidence)
+
     def test_fault_log_requires_region_file_force_failure_and_pending_commit(self):
         action = SMOKE.verify_faulted_action(successful_fault_log(), WORLD_ID)
         self.assertEqual(action["position"], list(POSITION))
