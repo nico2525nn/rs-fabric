@@ -82,16 +82,42 @@ def _client_timeout(server_timeout: int) -> int:
     return min(server_timeout, PHASE1_CLIENT_TIMEOUT_MAX)
 
 
+def _cleanup_failed_fixture(destination: Path) -> None:
+    try:
+        TRAVEL.cleanup_fixture(destination)
+    except UnicodeError:
+        # A marker write interrupted mid-content still belongs to this new run path.
+        pass
+    if not destination.is_dir() or destination.is_symlink():
+        return
+    try:
+        children = list(destination.iterdir())
+    except OSError:
+        return
+    if not children:
+        destination.rmdir()
+        return
+    marker = destination / TRAVEL.FIXTURE_MARKER
+    if (
+        len(children) == 1
+        and children[0] == marker
+        and marker.is_file()
+        and not marker.is_symlink()
+    ):
+        marker.unlink()
+        destination.rmdir()
+
+
 def _copy_fixture_with_cleanup(
     source: Path, destination: Path, frontend_jar: Path, java_port: int, run_id: str,
 ) -> None:
-    copied = False
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"refusing to overwrite existing fixture path: {destination}")
     try:
         TRAVEL.copy_fixture(source, destination, frontend_jar, java_port, run_id)
-        copied = True
-    finally:
-        if not copied:
-            TRAVEL.cleanup_fixture(destination)
+    except BaseException:
+        _cleanup_failed_fixture(destination)
+        raise
 
 
 def validate_success_run(server_log: str, client_log: str, client_report: dict) -> dict[str, object]:
