@@ -1,0 +1,222 @@
+{
+  "artifact_sha256": {
+    "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "rs-fabric-bridge.jar": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "rs-fabric-frontend-0.1.0.jar": "39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10",
+    "rs-fabric-frontend-agent.jar": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "server.jar": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+  },
+  "cleanup": {
+    "available_disk_gib": 94,
+    "cargo_clean_removed_files": 3168,
+    "cargo_clean_removed_size": "2.5 GiB",
+    "live_tmp_removed": true,
+    "staged_artifacts_removed": true,
+    "task_target_absent": true,
+    "worktree_changes_before_ledger_commit": "docs-only ledger and evidence record"
+  },
+  "goal_status": "active",
+  "live_run": {
+    "action_position": [
+      10,
+      74,
+      -6
+    ],
+    "after_state": "minecraft:air / 0",
+    "before_state": "minecraft:glass / 519",
+    "durable_receipt_accepted_before_restart": false,
+    "faulted_client_exit_code": 1,
+    "faulted_server_exit_code": 0,
+    "fixture_removed": true,
+    "java_references_released": true,
+    "packet_gate_released_before_restart": false,
+    "participant_force_failure": "participant-file",
+    "pending_receipt_promoted_exactly": true,
+    "restart_client_log": {
+      "path": "client-2.log",
+      "retained_bytes": 275,
+      "sha256": "035b9398092b683b2aec9cff2e304ccf9bd45ceac843d1c9829a2f07b0db2a73"
+    },
+    "restart_client_report": {
+      "path": "client-2.json",
+      "retained_bytes": 15073,
+      "sha256": "2750d9a6eab4bc6fe8b15985975be9061672fe183e7d1c3fd2499d05ee95fa28"
+    },
+    "restart_server_exit_code": 0,
+    "result": "passed",
+    "result_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/m3-terminal-restart-reconciliation-f9f747339de0/result.json",
+    "result_sha256": "4ab2639cc403f24e5c07433837434788232419c2a50a670dbc397cfd932e2771",
+    "result_stderr_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/live-run-final-209cc64a.stderr",
+    "result_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result_stdout_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/live-run-final-209cc64a.stdout",
+    "result_stdout_sha256": "852546087b051901305d3f21c0176c0f44141034b643cb82b67895a16898d117",
+    "run_id": "f9f747339de0",
+    "runner_observed_clean_worktree": true,
+    "runtime_sha256": "7d6afc414770f9aaa81439e0cd3108d8db28188f308d3a13cfb4eedc9df08cfe",
+    "server_jar_sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "server_logs": {
+      "actionClient": {
+        "path": "fault-client-1.log",
+        "sha256": "5f5799f568679f87be48ef1bbaa431eb331d15ab4a18fc654a99ef84abb1d06c"
+      },
+      "actionTarget": {
+        "path": "prepared-action-target.json",
+        "sha256": "75a287b09919b288b83eab8050987bf13e0a5d0fa4c41a0ac37c171cd060a669"
+      },
+      "restartClientLog": {
+        "path": "client-2.log",
+        "sha256": "035b9398092b683b2aec9cff2e304ccf9bd45ceac843d1c9829a2f07b0db2a73"
+      },
+      "restartClientReport": {
+        "path": "client-2.json",
+        "sha256": "2750d9a6eab4bc6fe8b15985975be9061672fe183e7d1c3fd2499d05ee95fa28"
+      },
+      "restartServer": {
+        "path": "recovery-server.log",
+        "sha256": "935ae2e9cee4ca992d4fbf5b5d58d200db54661ee4c8c41c6713ac9e961d1c02"
+      },
+      "terminalServer": {
+        "path": "terminal-server.log",
+        "sha256": "f1e7a7017dfd2ba48d19986a0d703f64ce4677ef393a790da58e014886773672"
+      }
+    },
+    "source_revision": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
+    "source_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
+    "stop_drain_completed": true,
+    "task_directories_removed": true,
+    "world_id": "d6562497-4b92-4df7-9501-bfadea182f7b",
+    "world_identity_preserved": true
+  },
+  "local_verification": {
+    "focused_python_tests": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_terminal_restart_reconciliation_smoke.py -v",
+      "failed": 0,
+      "log_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/local-tests-209cc64a.log",
+      "log_sha256": "5b68c612f04114ed4b6fe238b627a642fd9586f94338eeddff7589d079d39b83",
+      "passed": 29
+    },
+    "format_syntax_cli_diff": {
+      "cargo_fmt_all_check": "passed",
+      "git_diff_check": "passed",
+      "python_ast_parse": "passed",
+      "runner_help": "passed"
+    },
+    "rust_runtime_build": {
+      "build_record_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/runtime-build-record.json",
+      "build_record_sha256": "f7a8e6076a1d9d146cf0dfcbba2065e30447bf304d6a8d853e91ab94fb6f2441",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+      "log_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/cargo-build-209cc64a.log",
+      "log_sha256": "5da8c4404423381bce5260b29604e79bd86c58778a71c8b8426b4d9bcb222327",
+      "result": "passed",
+      "runtime_sha256": "7d6afc414770f9aaa81439e0cd3108d8db28188f308d3a13cfb4eedc9df08cfe",
+      "source_revision": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
+      "source_tree": "bde9c73730d2da09a22161e3bd2336d911afb800"
+    }
+  },
+  "m3_status": "critical_open",
+  "not_proven": [
+    "End Gold in this run (separate PR #401 evidence was reused)",
+    "M3 Exit and the complete M3 power-loss/dead-handle failure matrix",
+    "all PLAN2 M0-M12 acceptance on one release candidate",
+    "broad Fabric/Mixin/Create compatibility, benchmarked performance, long-duration soak, or public release"
+  ],
+  "plan_identity": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pr": {
+    "base": "main",
+    "base_commit": "da3ce859b87ab9ae5786684359e49f204e4bc9f1",
+    "draft": true,
+    "implementation_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
+    "implementation_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
+    "number": 423,
+    "state": "open",
+    "status_note": "Ledger and PR body were synchronized at docs tip 9bc9a76239606b031d7555cd7e3e26564b869855. Its first exact-tip review scored 8/10 and found one P3 stale synchronization note; this docs-only follow-up corrects it. Final review of the corrected exact tip is pending; do not merge.",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/423",
+    "visibility": "private"
+  },
+  "preflight_history": {
+    "gradle_rebuild_or_repeated_broad_smoke": false,
+    "history_record": "m3-terminal-restart-reconciliation-preflight-2026-11-18.json",
+    "initial_stalls": 2,
+    "mismatched_artifact_substitution": false,
+    "pivot": "bounded inspection of already available internal cache after two stalls; exact pin hashes were verified before run"
+  },
+  "recorded_date": "2026-11-18",
+  "runtime_environment": {
+    "audio_used": false,
+    "desktop_input_used": false,
+    "display_used": false,
+    "external_disk_used": false,
+    "fabric_loader": "0.19.5",
+    "github_actions_dispatched": false,
+    "jdk": "Temurin 17.0.20.1+1",
+    "large_tmp_output": false,
+    "minecraft": "1.20.1",
+    "prism_launched": false,
+    "protocol_version": 763
+  },
+  "schema_version": 1,
+  "scope": {
+    "acceptance": "one real Fabric/Minecraft 1.20.1 Protocol 763 participant-file force-failure action, terminal SERVER_STOPPED session retirement, exact same-world WAL promotion, and restarted-client Air readback",
+    "end_gold_evidence": "PR #401",
+    "end_gold_repeated": false,
+    "existing_smokes_modified": false,
+    "new_exact_target_protocol_763_client": true,
+    "plan_or_authority_architecture_changed": false,
+    "product_code_changed": false,
+    "standalone_small_runner": true
+  },
+  "source_identity": {
+    "base_commit": "da3ce859b87ab9ae5786684359e49f204e4bc9f1",
+    "branch": "goal/m3-terminal-restart-reconciliation",
+    "dedicated_worktree": "/home/nico/dev/rs-fabric-m3-terminal-restart-reconciliation",
+    "files": {
+      "focused_tests": {
+        "git_blob": "40e177e37e46d3f25e401844b044105b62353924",
+        "path": "scripts/test_m3_terminal_restart_reconciliation_smoke.py"
+      },
+      "restart_action_client": {
+        "git_blob": "b58aeb4ebbb6b1990c1c95d72e1dae72d51056c3",
+        "path": "scripts/m3-terminal-restart-action-client.py"
+      },
+      "runner": {
+        "git_blob": "6dc13802ea5baf02400eaa78f91659d6fee5ee6a",
+        "path": "scripts/m3-terminal-restart-reconciliation-smoke.py"
+      }
+    },
+    "head_commit": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
+    "head_tree": "bde9c73730d2da09a22161e3bd2336d911afb800"
+  },
+  "strict_review": {
+    "docs_tip_review_history": [
+      {
+        "finding": "BLOCKERS and manifest still said ledger/body synchronization was pending after docs tip 9bc9 completed it; VERIFICATION wording also carried the obsolete prerequisite.",
+        "findings": {
+          "P0": 0,
+          "P1": 0,
+          "P2": 0,
+          "P3": 1
+        },
+        "fixed_in_followup_docs_only_commit": true,
+        "head": "9bc9a76239606b031d7555cd7e3e26564b869855",
+        "score_10": 8,
+        "tree": "68055e7c00f65902f35f507714eb6caad534ea1d"
+      }
+    ],
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "merge_recommendation": "The implementation code-head review is clear. Keep PR Open/Draft until the corrected exact documentation tip receives an independent review with zero actionable P0-P3 findings.",
+    "review_scope": "cumulative code diff, all 29 focused tests, restart result source binding, regular-file evidence checks, every result-log hash, server recovery markers, cleanup, architecture boundary",
+    "reviewed_head": "209cc64ae5112fe1dd04090e0f3c32f50893c0a9",
+    "reviewed_tree": "bde9c73730d2da09a22161e3bd2336d911afb800",
+    "reviewer_recomputed_all_result_log_hashes": true,
+    "reviewer_verified_restart_client_hashes": true,
+    "score_10": 9
+  }
+}
