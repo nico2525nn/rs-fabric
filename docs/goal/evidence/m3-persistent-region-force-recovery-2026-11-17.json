@@ -104,7 +104,14 @@
     "latestVerifierTree": "24836f8121cd5767a55ce0c6bfe8770679a91a0e",
     "independentReviewScore": 6,
     "actionableFindingsResolved": true,
-    "finalExactHeadReview": "pending",
+    "finalExactHeadReview": {
+      "head": "c3de3e07d2b53c27a52c38476c873c78cbeda0a3",
+      "tree": "35c6836893fe912735dc88307f19874e3c7fa010",
+      "score": 9,
+      "actionableP0P3Findings": 0,
+      "recommendation": "merge",
+      "githubActionsDispatched": false
+    },
     "findings": [
       "Require ordered action, WAL intent, final storage barrier, injected failure, and region failure markers, with one final barrier.",
       "Require the injected fault server to exit with status 1.",
