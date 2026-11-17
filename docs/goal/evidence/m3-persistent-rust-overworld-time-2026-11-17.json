@@ -26,7 +26,7 @@
     "stateAtRecording": "open_draft",
     "implementationHead": "79fbb8fef88bea28aa813fbdf7ec1bc5cfc8de1a",
     "implementationTree": "72e06edcb28d49b41928ed2f5468dc2bf4660357",
-    "finalDocumentationHeadReview": "pending",
+    "finalDocumentationHeadReview": "pending_exact_head_recheck",
     "mergeCommit": null,
     "evidenceRunnerHead": "f09e62bcf4b3755a25892b8b3ec8693d1fe97537",
     "evidenceRunnerTree": "1670599e7f9fe20b87eb855bba4a0775e241e4c0",
@@ -40,6 +40,14 @@
         "summary": "The source cleanliness allowlist omitted two changed Rust authority files."
       },
       "resolution": "Commit f09e62bc replaced the file list with a Git status query covering every path under runtime-rust/, fabric-frontend/, scripts/, Cargo.toml, and Cargo.lock; regressions cover both omitted files and untracked source."
+    },
+    "independentProductReview": {
+      "head": "374f08bdf97cc7c2c8fce65cb4f94a80477bf73e",
+      "tree": "acf7a8405c3ec67130079cb1f6dfdc8e4d33793e",
+      "base": "5a3b626ebdbf29cdae03a4b3c488c1e7f1e0cc5d",
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "recommendation": "mergeable"
     }
   },
   "previousReview": {
