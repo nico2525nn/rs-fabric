@@ -431,6 +431,14 @@ def verify_no_participant_staging_candidates(participant_file: Path) -> dict[str
     return {"checked": True, "remaining": 0}
 
 
+def verify_participant_file_recovery_owners(data: dict[str, object]) -> None:
+    if (
+        data.get("committed_authority_owner") != "rust"
+        or data.get("pending_authority_owner") != "unknown"
+    ):
+        raise ValueError("participant-file recovery did not promote the exact Rust authority owner")
+
+
 def verify_published_candidate_participant(data: dict, world_id: str, action: dict[str, object]) -> list[str]:
     expected_keys = {
         "schema",
@@ -1030,6 +1038,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 and committed_data.get("pending_authority_owner")
                 == pre_restart_data.get("pending_authority_owner")
             )
+        elif args.failure_boundary == "participant-file":
+            verify_participant_file_recovery_owners(committed_data)
         if not participant_reconciled:
             raise ValueError("restart changed the exact participant receipt or failed to clear its pending intent")
         after_snapshot = wal_smoke.snapshot_participant(

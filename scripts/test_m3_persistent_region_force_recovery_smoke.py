@@ -370,6 +370,19 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "staging candidate remained"):
                 SMOKE.verify_no_participant_staging_candidates(participant)
 
+    def test_participant_file_restart_requires_rust_committed_authority_owner(self):
+        recovered = {
+            "committed_authority_owner": "rust",
+            "pending_authority_owner": "unknown",
+        }
+        self.assertIsNone(SMOKE.verify_participant_file_recovery_owners(recovered))
+        for changed in (
+            {**recovered, "committed_authority_owner": "unknown"},
+            {**recovered, "pending_authority_owner": "rust"},
+        ):
+            with self.assertRaisesRegex(ValueError, "exact Rust authority owner"):
+                SMOKE.verify_participant_file_recovery_owners(changed)
+
     def test_participant_fault_log_rejects_candidate_not_published_or_gate_release(self):
         log = successful_participant_fault_log().replace("candidate_published=true", "candidate_published=false", 1)
         with self.assertRaisesRegex(ValueError, "exact injected fault"):
