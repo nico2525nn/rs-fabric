@@ -107,7 +107,7 @@
     "second_independent_review": {
       "finding": {
         "priority": "P3",
-        "resolution": "Updated PR #421 body via the GitHub API to 10/10 and accurately describe the identity-validation change; updated this manifest and verification ledger. Final exact-head review is pending the docs-only commit.",
+        "resolution": "Updated PR #421 body via the GitHub API to 10/10 and accurately describe the identity-validation change; updated this manifest and verification ledger. This docs-only ledger commit records the correction; the latest head awaits final exact-head review.",
         "summary": "The GitHub PR body still said 9/9 and described the last change as parser-only, despite the 10-test identity-validation correction."
       },
       "head": "7018ed9732bd4a0e92b614674bfeec7dc2fc3962",
