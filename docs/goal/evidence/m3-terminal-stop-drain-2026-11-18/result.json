@@ -17,9 +17,14 @@
     "new_script_tests": {
       "command": "python3 -B -m unittest scripts/test_m3_terminal_stop_drain_live_smoke.py",
       "failed": 0,
-      "passed": 9
+      "passed": 10
     },
     "patch": "git diff --check passed",
+    "retained_log_revalidation": {
+      "note": "Re-parsed the archived live runtime and client logs after the identity-validation review correction; no Minecraft server was restarted.",
+      "result": "passed",
+      "validator_script_git_blob_sha1": "52c0ba12c59bdb909cb4aaae654a37eda49961a1"
+    },
     "rust_build": {
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
       "result": "passed"
@@ -73,7 +78,33 @@
     "path": "docs/goal/MASTER_PLAN.md",
     "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
+  "pull_request": {
+    "branch": "goal/m3-terminal-event-dispatch",
+    "number": 421,
+    "state": "open_draft",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/421"
+  },
   "recorded_date": "2026-11-18",
+  "review_history": {
+    "initial_independent_review": {
+      "findings": [
+        {
+          "priority": "P2",
+          "resolution": "Compare all seven identity fields between exactly one START and one STOP; add a negative regression for each field; verify the retained live log with the stronger validator.",
+          "summary": "The validator compared the START identity to gate/preserved markers but did not require STOP to share the same UUID, world, epoch, idempotency key, position, and full action identity."
+        },
+        {
+          "priority": "P3",
+          "resolution": "Correct STATUS and record PR #421 as open Draft pending exact-head re-review.",
+          "summary": "STATUS stated the branch was not yet a PR although private PR #421 was open as Draft."
+        }
+      ],
+      "head": "068f53ba1372c20c412d50ead8cbabb1c312862d",
+      "score": "withheld pending correction and re-review",
+      "tree": "5ca959de67a7b8e2cc4f4ff1aed93a083d9e3d8f"
+    },
+    "re_review": "pending revised exact head; PR remains Draft and unmerged"
+  },
   "runtime": {
     "artifact_sha256": {
       "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
@@ -98,6 +129,8 @@
     "log_validator_commit": "e8de21a36bd2257f3654b2f93acd1bc828a2970f",
     "log_validator_tree": "4f5ce9cbdffdd85497f94d5a2f22d6515bbe9360",
     "note": "The live run executed Rust and runner code at c757e980. e8de21a3 changes only Python logger-wrapper parsing/tests; that validator was run offline against these retained logs. Rust product files did not change after the live run.",
+    "post_review_test_git_blob_sha1": "ab97493e3e32ac71f0221b1fb267c8b4f03a6b67",
+    "post_review_validator_git_blob_sha1": "52c0ba12c59bdb909cb4aaae654a37eda49961a1",
     "runtime_source_commit": "c757e98073d1f3f4ae18096c7a9a1fa586d0d68b",
     "runtime_source_tree": "c33365200f13d4426682e5ca1c38c3f074af6d62"
   }

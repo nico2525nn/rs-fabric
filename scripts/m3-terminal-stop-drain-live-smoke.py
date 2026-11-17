@@ -102,12 +102,29 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
     intents = [line for line in log_text.splitlines() if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")]
     if not intents:
         raise ValueError("the Protocol 763 client did not reach the Rust-authorized action route")
-    operation_sequences = {field(line, "operation_sequence") for line in intents}
+    if len(intents) != 2:
+        raise ValueError(f"expected one START and one STOP action intent, got {len(intents)}")
+    action_identity_fields = (
+        "generation",
+        "uuid",
+        "world_id",
+        "epoch",
+        "operation_sequence",
+        "idempotency_key",
+        "position",
+    )
+    action_identities = [
+        {name: field(line, name) for name in action_identity_fields}
+        for line in intents
+    ]
     action_phases = [field(line, "phase") for line in intents]
-    if (any(field(line, "generation") != generation for line in intents)
-            or operation_sequences != {field(gate, "operation_sequence")}
-            or action_phases != ["start", "stop"]):
-        raise ValueError("the live action intents did not belong to one player generation and operation")
+    if (
+        action_identities[0] != action_identities[1]
+        or action_identities[0]["generation"] != generation
+        or action_identities[0]["operation_sequence"] != field(gate, "operation_sequence")
+        or action_phases != ["start", "stop"]
+    ):
+        raise ValueError("the live START and STOP action intents changed identity or operation phase")
 
     closed = [
         line for line in log_text.splitlines()

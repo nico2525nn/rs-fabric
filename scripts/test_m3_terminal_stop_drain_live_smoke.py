@@ -15,8 +15,8 @@ def accepted_log():
     return "\n".join(
         (
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=7 java_opened=true",
-            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 generation=7 phase=start position=1,70,2",
-            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 generation=7 phase=stop position=1,70,2",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 generation=7 uuid=00000000-0000-0000-0000-000000000103 phase=start position=1,70,2",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=00000000-0000-0000-0000-000000000101 epoch=00000000-0000-0000-0000-000000000102 operation_sequence=1 idempotency_key=00000000-0000-0000-0000-000000000104 generation=7 uuid=00000000-0000-0000-0000-000000000103 phase=stop position=1,70,2",
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=24 operation_sequence=1 generation=7 position=1,70,2",
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=participant boundary=file error=java.io.IOException",
@@ -106,6 +106,34 @@ class TerminalStopDrainLiveSmokeTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "did not consume the Java-closed live session"):
             smoke.validate_stop_drain(log, 0)
+
+    def test_rejects_stop_intent_with_a_different_action_identity(self):
+        start = "RS_FABRIC_M3_PLAYER_ACTION_INTENT "
+        fields = {
+            "world_id": "00000000-0000-0000-0000-000000000201",
+            "epoch": "00000000-0000-0000-0000-000000000202",
+            "operation_sequence": "2",
+            "idempotency_key": "00000000-0000-0000-0000-000000000204",
+            "generation": "8",
+            "uuid": "00000000-0000-0000-0000-000000000203",
+            "position": "9,70,2",
+        }
+        lines = accepted_log().splitlines()
+        stop_index = next(
+            index for index, line in enumerate(lines)
+            if line.startswith(start) and " phase=stop " in line
+        )
+        original_stop = lines[stop_index]
+        for name, replacement in fields.items():
+            with self.subTest(field=name):
+                mutated = lines.copy()
+                marker = f"{name}="
+                start_value = original_stop.split(marker, 1)[1].split(" ", 1)[0]
+                mutated[stop_index] = original_stop.replace(
+                    f"{marker}{start_value}", f"{marker}{replacement}", 1
+                )
+                with self.assertRaisesRegex(ValueError, "START and STOP action intents changed identity"):
+                    smoke.validate_stop_drain("\n".join(mutated), 0)
 
     def test_rejects_any_receipt_acceptance_or_gate_release(self):
         for marker in (
