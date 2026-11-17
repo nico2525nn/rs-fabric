@@ -204,7 +204,7 @@
     "head_tree": "bde9c73730d2da09a22161e3bd2336d911afb800"
   },
   "strict_review": {
-    "current_followup_status": "The remote ref was deleted and its absence verified; corrected docs-only tip awaits exact-head re-review.",
+    "current_followup_status": "Merged topic ref is absent and verified; exact ledger tip 068f7ebf received 10/10 with zero findings; this docs-only update records the completed review. M3 and the M0-M12 Goal remain active.",
     "docs_tip_review_history": [
       {
         "finding": "BLOCKERS and manifest still said ledger/body synchronization was pending after docs tip 9bc9 completed it; VERIFICATION wording also carried the obsolete prerequisite.",
@@ -268,6 +268,19 @@
         "pr_number": 424,
         "score_10": 8,
         "tree": "e3b6e52bde16e9b8e162261c2201d6beebd91681"
+      },
+      {
+        "findings": {
+          "P0": 0,
+          "P1": 0,
+          "P2": 0,
+          "P3": 0
+        },
+        "head": "068f7ebfad5389ff44516a21061f2e7e81f80943",
+        "pr_number": 424,
+        "scope": "Exact post-merge ledger tip, both manifests, PR #423 body and merge tree, evidence hashes, goal status, private PR state, no checks or Actions.",
+        "score_10": 10,
+        "tree": "71eccc3bc39c693d5287af20937d36fffd20ce5c"
       }
     ],
     "review_scope": "cumulative code diff, all 29 focused tests, restart result source binding, regular-file evidence checks, every result-log hash, server recovery markers, cleanup, architecture boundary",

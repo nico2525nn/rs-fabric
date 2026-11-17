@@ -37,6 +37,19 @@
       "pr_number": 424,
       "score_10": 8,
       "tree": "e3b6e52bde16e9b8e162261c2201d6beebd91681"
+    },
+    {
+      "findings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "head": "068f7ebfad5389ff44516a21061f2e7e81f80943",
+      "pr_number": 424,
+      "reviewed_after_remote_topic_ref_deletion": true,
+      "score_10": 10,
+      "tree": "71eccc3bc39c693d5287af20937d36fffd20ce5c"
     }
   ],
   "pr_body_sha256": "b055eabf6299f9a9d557a19019708b4b5dc405826a880c119fa1fdca608db185",
