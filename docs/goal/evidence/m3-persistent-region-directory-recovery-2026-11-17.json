@@ -62,8 +62,15 @@
     "checksRerun": {
       "pythonFocusedTests": 28
     },
+    "finalDocsOnlyHeadReview": {
+      "actionableP0P3Findings": 0,
+      "head": "6f039824b9554c50b766cdb565bff116a7c4dbe2",
+      "prBodyRechecked": true,
+      "scoreOutOf10": 9,
+      "tree": "405f643a27f9e9295c705dcc8c49f8808823da37"
+    },
     "head": "963f6eddd0d843f2a4bfcdc143ecee7d35af1ff7",
-    "recommendation": "merge after final docs-only head recheck",
+    "recommendation": "merge; completed with exact reviewed tree",
     "reviewedBy": "independent sub-agent; no files changed",
     "scoreOutOf10": 9,
     "tree": "81f4b3987941c2517de2d99e278b78ed4ff234e2"
@@ -286,10 +293,16 @@
     }
   },
   "pullRequest": {
-    "mergeAllowed": false,
+    "finalReviewedHead": "6f039824b9554c50b766cdb565bff116a7c4dbe2",
+    "finalReviewedTree": "405f643a27f9e9295c705dcc8c49f8808823da37",
+    "githubActionsRuns": 0,
+    "hostedChecks": 0,
+    "mergeAllowed": true,
+    "mergeCommit": "46c77b9351a541c8ec8a6fdd805867329187b7f3",
+    "mergeTree": "405f643a27f9e9295c705dcc8c49f8808823da37",
     "number": 412,
-    "reviewRequired": "independent exact-head strict review of final docs-only head with zero actionable findings",
-    "state": "draft; implementation/evidence head reviewed; final documentation head recheck pending",
+    "reviewRequired": "satisfied; final docs-only head independently reviewed with zero actionable findings",
+    "state": "merged",
     "url": "https://github.com/nico2525nn/rs-fabric/pull/412"
   },
   "schemaVersion": 1,
