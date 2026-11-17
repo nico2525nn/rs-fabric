@@ -77,6 +77,15 @@ class PersistentRustTimeSmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "root is not an NBT compound"):
                 smoke.read_level_times(path)
 
+    def test_rejects_oversized_decompressed_level_dat(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "level.dat"
+            payload = b"\x00" * (smoke.MAX_LEVEL_DAT_BYTES + 1)
+            path.write_bytes(gzip.compress(payload))
+            self.assertLess(path.stat().st_size, smoke.MAX_LEVEL_DAT_BYTES)
+            with self.assertRaisesRegex(ValueError, "decompressed level.dat exceeds"):
+                smoke.read_level_times(path)
+
     def test_accepts_single_rust_time_domain_and_java_owned_remaining_domains(self):
         result = smoke.validate_run(accepted_log(), 0)
         self.assertEqual(result["rustGrants"], 40)

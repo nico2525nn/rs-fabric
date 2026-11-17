@@ -109,7 +109,10 @@ def read_level_times(path: Path) -> dict[str, int]:
     metadata = path.lstat()
     if path.is_symlink() or not path.is_file() or metadata.st_size > MAX_LEVEL_DAT_BYTES:
         raise ValueError(f"unsafe or oversized level.dat: {path}")
-    raw = gzip.decompress(path.read_bytes())
+    with gzip.open(path, "rb") as compressed:
+        raw = compressed.read(MAX_LEVEL_DAT_BYTES + 1)
+    if len(raw) > MAX_LEVEL_DAT_BYTES:
+        raise ValueError("decompressed level.dat exceeds the safe bound")
     reader = NbtReader(raw)
     if reader.u8() != 10:
         raise ValueError("level.dat root is not an NBT compound")
