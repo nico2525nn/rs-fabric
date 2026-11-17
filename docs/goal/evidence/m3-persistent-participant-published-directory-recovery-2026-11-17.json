@@ -1,0 +1,361 @@
+{
+  "schemaVersion": 1,
+  "goalStatus": "active; M3 Critical/Open; no phase exit claimed",
+  "reviewStatus": "Final independent exact-head review of PR source head 0d5b95117998fa8f4e631216da87b984f09249bf scored 9/10 with zero actionable findings after the PR body was corrected to include the live runtime SHA. Ready to merge; PR remains Draft pending the ready-for-review state transition.",
+  "branch": "goal/m3-participant-published-directory-recovery",
+  "base": {
+    "branch": "origin/main",
+    "revision": "c65eb50195a39f4a87e3a7085f4c4ffc8dae8c83"
+  },
+  "source": {
+    "implementationRevision": "8391aa2fef4078a4320a12ae76a93ac436d61f64",
+    "implementationTree": "9df02d1b5885a052f0b9ee65c30f100bb027d7cd",
+    "evidencePreflightRevision": "565d13a8bcfc72dd5801d6075708e6499f63c314",
+    "evidencePreflightTree": "f687f928e8227b070b0706bb14e62c01bfbff34f",
+    "liveRunRevision": "f74c1880cb1270dbad2740e12898ffa038c1a4f3",
+    "liveRunTree": "f687f928e8227b070b0706bb14e62c01bfbff34f",
+    "files": [
+      {
+        "path": "runtime-rust/src/main.rs",
+        "sha256": "6816e39c6bb75719afec421d2cb4b1a3f3e7a3ed3138c2a84711ef15bea609ce"
+      },
+      {
+        "path": "scripts/m3-persistent-region-force-recovery-smoke.py",
+        "sha256": "d362da9dc2022e8931af12c0bff61310c4cfb8eaf8899cf67d0f9f18ba6291a2"
+      },
+      {
+        "path": "scripts/test_m3_persistent_region_force_recovery_smoke.py",
+        "sha256": "2c76acaa2a582c52df1487a77d6f483925b5df21647369a457dbb72a30a4295f"
+      }
+    ],
+    "architecture": {
+      "planMdSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "plan2Changed": false,
+      "authorityChanged": false,
+      "javaRemainsPhysicalWorldWriter": true
+    },
+    "reviewFixRevision": "3d0a354c7e5103ab58f99ec822358b7cdd8329ec",
+    "reviewFixTree": "49db8ab47302cee35845a4482fa7807badb63fef"
+  },
+  "localVerification": {
+    "allLocal": true,
+    "githubActionsDispatched": false,
+    "rustProfileTest": {
+      "result": "passed",
+      "tests": 1,
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-test-review-fix.log",
+      "sha256": "e290601324839def12ffcd0c02551fc7c16386f55473dc642c3799d229bf2059",
+      "bytes": 12192,
+      "assertions": "exact profile accepts participant-only injector and rejects mixed region/participant variables in either order"
+    },
+    "runtimeBuild": {
+      "result": "passed",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "runtimeSha256": "67f20f8910e9ba02868321dfba3386c02082c51aeee305ee134a09f27c7da465",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-build-review-fix.log",
+      "sha256": "2461b00c8697c4189b2de92ca6fb05b5d72273c78a0a47b1ce4e83ccca077b70",
+      "bytes": 72
+    },
+    "pythonFocusedTests": {
+      "result": "passed",
+      "tests": 37,
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/python-focused-review-fix.log",
+      "sha256": "b7a951033942a758e4cb0e8651a07547deb1fa9983f60b5124884d4e000cd6f3",
+      "bytes": 136
+    },
+    "savedLiveLogReplay": {
+      "result": "passed",
+      "serverRerun": false,
+      "assertions": "exact ordered baseline acceptance, authority checkpoint restore, full same-world action baseline restore, plus Protocol 763 Air report",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/recovery-log-replay-review-fix.log",
+      "sha256": "0dfb744bfdddd9069d1e4abf543641c7d901c000b1cc2b1324aa30cfc3c9aaf8",
+      "bytes": 377
+    },
+    "formatCheck": {
+      "result": "passed",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "runnerHelp": {
+      "result": "passed",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/runner-help.log",
+      "sha256": "69145bc02c6bf23566a3b4807c35e0661915ef675755a8813125c666a960ed19",
+      "bytes": 1062
+    },
+    "diffCheck": {
+      "result": "passed",
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/git-diff-review-fix.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "manifestIntegrity": {
+      "result": "passed",
+      "references": 32,
+      "logSha256": "e2ab9f955293cde6d2030ec0250d41afefc591804bc9edc26f94546b482ee974"
+    }
+  },
+  "liveRun": {
+    "result": "passed",
+    "scope": "one persistent offline-loopback Rust player action with participant published-directory force failure and exact same-world recovery",
+    "reportPath": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe.json",
+    "reportSha256": "c2b9fe82d03aab34ffac48f4f6b8bb3878ddfd5ff8107ec912e1916e3938698e",
+    "reportBytes": 4125,
+    "runtimeSha256": "a4b4d6f78d343df7ac37fd0c904afb6b2b054c35ac31f6443e9b3346f08f5137",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4",
+    "position": [
+      -8,
+      71,
+      0
+    ],
+    "action": {
+      "before": "minecraft:glass",
+      "beforeStateId": 519,
+      "after": "minecraft:air",
+      "afterStateId": 0,
+      "sequence": 724,
+      "revision": 1,
+      "digest": "50904e2837aeb7f0bdce3220ca64b0e29fffdad84f154d96202de908245d2cd9"
+    },
+    "injectedFailure": {
+      "boundary": "participant-published-directory",
+      "candidatePublished": true,
+      "durableReceiptAccepted": false,
+      "packetGateReleased": false,
+      "faultedServerExitCode": 1
+    },
+    "faultedClient": {
+      "actionAttempted": true,
+      "exitCode": 1,
+      "observationCompleted": false,
+      "sawAir": null,
+      "jsonBytes": 0
+    },
+    "recovery": {
+      "outcome": "accepted-already-published-candidate",
+      "serverExitCode": 0,
+      "clientStateId": 0,
+      "sameWorld": true
+    },
+    "participantBefore": {
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-before-restart.dat",
+      "bytes": 407,
+      "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5"
+    },
+    "participantAfter": {
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-after-restart.dat",
+      "bytes": 407,
+      "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5"
+    },
+    "faultedShutdownNote": "Session close was deferred by the unresolved durable world gate; PHASE4_SMOKE_FAILED was logged at injected-failure shutdown. No clean graceful-shutdown claim is made.",
+    "fixtureRemoved": true,
+    "rawDirectoryBytes": 103702,
+    "logs": [
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-server.log",
+        "sha256": "784a52c8720ccf9ecd5501df848527ce50ae93c98a19438f06072a10fc754aa6",
+        "bytes": 45915
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/recovery-server.log",
+        "sha256": "131e268c97acb6f87dd3e86a283a8f12e1ac5bd3f0512bd3260c0ab1032d8a9b",
+        "bytes": 24558
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-1.log",
+        "sha256": "581affe9ad821db2a81cedb7365e5ad97f3ecad03d26f76a430a737856c93bea",
+        "bytes": 304
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-2.log",
+        "sha256": "34033c7a449b9ddbf911c815f51c2045934aa2e597959b30eaa0b9441dbd969d",
+        "bytes": 1922
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/client-2.log",
+        "sha256": "00ebc30918ebd32ff10284ed9fd520758fb47a6454693d3bec374fff4e8748ea",
+        "bytes": 274
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-2.json",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/client-2.json",
+        "sha256": "e19d27ed8ba072478a79c3bc7a7005d49645836101ddd0bbcd79d43e37afc4b7",
+        "bytes": 15091
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-1.json",
+        "sha256": "a8c7a0f13553b34d28e5297739484a5b3e136943d43d71299d3d692fe5f4ca1b",
+        "bytes": 14824
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-before-restart.dat",
+        "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5",
+        "bytes": 407
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-after-restart.dat",
+        "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5",
+        "bytes": 407
+      }
+    ],
+    "revalidatedWithSourceRevision": "3d0a354c7e5103ab58f99ec822358b7cdd8329ec",
+    "revalidatedWithSourceTree": "49db8ab47302cee35845a4482fa7807badb63fef"
+  },
+  "preflightFailure": {
+    "attempt": 1,
+    "result": "stopped before transport listen; no client action or world mutation",
+    "cause": "runtime rejected evidence path under group/world-writable ancestor /home/nico/dev/rs-fabric-cache",
+    "serverLog": {
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/failed-preflight-1/fault-server.log",
+      "sha256": "da686e124afee02257af3543f9eacb9712650859dae68ce78756c9169fdb1459",
+      "bytes": 566
+    },
+    "runnerDiagnostic": {
+      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/failed-preflight-1.log",
+      "sha256": "c1858cb9321f201d4f30e1f8ce6d7530d2abc4804e1c185a7f65c7c2f28b37f6",
+      "bytes": 1528
+    },
+    "correction": "Preflight every evidence path ancestor before JVM launch; keep runtime cache and evidence under private .cache on internal NVMe. One subsequent live run passed."
+  },
+  "pinnedArtifacts": {
+    "frontend": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture/mods/rs-fabric-frontend-0.1.0.jar",
+      "sha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4"
+    },
+    "bridge": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-bridge.jar",
+      "sha256": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00"
+    },
+    "observerAgent": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-frontend-agent.jar",
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "worldAuthorityAgent": {
+      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/librs-fabric-world-authority.so",
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    }
+  },
+  "cleanup": {
+    "taskCargoTargetRemoved": true,
+    "cargoTargetCleanups": [
+      {
+        "files": 3663,
+        "reportedSize": "3.2 GiB",
+        "cargoCleanLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-clean.log",
+          "sha256": "dcd03881c1dcfd97a1e095a4f6fd64c5b23a9baf4f6a273b2132c33240690647",
+          "bytes": 38
+        },
+        "targetAbsentLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-target-cleanup.log",
+          "sha256": "562e3553633960c5c4d36279f9a0e45056bd3045731ce2a8d7b8fac0a07b354a",
+          "bytes": 38
+        }
+      },
+      {
+        "files": 3671,
+        "reportedSize": "3.2 GiB",
+        "cargoCleanLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-clean-review-fix.log",
+          "sha256": "ac1b5d6c4b0d275c65caec1c6b078532e2ed231a6ab8ea89c8d5ecbba5c1468a",
+          "bytes": 38
+        },
+        "targetAbsentLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-target-cleanup-review-fix.log",
+          "sha256": "d33ca88bc96a4627d5b758ab1470b5eb3437601bcf7cc0e5cdc55c8d40d50842",
+          "bytes": 31
+        }
+      }
+    ],
+    "fixtureRemoved": true,
+    "rawEvidenceDirectoryBytes": 103702,
+    "internalDiskFreeAfterCleanup": "95 GiB",
+    "largeTmpUsed": false,
+    "externalDiskUsed": false,
+    "emptyTaskCacheDirectoriesRemoved": true
+  },
+  "otherAcceptance": {
+    "endGoldAfterRestart": "already proven separately by merged private PR #401; not repeated in this slice"
+  },
+  "scopeLimits": [
+    "one injected participant published-directory force failure only",
+    "no physical power-loss claim",
+    "no graceful faulted-process shutdown claim",
+    "no M3 Exit claim",
+    "no M0-M12 phase exit claim"
+  ],
+  "pr": {
+    "number": 414,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/414",
+    "state": "open",
+    "draft": true,
+    "hostedActions": "none; all commits carry [skip ci]"
+  },
+  "reviewHistory": [
+    {
+      "reviewedHead": "596bdb2a89fa836fdb70a3d41db104647b47d5d4",
+      "reviewedTree": "a4d0ef3438ee96074ae5311641e43b83fa5f2e56",
+      "scoreOutOf10": 6,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 1,
+        "P3": 1
+      },
+      "mergeRecommendation": "do not merge",
+      "p2": "Restart verifier accepted an empty log without proving Rust authority baseline/checkpoint restore.",
+      "p3": "Environment guard admitted simultaneous region and participant force injectors.",
+      "resolutionCommit": "3d0a354c7e5103ab58f99ec822358b7cdd8329ec",
+      "faultedShutdown": "reviewer accepted unresolved-gate session-close failure as fail-closed injected stop; graceful shutdown is not claimed"
+    },
+    {
+      "reviewedHead": "7f933e93f514bd4398bffd5f803555b6ae6967e0",
+      "reviewedTree": "ddd55a9fecab19875c00a8e751fe26c9037da2c1",
+      "scoreOutOf10": 8,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 1
+      },
+      "mergeRecommendation": "hold until documentation correction and final exact-head re-review",
+      "p3": "The prior status and verification text incorrectly said runtime source was unchanged by the mixed-injector rejection fix. The Rust guard did change; its effect is limited to rejecting simultaneous fault variables, while the retained live run uses participant-only injection.",
+      "resolution": "STATUS.md and VERIFICATION.md now record the pre-review live binary hash, corrected build hash, guard behavior, and why the single-injector live result remains applicable. Final exact-head re-review pending."
+    },
+    {
+      "reviewedHead": "0d5b95117998fa8f4e631216da87b984f09249bf",
+      "reviewedTree": "dbc3cf11dc525df38695c80365481015ed012810",
+      "scoreOutOf10": 8,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 1
+      },
+      "mergeRecommendation": "hold until live runtime SHA is added to PR body",
+      "p3": "The PR body included the corrected local runtime build SHA but omitted the distinct binary SHA used by the retained live Minecraft run.",
+      "resolution": "PR body updated to label live runtime SHA a4b4d6f78d343df7ac37fd0c904afb6b2b054c35ac31f6443e9b3346f08f5137 and corrected local build SHA 67f20f8910e9ba02868321dfba3386c02082c51aeee305ee134a09f27c7da465."
+    },
+    {
+      "reviewedHead": "0d5b95117998fa8f4e631216da87b984f09249bf",
+      "reviewedTree": "dbc3cf11dc525df38695c80365481015ed012810",
+      "scoreOutOf10": 9,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "mergeRecommendation": "ready to merge after marking PR ready for review",
+      "resolution": "The reviewer confirmed the PR body now distinguishes the two runtime hashes, agrees with STATUS/VERIFICATION/manifest, and the PR head, base, Draft state, and unchanged product/test diff. No tests or Minecraft run were repeated."
+    }
+  ]
+}
