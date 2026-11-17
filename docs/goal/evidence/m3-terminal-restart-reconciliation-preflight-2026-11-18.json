@@ -4,16 +4,16 @@
   "goal_status": "active",
   "m3_status": "critical_open",
   "branch": "goal/m3-terminal-restart-reconciliation",
-  "implementation_commit": "0f441c244cdaba2d84722a4378d663b9a38d2a9d",
-  "implementation_tree": "f33cba1a44bc0f668235a71c105512865af4dadd",
+  "implementation_commit": "87a38271c2c22910e31cb31ae6c5d76692f83982",
+  "implementation_tree": "1a86ba6f633d7dad6edcd32860dbdff9f68318bb",
   "files": {
     "runner": {
       "path": "scripts/m3-terminal-restart-reconciliation-smoke.py",
-      "git_blob": "0398b4f2660ba6801c93a5a1189965d2bdd90c66"
+      "git_blob": "f34e4daf9dd2c38cfd8ef85b24d0d7cc5bb8463b"
     },
     "focused_tests": {
       "path": "scripts/test_m3_terminal_restart_reconciliation_smoke.py",
-      "git_blob": "1da4d5921d4b02af32884fe812e6b1f114286aa7"
+      "git_blob": "31c9cf2fa62cfbc27ca1f35649001058a8705b37"
     }
   },
   "plan_identity": {
@@ -29,7 +29,7 @@
     "minecraft_restart_performed": false,
     "end_gold_repeated": false,
     "end_gold_existing_evidence": "PR #401",
-    "pivot": "7 focused local tests plus offline validation of retained PR #421 stop-drain log; no Gradle rebuild or repeated server setup"
+    "pivot": "13 focused local tests plus offline validation of retained PR #421 stop-drain log; no Gradle rebuild or repeated server setup"
   },
   "artifact_preflight": {
     "server_jar_sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
@@ -49,7 +49,7 @@
   "local_verification": {
     "focused_python_tests": {
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_terminal_restart_reconciliation_smoke.py -v",
-      "passed": 7,
+      "passed": 13,
       "failed": 0
     },
     "rust_runtime_build": {
@@ -57,12 +57,20 @@
       "passed": true,
       "build_commit": "4dd4e67eadcfd6d5338e351fa02956e38d312ef0",
       "rust_product_source_changed_after_build": false,
-      "runtime_sha256": "cb3d46aa6e8a01451ebf2092c6f421d682a14b050a527db21bc2c3e9e7c6ad43"
+      "runtime_sha256": "cb3d46aa6e8a01451ebf2092c6f421d682a14b050a527db21bc2c3e9e7c6ad43",
+      "usable_as_current_runner_build_record": false,
+      "reason": "the runner now requires exact current revision/tree metadata; this historical build predates the hardening commit"
     },
     "syntax_cli_and_diff_checks": {
       "ast_parse": "passed",
       "runner_help": "passed",
       "git_diff_check": "passed"
+    },
+    "runner_hardening": {
+      "runtime_build_record_binds_source_revision_tree_and_binary_hash": true,
+      "source_identity_rechecked_before_success": true,
+      "incomplete_fixture_or_temp_cleanup_fails_closed": true,
+      "focused_regressions_added": 6
     },
     "retained_log_revalidation": {
       "log": "docs/goal/evidence/m3-terminal-stop-drain-2026-11-18/runtime.log",
@@ -81,6 +89,21 @@
     "large_tmp_output": false,
     "external_disk_used": false,
     "gui_prism_audio_used": false
+  },
+  "strict_review_history": {
+    "initial_review": {
+      "pr": 423,
+      "head": "b0eca95d63a6b5ce60055ea81afb4684062b3333",
+      "tree": "7794587eaad62f37ae0df58eeaafb84f3484343e",
+      "score": 5,
+      "findings": {"P0": 0, "P1": 0, "P2": 1, "P3": 2},
+      "p3_fixes": [
+        "require exact source revision/tree/runtime hash build record and recheck clean source before success",
+        "fail closed when fixture or task cleanup is incomplete"
+      ],
+      "remaining_p2": "the combined live same-world restart path has not run because exact frontend and bridge pins are unavailable"
+    },
+    "re_review": "pending at the next pushed PR head"
   },
   "not_proven": [
     "the combined live participant-failure terminal stop and same-world restart reconciliation sequence",
