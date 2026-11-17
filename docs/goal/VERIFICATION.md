@@ -21,6 +21,10 @@ All builds and tests were local. No Actions workflow was dispatched. Existing fi
 
 The fixture frontend JAR SHA-256 is `f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4`; bridge `6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00`; observer `e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c`; World Authority agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`.
 
+### Independent exact-head review
+
+Independent strict review of implementation/evidence head `963f6eddd0d843f2a4bfcdc143ecee7d35af1ff7` / tree `81f4b3987941c2517de2d99e278b78ed4ff234e2` scored **9/10** with zero actionable P0–P3 findings and recommended merge. The reviewer reran the 28 focused Python tests, checked all 21 manifest path/hash references, source and artifact digests, plan hashes, cleanup records, and the PR body. An initial P3 metadata mismatch in the draft PR body was fixed through GitHub's REST API; the reviewer confirmed the corrected body distinguishes the implementation/run commit from the documentation head. The follow-up documentation-only commit records this review; the final docs head is independently rechecked before merge.
+
 ### Live failure and same-world restart
 
 One headless Minecraft 1.20.1 / Fabric Loader 0.19.5 server used the real persistent Rust one-action entry and a Protocol 763 loopback client. The client action at Overworld `(-4,73,1)` in world `f59eb009-77d6-44d0-9cc2-9914409b64f4` committed Glass state 519 → Air state 0 as revision 1 / sequence 722, WAL digest `756edd95950fb3f2dea555499d66c88be6367fdd6a8a80779f9eb4a06230f414`. The file force completed; the subsequent parent-directory force failed at the exact injected `artifact=region boundary=directory` hook. The force-failure log marker matches that exact boundary and `java.io.IOException`, ordered after the final storage barrier and before `REGION_DURABILITY_FAILED`. No region-write success, durable-receipt acceptance, or packet-gate-release marker appeared. Durable receipt remained false and the faulted server exited 1.

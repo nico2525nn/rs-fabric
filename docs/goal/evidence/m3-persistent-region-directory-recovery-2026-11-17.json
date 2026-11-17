@@ -46,6 +46,28 @@
     "prismLaunched": false
   },
   "goalStatus": "active; M3 Critical/Open; no M0-M12 phase exit claimed",
+  "independentReview": {
+    "actionableP0P3Findings": 0,
+    "audited": [
+      "all manifest paths and hashes",
+      "all source hashes",
+      "all four pinned artifact hashes",
+      "PLAN.md and master plan hashes",
+      "live failure/recovery evidence",
+      "PR body",
+      "STATUS/VERIFICATION consistency",
+      "cleanup ledger"
+    ],
+    "bodyFinding": "one P3 metadata mismatch was corrected via REST API and rechecked before the final review result",
+    "checksRerun": {
+      "pythonFocusedTests": 28
+    },
+    "head": "963f6eddd0d843f2a4bfcdc143ecee7d35af1ff7",
+    "recommendation": "merge after final docs-only head recheck",
+    "reviewedBy": "independent sub-agent; no files changed",
+    "scoreOutOf10": 9,
+    "tree": "81f4b3987941c2517de2d99e278b78ed4ff234e2"
+  },
   "liveRun": {
     "action": {
       "after": "minecraft:air",
@@ -266,8 +288,8 @@
   "pullRequest": {
     "mergeAllowed": false,
     "number": 412,
-    "reviewRequired": "independent exact-head strict review with zero actionable findings",
-    "state": "draft",
+    "reviewRequired": "independent exact-head strict review of final docs-only head with zero actionable findings",
+    "state": "draft; implementation/evidence head reviewed; final documentation head recheck pending",
     "url": "https://github.com/nico2525nn/rs-fabric/pull/412"
   },
   "schemaVersion": 1,
