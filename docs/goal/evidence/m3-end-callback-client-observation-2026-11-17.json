@@ -28,6 +28,14 @@
       }
     ]
   },
+  "pullRequest": {
+    "number": 409,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/409",
+    "state": "open_draft",
+    "headRevisionAtCreation": "c85e57e33a9f2d62ef7d1e7939f475875ed6239a",
+    "baseBranch": "main",
+    "githubActionsDispatched": false
+  },
   "checks": {
     "gradle": {
       "result": "passed",

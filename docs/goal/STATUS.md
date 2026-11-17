@@ -9,7 +9,7 @@ The first live attempt stopped before client login because the runner passed a 1
 
 After capturing hashes, the task-specific Cargo target (3,168 files / 2.6 GiB), Gradle `build` output, TMP, and Python cache were cleaned. The retained raw evidence is 988 KiB under the internal `/home/nico/dev/rs-fabric-cache`; local free space went from 93 GiB to 95 GiB (rounded). No `/tmp` or external disk was used.
 
-Next: publish this bounded slice as a private Draft PR and require independent zero-finding review of its exact head before merge. Then select the next still-open M3 Exit clause from `PLAN2.md`; do not call this M3 Exit or combine separate runs into a stronger claim. Full M3 and M0–M12 acceptance remain open.
+Private [PR #409](https://github.com/nico2525nn/rs-fabric/pull/409) is open as Draft. Require independent zero-finding review of its exact current head before merge. Then select the next still-open M3 Exit clause from `PLAN2.md`; do not call this M3 Exit or combine separate runs into a stronger claim. Full M3 and M0–M12 acceptance remain open.
 
 ---
 

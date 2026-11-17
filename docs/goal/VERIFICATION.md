@@ -5,6 +5,8 @@
 
 This bounded follow-up adds a new standalone runner and focused tests on dedicated branch `goal/m3-end-callback-client-observation`, based on `origin/main` `a91346c5753592ea1032d337274100f8938a2e8a`. Tested source is commit `b42168ce85604da196294bb16463567b9381769f` / tree `bf14cd73093d2bc195dff2712e6e18a458a90e12`. It does not edit Rust/Java runtime code, modify the older smoke, or change `PLAN.md`/`PLAN2.md`. The runner reuses only the small installed-server/client helpers from `m3-travel-fabric-callback-smoke.py`; it runs its own Protocol 763 client through Overworld → Nether → End, performs one End action, and validates ordered callback, snapshot, receipt, and client-update evidence.
 
+Private [PR #409](https://github.com/nico2525nn/rs-fabric/pull/409) is open as Draft. Independent strict review of its exact current head is pending; it has not been merged.
+
 ### Exact-source local gates
 
 | Gate | Result |
