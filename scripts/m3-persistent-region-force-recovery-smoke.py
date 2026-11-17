@@ -88,6 +88,10 @@ def failure_injection_environment(boundary: str) -> dict[str, str]:
 def prepare_private_evidence_directory(path: Path) -> Path:
     if path.is_symlink():
         raise ValueError("M3 smoke evidence directory must not be a symbolic link")
+    parent = path.parent
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if parent.is_symlink() or not parent.is_dir():
+        raise ValueError("M3 smoke evidence parent must be a regular directory")
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.is_symlink() or not path.is_dir():
         raise ValueError("M3 smoke evidence path must be a regular directory")
@@ -96,6 +100,14 @@ def prepare_private_evidence_directory(path: Path) -> Path:
         raise ValueError(
             f"M3 smoke evidence directory must be private (mode 0700 or stricter), got {mode:04o}"
         )
+    for ancestor in (path, *path.parents):
+        metadata = ancestor.stat(follow_symlinks=False)
+        if ancestor.is_symlink() or not ancestor.is_dir():
+            raise ValueError(f"M3 smoke evidence path has an unsafe ancestor: {ancestor}")
+        if metadata.st_uid not in (0, os.geteuid()) or metadata.st_mode & 0o022:
+            raise ValueError(
+                f"M3 smoke evidence path has a parent not protected from other users: {ancestor}"
+            )
     return path
 
 
