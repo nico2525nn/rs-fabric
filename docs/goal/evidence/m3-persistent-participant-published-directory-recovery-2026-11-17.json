@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "goalStatus": "active; M3 Critical/Open; no phase exit claimed",
-  "reviewStatus": "The initial 6/10 implementation review findings were fixed. Exact-head review of 7f933e93f514bd4398bffd5f803555b6ae6967e0 scored 8/10 and found one documentation P3; the runtime-source wording is corrected in this documentation-only follow-up. Final exact-head re-review is pending.",
+  "reviewStatus": "Final independent exact-head review of PR source head 0d5b95117998fa8f4e631216da87b984f09249bf scored 9/10 with zero actionable findings after the PR body was corrected to include the live runtime SHA. Ready to merge; PR remains Draft pending the ready-for-review state transition.",
   "branch": "goal/m3-participant-published-directory-recovery",
   "base": {
     "branch": "origin/main",
@@ -329,6 +329,33 @@
       "mergeRecommendation": "hold until documentation correction and final exact-head re-review",
       "p3": "The prior status and verification text incorrectly said runtime source was unchanged by the mixed-injector rejection fix. The Rust guard did change; its effect is limited to rejecting simultaneous fault variables, while the retained live run uses participant-only injection.",
       "resolution": "STATUS.md and VERIFICATION.md now record the pre-review live binary hash, corrected build hash, guard behavior, and why the single-injector live result remains applicable. Final exact-head re-review pending."
+    },
+    {
+      "reviewedHead": "0d5b95117998fa8f4e631216da87b984f09249bf",
+      "reviewedTree": "dbc3cf11dc525df38695c80365481015ed012810",
+      "scoreOutOf10": 8,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 1
+      },
+      "mergeRecommendation": "hold until live runtime SHA is added to PR body",
+      "p3": "The PR body included the corrected local runtime build SHA but omitted the distinct binary SHA used by the retained live Minecraft run.",
+      "resolution": "PR body updated to label live runtime SHA a4b4d6f78d343df7ac37fd0c904afb6b2b054c35ac31f6443e9b3346f08f5137 and corrected local build SHA 67f20f8910e9ba02868321dfba3386c02082c51aeee305ee134a09f27c7da465."
+    },
+    {
+      "reviewedHead": "0d5b95117998fa8f4e631216da87b984f09249bf",
+      "reviewedTree": "dbc3cf11dc525df38695c80365481015ed012810",
+      "scoreOutOf10": 9,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "mergeRecommendation": "ready to merge after marking PR ready for review",
+      "resolution": "The reviewer confirmed the PR body now distinguishes the two runtime hashes, agrees with STATUS/VERIFICATION/manifest, and the PR head, base, Draft state, and unchanged product/test diff. No tests or Minecraft run were repeated."
     }
   ]
 }
