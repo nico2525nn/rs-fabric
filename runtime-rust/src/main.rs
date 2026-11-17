@@ -1708,6 +1708,7 @@ fn start_optional_java_runtime(
             rs_fabric_runtime::java_bridge::M3PlayerActionReloadExpectation::Air,
             false,
             false,
+            true,
             false,
             false,
             None,
@@ -2040,6 +2041,7 @@ fn start_optional_java_runtime(
                 player_action_reload_expectation,
                 player_inventory_callback_reload,
                 m3_installed_profile_uses_durable_player_action_commit(*mode),
+                false,
                 player_fabric_mod_mutation_probe,
                 matches!(
                     *mode,
@@ -2136,6 +2138,7 @@ fn start_optional_java_runtime(
                     m3_startup_authority: mode.requires_m3_startup_authority(),
                     m3_java_world_authority,
                     m3_rust_world_time,
+                    m3_persistent_server_rust_world_time: false,
                     m3_rust_world_time_state_divergence,
                     m3_rust_world_time_finish_failure: mode
                         == Phase4SmokeMode::M3RustWorldTimeFinishFailure,
@@ -3709,7 +3712,7 @@ fn preflight_m3_player_session(
         let network = m3_hybrid_network_settings(&bind)?;
         ensure_m3_hybrid_network_bind_available(network.address)?;
         println!(
-            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-java-world authority=java-world rust-transport=valence max_active_sessions={max_active_sessions} bind={}",
+            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=true java-other-domains=true rust-transport=valence max_active_sessions={max_active_sessions} bind={}",
             network.address
         );
         return Ok(Some(M3PlayerSessionConfig {
