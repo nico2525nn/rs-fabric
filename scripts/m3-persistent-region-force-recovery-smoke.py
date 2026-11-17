@@ -29,6 +29,9 @@ ACTION_COMMITTED = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
 INTENT_PERSISTED = "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED "
 ACTION_SUMMARY = "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY "
 ACTION_BASELINE_PREPARED = "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+WORLD_COMMIT_BASELINE_ACCEPTED = "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED "
+WORLD_AUTHORITY_CHECKPOINT_RESTORED = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
+WORLD_COMMIT_BASELINE_RESTORED = "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
 FIXTURE_MARKER = ".m3-persistent-durability-force-recovery-fixture"
 FIXTURE_MARKER_TEXT = "m3-persistent-durability-force-recovery-v1\n"
 ACTION_FIXTURE_MARKER = ".rs-fabric-m3-installed-fixture"
@@ -469,7 +472,11 @@ def verify_recovery(log: str, world_id: str, action: dict[str, object], pending:
 
 
 def verify_published_candidate_restart(
-    log: str, world_id: str, action: dict[str, object], committed: list[str]
+    log: str,
+    world_id: str,
+    action: dict[str, object],
+    committed: list[str],
+    encoded_checkpoint: str,
 ) -> dict[str, str]:
     if marker_rows(log, ACTION_COMMITTED):
         raise ValueError("recovery runtime replayed the one-shot player action")
@@ -482,6 +489,55 @@ def verify_published_candidate_restart(
         or committed[15] != str(action["intentDigest"])
     ):
         raise ValueError("restart candidate does not match the exact same-world action revision and digest")
+    if not isinstance(encoded_checkpoint, str) or not encoded_checkpoint:
+        raise ValueError("restart candidate has no encoded Rust authority checkpoint")
+    baseline_accepted = one_marker(log, WORLD_COMMIT_BASELINE_ACCEPTED)
+    checkpoint_restored = one_marker(log, WORLD_AUTHORITY_CHECKPOINT_RESTORED)
+    baseline_restored = one_marker(log, WORLD_COMMIT_BASELINE_RESTORED)
+    expected_position = ",".join(map(str, action["position"]))
+    expected_markers = (
+        (
+            baseline_accepted,
+            WORLD_COMMIT_BASELINE_ACCEPTED,
+            {"revision": str(action["revision"])},
+        ),
+        (
+            checkpoint_restored,
+            WORLD_AUTHORITY_CHECKPOINT_RESTORED,
+            {
+                "revision": str(action["revision"]),
+                "cells": "1",
+                "bytes": str(len(encoded_checkpoint.encode("utf-8"))),
+                "complete": "true",
+            },
+        ),
+        (
+            baseline_restored,
+            WORLD_COMMIT_BASELINE_RESTORED,
+            {
+                "world_id": world_id,
+                "sequence": committed[5],
+                "revision": committed[6],
+                "dimension": "minecraft:overworld",
+                "position": expected_position,
+                "after": "minecraft:air",
+                "after_state_id": "0",
+                "checkpoint_present": "true",
+                "digest": str(action["intentDigest"]),
+            },
+        ),
+    )
+    marker_lines = []
+    for line, prefix, expected_fields in expected_markers:
+        actual_fields = marker_fields(line, prefix)
+        if actual_fields != expected_fields:
+            raise ValueError(
+                f"restart did not restore the exact Rust authority baseline marker {prefix!r}: {actual_fields}"
+            )
+        marker_lines.append(line)
+    positions = [log.splitlines().index(line) for line in marker_lines]
+    if positions != sorted(positions) or len(set(positions)) != len(positions):
+        raise ValueError("Rust durable baseline and authority checkpoint restore markers are out of order")
     return {
         "outcome": "accepted-already-published-candidate",
         "world_id": world_id,
@@ -914,7 +970,11 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             recovery = verify_recovery(restart_log, world_id, action, participant_receipt)
         else:
             recovery = verify_published_candidate_restart(
-                restart_log, world_id, action, participant_receipt
+                restart_log,
+                world_id,
+                action,
+                participant_receipt,
+                pre_restart_data["world_authority_checkpoint"],
             )
         blocks = restart["client"].get("chunkBlockStates")
         if not isinstance(blocks, list) or not any(

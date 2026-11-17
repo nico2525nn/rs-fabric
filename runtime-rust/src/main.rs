@@ -4123,6 +4123,18 @@ fn validate_m3_hybrid_environment(
     const PARTICIPANT_FORCE_FAILURE: &str =
         "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE";
     const PARTICIPANT_FORCE_FAILURE_BOUNDARIES: &[&str] = &["participant-published-directory"];
+    let variables = variables.into_iter().collect::<Vec<_>>();
+    if variables
+        .iter()
+        .filter(|(name, _)| name == REGION_FORCE_FAILURE || name == PARTICIPANT_FORCE_FAILURE)
+        .count()
+        > 1
+    {
+        return Err(
+            "--m3-hybrid-server accepts only one durability force failure boundary at a time"
+                .into(),
+        );
+    }
     for (name, value) in variables {
         if name == REGION_FORCE_FAILURE {
             if offline_loopback
@@ -4344,6 +4356,27 @@ mod tests {
         assert!(
             validate_m3_hybrid_environment(participant_force_failure.clone(), true, true).is_ok()
         );
+        let ambiguous_force_failures = [
+            (
+                "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE".to_string(),
+                "region-directory".to_string(),
+            ),
+            (
+                "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE".to_string(),
+                "participant-published-directory".to_string(),
+            ),
+        ];
+        assert!(
+            validate_m3_hybrid_environment(ambiguous_force_failures.clone(), true, true)
+                .unwrap_err()
+                .contains("only one durability force failure boundary")
+        );
+        assert!(validate_m3_hybrid_environment(
+            ambiguous_force_failures.into_iter().rev(),
+            true,
+            true,
+        )
+        .is_err());
         for (offline_loopback, rust_player_action_once) in
             [(false, false), (false, true), (true, false)]
         {

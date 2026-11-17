@@ -114,6 +114,47 @@ def published_candidate_data(encoded: str) -> dict:
     }
 
 
+def published_candidate_restart_case():
+    digest = "a" * 64
+    action = {
+        "revision": 1,
+        "intentDigest": digest,
+        "participantSequence": 7,
+        "position": list(POSITION),
+    }
+    committed = [
+        "RSFCP",
+        "1",
+        WORLD_ID,
+        "epoch",
+        "scope",
+        "7",
+        "1",
+        "minecraft:overworld",
+        "6",
+        "76",
+        "6",
+        "minecraft:glass",
+        "519",
+        "minecraft:air",
+        "0",
+        digest,
+    ]
+    checkpoint = "checkpoint-v1"
+    log = "\n".join(
+        (
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
+            f"revision=1 cells=1 bytes={len(checkpoint.encode('utf-8'))} complete=true",
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+            f"world_id={WORLD_ID} sequence=7 revision=1 dimension=minecraft:overworld "
+            f"position={POSITION[0]},{POSITION[1]},{POSITION[2]} after=minecraft:air "
+            f"after_state_id=0 checkpoint_present=true digest={digest}",
+        )
+    )
+    return action, committed, checkpoint, log
+
+
 class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
     def test_restart_uses_the_durable_readback_only_recovery_profile(self):
         self.assertEqual(
@@ -274,20 +315,88 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact committed Rust action"):
             SMOKE.verify_published_candidate_participant(data, WORLD_ID, action)
 
-    def test_already_published_candidate_restart_rejects_replay_or_pending_wal_recovery(self):
-        action = {"revision": 1, "intentDigest": "a" * 64, "participantSequence": 7}
-        committed = ["RSFCP", "1", WORLD_ID, "epoch", "scope", "7", "1"] + [""] * 9
-        committed[15] = action["intentDigest"]
-        self.assertEqual(
-            "accepted-already-published-candidate",
-            SMOKE.verify_published_candidate_restart("", WORLD_ID, action, committed)["outcome"],
+    def test_already_published_candidate_restart_requires_exact_rust_restore_markers(self):
+        action, committed, checkpoint, log = published_candidate_restart_case()
+        recovery = SMOKE.verify_published_candidate_restart(
+            log, WORLD_ID, action, committed, checkpoint
         )
+        self.assertEqual("accepted-already-published-candidate", recovery["outcome"])
+        with self.assertRaisesRegex(ValueError, "expected one"):
+            SMOKE.verify_published_candidate_restart("", WORLD_ID, action, committed, checkpoint)
+
+    def test_already_published_candidate_restart_rejects_missing_or_duplicate_restore_markers(self):
+        action, committed, checkpoint, log = published_candidate_restart_case()
+        markers = (
+            SMOKE.WORLD_COMMIT_BASELINE_ACCEPTED,
+            SMOKE.WORLD_AUTHORITY_CHECKPOINT_RESTORED,
+            SMOKE.WORLD_COMMIT_BASELINE_RESTORED,
+        )
+        for marker in markers:
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "expected one"):
+                SMOKE.verify_published_candidate_restart(
+                    "\n".join(line for line in log.splitlines() if not line.startswith(marker)),
+                    WORLD_ID,
+                    action,
+                    committed,
+                    checkpoint,
+                )
+            row = next(line for line in log.splitlines() if line.startswith(marker))
+            with self.subTest(duplicate=marker), self.assertRaisesRegex(ValueError, "expected one"):
+                SMOKE.verify_published_candidate_restart(
+                    f"{log}\n{row}", WORLD_ID, action, committed, checkpoint
+                )
+
+    def test_already_published_candidate_restart_rejects_wrong_checkpoint_or_action_identity(self):
+        action, committed, checkpoint, log = published_candidate_restart_case()
+        for old, new in (
+            ("sequence=7 revision=1", "sequence=8 revision=1"),
+            ("world_id=" + WORLD_ID, "world_id=" + "3" * 36),
+            ("dimension=minecraft:overworld", "dimension=minecraft:the_end"),
+            ("position=6,76,6", "position=7,76,6"),
+            ("after=minecraft:air", "after=minecraft:gold_block"),
+            ("after_state_id=0", "after_state_id=2091"),
+            ("checkpoint_present=true", "checkpoint_present=false"),
+            ("digest=" + "a" * 64, "digest=" + "b" * 64),
+        ):
+            with self.subTest(old=old), self.assertRaisesRegex(
+                ValueError, "exact Rust authority baseline"
+            ):
+                SMOKE.verify_published_candidate_restart(
+                    log.replace(old, new), WORLD_ID, action, committed, checkpoint
+                )
+        for old, new in (
+            ("revision=1 cells=1", "revision=2 cells=1"),
+            ("revision=1 cells=1", "revision=1 cells=2"),
+            ("complete=true", "complete=false"),
+            ("bytes=13", "bytes=14"),
+        ):
+            with self.subTest(old=old), self.assertRaisesRegex(
+                ValueError, "exact Rust authority baseline"
+            ):
+                SMOKE.verify_published_candidate_restart(
+                    log.replace(old, new), WORLD_ID, action, committed, checkpoint
+                )
+        with self.assertRaisesRegex(ValueError, "out of order"):
+            SMOKE.verify_published_candidate_restart(
+                "\n".join(reversed(log.splitlines())),
+                WORLD_ID,
+                action,
+                committed,
+                checkpoint,
+            )
+        with self.assertRaisesRegex(ValueError, "encoded Rust authority checkpoint"):
+            SMOKE.verify_published_candidate_restart(log, WORLD_ID, action, committed, "")
+
+    def test_already_published_candidate_restart_rejects_replay_or_pending_wal_recovery(self):
+        action, committed, checkpoint, log = published_candidate_restart_case()
         for marker in (
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED replay=true",
             "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted",
         ):
             with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "replayed|pending WAL"):
-                SMOKE.verify_published_candidate_restart(marker, WORLD_ID, action, committed)
+                SMOKE.verify_published_candidate_restart(
+                    f"{log}\n{marker}", WORLD_ID, action, committed, checkpoint
+                )
 
     def test_fault_log_rejects_released_packet_gate(self):
         log = successful_fault_log() + "\nRS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick=7"
