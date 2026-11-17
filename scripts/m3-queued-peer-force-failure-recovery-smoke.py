@@ -148,6 +148,8 @@ def validate_queued_peer_failure(
 ) -> dict[str, object]:
     if runtime_exit != 0:
         raise ValueError("the expected participant failure did not finish the terminal stop-drain profile")
+    if "Gamerule spawnRadius is now set to: 0" not in log_text:
+        raise ValueError("the two real clients did not share the bounded test spawn")
     opened = [
         line for line in log_text.splitlines()
         if line.startswith("RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED ")
@@ -345,6 +347,18 @@ def _wait_client(process: subprocess.Popen[bytes], timeout: float) -> int:
         raise TimeoutError("headless Protocol 763 client did not stop after the Fabric server")
 
 
+def _set_shared_spawn_radius_zero(
+    process: subprocess.Popen[bytes], runtime_log: Path, timeout: float
+) -> str:
+    if process.stdin is None:
+        raise RuntimeError("hybrid Fabric runtime has no command input for deterministic player spawn")
+    process.stdin.write(b"gamerule spawnRadius 0\n")
+    process.stdin.flush()
+    marker = "Gamerule spawnRadius is now set to: 0"
+    TIME.wait_for_log_marker(runtime_log, marker, process, timeout)
+    return marker
+
+
 def _remove_private_tree(path: Path, parent: Path) -> None:
     if path.parent != parent or path.is_symlink():
         raise ValueError(f"refusing to remove unexpected task-owned directory: {path}")
@@ -467,6 +481,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             runtime_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", runtime_process, args.timeout
         )
         TIME.wait_for_log_marker(runtime_log, "Done (", runtime_process, args.timeout)
+        spawn_radius_marker = _set_shared_spawn_radius_zero(
+            runtime_process, runtime_log, args.timeout
+        )
 
         owner_command = _player_command(
             username=owner_username,
@@ -628,6 +645,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "recoveryServerLog": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             "peerClientReport": {"path": peer_report.name, "sha256": TIME.sha256(peer_report)},
             "restartClient": restart["client"],
+            "spawnRadius": 0,
+            "spawnRadiusCommandMarker": spawn_radius_marker,
             "displayUsed": False,
             "audioUsed": False,
             "prismLaunched": False,
