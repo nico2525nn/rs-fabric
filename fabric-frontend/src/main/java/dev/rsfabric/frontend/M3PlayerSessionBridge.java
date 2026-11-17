@@ -114,6 +114,8 @@ public final class M3PlayerSessionBridge {
             "releaseM3PlayerActionDurabilityGate", long.class, long.class);
     private static final Method CLOSE_REQUESTED = bridgeMethod("m3PlayerSessionCloseRequested", long.class);
     private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class, int.class);
+    private static final Method FINISH_CLOSE_AFTER_SERVER_STOP = bridgeMethod(
+            "finishM3PlayerSessionCloseAfterServerStop", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
     private static final Method TICK_IDEMPOTENCY_KEY = bridgeMethod(
@@ -4353,6 +4355,12 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    static boolean finishSessionGeneration(long generation, int playerCount, boolean terminal)
+            throws ReflectiveOperationException {
+        Method method = terminal ? FINISH_CLOSE_AFTER_SERVER_STOP : FINISH_CLOSE;
+        return Boolean.TRUE.equals(invoke(method, generation, playerCount));
+    }
+
     private static String framePrefix(byte[] frame) {
         StringBuilder prefix = new StringBuilder();
         for (int index = 0; index < Math.min(frame.length, 8); index++) {
@@ -4423,7 +4431,7 @@ public final class M3PlayerSessionBridge {
                 playerCountAtClose[0] = server == sessionServer && server != null
                         ? server.getPlayerManager().getCurrentPlayerCount()
                         : -1;
-                if (!Boolean.TRUE.equals(invoke(FINISH_CLOSE, generation, playerCountAtClose[0]))) {
+                if (!finishSessionGeneration(generation, playerCountAtClose[0], terminal)) {
                     throw new IllegalStateException(
                             "Rust player-session close is deferred by an unresolved durable world gate");
                 }

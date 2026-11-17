@@ -1,9 +1,49 @@
+<a id="m3-terminal-player-session-close-2026-11-18"></a>
+## M3 terminal player-session close, Rust stop-drain, and End Gold restart — PR #419 — 2026-11-18
+
+### Behavior and boundaries
+
+PR #419 keeps ordinary close semantics unchanged: `finishM3PlayerSessionClose` refuses to retire the gate-owning generation until its exact durable receipt arrives. The Fabric `SERVER_STOPPED` cleanup uses a distinct terminal method to retire the Java/Rust session generation while retaining the mailbox's world-wide pending sequence and owner. Session retirement clears that client's queue; sibling output stays blocked. A mismatched receipt or failed late future leaves the gate closed. Only the exact matching world receipt can release the gate, and it does not recreate the retired session. `PLAN.md`, the World Authority model, and Java's physical Minecraft writer role are unchanged.
+
+Implementation commit `c494d835a16ce710589bb3c3d1857a7b7f43cb13` / tree `43bbc68eb4c980508c20f57ed84544354ba61530` is on `goal/m3-session-terminal-close-recovery`, based on merged `origin/main` `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8`. Commit `05c2ea0e24ba30d4338c7dabce51cb10b15335c8` / tree `e2e7e36f28e16e7acf94a739f4722c80b0d7a7d0` corrects the Rust profile fingerprints for the changed frontend and bridge jars. Test commits `398a6ed0`, `eb656ffc`, and `666fac70` add the focused production-JAR JNI check, direct production callback-method coverage, real Valence client disconnect assertions, and output cleanup. Exact tested code head `666fac70b26417e431efb77006e2edea9c8c25ff` / tree `83eaec3a33109f525886877287d6d78b7737e895` has no product artifact changes. Private [PR #419](https://github.com/nico2525nn/rs-fabric/pull/419) remains Draft pending independent strict review of the final pushed head.
+
+### Focused local build and lifecycle tests
+
+OpenJDK 25.0.5 / Gradle 9.8.1 ran `bridgeJar` and the focused `M3PlayerSessionBridgeTest` locally at tested code head `666fac70`. Gradle completed all **42 actionable tasks**. The nine JUnit tests passed with zero failures, errors, or skips. The new test calls the production `M3PlayerSessionBridge.serverStopped` method and checks terminal retirement of two Java mailbox generations while the world receipt is unresolved. It uses a synthetic null server argument and a distinct sentinel for the unrelated pending-receipt guard; it does not instantiate Minecraft or dispatch Fabric's lifecycle event.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Java bridge tests | **9/9 passed** | JUnit XML: `/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/76f92790a5164812-TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml`, SHA-256 `44e7575824507f1975827bb0c6b0dc44dc6ce16d5f6513a882ee5b04b2290d4a` |
+| Production bridge artifact | SHA-256 `65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e`, same as pinned product bridge | [Gradle log](/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-gradle.log), SHA-256 `c648d05d81096b7e1832b64c686617f75d033c9fdaf88c27383bce6d3a244a5a` |
+| Rust formatting | `cargo fmt --all -- --check` passed | Empty successful log SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| Rust/JNI stop-drain | **1/1 passed**; 459 filtered | [Rust/JNI log](/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cargo-test.log), SHA-256 `c3c464a8364bbde546da53066f650d633e045054e45797741e3b93b9f5625234` |
+
+The Rust integration test starts the JVM with the freshly built production bridge jar, closes the owner and sibling session generations across the unresolved world gate, then calls Rust's actual `close_persistent_sessions_after_java_stop` / `retire_closed_session` path. Two present Valence `Client` components were removed and each mock connection received exactly one `DisconnectS2c`. The Rust runtime had zero active sessions afterward; a mismatched receipt was refused and the exact receipt released the retained world gate.
+
+Command: `python3 scripts/m3-terminal-stop-drain-jni-check.py --cache-root /home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery --timeout 900`. It required a clean source worktree, exact Java test count, and pinned bridge hash. Afterward it removed the per-run Cargo target and TMP directory plus `fabric-frontend/build`, `fabric-frontend/.gradle`, and `fabric-frontend/logs`; each removal was confirmed. No large artifact went to `/tmp` or external storage. No hosted Actions, Minecraft server, GUI, or audio was started.
+
+The Java callback-method JUnit and Rust stop-drain JNI test are separate test executions; this evidence does not establish a full in-game `SERVER_STOPPED` event with a live Minecraft server. This adds coverage for the prior review's P2/P3 findings; the independent exact-head review must confirm whether the remaining lifecycle boundary is adequately covered before PR #419 can advance.
+
+### Exact M3 profile and real-server End Gold check
+
+The focused Rust profile-admission test, both artifact-pin regressions, and the bridge/pinned-profile rejection regression passed **4/4**. `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed. The resulting runtime profile admits the exact frontend Mod SHA-256 `39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10` (531,979 bytes), exact bridge SHA-256 `65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e`, modpack profile `64e33aef12016403c8b4b12d256a438633fa5736ff797defee8e1a7975772ae5`, and classpath profile `6e4e70d805d8d52838bdd473d66a74e399dea616513e98fa600ad98f1e39b558`. Runtime SHA-256 was `d13a07afdf09be3334cdc2d2979759b09bbe6782e4cd065d7ccb6ac74b57e1bd`.
+
+The small `scripts/m3-end-gold-restart-check.py` passed headlessly against the actual Minecraft 1.20.1 / Fabric Loader 0.19.5 fixture on product source `05c2ea0e24ba30d4338c7dabce51cb10b15335c8`, world `24d9f2c5-bffb-4b3d-a0cf-9f5966fb1214`, Protocol 763. The real Rust-authorized route reached `PlayerBlockBreakEvents.AFTER`; the Fabric callback changed End `(100,200,0)` from Glass state 519 to Gold state 2091. After an injected region-write crash and same-world restart, a Protocol 763 client read Gold state 2091 at that End position. Result JSON: `/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/result.json`, SHA-256 `f7762e2b899735530884bd7e8dea41493cb01adca92d61e4c51884a51427dce2`.
+
+This meets the requested narrow real-server route plus End Gold-after-restart condition. That acceptance is separate from the focused terminal stop-drain tests above.
+
+### Scope and remaining evidence
+
+The exact End Gold acceptance is real-server tested. The terminal stop-drain code is covered by the Java callback-method test and the Rust/JNI stop-drain test with actual Valence client components, while full Fabric lifecycle dispatch in a running Minecraft server remains untested here. The two earlier large stop-drain preparations stopped before Minecraft startup: one had a missing Python import path; the other used stale artifact pins. They were not repeated. PR #419 remains Draft pending strict independent review. M3 remains Critical/Open; M3 Exit, all M0–M12 completion criteria, broad Fabric/Mixin/Create compatibility, performance, endurance, and public release are not claimed.
+
+---
+
 <a id="m3-persistent-participant-directory-force-recovery-2026-11-17"></a>
 ## M3 persistent participant staging-directory force failure and same-world recovery — PR #418 — 2026-11-17
 
 ### Scope, architecture, and source
 
-Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) is on dedicated branch `goal/m3-participant-directory-force-recovery`, based on `origin/main` `2bae58d601ca926d80a17c29958fe1019542ac38`. Its implementation revision is `f073a4df893a2e6298657771b121b78172c9b5b7` / tree `c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293`. The Rust profile guard now admits `participant-directory` only with offline loopback and one Rust-authorized player action. The existing Java durability implementation and its existing `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` regression were not changed. The runner/verifier checks that the staging directory force fails before atomic publication, the pending WAL stays exact, no durable receipt or packet gate is released, staging artifacts are removed, and restart promotes that WAL.
+Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) was on dedicated branch `goal/m3-participant-directory-force-recovery`, based on `origin/main` `2bae58d601ca926d80a17c29958fe1019542ac38`, and merged as `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8` with the final reviewed tree. Its implementation revision is `f073a4df893a2e6298657771b121b78172c9b5b7` / tree `c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293`. The Rust profile guard now admits `participant-directory` only with offline loopback and one Rust-authorized player action. The existing Java durability implementation and its existing `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` regression were not changed. The runner/verifier checks that the staging directory force fails before atomic publication, the pending WAL stays exact, no durable receipt or packet gate is released, staging artifacts are removed, and restart promotes that WAL.
 
 PLAN.md hash remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and user-owned root `PLAN2.md` remain `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`; user-owned root `plan.md` remains `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`. The plan files were read-only and untouched. Java remains the physical Minecraft world and participant writer. PR #416's file boundary and PR #414's published-directory boundary are separate; PR #401's End Gold restart check was not repeated.
 
@@ -33,7 +73,7 @@ Two runner setup attempts stopped before JVM startup. The first emitted `real-se
 
 ### Scope and review state
 
-This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. Final metadata recheck on head `8ffb59a61356fada71173ee0b46a4ee6dc7d070b` / tree `44d3feec040cceabd6dec8ee5fc43fa019449a53` passed with zero findings; the PR is ready to transition from Draft.
+This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. Final metadata recheck on head `f42ab5bd956ee3cebf8d37779c413d9755045423` / tree `f21348f9a641f20e87bde2673cadbceacc66df62` scored **9/10 with zero actionable P0–P3 findings**; merge `bf0caf9a4e4cd3ff7ada63de859b28af38cc21e8` has that exact tree.
 
 ---
 

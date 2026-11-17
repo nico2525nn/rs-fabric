@@ -2880,6 +2880,169 @@ impl JavaCallbackRuntime {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn start_m3_session_bridge_for_test(bridge_jar: &Path) -> Result<Self, String> {
+        if !bridge_jar.is_file() {
+            return Err(format!(
+                "M3 bridge test jar does not exist or is not a file: {}",
+                bridge_jar.display()
+            ));
+        }
+        let bridge_jar = bridge_jar
+            .canonicalize()
+            .map_err(|error| format!("cannot resolve M3 bridge test jar path: {error}"))?;
+        let classpath = std::env::join_paths([bridge_jar.as_os_str()])
+            .map_err(|error| {
+                format!("M3 bridge test jar cannot be used as a JVM classpath: {error}")
+            })?
+            .into_string()
+            .map_err(|_| "M3 bridge test jar path is not valid UTF-8".to_string())?;
+        let java_vm = create_java_vm(classpath, Vec::new(), false)?;
+        let bridge_class = java_vm
+            .attach_current_thread(
+                |environment| -> jni::errors::Result<Global<JClass<'static>>> {
+                    let bridge = environment
+                        .find_class(jni_str!("dev/rsfabric/bridge/Phase4NativeEventBridge"))?;
+                    let system = environment.find_class(jni_str!("java/lang/System"))?;
+                    let key = environment.new_string("rsfabric.m3.tickGate")?;
+                    let value = environment.new_string("true")?;
+                    environment.call_static_method(
+                        system,
+                        jni_str!("setProperty"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                        &[JValue::Object(&key), JValue::Object(&value)],
+                    )?;
+                    environment.new_global_ref(&bridge)
+                },
+            )
+            .map_err(|error| {
+                format!("cannot load the M3 Java session bridge test class: {error}")
+            })?;
+
+        Ok(Self {
+            java_vm,
+            phase4_callbacks: None,
+            bridge_class: Some(bridge_class),
+            embedded_fabric: false,
+            jni_owner_thread: thread::current().id(),
+            _embedded_launch_lifetime: None,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_begin_m3_player_action_durability_gate(
+        &self,
+        generation: u64,
+        tick_sequence: u64,
+    ) -> Result<bool, String> {
+        self.require_jni_owner_thread("begin the M3 Java world-output gate in the bridge test")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("beginM3PlayerActionDurabilityGate"),
+                        jni_sig!("(JJ)Z"),
+                        &[
+                            JValue::Long(generation as jlong),
+                            JValue::Long(tick_sequence as jlong),
+                        ],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot begin the M3 Java world-output gate: {error}"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_publish_m3_player_packet(
+        &self,
+        generation: u64,
+        frame: &[u8],
+    ) -> Result<bool, String> {
+        self.require_jni_owner_thread("publish an M3 Java player packet in the bridge test")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                let frame = environment.byte_array_from_slice(frame)?;
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("publishM3PlayerPacket"),
+                        jni_sig!("(J[B)Z"),
+                        &[JValue::Long(generation as jlong), JValue::Object(&frame)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot publish an M3 Java player packet: {error}"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_finish_m3_player_session_after_server_stop(
+        &self,
+        generation: u64,
+        player_count: i32,
+    ) -> Result<bool, String> {
+        self.require_jni_owner_thread("finish an M3 Java player session after server stop")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("finishM3PlayerSessionCloseAfterServerStop"),
+                        jni_sig!("(JI)Z"),
+                        &[JValue::Long(generation as jlong), JValue::Int(player_count)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot finish the M3 Java terminal close: {error}"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_release_m3_player_action_durability_gate(
+        &self,
+        generation: u64,
+        tick_sequence: u64,
+    ) -> Result<bool, String> {
+        self.require_jni_owner_thread("release the M3 Java world-output gate in the bridge test")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("releaseM3PlayerActionDurabilityGate"),
+                        jni_sig!("(JJ)Z"),
+                        &[
+                            JValue::Long(generation as jlong),
+                            JValue::Long(tick_sequence as jlong),
+                        ],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot release the M3 Java world-output gate: {error}"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_m3_player_session_generation(&self) -> Result<u64, String> {
+        self.require_jni_owner_thread("inspect M3 Java player-session generations")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<u64> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("m3PlayerSessionGeneration"),
+                        jni_sig!("()J"),
+                        &[],
+                    )?
+                    .j()
+                    .map(|generation| generation as u64)
+            })
+            .map_err(|error| format!("cannot inspect the active M3 Java player session: {error}"))
+    }
+
     pub fn start_embedded_fabric(
         config_path: &Path,
         game_directory: Option<&Path>,
