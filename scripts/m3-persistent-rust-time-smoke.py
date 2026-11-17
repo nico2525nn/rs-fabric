@@ -29,6 +29,7 @@ WORLD_AUTHORITY_AGENT_SHA256 = "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca
 SERVER_JAR_SHA256 = "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
 TIME_TRANSFORM_EVIDENCE_SHA256 = "abb53ac3b24cb8fffc3cf091bea2f1c0149b54f5fc7fcd0ba5f6892fb02ab9c0"
 MAX_LEVEL_DAT_BYTES = 16 * 1024 * 1024
+SOURCE_STATUS_PATHS = ("Cargo.toml", "Cargo.lock", "fabric-frontend", "runtime-rust", "scripts")
 
 
 class NbtReader:
@@ -144,6 +145,24 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def uncommitted_source_status(repository: Path) -> tuple[str, ...]:
+    result = subprocess.run(
+        [
+            "git",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            *SOURCE_STATUS_PATHS,
+        ],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return tuple(result.stdout.splitlines())
 
 
 def reserve_port() -> int:
@@ -422,26 +441,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         source_tree = subprocess.run(
             ["git", "rev-parse", "HEAD^{tree}"], cwd=repository, check=True, capture_output=True, text=True
         ).stdout.strip()
-        source_status = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=all"],
-            cwd=repository,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        source_files = (
-            "Cargo.toml",
-            "Cargo.lock",
-            "runtime-rust/Cargo.toml",
-            "runtime-rust/src/java_bridge.rs",
-            "runtime-rust/src/main.rs",
-            "runtime-rust/src/m3_world_owner.rs",
-            "scripts/m3-persistent-rust-time-smoke.py",
-            "scripts/test_m3_persistent_rust_time_smoke.py",
-            "runtime-rust/src/execution_profile.rs",
-            "runtime-rust/src/execution_profile/fabric_install.rs",
-        )
-        if any(line[3:] in source_files for line in source_status.splitlines()):
+        if uncommitted_source_status(repository):
             raise ValueError("real-server verification requires committed runtime and smoke sources")
         shutil.copytree(template, fixture)
         properties = fixture / "server.properties"

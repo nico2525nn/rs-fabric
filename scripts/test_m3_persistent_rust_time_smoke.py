@@ -2,6 +2,7 @@ import gzip
 import importlib.util
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
 
@@ -73,6 +74,59 @@ def accepted_log(
             f"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 assignments={assignments}",
         )
     )
+
+
+class CommittedSourceCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.repository = Path(self.temporary.name)
+        subprocess.run(["git", "init", "-q", str(self.repository)], check=True)
+        subprocess.run(["git", "config", "user.name", "Smoke Test"], cwd=self.repository, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "smoke-test@example.invalid"],
+            cwd=self.repository,
+            check=True,
+        )
+        self.source_files = (
+            "Cargo.toml",
+            "Cargo.lock",
+            "fabric-frontend/build.gradle",
+            "fabric-frontend/src/Example.java",
+            "runtime-rust/Cargo.toml",
+            "runtime-rust/src/m3_tick_gate.rs",
+            "runtime-rust/src/tick_authority.rs",
+            "scripts/m3-persistent-rust-time-smoke.py",
+        )
+        for relative in self.source_files:
+            path = self.repository / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("committed baseline\n")
+        subprocess.run(["git", "add", "."], cwd=self.repository, check=True)
+        subprocess.run(["git", "commit", "-qm", "baseline"], cwd=self.repository, check=True)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def test_clean_source_roots_have_no_uncommitted_status(self):
+        self.assertEqual(smoke.uncommitted_source_status(self.repository), ())
+
+    def test_rejects_changes_to_each_tick_authority_source(self):
+        for relative in ("runtime-rust/src/m3_tick_gate.rs", "runtime-rust/src/tick_authority.rs"):
+            path = self.repository / relative
+            path.write_text("modified authority source\n")
+            status = smoke.uncommitted_source_status(self.repository)
+            self.assertTrue(any(line[3:] == relative for line in status), status)
+            subprocess.run(["git", "checkout", "--", relative], cwd=self.repository, check=True)
+
+    def test_rejects_untracked_runtime_sources_but_ignores_goal_document_edits(self):
+        path = self.repository / "runtime-rust/src/new_authority.rs"
+        path.write_text("untracked source\n")
+        self.assertTrue(any("runtime-rust/src/new_authority.rs" in line for line in smoke.uncommitted_source_status(self.repository)))
+        path.unlink()
+        documentation = self.repository / "docs/goal/STATUS.md"
+        documentation.parent.mkdir(parents=True)
+        documentation.write_text("documentation-only change\n")
+        self.assertEqual(smoke.uncommitted_source_status(self.repository), ())
 
 
 class PersistentRustTimeSmokeTests(unittest.TestCase):
