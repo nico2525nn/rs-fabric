@@ -223,6 +223,21 @@ class RecoveryFixtureOwnershipTests(unittest.TestCase):
                 RUNNER.validate_recovery_fixture_marker(fixture)
 
 
+class RecoveryActionPositionTests(unittest.TestCase):
+    def test_returns_the_exact_prepared_glass_position_for_restart(self):
+        position = [-9, 103, -51]
+        self.assertEqual(
+            RUNNER.validate_recovery_action_position({"position": position}, position),
+            position,
+        )
+
+    def test_rejects_an_action_at_a_different_position(self):
+        with self.assertRaisesRegex(ValueError, "exact durable Glass baseline"):
+            RUNNER.validate_recovery_action_position(
+                {"position": [-9, 103, -50]}, [-9, 103, -51]
+            )
+
+
 class CleanupTests(unittest.TestCase):
     def test_accepts_complete_fixture_and_temp_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -215,6 +215,15 @@ def validate_recovery_fixture_marker(fixture: Path) -> Path:
     return marker
 
 
+def validate_recovery_action_position(
+    action: dict[str, object], baseline_position: list[int]
+) -> list[int]:
+    position = action.get("position")
+    if position != baseline_position:
+        raise ValueError("client action did not target the exact durable Glass baseline")
+    return position
+
+
 def _remove_task_directory(run_directory: Path, path: Path) -> None:
     if path.parent != run_directory or path.is_symlink() or not path.is_dir():
         raise ValueError(f"refusing to remove an unexpected task directory: {path}")
@@ -357,8 +366,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         if read_world_id(world_identity_path) != world_before:
             raise ValueError("participant failure changed the current Minecraft world identity")
         action = RECOVERY.verify_faulted_action(fault_text, world_before, FAILURE_BOUNDARY)
-        if action["position"] != baseline_position:
-            raise ValueError("client action did not target the exact durable Glass baseline")
+        position = validate_recovery_action_position(action, baseline_position)
         RECOVERY.verify_client_action_attempt(action_text, fault_text, action["position"])
         participant = fixture / world_name / RECOVERY.wal_smoke.PARTICIPANT_RELATIVE_PATH
         participant_before = RECOVERY.wal_smoke._read_participant(
