@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inject one region-file force failure in the persistent Rust action path and verify WAL recovery."""
+"""Inject one region-force failure in the persistent Rust action path and verify WAL recovery."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ import uuid
 FORCE_FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"
 FORCE_FAILURE = "region-file"
 FORCE_INJECTED = "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED "
+FORCE_FAILED = "RS_FABRIC_M3_DURABILITY_FORCE_FAILED "
 REGION_FAILED = "RS_FABRIC_M3_REGION_DURABILITY_FAILED "
 RECOVERY_RESOLVED = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
 ACTION_COMMITTED = "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
@@ -87,10 +88,21 @@ def marker_chunk_coordinates(line: str) -> tuple[int, int]:
     return tuple(int(value) for value in matches[0])
 
 
-def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
+def verify_faulted_action(
+    log: str,
+    world_id: str,
+    failure_boundary: str = FORCE_FAILURE,
+) -> dict[str, object]:
     injected = marker_fields(one_marker(log, FORCE_INJECTED), FORCE_INJECTED)
-    if injected != {"artifact": "region", "boundary": "file"}:
-        raise ValueError(f"the region-file force failure was not the exact injected fault: {injected}")
+    if failure_boundary not in {"region-file", "region-directory"}:
+        raise ValueError(f"unsupported persistent region force failure boundary: {failure_boundary}")
+    expected_injection = {"artifact": "region", "boundary": failure_boundary.removeprefix("region-")}
+    if injected != expected_injection:
+        raise ValueError(f"the region force failure was not the exact injected fault: {injected}")
+    force_failed = one_marker(log, FORCE_FAILED)
+    expected_force_failure = {**expected_injection, "error": "java.io.IOException"}
+    if marker_fields(force_failed, FORCE_FAILED) != expected_force_failure:
+        raise ValueError("the region force operation did not fail at the exact injected boundary")
     failed = one_marker(log, REGION_FAILED)
     if "durable_receipt=false" not in failed or "restart_reconciliation_required=true" not in failed:
         raise ValueError("region force failure did not fail closed with restart reconciliation required")
@@ -122,7 +134,7 @@ def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
     barrier_prefix = "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED "
     barrier = one_marker(log, barrier_prefix)
     injection = one_marker(log, FORCE_INJECTED)
-    ordered_markers = [action, intent_line, barrier, injection, failed]
+    ordered_markers = [action, intent_line, barrier, injection, force_failed, failed]
     lines = log.splitlines()
     marker_positions = [lines.index(marker) for marker in ordered_markers]
     if marker_positions != sorted(marker_positions) or len(set(marker_positions)) != len(marker_positions):
@@ -405,7 +417,16 @@ def _start_recovery_server(
     }
 
 
-def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_home: Path, directory: Path, timeout: float, username: str):
+def _start_faulted_server(
+    runtime: Path,
+    fixture: Path,
+    artifacts: Path,
+    java_home: Path,
+    directory: Path,
+    timeout: float,
+    username: str,
+    failure_boundary: str,
+):
     java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
     while rust_port == java_port:
         rust_port = time_smoke.reserve_port()
@@ -421,7 +442,7 @@ def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_ho
         "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
         "RS_FABRIC_JDK17_HOME": str(java_home),
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
-        FORCE_FAILURE_ENV: FORCE_FAILURE,
+        FORCE_FAILURE_ENV: failure_boundary,
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     server_log = directory / "fault-server.log"
@@ -605,7 +626,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     try:
         shutil.copytree(template, fixture)
         faulted = _start_faulted_server(
-            runtime, fixture, artifacts, java_home, directory, args.timeout, username
+            runtime,
+            fixture,
+            artifacts,
+            java_home,
+            directory,
+            args.timeout,
+            username,
+            args.failure_boundary,
         )
         verify_fault_server_exit_status(faulted["serverStatus"])
         world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
@@ -614,7 +642,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         world_id = json.loads(world_identity_path.read_text(encoding="utf-8")).get("world_id")
         if not isinstance(world_id, str) or not re.fullmatch(r"[0-9a-f-]{36}", world_id):
             raise ValueError("faulted run world identity is malformed")
-        action = verify_faulted_action(faulted["text"], world_id)
+        action = verify_faulted_action(faulted["text"], world_id, args.failure_boundary)
         client_text = faulted["clientLog"].read_text(encoding="utf-8", errors="replace")
         position = action["position"]
         if position != faulted["position"]:
@@ -667,7 +695,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         report = {
             "schemaVersion": 1,
             "result": "passed",
-            "scope": "one persistent offline-loopback Rust action with injected region-file force failure and exact same-world WAL promotion",
+            "scope": (
+                "one persistent offline-loopback Rust action with injected "
+                f"{args.failure_boundary} force failure and exact same-world WAL promotion"
+            ),
             "sourceRevision": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=repository, check=True, capture_output=True, text=True
             ).stdout.strip(),
@@ -749,6 +780,11 @@ def main() -> None:
     parser.add_argument("--java-home", type=Path, required=True)
     parser.add_argument("--evidence-directory", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=90)
+    parser.add_argument(
+        "--failure-boundary",
+        choices=("region-file", "region-directory"),
+        default=FORCE_FAILURE,
+    )
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be greater than zero and no more than 120 seconds")
