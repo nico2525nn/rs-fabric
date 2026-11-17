@@ -80,6 +80,13 @@ def action_position(action_line: str) -> tuple[int, int, int]:
     return tuple(int(value) for value in match.groups())
 
 
+def marker_chunk_coordinates(line: str) -> tuple[int, int]:
+    matches = re.findall(r"\bchunk_x=(-?\d+)\s+chunk_z=(-?\d+)\b", line)
+    if len(matches) != 1:
+        raise ValueError(f"expected one region chunk coordinate pair in marker: {line}")
+    return tuple(int(value) for value in matches[0])
+
+
 def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
     injected = marker_fields(one_marker(log, FORCE_INJECTED), FORCE_INJECTED)
     if injected != {"artifact": "region", "boundary": "file"}:
@@ -122,6 +129,14 @@ def verify_faulted_action(log: str, world_id: str) -> dict[str, object]:
         raise ValueError(
             "fault boundary markers must be ordered action, WAL intent, final storage barrier, injection, failure"
         )
+    expected_chunk = (position[0] // 16, position[2] // 16)
+    for label, line in (
+        ("WAL intent", intent_line),
+        ("final storage barrier", barrier),
+        ("region force failure", failed),
+    ):
+        if marker_chunk_coordinates(line) != expected_chunk:
+            raise ValueError(f"{label} chunk does not match the action's region {expected_chunk}")
     return {
         "position": list(position),
         "revision": int(intent["revision"]),

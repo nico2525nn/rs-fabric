@@ -161,6 +161,30 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected one"):
             SMOKE.verify_faulted_action(successful_fault_log() + "\n" + barrier, WORLD_ID)
 
+    def test_fault_log_rejects_region_chunk_mismatch_at_each_failure_marker(self):
+        prefixes = (
+            SMOKE.INTENT_PERSISTED,
+            "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED ",
+            SMOKE.REGION_FAILED,
+        )
+        for prefix in prefixes:
+            with self.subTest(marker=prefix):
+                lines = successful_fault_log().splitlines()
+                index = next(i for i, line in enumerate(lines) if line.startswith(prefix))
+                lines[index] = lines[index].replace(
+                    "chunk_x=0 chunk_z=0", "chunk_x=1 chunk_z=0", 1
+                )
+                with self.assertRaisesRegex(ValueError, "chunk does not match"):
+                    SMOKE.verify_faulted_action("\n".join(lines), WORLD_ID)
+
+    def test_fault_log_uses_floor_chunk_coordinates_for_negative_blocks(self):
+        log = successful_fault_log().replace(
+            "x=6, y=76, z=6", "x=-1, y=76, z=-1"
+        ).replace("chunk_x=0 chunk_z=0", "chunk_x=-1 chunk_z=-1")
+        self.assertEqual(
+            [-1, 76, -1], SMOKE.verify_faulted_action(log, WORLD_ID)["position"]
+        )
+
     def test_fault_server_must_exit_with_expected_failure_status(self):
         SMOKE.verify_fault_server_exit_status(1)
         for unexpected in (None, 0, 76, -9):
