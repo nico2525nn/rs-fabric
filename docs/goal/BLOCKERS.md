@@ -1,3 +1,11 @@
+## B-M3 update — participant staging-file force/restart boundary verified; PR #416 awaits final review — 2026-11-17
+
+Private PR #416's exact-source headless persistent run now proves the participant staging-file force failure before atomic publication, exact pending-WAL recovery in the same world, Rust authority-owner transition, and Protocol 763 Air readback. The earlier 4/10 review findings were addressed: the missing run now passes, post-restart owners are explicitly verified with negative unit cases, and the unsupported preflight mode claim was removed. The injected fault process did not shut down gracefully: unresolved-gate session close was deferred and PHASE4_SMOKE_FAILED was logged; recovery succeeded in the fresh restart process. Keep the PR Draft until a fresh independent exact-head review has zero actionable findings. Details and all hashes: [verification](VERIFICATION.md#m3-persistent-participant-file-force-recovery-2026-11-17), [manifest](evidence/m3-persistent-participant-file-force-recovery-2026-11-17.json).
+
+This closes one failure boundary only. The complete M3 World Authority / failure matrix and M3 Exit remain open; M0–M12 remains active. Do not repeat this boundary or the separate End Gold restart acceptance. Next work selects the next unproven M3 acceptance clause after PR #416's final review/merge.
+
+---
+
 ## B-M3 update — persistent Rust-time entry now carries one durable player action; PR #407 merged — 2026-11-17
 
 Private [PR #407](https://github.com/nico2525nn/rs-fabric/pull/407) merged as `4d13d3364b79f84ec4096fe41ef8f9f8d7601e7b`; merge tree `30ff2cfe0dec76ba89cafda7ff3cd7ebc7cbebfd` matches the final independently reviewed head. The review scored **10/10 with zero actionable P0–P3 findings** after correcting three evidence/claim findings. The bounded headless run combines persistent Rust Overworld time with one Rust-authorized durable Glass-to-Air action and same-world restart readback. Java remains the physical writer; ordinary launch remains Full Java. End Gold is the separate PR #401 acceptance. See [verification](VERIFICATION.md#m3-persistent-rust-player-action-2026-11-17) and [the result manifest](evidence/m3-persistent-rust-player-action-2026-11-17.json).

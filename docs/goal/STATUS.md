@@ -1,3 +1,18 @@
+<a id="m3-persistent-participant-file-force-recovery-2026-11-17"></a>
+## Latest status — persistent participant staging-file failure/restart verified; PR #416 awaits final review — 2026-11-17
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #416](https://github.com/nico2525nn/rs-fabric/pull/416) is on dedicated branch goal/m3-participant-file-force-recovery, based on origin/main 6cf1b25f7ecaedd3d1ef2159b5afa7a9eeb2492b. The latest source commit is ebdee40d4ad5fc18f5f2c7d19ec9740b7ce4ee96 / tree db5a49c9144a27fc81c9daeb77918e5a1d4ff7d6. The bounded change admits the existing participant staging-file force injector only in the offline-loopback one-action profile and verifies that restart promotes the pending WAL and restores the Rust authority owner. No PLAN.md or authority model change was made; Java remains the physical Minecraft writer. PR #416 remains Draft pending final exact-head review.
+
+The first strict review of PR head a4c82115eef7b316d9068c8bb792896fe4900145 scored **4/10** and found three actionable gaps: no real-server run yet (P2), missing post-restart authority-owner assertion (P2), and an unsupported 0755 attribution for the preflight failure (P3). The review findings were addressed: commit ebdee40d adds the owner check and negative regressions; the corrected cache was used for one live run; and the docs now quote only the saved diagnostic without inferring an unsaved pre-failure mode. The focused Python suite now passes **42/42**.
+
+The headless persistent run succeeded on source ebdee40d in world f59eb009-77d6-44d0-9cc2-9914409b64f4: the Protocol 763 client attempted Glass→Air at (-1,74,1), participant-file force failed before publication at sequence 720 / revision 1, the faulted server exited 1 without durable receipt or packet-gate release, and no staging temp remained. During stop, session cleanup failed closed because close is deferred by the unresolved durable gate; the log records PHASE4_SMOKE_FAILED. No graceful faulted-process shutdown is claimed. Restart promoted the exact pending WAL; the same world restarted successfully, the participant owner changed from unknown/rust-pending to rust-committed/unknown-pending, and the client read Air state 0. The full run result and raw files are indexed in the [evidence manifest](evidence/m3-persistent-participant-file-force-recovery-2026-11-17.json). The interrupted fault-client observation is null; no successful pre-failure client observation is claimed.
+
+The Java JUnit attempt did not reach compilation because Loom 1.18.3 requires JVM 25 while the Gradle daemon selected JVM 21. Java product source is unchanged; no third Gradle setup attempt was made. Rust build, the targeted Rust profile test, Python focused tests, format, syntax, and source checks are recorded separately. After the live build, cargo clean removed its task-local 2.6 GiB target and the internal NVMe returned to 95 GiB free. No GitHub Actions, GUI, Prism, display, audio, desktop input, large /tmp output, or external disk was used.
+
+Next: finish independent strict review of the corrected exact PR head and synchronized evidence/PR body. Keep Draft until that review has no actionable findings; then mark ready and merge this bounded boundary. M3 Exit and all M0–M12 acceptance remain open. PR #401's separate End Gold-after-restart acceptance is not repeated here.
+
+---
+
 <a id="m3-persistent-participant-published-directory-recovery-2026-11-17"></a>
 ## Latest status — persistent participant directory-force recovery merged in PR #414 — 2026-11-17
 
