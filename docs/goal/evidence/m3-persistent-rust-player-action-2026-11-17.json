@@ -252,7 +252,10 @@
       "remoteBranchPresent": false,
       "removed": true
     },
-    "internalDiskFreeBeforeBytes": 97710505984,
-    "internalDiskFreeAfterBytes": 102005473280
+    "dfHumanReadableFreeSpaceSnapshot": {
+      "before": "91G",
+      "after": "95G",
+      "note": "rounded display from df -h; not exact byte counts"
+    }
   }
 }
