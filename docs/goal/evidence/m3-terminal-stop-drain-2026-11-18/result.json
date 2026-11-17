@@ -1,0 +1,155 @@
+{
+  "acceptance_scope": "One live Minecraft 1.20.1 / Fabric / Protocol 763 player-action path with an injected participant-file durability failure, real Fabric SERVER_STOPPED callback, closed packet gate, unresolved world action gate retained for restart reconciliation, Rust session retirement, and clean server exit.",
+  "canonical_plan": {
+    "path": "PLAN.md",
+    "sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d"
+  },
+  "goal_status": "active",
+  "local_verification": {
+    "focused_rust_regression": {
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime terminal_server_stop_retires_session_without_releasing_pending_world_action_gate -- --nocapture",
+      "failed": 0,
+      "passed": 1
+    },
+    "format": "cargo fmt --all -- --check passed",
+    "jni_stop_drain_gate": "Earlier in this branch, the ignored Java-bridge shutdown integration gate passed 1/1.",
+    "live_run": "Passed at runtime_source_commit; retained logs were independently re-parsed at log_validator_commit. No server rerun was made for the parser-only change.",
+    "new_script_tests": {
+      "command": "python3 -B -m unittest scripts/test_m3_terminal_stop_drain_live_smoke.py",
+      "failed": 0,
+      "passed": 10
+    },
+    "patch": "git diff --check passed",
+    "retained_log_revalidation": {
+      "note": "Re-parsed the archived live runtime and client logs after the identity-validation review correction; no Minecraft server was restarted.",
+      "result": "passed",
+      "validator_script_git_blob_sha1": "52c0ba12c59bdb909cb4aaae654a37eda49961a1"
+    },
+    "rust_build": {
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
+      "result": "passed"
+    }
+  },
+  "logs": {
+    "client": {
+      "bytes": 2282,
+      "path": "client.log",
+      "sha256": "393a7b989a135c5e48e3b39484d606f5a5ad43a314d545f573e052eddd81acfd"
+    },
+    "runtime": {
+      "bytes": 38628,
+      "path": "runtime.log",
+      "sha256": "f73f0af2429583599b4ce67bbafa36ef597c092bc86b1975ea5f40c4360c2aae"
+    }
+  },
+  "not_proven": [
+    "M3 Exit and every active-session/handle retirement path",
+    "End Gold persistence by this run (the separate PR #401 proof is the existing evidence; it was not repeated)",
+    "power loss and the complete storage-failure/restart matrix",
+    "single production World Authority or Rust physical Minecraft world writes",
+    "broad Fabric, Mixin, or Create compatibility",
+    "long-duration soak, performance, public release, and M4-M12 acceptance"
+  ],
+  "observed": {
+    "all_dimensions_saved": true,
+    "audio_used": false,
+    "client_status": "STATUS_OK version=1.20.1 protocol=763",
+    "client_terminal_observation": "After Fabric stopped the server, the Protocol 763 client read EOF while awaiting a post-stop block update. The traceback is retained and the runner treats the socket close as the expected terminal boundary; the server/runtime must exit 0 and its exact action/durability/stop markers are the acceptance gate.",
+    "completed_sessions": 1,
+    "display_used": false,
+    "durable_receipt_accepted": false,
+    "fabric_server_stopped_references_released": true,
+    "github_actions_dispatched": false,
+    "java_tick_acknowledgements": 330,
+    "packet_gate_released": false,
+    "participant_failure_latched": true,
+    "player_action_intents": 2,
+    "player_generation": 1,
+    "prism_launched": false,
+    "restart_reconciliation_required": true,
+    "retired_sessions": 1,
+    "runtime_exit_code": 0,
+    "rust_client_disconnected": true,
+    "rust_session_retired": true,
+    "rust_tick_grants": 330,
+    "unresolved_world_action_gate_preserved": true
+  },
+  "phase_plan": {
+    "path": "docs/goal/MASTER_PLAN.md",
+    "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pull_request": {
+    "branch": "goal/m3-terminal-event-dispatch",
+    "number": 421,
+    "state": "open_draft",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/421"
+  },
+  "recorded_date": "2026-11-18",
+  "review_history": {
+    "initial_independent_review": {
+      "findings": [
+        {
+          "priority": "P2",
+          "resolution": "Compare all seven identity fields between exactly one START and one STOP; add a negative regression for each field; verify the retained live log with the stronger validator.",
+          "summary": "The validator compared the START identity to gate/preserved markers but did not require STOP to share the same UUID, world, epoch, idempotency key, position, and full action identity."
+        },
+        {
+          "priority": "P3",
+          "resolution": "Correct STATUS and record PR #421 as open Draft pending exact-head re-review.",
+          "summary": "STATUS stated the branch was not yet a PR although private PR #421 was open as Draft."
+        }
+      ],
+      "head": "068f53ba1372c20c412d50ead8cbabb1c312862d",
+      "score": "withheld pending correction and re-review",
+      "tree": "5ca959de67a7b8e2cc4f4ff1aed93a083d9e3d8f"
+    },
+    "re_review": "pending final exact head including corrected PR body and documentation ledger; PR remains Draft and unmerged",
+    "second_independent_review": {
+      "finding": {
+        "priority": "P3",
+        "resolution": "Updated PR #421 body via the GitHub API to 10/10 and accurately describe the identity-validation change; updated this manifest and verification ledger. This docs-only ledger commit records the correction; the latest head awaits final exact-head review.",
+        "summary": "The GitHub PR body still said 9/9 and described the last change as parser-only, despite the 10-test identity-validation correction."
+      },
+      "head": "7018ed9732bd4a0e92b614674bfeec7dc2fc3962",
+      "score": "withheld pending final exact-head review",
+      "tree": "83c374d692b6d34dcaedae9279d79135ce55376b",
+      "verification": {
+        "archive_log_hashes": "match",
+        "hosted_checks": "none",
+        "plan_hashes": "match",
+        "pr_state": "open_draft",
+        "python_tests": "10/10",
+        "retained_runtime_log_validation": "passed"
+      }
+    }
+  },
+  "runtime": {
+    "artifact_sha256": {
+      "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "rs-fabric-bridge.jar": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+      "rs-fabric-frontend-0.1.0.jar": "39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10",
+      "rs-fabric-frontend-agent.jar": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "fabric": "installed Fabric fixture; pinned artifacts listed below",
+    "failure_injection": "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE=participant-file",
+    "java": "Eclipse Temurin 17.0.20.1+1",
+    "java_binary_sha256": "f5aed21d3a0b0f4b05d3a3f9fe71263916d5bc0d47b53aa52a3340b90f0b4805",
+    "minecraft": "1.20.1",
+    "protocol": 763,
+    "runtime_binary_sha256_after_same_source_rebuild": "579b3bf3bb7b2df5efd4d9938303ddb995e2ac52a241f8582ebb741de8fa1e3f",
+    "rust_transport": "127.0.0.1; Protocol 763; offline loopback test profile",
+    "server_jar_sha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "server_listener": "127.0.0.1; online-mode=true"
+  },
+  "schema_version": 1,
+  "source": {
+    "base_commit": "fa8d7e40f64b7c9a1f0347c2bf45125449f04bf2",
+    "log_validator_commit": "e8de21a36bd2257f3654b2f93acd1bc828a2970f",
+    "log_validator_tree": "4f5ce9cbdffdd85497f94d5a2f22d6515bbe9360",
+    "note": "The live run used Rust/runner source c757e980. The logger-wrapper parser fix e8de21a3 was run offline against the retained logs. After strict review, current validator source blob 52c0ba12c59bdb909cb4aaae654a37eda49961a1 added START/STOP full-identity matching; the same retained logs pass that strengthened validator and its negative cases pass the focused suite. No Rust source changed and no Minecraft server was rerun.",
+    "post_review_test_git_blob_sha1": "ab97493e3e32ac71f0221b1fb267c8b4f03a6b67",
+    "post_review_validator_git_blob_sha1": "52c0ba12c59bdb909cb4aaae654a37eda49961a1",
+    "runtime_source_commit": "c757e98073d1f3f4ae18096c7a9a1fa586d0d68b",
+    "runtime_source_tree": "c33365200f13d4426682e5ca1c38c3f074af6d62"
+  }
+}

@@ -175,13 +175,42 @@ fn main() {
             .expect("M3 Hybrid server mode starts its embedded Fabric runtime");
         let config = m3_player_session_config
             .expect("M3 Hybrid server settings were validated before JVM startup");
-        if let Err(error) = rs_fabric_runtime::m3_player_transport::run_on_app_until_server_stops(
-            &mut app,
-            runtime,
-            config.network,
-            config.max_active_sessions,
-            config.action_observation,
-        ) {
+        let injected_durability_failure =
+            env::var("RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE").ok();
+        let run_result = match injected_durability_failure.as_deref() {
+            Some(
+                "participant-file" | "participant-directory" | "participant-published-directory",
+            ) => {
+                rs_fabric_runtime::m3_player_transport::run_on_app_until_participant_force_failure(
+                    &mut app,
+                    runtime,
+                    config.network,
+                    config.action_observation,
+                )
+            }
+            _ => {
+                let region_failure =
+                    env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE").ok();
+                match region_failure.as_deref() {
+                    Some("region-file" | "region-directory") => {
+                        rs_fabric_runtime::m3_player_transport::run_on_app_until_region_force_failure(
+                            &mut app,
+                            runtime,
+                            config.network,
+                            config.action_observation,
+                        )
+                    }
+                    _ => rs_fabric_runtime::m3_player_transport::run_on_app_until_server_stops(
+                        &mut app,
+                        runtime,
+                        config.network,
+                        config.max_active_sessions,
+                        config.action_observation,
+                    ),
+                }
+            }
+        };
+        if let Err(error) = run_result {
             phase4_m3_player_session_failure(runtime, error);
         }
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
