@@ -1226,6 +1226,9 @@ fn run_on_app_profile(
                     granted_ticks,
                     acknowledged_ticks,
                 );
+                if expected_region_force_failure || expected_participant_force_failure {
+                    close_persistent_sessions_after_java_stop(app, runtime)?;
+                }
                 return Ok(());
             }
             if let Some(failure) = player_session_failure {
