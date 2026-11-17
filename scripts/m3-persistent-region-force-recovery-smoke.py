@@ -496,9 +496,11 @@ def _start_faulted_server(runtime: Path, fixture: Path, artifacts: Path, java_ho
             raise
 
 
-def _client_saw_air(report_path: Path, position: list[int]) -> bool:
-    if not report_path.is_file() or report_path.is_symlink() or report_path.stat().st_size == 0:
-        return False
+def _client_saw_air(report_path: Path, position: list[int]) -> bool | None:
+    if report_path.is_symlink():
+        raise ValueError("Protocol 763 client report must not be a symbolic link")
+    if not report_path.is_file() or report_path.stat().st_size == 0:
+        return None
     report = json.loads(report_path.read_text(encoding="utf-8"))
     login = report.get("login", report)
     action = login.get("playerAction") if isinstance(login, dict) else None
@@ -567,7 +569,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         if position != faulted["position"]:
             raise ValueError("faulted action coordinate differs from the prepared Glass baseline")
         verify_client_action_attempt(client_text, faulted["text"], position)
-        if _client_saw_air(faulted["clientReport"], action["position"]):
+        faulted_client_saw_air = _client_saw_air(faulted["clientReport"], action["position"])
+        if faulted_client_saw_air is True:
             raise ValueError("Protocol 763 client observed Air before the durable packet gate was released")
 
         world_root = fixture / world_name
@@ -629,7 +632,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "faultedClientActionAttempted": True,
             "preparationClientExitCode": faulted["preparationClientStatus"],
             "preparedGlassPosition": faulted["position"],
-            "faultedClientSawAir": False,
+            "faultedClientSawAir": faulted_client_saw_air,
+            "faultedClientObservationCompleted": faulted_client_saw_air is not None,
             "pendingReceiptFields": pending,
             "participantBeforeRestart": before_snapshot,
             "recovery": recovery,

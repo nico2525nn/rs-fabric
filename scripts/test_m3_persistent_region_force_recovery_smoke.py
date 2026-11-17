@@ -175,11 +175,26 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact client-sent Glass-to-Air"):
             SMOKE.verify_client_action_attempt(client_log, server_log, list(POSITION))
 
-    def test_empty_client_report_means_no_completed_observation(self):
+    def test_empty_client_report_means_observation_is_incomplete(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = Path(temporary) / "client.json"
             report.write_bytes(b"")
+            self.assertIsNone(SMOKE._client_saw_air(report, list(POSITION)))
+
+    def test_completed_client_report_can_prove_air_was_or_was_not_observed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = Path(temporary) / "client.json"
+            report.write_text(
+                '{"login":{"playerAction":{"postStopBlockUpdates":[]}}}',
+                encoding="utf-8",
+            )
             self.assertFalse(SMOKE._client_saw_air(report, list(POSITION)))
+            report.write_text(
+                '{"login":{"playerAction":{"postStopBlockUpdates":'
+                '[{"position":[6,76,6],"stateId":0}]}}}',
+                encoding="utf-8",
+            )
+            self.assertTrue(SMOKE._client_saw_air(report, list(POSITION)))
 
     def test_pending_participant_must_match_exact_glass_to_air_receipt(self):
         fields = pending_fields(WORLD_ID)
