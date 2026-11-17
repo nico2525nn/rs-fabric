@@ -298,7 +298,23 @@
           "bytes": 406,
           "sha256": "756768cd6ef7b02d3b261fb3b0c68d8395f30f9912d0419f75b4020cbe81cec2"
         }
-      ]
+      ],
+      "faultedShutdown": {
+        "graceful": false,
+        "faultedServerExitCode": 1,
+        "serverLogMarkers": [
+          "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED",
+          "PHASE4_SMOKE_FAILED"
+        ],
+        "reason": "Rust player-session close is deferred by the unresolved durable world gate after the injected participant-file failure.",
+        "freshProcessRecoverySucceeded": true,
+        "noGracefulFaultedShutdownClaim": true,
+        "faultServerLog": {
+          "path": "/home/nico/.cache/rs-fabric-m3-participant-file-force-recovery/evidence/m3-persistent-force-85642fdaf07a40debcaae08df81f0a05/fault-server.log",
+          "bytes": 45769,
+          "sha256": "e3d2a48a8d92283d7fbf81eaf2145811e803172e74a60b6d7a36e7712824f992"
+        }
+      }
     }
   },
   "pinnedArtifacts": {
@@ -321,7 +337,7 @@
     }
   },
   "review": {
-    "status": "initial strict review addressed; final strict review of updated exact head pending",
+    "status": "prior exact-head review scored 8/10 with one P3; shutdown limitation was documented; final metadata recheck pending",
     "mergeAllowed": false,
     "initialReview": {
       "head": "a4c82115eef7b316d9068c8bb792896fe4900145",
@@ -339,7 +355,20 @@
         "P3-preflight-cause": "resolved by documenting only the exact runner diagnostic and stating that pre-failure owner/mode was not captured"
       }
     },
-    "reason": "final exact-head independent review is pending"
+    "reason": "final exact-head metadata recheck is pending after explicit faulted-shutdown disclosure",
+    "latestReview": {
+      "head": "6bc715f6c7d7e1155f00b4bc5df94576ca4ecbf7",
+      "tree": "e8db88cfeabb3e303f64c759a71de5ad171df8c9",
+      "scoreOutOf10": 8,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 1
+      },
+      "p3": "PR body and status omitted the faulted process shutdown failure caused by session close being deferred by the unresolved durability gate.",
+      "resolution": "STATUS.md, VERIFICATION.md, BLOCKERS.md, manifest, and PR body now state the faulted process did not shut down gracefully; the process logged PHASE4_SMOKE_FAILED and the fresh restart recovered the world. Final exact-head metadata recheck pending."
+    }
   },
   "pr": {
     "number": 416,
