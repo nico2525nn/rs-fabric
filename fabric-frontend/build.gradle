@@ -415,6 +415,10 @@ sourceSets {
     bridge {
         resources.srcDir '../protocol'
     }
+    main {
+        compileClasspath += sourceSets.bridge.output
+        runtimeClasspath += sourceSets.bridge.output
+    }
     agent {}
     noopMod {
         java.srcDir 'src/noopmod/java'

@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend;
 
+import dev.rsfabric.bridge.M3RuntimeProfileAdmission;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -187,13 +188,23 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
                     throw new IllegalStateException("Rust world-time authority requires Java world dispatch authority");
                 }
-                System.out.println(
-                        "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY world=minecraft:overworld "
-                                + "tick_input=versioned-world-owner-map marker_prepared=false marker_tick_write=false");
-                if (M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                boolean rustWorldTimeAdmitted =
+                        M3RuntimeProfileAdmission.isRustWorldTimeEnabled();
+                if (rustWorldTimeAdmitted) {
+                    System.out.println(
+                            "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY world=minecraft:overworld "
+                                    + "tick_input=versioned-world-owner-map marker_prepared=false marker_tick_write=false");
+                } else {
+                    System.out.println(
+                            "RS_FABRIC_M3_RUST_WORLD_TIME_RUNTIME_SELECTION owner=java "
+                                    + "reason=post-mixin-evidence-unavailable");
+                }
+                if (!rustWorldTimeAdmitted) {
+                    M3WorldCommitPersistentState.reconcileJavaWorldAuthorityStartup(server);
+                } else if (M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
                         true,
                         true,
-                        true,
+                        rustWorldTimeAdmitted,
                         Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"),
                         Boolean.getBoolean("rsfabric.m3.playerActionDurableCommitRecovery"))) {
                     // This fresh gate cannot restore commit revisions. Verify any prior Rust
@@ -213,9 +224,10 @@ public final class Phase4EventProbeMod implements ModInitializer {
                     System.out.printf(
                             "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=%s level=%s "
                                     + "marker_prepared=false marker_registered=false owner=java "
-                                    + "world_time_owner=rust%n",
+                                    + "world_time_owner=%s%n",
                             System.getProperty("rsfabric.m3.worldId", "missing"),
-                            server.getSaveProperties().getLevelName());
+                            server.getSaveProperties().getLevelName(),
+                            rustWorldTimeAdmitted ? "rust" : "java");
                 }
             } else if (Boolean.TRUE.equals(
                     invokeBridge("isInstalledM3PlayerSessionRuntime", new Class<?>[0]))) {

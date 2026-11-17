@@ -93,7 +93,7 @@ pub struct M3WorldOwnerMap {
 }
 
 impl M3WorldOwnerMap {
-    /// Until a native domain has a production mutation path, every observed domain stays Java-owned.
+    /// Profiles without an explicitly admitted Rust domain keep every observed domain Java-owned.
     pub fn java_owned_worlds(worlds: &M3LoadedWorldSet) -> Self {
         Self {
             assignments: worlds
@@ -109,8 +109,9 @@ impl M3WorldOwnerMap {
     }
 
     /// Assigns only the pinned Overworld time transition to Rust. All other domains and
-    /// dimensions remain Java-owned. This narrow policy is currently used only by the
-    /// opt-in M3 transaction probe; normal startup still constructs an all-Java map.
+    /// dimensions remain Java-owned. This narrow policy is used by the explicitly selected
+    /// persistent M3 Hybrid entry and isolated M3 world-time fixtures; ordinary startup still
+    /// constructs an all-Java map.
     pub fn rust_overworld_time(worlds: &M3LoadedWorldSet) -> Result<Self, String> {
         if !worlds
             .dimensions

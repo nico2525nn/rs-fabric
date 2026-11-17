@@ -59,6 +59,15 @@ use crate::{
     TARGET_MINECRAFT_VERSION,
 };
 
+const PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256: &str =
+    "9e4d19c04a6021d43cd9c54960c130dc0ceb38decb898fdbe9ad4566875cdfa5";
+const PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256: &str =
+    "c32fab360af0309aa754accafab897b1be4a63142e99a6a6785c4cf39b4d50a0";
+const PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256: &str =
+    "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c";
+const PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256: &str =
+    "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a";
+
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 enum ChildOutputStream {
@@ -369,6 +378,33 @@ struct ModpackFingerprint {
     digest: String,
 }
 
+fn is_pinned_m3_persistent_rust_time_profile(
+    fingerprint: &ModpackFingerprint,
+    classpath_profile_sha256: &str,
+    observer_agent_sha256: &str,
+    world_authority_native_agent_sha256: &str,
+    server_jar_sha256: &str,
+) -> bool {
+    let [fabric_api, rs_fabric_frontend] = fingerprint.files.as_slice() else {
+        return false;
+    };
+    fingerprint.minecraft_version == "1.20.1"
+        && fingerprint.fabric_loader_version == "0.19.5"
+        && fingerprint.fabric_api_version == "0.92.12+1.20.1"
+        && fabric_api.relative_path == "fabric-api-0.92.12+1.20.1.jar"
+        && fabric_api.byte_length == 2_137_232
+        && fabric_api.sha256 == "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+        && rs_fabric_frontend.relative_path == "rs-fabric-frontend-0.1.0.jar"
+        && rs_fabric_frontend.byte_length == 531_874
+        && rs_fabric_frontend.sha256
+            == "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4"
+        && fingerprint.digest == PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256
+        && classpath_profile_sha256 == PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256
+        && observer_agent_sha256 == PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256
+        && world_authority_native_agent_sha256 == PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256
+        && server_jar_sha256 == "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct FabricLaunchConfig {
@@ -430,6 +466,7 @@ struct ResolvedLaunch {
     authorized_raw_properties_digest: [u8; 32],
     dli_launch_config_bytes: Vec<u8>,
     classpath_content_sha256: String,
+    classpath_profile_sha256: String,
     observer_agent_path: PathBuf,
     observer_agent_sha256: String,
     world_authority_native_agent_path: Option<PathBuf>,
@@ -453,6 +490,12 @@ pub(crate) struct M3EmbeddedFabricLaunch {
     pub(crate) java_online_mode: bool,
     pub(crate) expected_server_properties_sha256: String,
     pub(crate) authorized_server_properties_input: Vec<u8>,
+    pub(crate) rust_overworld_time_profile_admitted: bool,
+    pub(crate) modpack_fingerprint: String,
+    pub(crate) classpath_profile_sha256: String,
+    pub(crate) observer_agent_sha256: String,
+    pub(crate) world_authority_native_agent_sha256: String,
+    pub(crate) server_jar_sha256: String,
     pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
 }
 
@@ -479,6 +522,7 @@ struct Phase8PromotionStartupProbe {
 struct GeneratedLaunchInputs {
     dli_launch_config_bytes: Vec<u8>,
     classpath_content_sha256: String,
+    classpath_profile_sha256: String,
     observer_agent_path: PathBuf,
     observer_agent_sha256: String,
     world_authority_native_agent_path: Option<PathBuf>,
@@ -698,6 +742,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         authorized_raw_properties_digest,
         dli_launch_config_bytes: generated_launch_inputs.dli_launch_config_bytes,
         classpath_content_sha256: generated_launch_inputs.classpath_content_sha256,
+        classpath_profile_sha256: generated_launch_inputs.classpath_profile_sha256,
         observer_agent_path: generated_launch_inputs.observer_agent_path,
         observer_agent_sha256: generated_launch_inputs.observer_agent_sha256,
         world_authority_native_agent_path: generated_launch_inputs
@@ -733,6 +778,8 @@ fn resolve_installed_fabric_server(
     )?;
     let classpath_sha256 = classpath_content_sha256(&classpath)
         .map_err(|error| format!("cannot verify Fabric installer runtime classpath: {error}"))?;
+    let classpath_profile_sha256 = classpath_profile_content_sha256(&classpath)
+        .map_err(|error| format!("cannot profile Fabric installer runtime classpath: {error}"))?;
     let config = FabricLaunchConfig {
         launch_kind: LaunchKind::FabricInstaller,
         main_class: installation.main_class,
@@ -759,6 +806,7 @@ fn resolve_installed_fabric_server(
     let inputs = GeneratedLaunchInputs {
         dli_launch_config_bytes: config_bytes.clone(),
         classpath_content_sha256: classpath_sha256,
+        classpath_profile_sha256,
         observer_agent_path,
         observer_agent_sha256,
         world_authority_native_agent_path: native_agent_path,
@@ -833,6 +881,22 @@ fn inspect_m3_embedded_fabric_installation_linux(
                 .unwrap_or("fingerprint unavailable")
         )
     })?;
+    let modpack_fingerprint = fingerprint.digest.clone();
+    let (server_jar, server_jar_sha256) = resolved.pinned_server_jar.as_ref().ok_or_else(|| {
+        "installed M3 player transport requires the pinned server.jar".to_string()
+    })?;
+    let world_authority_native_agent_sha256 = resolved
+        .world_authority_native_agent_sha256
+        .as_deref()
+        .unwrap_or_default();
+    let rust_overworld_time_profile_admitted = java_online_mode
+        && is_pinned_m3_persistent_rust_time_profile(
+            fingerprint,
+            &resolved.classpath_profile_sha256,
+            &resolved.observer_agent_sha256,
+            world_authority_native_agent_sha256,
+            server_jar_sha256,
+        );
     let observer_agent = &resolved.observer_agent_path;
     let observer_agent_sha256 = &resolved.observer_agent_sha256;
     let native_agent = resolved
@@ -845,9 +909,6 @@ fn inspect_m3_embedded_fabric_installation_linux(
         .world_authority_native_agent_sha256
         .as_deref()
         .ok_or_else(|| "installed M3 player transport has no native-agent digest".to_string())?;
-    let (server_jar, server_jar_sha256) = resolved.pinned_server_jar.as_ref().ok_or_else(|| {
-        "installed M3 player transport requires the pinned server.jar".to_string()
-    })?;
     let artifact_snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
         classpath: &resolved.config.classpath,
         observer_agent,
@@ -873,6 +934,12 @@ fn inspect_m3_embedded_fabric_installation_linux(
         java_online_mode,
         expected_server_properties_sha256,
         authorized_server_properties_input: resolved.authorized_server_properties_input,
+        rust_overworld_time_profile_admitted,
+        modpack_fingerprint,
+        classpath_profile_sha256: resolved.classpath_profile_sha256,
+        observer_agent_sha256: resolved.observer_agent_sha256,
+        world_authority_native_agent_sha256: native_agent_sha256.to_owned(),
+        server_jar_sha256: server_jar_sha256.to_owned(),
         lifetime: M3EmbeddedFabricLaunchLifetime {
             _artifact_snapshot: artifact_snapshot,
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
@@ -2121,6 +2188,9 @@ fn validate_generated_launch_attestation(
     Ok(GeneratedLaunchInputs {
         dli_launch_config_bytes: dli_bytes,
         classpath_content_sha256: classpath_content_digest,
+        classpath_profile_sha256: classpath_profile_content_sha256(&config.classpath).map_err(
+            |error| format!("cannot profile generated Fabric runtime classpath: {error}"),
+        )?,
         observer_agent_path: observer_agent,
         observer_agent_sha256: observer_agent_digest,
         world_authority_native_agent_path,
@@ -2132,6 +2202,14 @@ fn validate_generated_launch_attestation(
 fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
     let entries = std::env::split_paths(std::ffi::OsStr::new(classpath)).collect::<Vec<_>>();
     classpath_content_sha256_for_entries(&entries, &entries)
+}
+
+fn classpath_profile_content_sha256(classpath: &str) -> Result<String, String> {
+    let entries = std::env::split_paths(std::ffi::OsStr::new(classpath)).collect::<Vec<_>>();
+    let identities = (0..entries.len())
+        .map(|index| PathBuf::from(format!("/rs-fabric-m3-classpath-entry-{index:04}")))
+        .collect::<Vec<_>>();
+    classpath_content_sha256_for_entries(&identities, &entries)
 }
 
 fn classpath_content_sha256_for_entries(
@@ -4046,15 +4124,19 @@ mod tests {
     use super::java17_executable;
     use super::{
         authenticated_v2_readiness_manifest, classpath_content_sha256,
-        clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
-        expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        installed_fabric_classpath_with_pinned_bridge_first, java_major_version,
-        launch_agent_sha256, require_eula_acceptance, resolve_launch, select_and_launch,
-        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
-        validate_launch_config, verify_m3_player_session_server_properties_snapshot,
-        FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
+        classpath_profile_content_sha256, clear_java_launcher_injection_environment,
+        compare_classpath_relative_paths, encode_hex, expected_observer_agent, fingerprint_modpack,
+        increment_directory_entry_count, installed_fabric_classpath_with_pinned_bridge_first,
+        is_pinned_m3_persistent_rust_time_profile, java_major_version, launch_agent_sha256,
+        require_eula_acceptance, resolve_launch, select_and_launch, select_startup_mode,
+        server_properties_snapshot, validate_generated_launch_config, validate_launch_config,
+        verify_m3_player_session_server_properties_snapshot, FabricLaunchConfig,
+        GeneratedLaunchAttestation, LaunchKind, ModFileFingerprint, ModpackFingerprint,
         ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
         FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256,
+        PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256, PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+        PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
     };
     #[cfg(target_os = "linux")]
     use super::{
@@ -5388,6 +5470,7 @@ mod tests {
             authorized_raw_properties_digest: [0; 32],
             dli_launch_config_bytes: Vec::new(),
             classpath_content_sha256: String::new(),
+            classpath_profile_sha256: String::new(),
             observer_agent_path,
             observer_agent_sha256: String::new(),
             world_authority_native_agent_path: Some(native_agent_path),
@@ -5697,6 +5780,100 @@ mod tests {
     fn empty_fingerprint() -> ModpackFingerprint {
         let directory = TestDirectory::new("execution-profile-test");
         fingerprint_modpack(directory.path(), "1.20.1", "0.19.5", "0.92.12+1.20.1").unwrap()
+    }
+
+    #[test]
+    fn persistent_rust_time_authority_requires_the_exact_reviewed_modpack_profile() {
+        let pinned = ModpackFingerprint {
+            minecraft_version: "1.20.1".into(),
+            fabric_loader_version: "0.19.5".into(),
+            fabric_api_version: "0.92.12+1.20.1".into(),
+            files: vec![
+                ModFileFingerprint {
+                    relative_path: "fabric-api-0.92.12+1.20.1.jar".into(),
+                    byte_length: 2_137_232,
+                    sha256: "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
+                        .into(),
+                },
+                ModFileFingerprint {
+                    relative_path: "rs-fabric-frontend-0.1.0.jar".into(),
+                    byte_length: 531_874,
+                    sha256: "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4"
+                        .into(),
+                },
+            ],
+            digest: PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256.into(),
+        };
+        assert!(is_pinned_m3_persistent_rust_time_profile(
+            &pinned,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+
+        let mut unreviewed_mod = pinned.clone();
+        unreviewed_mod.files.push(ModFileFingerprint {
+            relative_path: "unknown-mod.jar".into(),
+            byte_length: 1,
+            sha256: "0".repeat(64),
+        });
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &unreviewed_mod,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+
+        let mut changed_artifact = pinned.clone();
+        changed_artifact.files[0].sha256 = "0".repeat(64);
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &changed_artifact,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+
+        let mut changed_version = pinned.clone();
+        changed_version.fabric_api_version = "0.92.13+1.20.1".into();
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &changed_version,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &pinned,
+            &"f".repeat(64),
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &pinned,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            &"f".repeat(64),
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &pinned,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            &"f".repeat(64),
+            "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+        ));
+        assert!(!is_pinned_m3_persistent_rust_time_profile(
+            &pinned,
+            PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256,
+            PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256,
+            PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256,
+            &"0".repeat(64),
+        ));
     }
 
     #[test]
@@ -6390,6 +6567,42 @@ mod tests {
         )
         .unwrap();
         assert_ne!(changed, original);
+    }
+
+    #[test]
+    fn persistent_profile_classpath_digest_is_relocation_independent_and_content_bound() {
+        let first = TestDirectory::new("m3-classpath-profile-first");
+        let second = TestDirectory::new("m3-classpath-profile-second");
+        for root in [first.path(), second.path()] {
+            fs::write(root.join("bridge.jar"), b"reviewed bridge bytes").unwrap();
+            let classes = root.join("classes");
+            fs::create_dir_all(classes.join("dev/rsfabric")).unwrap();
+            fs::write(
+                classes.join("dev/rsfabric/Frontend.class"),
+                b"reviewed class bytes",
+            )
+            .unwrap();
+        }
+        let first_classpath = std::env::join_paths([
+            first.path().join("bridge.jar"),
+            first.path().join("classes"),
+        ])
+        .unwrap();
+        let second_classpath = std::env::join_paths([
+            second.path().join("bridge.jar"),
+            second.path().join("classes"),
+        ])
+        .unwrap();
+        let first_profile =
+            classpath_profile_content_sha256(first_classpath.to_str().unwrap()).unwrap();
+        let relocated_profile =
+            classpath_profile_content_sha256(second_classpath.to_str().unwrap()).unwrap();
+        assert_eq!(first_profile, relocated_profile);
+
+        fs::write(second.path().join("bridge.jar"), b"changed bridge bytes").unwrap();
+        let changed_profile =
+            classpath_profile_content_sha256(second_classpath.to_str().unwrap()).unwrap();
+        assert_ne!(changed_profile, first_profile);
     }
 
     #[test]

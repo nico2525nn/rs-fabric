@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend.mixin;
 
+import dev.rsfabric.bridge.M3RuntimeProfileAdmission;
 import dev.rsfabric.frontend.M3AcknowledgedTickPostCommit;
 import dev.rsfabric.frontend.M3ChunkSerializerFailureProbe;
 import dev.rsfabric.frontend.M3ChunkSerializerQueuedCrashProbe;
@@ -92,10 +93,11 @@ public abstract class MinecraftServerTickGateMixin {
         }
         Object requested = rsfabric$invokeBridge(
                 "requestM3Tick",
-                new Class<?>[] {Object.class, int.class, String.class},
+                new Class<?>[] {Object.class, int.class, String.class, String.class},
                 this,
                 ticks,
-                loadedWorldSnapshot);
+                loadedWorldSnapshot,
+                M3RuntimeProfileAdmission.currentTimeTransformEvidence());
         long sequence = requested instanceof Long value ? value : 0;
         Object begun = sequence > 0
                 ? rsfabric$invokeBridge("beginM3Tick", new Class<?>[] {Object.class, long.class}, this, sequence)

@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend;
 
+import dev.rsfabric.bridge.M3RuntimeProfileAdmission;
 import dev.rsfabric.frontend.mixin.M3ServerWorldPropertiesAccessor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -71,7 +72,6 @@ public final class M3TickTransactionApplier {
     private static final String CROSS_TARGET_MARKER_POSITION = "rsfabric.m3.crossTargetMarkerPosition";
     private static final String CROSS_TARGET_SEED_BASELINE = "rsfabric.m3.crossTargetSeedBaseline";
     private static final String JAVA_WORLD_AUTHORITY = "rsfabric.m3.javaWorldAuthority";
-    private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
     private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
             "rsfabric.m3.testInjectWorldTimeFinishFailureSequence";
     private static final String WORLD_TIME_FAILURE_EVENT_SEQUENCE =
@@ -1541,7 +1541,7 @@ public final class M3TickTransactionApplier {
         }
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
-                && Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                && M3RuntimeProfileAdmission.isRustWorldTimeEnabled()
                 && Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")) {
             queueInitialPlayerActionBaselineForTest(server, world, target, player);
         }
@@ -2716,7 +2716,7 @@ public final class M3TickTransactionApplier {
                     expectedSequence,
                     expectedTickCounterBefore,
                     loadedDimensions,
-                    Boolean.getBoolean(RUST_WORLD_TIME));
+                    M3RuntimeProfileAdmission.isRustWorldTimeEnabled());
         } catch (IllegalArgumentException error) {
             System.err.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_REJECTED sequence=%d reason=%s%n",
@@ -3125,7 +3125,7 @@ public final class M3TickTransactionApplier {
         }
         String dimensionId = currentWorld.getRegistryKey().getValue().toString();
         if (!pending.rustOwnsTime(dimensionId)) {
-            if (Boolean.getBoolean(RUST_WORLD_TIME)) {
+            if (M3RuntimeProfileAdmission.isRustWorldTimeEnabled()) {
                 JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.merge(dimensionId, 1L, Long::sum);
             }
             return WorldTimeAction.JAVA;
@@ -4300,7 +4300,7 @@ public final class M3TickTransactionApplier {
             return;
         }
         if (Boolean.getBoolean(JAVA_WORLD_AUTHORITY)) {
-            if (Boolean.getBoolean(RUST_WORLD_TIME)) {
+            if (M3RuntimeProfileAdmission.isRustWorldTimeEnabled()) {
                 System.out.printf(
                         "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=%d domain_world_ticks=%d "
                                 + "domain_server_ticks=%d all_other_domain_masks=java marker_block_writes=0 "
@@ -4348,7 +4348,8 @@ public final class M3TickTransactionApplier {
 
     /** Emits one complete owner map after the Rust runtime has stopped, avoiding mixed backend output. */
     public static void reportFinalWorldOwnerMap() {
-        if (!Boolean.getBoolean(JAVA_WORLD_AUTHORITY) || !Boolean.getBoolean(RUST_WORLD_TIME)) {
+        if (!Boolean.getBoolean(JAVA_WORLD_AUTHORITY)
+                || !M3RuntimeProfileAdmission.isRustWorldTimeEnabled()) {
             return;
         }
         if (FIRST_WORLD_OWNER_ASSIGNMENTS.isEmpty()) {
