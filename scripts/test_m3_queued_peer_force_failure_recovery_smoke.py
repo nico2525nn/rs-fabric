@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("m3-queued-peer-force-failure-recovery-smoke.py")
+SPEC = importlib.util.spec_from_file_location("m3_queued_peer_force_failure_runner", SCRIPT)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("cannot import queued-peer force-failure runner")
+RUNNER = importlib.util.module_from_spec(SPEC)
+import sys
+
+sys.modules[SPEC.name] = RUNNER
+SPEC.loader.exec_module(RUNNER)
+
+
+OWNER = "M3QAabcdef"
+PEER = "M3QBabcdef"
+
+
+def valid_runtime_log() -> str:
+    return "\n".join(
+        (
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid=00000000-0000-0000-0000-000000000001 username={OWNER}",
+            f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid=00000000-0000-0000-0000-000000000002 username={PEER}",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3",
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=start",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
+            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED durable_receipt=false restart_reconciliation_required=true",
+            "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED generation=1 world_snapshot_sequence=1 accepted_action_receipts=1 rust_grants=40 java_acks=40 durable_receipt=false packet_gate_released=false",
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Minecraft_server_stopped",
+            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=0 reason=Minecraft_server_stopped",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
+            "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE retired_sessions=2 completed_sessions=2",
+        )
+    )
+
+
+def write_peer_report(path: Path, *, stop_sent: bool = False, server_closed: bool = True) -> Path:
+    path.write_text(
+        json.dumps(
+            {
+                "status": {},
+                "login": {
+                    "loginSuccessPackets": 1,
+                    "gameJoinPackets": 1,
+                    "playerAction": {
+                        "position": [10, 64, -3],
+                        "startSent": True,
+                        "stopSent": stop_sent,
+                        "serverClosed": server_closed,
+                        "targetUnchanged": True,
+                        "expectedInitialStateId": 519,
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+class QueuedPeerForceFailureTests(unittest.TestCase):
+    def test_exact_peer_start_stays_behind_owner_force_failure_and_both_sessions_retire(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = write_peer_report(Path(temporary) / "peer.json")
+            result = RUNNER.validate_queued_peer_failure(valid_runtime_log(), 0, OWNER, PEER, report)
+        self.assertEqual(result["ownerGeneration"], 1)
+        self.assertEqual(result["peerGeneration"], 2)
+        self.assertTrue(result["onlyOwnerStartStopDispatched"])
+        self.assertTrue(result["bothSessionsRetired"])
+
+    def test_rejects_peer_start_promoted_to_java(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = write_peer_report(Path(temporary) / "peer.json")
+            log = valid_runtime_log().replace(
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=2 uuid=00000000-0000-0000-0000-000000000002 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=8 idempotency_key=00000000-0000-0000-0000-000000000005 position=10,64,-3 phase=start",
+            )
+            with self.assertRaisesRegex(ValueError, "only dispatched action"):
+                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+
+    def test_rejects_released_gate_or_peer_stop_packet(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = write_peer_report(Path(temporary) / "peer.json", stop_sent=True)
+            log = valid_runtime_log().replace("packet_gate_released=false", "packet_gate_released=true")
+            with self.assertRaisesRegex(ValueError, "failed force was accepted"):
+                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+
+    def test_rejects_incomplete_terminal_retirement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = write_peer_report(Path(temporary) / "peer.json")
+            log = valid_runtime_log().replace(
+                "retired_sessions=2 completed_sessions=2", "retired_sessions=1 completed_sessions=1"
+            )
+            with self.assertRaisesRegex(ValueError, "did not retire both"):
+                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+
+    def test_rejects_faulted_runtime_error_exit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = write_peer_report(Path(temporary) / "peer.json")
+            with self.assertRaisesRegex(ValueError, "did not finish the terminal stop-drain"):
+                RUNNER.validate_queued_peer_failure(valid_runtime_log(), 1, OWNER, PEER, report)
+
+
+if __name__ == "__main__":
+    unittest.main()
