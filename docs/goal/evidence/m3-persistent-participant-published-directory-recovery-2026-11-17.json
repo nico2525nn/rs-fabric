@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "goalStatus": "active; M3 Critical/Open; no phase exit claimed",
-  "reviewStatus": "Final independent exact-head review of PR source head 0d5b95117998fa8f4e631216da87b984f09249bf scored 9/10 with zero actionable findings after the PR body was corrected to include the live runtime SHA. Ready to merge; PR remains Draft pending the ready-for-review state transition.",
+  "reviewStatus": "Final independent exact-head review scored 9/10 with zero actionable findings. PR #414 was squash-merged as c041296ad35e2921ced9caedce0b7baa7a63be60; merge tree matches the reviewed head. Goal remains active and M3 remains open.",
   "branch": "goal/m3-participant-published-directory-recovery",
   "base": {
     "branch": "origin/main",
@@ -295,9 +295,12 @@
   "pr": {
     "number": 414,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/414",
-    "state": "open",
-    "draft": true,
-    "hostedActions": "none; all commits carry [skip ci]"
+    "state": "closed",
+    "draft": false,
+    "hostedActions": "none; all commits carry [skip ci]",
+    "merged": true,
+    "mergeCommit": "c041296ad35e2921ced9caedce0b7baa7a63be60",
+    "mergedAt": "2026-11-17T12:37:03Z"
   },
   "reviewHistory": [
     {
@@ -357,5 +360,14 @@
       "mergeRecommendation": "ready to merge after marking PR ready for review",
       "resolution": "The reviewer confirmed the PR body now distinguishes the two runtime hashes, agrees with STATUS/VERIFICATION/manifest, and the PR head, base, Draft state, and unchanged product/test diff. No tests or Minecraft run were repeated."
     }
-  ]
+  ],
+  "merge": {
+    "method": "squash",
+    "commit": "c041296ad35e2921ced9caedce0b7baa7a63be60",
+    "tree": "c0ac625baf949029a5569839827668d20f6e9647",
+    "reviewedHead": "2898822ab557f27dd9e552a0294f8fc3129dfaaf",
+    "reviewedTree": "c0ac625baf949029a5569839827668d20f6e9647",
+    "mergedAt": "2026-11-17T12:37:03Z",
+    "hostedChecks": "none; no GitHub Actions run"
+  }
 }
