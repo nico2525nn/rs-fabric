@@ -83,7 +83,7 @@ def marker_fields(line: str, prefix: str) -> dict[str, str]:
 def failure_injection_environment(boundary: str) -> dict[str, str]:
     if boundary in {"region-file", "region-directory"}:
         return {FORCE_FAILURE_ENV: boundary}
-    if boundary in {"participant-file", "participant-published-directory"}:
+    if boundary in {"participant-file", "participant-directory", "participant-published-directory"}:
         return {PARTICIPANT_FORCE_FAILURE_ENV: boundary}
     raise ValueError(f"unsupported persistent M3 force failure boundary: {boundary}")
 
@@ -153,30 +153,45 @@ def verify_faulted_action(
         )
         participant_sequence = None
         participant_state = None
-    elif failure_boundary in {"participant-file", "participant-published-directory"}:
+    elif failure_boundary in {
+        "participant-file",
+        "participant-directory",
+        "participant-published-directory",
+    }:
         candidate_published = failure_boundary == "participant-published-directory"
         injected = marker_fields(one_marker(log, FORCE_INJECTED), FORCE_INJECTED)
-        expected_injection = (
-            {
-                "artifact": "participant",
-                "boundary": "published-directory",
-                "stage": "canonical-directory-after-atomic-replace",
-                "candidate_published": "true",
-            }
-            if candidate_published
-            else {"artifact": "participant", "boundary": "file"}
-        )
+        injected_boundary = failure_boundary.removeprefix("participant-")
+        expected_injection = {"artifact": "participant", "boundary": injected_boundary}
+        if candidate_published:
+            expected_injection.update(
+                {
+                    "stage": "canonical-directory-after-atomic-replace",
+                    "candidate_published": "true",
+                }
+            )
         if injected != expected_injection:
-            stage = "published candidate" if candidate_published else "staging file"
+            stage = (
+                "published candidate"
+                if candidate_published
+                else "staging directory"
+                if failure_boundary == "participant-directory"
+                else "staging file"
+            )
             raise ValueError(f"participant {stage} force was not the exact injected fault: {injected}")
         force_failed = one_marker(log, FORCE_FAILED)
         expected_force_failure = {
             "artifact": "participant",
-            "boundary": "directory" if candidate_published else "file",
+            "boundary": "file" if failure_boundary == "participant-file" else "directory",
             "error": "java.io.IOException",
         }
         if marker_fields(force_failed, FORCE_FAILED) != expected_force_failure:
-            stage = "canonical directory" if candidate_published else "staging file"
+            stage = (
+                "canonical directory"
+                if candidate_published
+                else "staging directory"
+                if failure_boundary == "participant-directory"
+                else "staging file"
+            )
             raise ValueError(f"participant force failed at the wrong {stage} boundary")
         publish_failed = None
         publish_failed_prefix = "RS_FABRIC_M3_PARTICIPANT_DURABILITY_PUBLISH_FAILED "
@@ -190,7 +205,8 @@ def verify_faulted_action(
             }:
                 raise ValueError("participant candidate publication failure did not preserve its exact stage")
         elif marker_rows(log, publish_failed_prefix):
-            raise ValueError("staging-file force failure unexpectedly published a participant candidate")
+            stage = "directory" if failure_boundary == "participant-directory" else "file"
+            raise ValueError(f"staging-{stage} force failure unexpectedly published a participant candidate")
         queue = marker_fields(
             one_marker(log, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED "),
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_IO_QUEUED ",
@@ -298,7 +314,11 @@ def verify_faulted_action(
     if intent.get("revision") != "1" or not re.fullmatch(r"[0-9a-f]{64}", intent.get("digest", "")):
         raise ValueError("failure did not occur after the revision-one WAL intent was persisted")
     expected_chunk = (position[0] // 16, position[2] // 16)
-    if failure_boundary in {"participant-file", "participant-published-directory"} and (
+    if failure_boundary in {
+        "participant-file",
+        "participant-directory",
+        "participant-published-directory",
+    } and (
         candidate_fields.get("digest") != intent["digest"]
         or marker_chunk_coordinates(candidate_line) != expected_chunk
     ):
@@ -436,7 +456,7 @@ def verify_participant_file_recovery_owners(data: dict[str, object]) -> None:
         data.get("committed_authority_owner") != "rust"
         or data.get("pending_authority_owner") != "unknown"
     ):
-        raise ValueError("participant-file recovery did not promote the exact Rust authority owner")
+        raise ValueError("participant prepublication recovery did not promote the exact Rust authority owner")
 
 
 def verify_published_candidate_participant(data: dict, world_id: str, action: dict[str, object]) -> list[str]:
@@ -983,10 +1003,13 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         participant = world_root / participant_rel
         pre_restart_data = wal_smoke._read_participant(phase4_smoke, participant)
         participant_staging_cleanup = None
-        if args.failure_boundary.startswith("region-") or args.failure_boundary == "participant-file":
+        if args.failure_boundary.startswith("region-") or args.failure_boundary in {
+            "participant-file",
+            "participant-directory",
+        }:
             pre_restart_state = "pending-wal"
             participant_receipt = verify_pending_participant(pre_restart_data, world_id, action)
-            if args.failure_boundary == "participant-file":
+            if args.failure_boundary in {"participant-file", "participant-directory"}:
                 participant_staging_cleanup = verify_no_participant_staging_candidates(participant)
         else:
             pre_restart_state = "published-committed-candidate"
@@ -1006,7 +1029,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             position,
         )
         restart_log = restart["log"].read_text(encoding="utf-8", errors="replace")
-        if args.failure_boundary.startswith("region-") or args.failure_boundary == "participant-file":
+        if args.failure_boundary.startswith("region-") or args.failure_boundary in {
+            "participant-file",
+            "participant-directory",
+        }:
             recovery = verify_recovery(restart_log, world_id, action, participant_receipt)
         else:
             recovery = verify_published_candidate_restart(
@@ -1038,7 +1064,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 and committed_data.get("pending_authority_owner")
                 == pre_restart_data.get("pending_authority_owner")
             )
-        elif args.failure_boundary == "participant-file":
+        elif args.failure_boundary in {"participant-file", "participant-directory"}:
             verify_participant_file_recovery_owners(committed_data)
         if not participant_reconciled:
             raise ValueError("restart changed the exact participant receipt or failed to clear its pending intent")
@@ -1141,7 +1167,13 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=90)
     parser.add_argument(
         "--failure-boundary",
-        choices=("region-file", "region-directory", "participant-file", "participant-published-directory"),
+        choices=(
+            "region-file",
+            "region-directory",
+            "participant-file",
+            "participant-directory",
+            "participant-published-directory",
+        ),
         default=FORCE_FAILURE,
     )
     args = parser.parse_args()
