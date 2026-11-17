@@ -171,6 +171,16 @@ impl<'world> M3TickGate<'world> {
         Ok(gate)
     }
 
+    /// Creates the persistent combined profile. Both the Overworld time domain and the
+    /// bounded Rust player mutation authority require the same post-Mixin evidence decision.
+    pub fn new_profiled_rust_world_time_player_mutation_authority(
+        world_authority: &'world WorldAuthorityLease,
+    ) -> Result<Self, TickCoordinatorError> {
+        let mut gate = Self::new_rust_world_time_player_mutation_authority(world_authority)?;
+        gate.require_runtime_world_time_transform_evidence = true;
+        Ok(gate)
+    }
+
     /// Creates an opt-in Rust-time gate that requires an applied receipt for each admitted
     /// Rust-bound player action before tick acknowledgement, then accepts durability only after
     /// the Java persistence participant has flushed and read back that exact commit.
@@ -355,6 +365,13 @@ impl<'world> M3TickGate<'world> {
                 }
                 Some(admitted) => admitted,
                 None => {
+                    if !transform_evidence_verified
+                        && self.require_rust_player_action_world_mutation
+                    {
+                        fail_gate(&mut state, TickGateFault::WorldTimeRuntimeEvidenceChanged);
+                        self.wake.notify_all();
+                        return None;
+                    }
                     state.runtime_rust_world_time_admission = Some(transform_evidence_verified);
                     let rust_world_time_admitted = transform_evidence_verified;
                     println!(
@@ -2757,6 +2774,32 @@ mod tests {
         })
     }
 
+    fn begin_profiled_rust_world_time_tick_with_counter(
+        gate: &M3TickGate<'_>,
+        tick_counter_before: u32,
+    ) -> u64 {
+        thread::scope(|scope| {
+            let waiter_gate = gate;
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_transform_evidence(
+                    tick_counter_before,
+                    "RSFW|1|1|minecraft:overworld",
+                    true,
+                )
+            });
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.has_pending_request());
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+            sequence
+        })
+    }
+
     fn player_action_expectation(
         gate: &M3TickGate<'_>,
     ) -> (M3PlayerActionWorldExpectation, Uuid, (i32, i32, i32)) {
@@ -3391,12 +3434,13 @@ mod tests {
         let directory = TestDirectory::new("m3-rust-stone-placement-commit");
         let prepared = prepare_world_root(&directory, "m3-rust-stone-placement-commit").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
-        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let gate =
+            M3TickGate::new_profiled_rust_world_time_player_mutation_authority(&authority).unwrap();
         let (mut tracker, expectation, player_uuid, position) =
             player_stone_placement_expectation(&gate);
         gate.register_player_action_world_expectation(expectation.clone())
             .unwrap();
-        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+        let sequence = begin_profiled_rust_world_time_tick_with_counter(&gate, 0);
         gate.observe_player_action_start(
             sequence,
             M3PlayerActionStartObservation {
@@ -5012,6 +5056,77 @@ mod tests {
             assert_eq!(gate.failure(), None);
         });
 
+        assert!(gate.close_after_server_stop());
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn profiled_player_mutation_requires_transform_evidence_before_any_rust_grant() {
+        let directory =
+            TestDirectory::new("m3-profiled-world-time-player-action-evidence-required");
+        let prepared = prepare_world_root(
+            &directory,
+            "m3-profiled-world-time-player-action-evidence-required",
+        )
+        .unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            M3TickGate::new_profiled_rust_world_time_player_mutation_authority(&authority).unwrap();
+        assert!(gate.require_runtime_world_time_transform_evidence);
+        assert!(gate.require_rust_player_action_world_mutation);
+
+        let snapshot = "RSFW|1|1|minecraft:overworld";
+        assert_eq!(
+            gate.request_and_wait_with_transform_evidence(0, snapshot, false),
+            None
+        );
+        assert_eq!(gate.granted_ticks(), 0);
+        assert_eq!(gate.acknowledged_ticks(), 0);
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::WorldTimeRuntimeEvidenceChanged)
+        );
+        assert_eq!(
+            gate.request_and_wait_with_transform_evidence(0, snapshot, true),
+            None,
+            "late evidence must not re-open the rejected combined profile"
+        );
+
+        assert!(gate.close_after_server_stop());
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn profiled_player_mutation_stops_when_admitted_transform_evidence_disappears() {
+        let directory = TestDirectory::new("m3-profiled-world-time-player-action-evidence-loss");
+        let prepared = prepare_world_root(
+            &directory,
+            "m3-profiled-world-time-player-action-evidence-loss",
+        )
+        .unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate =
+            M3TickGate::new_profiled_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let sequence = begin_profiled_rust_world_time_tick_with_counter(&gate, 0);
+        complete_test_rust_world_time_tick(&gate, sequence);
+        assert!(gate.acknowledge_tick(sequence, 1));
+
+        assert_eq!(
+            gate.request_and_wait_with_transform_evidence(
+                1,
+                "RSFW|1|1|minecraft:overworld",
+                false,
+            ),
+            None
+        );
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::WorldTimeRuntimeEvidenceChanged)
+        );
+        assert_eq!(gate.granted_ticks(), 1);
+        assert_eq!(gate.acknowledged_ticks(), 1);
         assert!(gate.close_after_server_stop());
         drop(gate);
         drop(authority);
