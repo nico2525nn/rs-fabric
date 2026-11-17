@@ -1,3 +1,42 @@
+<a id="m3-persistent-participant-directory-force-recovery-2026-11-17"></a>
+## M3 persistent participant staging-directory force failure and same-world recovery — PR #418 — 2026-11-17
+
+### Scope, architecture, and source
+
+Private [PR #418](https://github.com/nico2525nn/rs-fabric/pull/418) is on dedicated branch `goal/m3-participant-directory-force-recovery`, based on `origin/main` `2bae58d601ca926d80a17c29958fe1019542ac38`. Its implementation revision is `f073a4df893a2e6298657771b121b78172c9b5b7` / tree `c9310f3b93f0089b7a75e4b6c9cdf37b89bf1293`. The Rust profile guard now admits `participant-directory` only with offline loopback and one Rust-authorized player action. The existing Java durability implementation and its existing `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` regression were not changed. The runner/verifier checks that the staging directory force fails before atomic publication, the pending WAL stays exact, no durable receipt or packet gate is released, staging artifacts are removed, and restart promotes that WAL.
+
+PLAN.md hash remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and user-owned root `PLAN2.md` remain `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`; user-owned root `plan.md` remains `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`. The plan files were read-only and untouched. Java remains the physical Minecraft world and participant writer. PR #416's file boundary and PR #414's published-directory boundary are separate; PR #401's End Gold restart check was not repeated.
+
+PR #416 merged as `463beda306b7a4538a1ad90855d56fce74bb01de`, tree `09f4f2cd631f5e1fe025ae1a8e701e429a1e511f`, after 9/10 strict review with zero findings. PR #417's docs-only ledger merged as `2bae58d601ca926d80a17c29958fe1019542ac38`, tree `c6bde183fd551c14bda8e68b2bd72188226e3f17`, after 9/10 strict review with zero findings. No GitHub Actions were dispatched.
+
+### Local verification
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Rust profile guard | **1/1 passed** for the exact offline-loopback/single-action profile; other profile combinations reject participant-directory. | `/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-targeted-test-final.log` |
+| Runtime build | `cargo build --locked --features jvm-callback -p rs-fabric-runtime` passed. Runtime SHA-256 `64abe941253e4c766b11c446920de80fab7649fabc24d90c24bdeb6e662420ad`. | `cargo-build-final.log` in the same verification directory |
+| Focused verifier tests | **44/44 passed**, including pending-WAL and wrong-boundary/publication regressions. | `python-focused.log` in the same verification directory |
+| Java durability regression | `injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile` passed **1/1** with OpenJDK 25.0.5. | `M3ParticipantDurabilityIoTest.xml` and `gradle-participant-directory-test-jdk25.log` |
+| Format / syntax / runner / diff | `cargo fmt --all -- --check`, Python compilation, runner `--help`, and `git diff --check` passed. | Logs and hashes are in the manifest. |
+
+After verification, `cargo clean` removed 3,864 files / 3.3 GiB from the task-local target; it is absent and the internal NVMe had 95 GiB free. The generated 13 MiB Gradle build, 57 MiB project cache, Python bytecode, and empty smoke log directory were removed from the dedicated worktree.
+
+The first Gradle attempt selected JVM 21 due to `/home/nico/.gradle/gradle.properties` despite setting `JAVA_HOME`; it stopped during configuration before tests. The successful retry used `--no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64`, ran the targeted JUnit, and did not modify user Gradle configuration.
+
+### Headless persistent server proof
+
+The source-bound runner used Minecraft 1.20.1, Fabric Loader 0.19.5, and Protocol 763. In world `f59eb009-77d6-44d0-9cc2-9914409b64f4`, a real client action attempted Glass state 519 to Air state 0 at Overworld `(-2,72,-3)`, sequence 718 / revision 1, digest `0fbad4e35e3c827c2f0610fc83edc4241be6f3283cc11a879a59a2e7d517b2dd`. The exact injected marker was `artifact=participant boundary=directory`; region force succeeded before the participant staging-directory force failed. The action had `durableReceiptAccepted=false` and `packetGateReleased=false`. Before restart, the canonical participant still held the exact pending WAL and no staging candidate remained (`checked=true`, `remaining=0`). The faulted server exited 1.
+
+The faulted shutdown was not graceful: Rust player-session close was deferred while the durable gate remained unresolved; the log contains `RUST_PLAYER_CLOSE_FAILED` and `PHASE4_SMOKE_FAILED`. No graceful shutdown claim is made. The interrupted fault-client observation is null. A fresh process restarted the same world and promoted sequence 718 / revision 1. Region and participant file/directory force plus readback all succeeded. Participant owners changed from committed unknown / pending Rust to committed Rust / pending unknown; pending and rollback receipts cleared. The restart server exited 0 and its Protocol 763 client read Air state 0 at `(-2,72,-3)`. The structured report, raw logs, snapshots, sizes, and hashes are indexed in [the evidence manifest](evidence/m3-persistent-participant-directory-force-recovery-2026-11-17.json).
+
+Two runner setup attempts stopped before JVM startup. The first emitted `real-server smoke requires committed runtime and script sources`; the source was committed before evidence capture. The second emitted `M3 smoke evidence path has a parent not protected from other users: /home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery`. The pre-run owner/mode was not retained, so no specific permission mode is attributed. After two stops, the task-owned cache and evidence directories were set to mode 0700 and one exact-commit headless run passed. The task-local Cargo target was kept under `/home/nico/.cache`, not `/tmp`; no external disk, Prism, GUI, display, audio, desktop input, or GitHub Actions was used.
+
+### Scope and review state
+
+This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. Final metadata recheck on head `8ffb59a61356fada71173ee0b46a4ee6dc7d070b` / tree `44d3feec040cceabd6dec8ee5fc43fa019449a53` passed with zero findings; the PR is ready to transition from Draft.
+
+---
+
 <a id="m3-persistent-participant-file-force-recovery-2026-11-17"></a>
 ## M3 persistent participant staging-file force failure and same-world recovery — PR #416 — 2026-11-17
 
