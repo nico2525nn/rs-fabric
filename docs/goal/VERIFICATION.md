@@ -33,7 +33,7 @@ Two runner setup attempts stopped before JVM startup. The first emitted `real-se
 
 ### Scope and review state
 
-This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. PR #418 remains Draft pending independent strict review of the final evidence-bearing head.
+This evidence proves one persistent participant staging-directory force failure and software-restart recovery boundary only. It does not prove physical power-loss safety, full single-World-Authority exit, broad Fabric/Mixin/Create compatibility, performance, soak, public release, M3 Exit, or any M0–M12 phase exit. Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. The implementation/code review is clear; PR #418 remains Draft while its final metadata head is rechecked.Independent strict review of exact head `0667d52ada951bd1be88f0f3d7af756789e6b783` / tree `62b806c8900188211ea069ad9715dade23bcaede` scored **9/10 with zero actionable P0–P3 findings**. The reviewer verified all 39 manifest file references, plan hashes, source/runtime identity, raw restart evidence, and the corrected preflight wording. The implementation/code review is clear; PR #418 remains Draft while its final metadata head is rechecked.
 
 ---
 

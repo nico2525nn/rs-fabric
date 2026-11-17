@@ -410,9 +410,27 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/418",
     "state": "open",
     "draft": true,
-    "review": "independent exact-head review pending",
+    "review": "independent exact-head review scored 9/10 with zero actionable P0-P3 findings; final PR metadata recheck pending",
     "mergeAllowed": false,
-    "hostedActions": "none"
+    "hostedActions": "none",
+    "reviewedHead": "0667d52ada951bd1be88f0f3d7af756789e6b783",
+    "reviewedTree": "62b806c8900188211ea069ad9715dade23bcaede",
+    "finalReview": {
+      "head": "0667d52ada951bd1be88f0f3d7af756789e6b783",
+      "tree": "62b806c8900188211ea069ad9715dade23bcaede",
+      "scoreOutOf10": 9,
+      "actionableFindings": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0
+      },
+      "manifestReferencesVerified": 39,
+      "planHashChecks": "passed for PLAN.md, docs/goal/MASTER_PLAN.md, user-owned PLAN2.md, and plan.md",
+      "implementationAndEvidenceReview": "passed; implementation code unchanged since source-bound live run",
+      "recommendation": "ready after exact final metadata recheck",
+      "metadataRecheck": "pending; reviewer asked for a brief metadata recheck on the final evidence-bearing head before Ready"
+    }
   },
   "workspaceCleanup": {
     "gradleBuildDirectory": "removed; 13 MiB generated output",
@@ -422,5 +440,13 @@
     "taskSpecificEvidence": "retained under /home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false
+  },
+  "nextAcceptanceSlice": {
+    "status": "selected; not implemented or tested in this PR",
+    "boundary": "terminal close of a pending Rust player session after durable participant commit failure",
+    "basis": "PR #418 faulted shutdown logged RUST_PLAYER_CLOSE_FAILED and PHASE4_SMOKE_FAILED because close was deferred while the durable gate remained unresolved",
+    "planClause": "M3 single player session and zero dead handles under failure",
+    "minimalRegression": "controlled failed future: close the affected generation exactly once, retain fail-closed durable gate/receipt state, and prove late future completion neither reopens the gate nor closes another generation",
+    "reuse": "retain PR #418 same-world restart and Air readback evidence; do not repeat participant force injection or End Gold"
   }
 }
