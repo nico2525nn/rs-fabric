@@ -9899,8 +9899,6 @@ This proves the one participant-file force-failure terminal-stop and same-world 
 <a id="m3-queued-peer-participant-force-failure-and-restart-recovery-2026-11-18"></a>
 ## M3 queued-peer participant-force failure and restart recovery — private PR #425 — 2026-11-18
 
-## M3 queued-peer participant-force failure and restart recovery — private PR #425 — 2026-11-18
-
 ### Scope, architecture, and source identity
 
 Private Draft [PR #425](https://github.com/nico2525nn/rs-fabric/pull/425), branch goal/m3-queued-peer-force-failure-recovery, is based on origin/main 5c7200e79f1caf49cea9249e7aca19b5abd4a381. The tested code head is ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220. The Rust change enables the existing participant-force-failure profile to use its explicitly requested bounded two-session capacity; the existing one-session entry point retains its behavior. A separate runner and test module cover queued peer action, participant-file force failure, terminal stop-drain, and same-world restart recovery. No existing M3 smoke is extended.
@@ -9952,4 +9950,4 @@ Pinned test artifacts matched: Minecraft server JAR 3af73a9dc5a102e38147946360dd
 
 A preflight validator replayed the earlier retained server/client logs after the new exact-correlation checks; those logs passed without another Minecraft launch. The corrected source then received one fresh full live run using a pinned binary. The earlier two full runs with verifier-only defects are excluded from passing evidence. Independent strict review of the corrected PR tip is pending, so PR #425 remains Draft and unmerged.
 
-This proves one queued-peer interaction under participant-file force failure and software restart. It does not prove machine power-loss recovery, the full durability/failure matrix, every dead-handle path, the full production single-World-Authority contract, broad Fabric/Mixin/Create compatibility, performance, long-duration stability, release, or M3 Exit. The separate End Gold-after-restart result in PR #401 was not repeated in this queued-peer run. The focused M3 route-plus-End-Gold acceptance requested for the next M3 check remains a distinct verification item. The M0–M12 Goal remains active.
+This proves one queued-peer interaction under participant-file force failure and software restart. It does not prove machine power-loss recovery, the full durability/failure matrix, every dead-handle path, the full production single-World-Authority contract, broad Fabric/Mixin/Create compatibility, performance, long-duration stability, release, or M3 Exit. The user-requested minimal route-plus-End-Gold-after-restart acceptance was independently passed and merged in PR #401; this queued-peer run is a separate M3 reliability boundary and intentionally did not repeat that check. The M0–M12 Goal remains active.
