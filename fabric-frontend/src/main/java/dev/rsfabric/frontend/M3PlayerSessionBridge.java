@@ -56,6 +56,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongFunction;
 
 /** Runs bounded authenticated Rust transports through real Java ServerPlayerEntity play handlers. */
 public final class M3PlayerSessionBridge {
@@ -702,6 +703,12 @@ public final class M3PlayerSessionBridge {
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
+        serverStopped(server, null);
+    }
+
+    static void serverStopped(
+            MinecraftServer server,
+            LongFunction<M3PlayerSessionCleanup.Operations> cleanupOperationsFactory) {
         M3DimensionTravelProbe.reportWorldActivityAtStop(server);
         M3TickTransactionApplier.clearInitialCrashRecoveryFixture(server);
         if (actionReceiptPendingServer == server) {
@@ -759,7 +766,10 @@ public final class M3PlayerSessionBridge {
         for (long generation : cleanupGenerations) {
             try {
                 activateBoundSession(server, generation);
-                Throwable closeFailure = close(server, "Minecraft server stopped", true);
+                M3PlayerSessionCleanup.Operations cleanupOperations = cleanupOperationsFactory == null
+                        ? null
+                        : cleanupOperationsFactory.apply(generation);
+                Throwable closeFailure = close(server, "Minecraft server stopped", true, cleanupOperations);
                 if (failure == null) {
                     failure = closeFailure;
                 } else if (closeFailure != null) {
@@ -4387,6 +4397,14 @@ public final class M3PlayerSessionBridge {
     }
 
     private static Throwable close(MinecraftServer server, String reason, boolean terminal) {
+        return close(server, reason, terminal, null);
+    }
+
+    static Throwable close(
+            MinecraftServer server,
+            String reason,
+            boolean terminal,
+            M3PlayerSessionCleanup.Operations cleanupOperationsOverride) {
         long generation = boundGeneration;
         if (generation == 0) {
             return null;
@@ -4396,61 +4414,65 @@ public final class M3PlayerSessionBridge {
         ClientConnection connection = boundConnection;
         AddressEmbeddedChannel channel = boundChannel;
         int[] playerCountAtClose = {-1};
-        Throwable failure = M3PlayerSessionCleanup.run(new M3PlayerSessionCleanup.Operations() {
-            @Override
-            public void disconnect() {
-                if (connection != null && connection.isOpen()) {
-                    connection.disconnect(Text.literal(reason));
+        M3PlayerSessionCleanup.Operations cleanupOperations = cleanupOperationsOverride;
+        if (cleanupOperations == null) {
+            cleanupOperations = new M3PlayerSessionCleanup.Operations() {
+                @Override
+                public void disconnect() {
+                    if (connection != null && connection.isOpen()) {
+                        connection.disconnect(Text.literal(reason));
+                    }
                 }
-            }
 
-            @Override
-            public void drainPendingTasks() {
-                if (channel != null) {
-                    channel.runPendingTasks();
+                @Override
+                public void drainPendingTasks() {
+                    if (channel != null) {
+                        channel.runPendingTasks();
+                    }
                 }
-            }
 
-            @Override
-            public void handleDisconnection() {
-                if (connection != null && !boundConnectionDisconnectionHandled) {
-                    connection.handleDisconnection();
+                @Override
+                public void handleDisconnection() {
+                    if (connection != null && !boundConnectionDisconnectionHandled) {
+                        connection.handleDisconnection();
+                    }
                 }
-            }
 
-            @Override
-            public void removePlayer() {
-                if (server == null || server != sessionServer || player == null) {
-                    return;
+                @Override
+                public void removePlayer() {
+                    if (server == null || server != sessionServer || player == null) {
+                        return;
+                    }
+                    if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
+                        server.getPlayerManager().remove(player);
+                    }
                 }
-                if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
-                    server.getPlayerManager().remove(player);
-                }
-            }
 
-            @Override
-            public void releaseChannel() {
-                if (channel != null) {
-                    channel.finishAndReleaseAll();
+                @Override
+                public void releaseChannel() {
+                    if (channel != null) {
+                        channel.finishAndReleaseAll();
+                    }
                 }
-            }
 
-            @Override
-            public void reportFailure(String message) throws Throwable {
-                invoke(FAIL_SESSION, generation, message);
-            }
-
-            @Override
-            public void finishGeneration() throws Throwable {
-                playerCountAtClose[0] = server == sessionServer && server != null
-                        ? server.getPlayerManager().getCurrentPlayerCount()
-                        : -1;
-                if (!finishSessionGeneration(generation, playerCountAtClose[0], terminal)) {
-                    throw new IllegalStateException(
-                            "Rust player-session close is deferred by an unresolved durable world gate");
+                @Override
+                public void reportFailure(String message) throws Throwable {
+                    invoke(FAIL_SESSION, generation, message);
                 }
-            }
-        }, !terminal);
+
+                @Override
+                public void finishGeneration() throws Throwable {
+                    playerCountAtClose[0] = server == sessionServer && server != null
+                            ? server.getPlayerManager().getCurrentPlayerCount()
+                            : -1;
+                    if (!finishSessionGeneration(generation, playerCountAtClose[0], terminal)) {
+                        throw new IllegalStateException(
+                                "Rust player-session close is deferred by an unresolved durable world gate");
+                    }
+                }
+            };
+        }
+        Throwable failure = M3PlayerSessionCleanup.run(cleanupOperations, !terminal);
 
         if (failure == null) {
             clearBoundSession(generation);
