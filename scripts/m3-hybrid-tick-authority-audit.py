@@ -142,7 +142,7 @@ def audit(result: dict, raw_log: bytes) -> dict:
         "queuedPeerGeneration": peer_generation,
         "participantForceFailure": "file",
         "restartStateId": result["restartReadback"]["stateId"],
-        "actionsDispatched": False,
+        "githubActionsDispatched": False,
         "resultManifestSha256": MANIFEST_SHA256,
         "faultServerLogSha256": log_sha,
         "faultServerLogBytes": len(raw_log),

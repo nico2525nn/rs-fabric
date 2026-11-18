@@ -1,5 +1,4 @@
 {
-  "actionsDispatched": false,
   "dimensionDispatchCounts": {
     "minecraft:overworld": 621,
     "minecraft:the_end": 621,
@@ -21,6 +20,7 @@
   },
   "faultServerLogBytes": 42375,
   "faultServerLogSha256": "c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479",
+  "githubActionsDispatched": false,
   "minecraft": "1.20.1",
   "notProven": [
     "M3 Exit or full World Authority",

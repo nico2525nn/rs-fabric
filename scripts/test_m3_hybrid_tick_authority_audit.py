@@ -102,6 +102,7 @@ class M3HybridTickAuthorityAuditTests(unittest.TestCase):
         )
         self.assertEqual(report["playerActionGeneration"], 1)
         self.assertEqual(report["queuedPeerGeneration"], 2)
+        self.assertFalse(report["githubActionsDispatched"])
         self.assertEqual(report["faultServerLogSha256"], hashlib.sha256(self.log).hexdigest())
 
     def test_rejects_log_hash_mismatch(self):
