@@ -8,15 +8,23 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/431",
     "stateAtReview": "open-draft"
   },
-  "preCorrectionReviewedTip": {
-    "commit": "fe90cf324bf9758fac29a4f44012f2d840e81391",
-    "tree": "cc14240991be371624d47b390cc62b72269c80ea",
-    "scoreOutOf10": 9,
-    "finding": "P3: SHA-256 typo in scripts/m3-receipt-journal-live-check.py entry (5a7ecb8d08f6d7d0... vs actual 5a7ecb8d08f67d0e...); corrected in this docs-only commit."
-  },
+  "reviewHistoryBeforeCurrentTip": [
+    {
+      "commit": "fe90cf324bf9758fac29a4f44012f2d840e81391",
+      "tree": "cc14240991be371624d47b390cc62b72269c80ea",
+      "scoreOutOf10": 9,
+      "finding": "P3: SHA-256 typo in scripts/m3-receipt-journal-live-check.py manifest entry; fixed in 6b2e5b45."
+    },
+    {
+      "commit": "6b2e5b4550a950965b93903504c51e9278648020",
+      "tree": "ae3efb525fa5fc284d36c5efb89f6ac99b019a79",
+      "scoreOutOf10": 8,
+      "finding": "P2: close_admission(false) while PendingBatch active did not quarantine and admit_or_replay_with_clock did not enforce pending.callback_deadline expiry; P3: startup failure between PHASE4_CALLBACK_STATE.set and JavaCallbackRuntime construction left empty .bin file. Both fixed and unit-tested in 7440cc43, then live check re-run cleanly."
+    }
+  ],
   "testedImplementation": {
-    "commit": "6771efbd9d66445498873bd467e30a2cdf07ad46",
-    "tree": "83134135f047801913fd6d1e6e59503e7bde4b41",
+    "commit": "7440cc434769bf1d6331b84f5441de99f8f12eaf",
+    "tree": "93eb7d64a02712f39347ed93f2678f40475e5aa4",
     "workingTreeCleanAtLiveRun": true
   },
   "architecture": {
@@ -27,28 +35,28 @@
     "ordinaryStartup": "Full Java"
   },
   "change": {
-    "boundedReceiptJournal": "Added cross-language M3 bounded receipt journal (m3_receipt_journal.rs) enforcing 1 MiB payload / 1,024 op / 1 in-flight batch bounds, 4,096 retained records, 64 MiB physical SHA-256 framed journal with atomic compaction, <= 4 MiB fixed-size DedupIndexEntry (112 bytes each, without body retention), already-committed high-water baseline tracking, ObjectHandle validation, owner-thread checks, and 2s/5s/30s deadlines.",
-    "gateAndLifecycleIntegration": "Integrated M3ReceiptJournal into M3TickGate, emitted RS_FABRIC_M3_RECEIPT_JOURNAL_SUMMARY on clean stop in JavaCallbackRuntime::flush_m3_tick_gate_observation, wired journal cleanup into normal flush, Drop, and smoke failure exits, and added a standalone two-run headless Minecraft live check (scripts/m3-receipt-journal-live-check.py) plus unit tests.",
+    "boundedReceiptJournal": "Added cross-language M3 bounded receipt journal (m3_receipt_journal.rs) enforcing 1 MiB payload / 1,024 op / 1 in-flight batch bounds, 4,096 retained records, 64 MiB physical SHA-256 framed journal with atomic compaction, <= 4 MiB fixed-size DedupIndexEntry (112 bytes each, without body retention), already-committed high-water baseline tracking, ObjectHandle validation, owner-thread checks, and 2s/5s/30s deadlines (including active pending callback_deadline expiry and automatic quarantine when closing with an unresolved PendingBatch).",
+    "gateAndLifecycleIntegration": "Integrated M3ReceiptJournal into M3TickGate, emitted RS_FABRIC_M3_RECEIPT_JOURNAL_SUMMARY on clean stop in JavaCallbackRuntime::flush_m3_tick_gate_observation, wired journal cleanup into normal flush, Drop, post-OnceLock startup error paths, and smoke failure exits, and added a standalone two-run headless Minecraft live check (scripts/m3-receipt-journal-live-check.py) plus unit tests.",
     "sourceFiles": {
       "runtime-rust/src/lib.rs": {
         "bytes": 1173,
         "sha256": "58513bd775d30861f955381dc9973290061b15bd089c2767a3bb700c7e5f44e7"
       },
       "runtime-rust/src/m3_receipt_journal.rs": {
-        "bytes": 70142,
-        "sha256": "ec0a2fac99348ae4748d9ae8fb5cd4eb8de5f740a72503294fedcce226f9d2e3"
+        "bytes": 73673,
+        "sha256": "71202ad612a6ff8727f5e3bab5e0dd7ce9c04df51c8eb3a102f6c32af7b7222d"
       },
       "runtime-rust/src/m3_tick_gate.rs": {
         "bytes": 276673,
         "sha256": "25d24a63d4ef81e609b7f5462843a14ff83651a426ed00d01a37be12dd2654b1"
       },
       "runtime-rust/src/java_bridge.rs": {
-        "bytes": 450573,
-        "sha256": "92f4e3073ec6d9a3e64465ddec0956e59654913ce65c07f48ceb8e17f8903be7"
+        "bytes": 451020,
+        "sha256": "9fbfac7ca91f6e66b5f8c6c257d2dee052e0f92abd6fe928c1ff2afc0b0ca2d9"
       },
       "runtime-rust/src/main.rs": {
-        "bytes": 323338,
-        "sha256": "3cddf0595b2da6bd8aa227c2db1f6ade4dd5a538037cd552143f5fcb4970e525"
+        "bytes": 323419,
+        "sha256": "704b44cc87b748d769588b73596360b8e8dd300a9b589393352d5d482f080427"
       },
       "scripts/m3-receipt-journal-live-check.py": {
         "bytes": 20270,
@@ -62,9 +70,11 @@
     "artifacts": {
       "rs-fabric-runtime": {
         "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/cargo-target/debug/rs-fabric-runtime",
-        "sha256": "939d5af97246f19a80294f06cbf042360babe52b123ff81e24d31b1ce60e4467",
+        "bytes": 291545984,
+        "sha256": "bafe4d2039e18e5bd0901bc1f6941139e56c29e225779552523df6c83cc66a76",
         "buildRecordPath": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/runtime-build.json",
-        "buildRecordSha256": "385be3ddfdb784434c7699bdc98e6c62b9bb673089e1866ed5495b9f3839d984"
+        "buildRecordBytes": 364,
+        "buildRecordSha256": "c7393bf8abe005ca78271e8953b78159a245629241f4d99e22850089e92a1d67"
       },
       "rs-fabric-frontend-0.1.0.jar": {
         "bytes": 532731,
@@ -102,11 +112,11 @@
       "name": "Rust unit and integration targets (default features)",
       "command": "cargo test --locked -p rs-fabric-runtime --bins --tests",
       "result": "passed",
-      "passed": 397,
+      "passed": 398,
       "failed": 0,
       "ignored": 1,
       "breakdown": {
-        "lib": {"passed": 363, "failed": 0, "ignored": 1},
+        "lib": {"passed": 364, "failed": 0, "ignored": 1},
         "bin": {"passed": 33, "failed": 0, "ignored": 0},
         "m3_prebind_artifact": {"passed": 0, "failed": 0, "ignored": 0},
         "phase8_cli_feature_gate": {"passed": 1, "failed": 0, "ignored": 0}
@@ -116,17 +126,17 @@
       "name": "Rust unit and integration targets (--features jvm-callback)",
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime --bins --tests",
       "result": "passed",
-      "passed": 532,
+      "passed": 533,
       "failed": 0,
       "ignored": 2,
       "breakdown": {
-        "lib": {"passed": 470, "failed": 0, "ignored": 2},
+        "lib": {"passed": 471, "failed": 0, "ignored": 2},
         "bin": {"passed": 61, "failed": 0, "ignored": 0},
         "m3_prebind_artifact": {"passed": 1, "failed": 0, "ignored": 0},
         "phase8_cli_feature_gate": {"passed": 0, "failed": 0, "ignored": 0}
       },
       "newJournalAndGateTests": {
-        "m3_receipt_journal": "8/8 passed",
+        "m3_receipt_journal": "9/9 passed",
         "m3_tick_gate_journal_integration": "2/2 passed"
       }
     },
@@ -139,7 +149,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "scope": "Exercised all 529 JUnit tests and built pinned rs-fabric-frontend-0.1.0.jar and rs-fabric-bridge.jar; the 8 unchanged standalone native/JNI adjunct tasks were excluded.",
+      "scope": "Exercised all 529 JUnit tests and built pinned rs-fabric-frontend-0.1.0.jar and rs-fabric-bridge.jar; the 8 unchanged standalone native/JNI adjunct tasks were excluded (no Java files were modified).",
       "reportArchive": {
         "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/gradle-junit.zip",
         "bytes": 52617,
@@ -176,19 +186,19 @@
     "protocol": 763,
     "result": "passed",
     "marker": "M3_RECEIPT_JOURNAL_LIVE_CHECK_OK",
-    "worldName": "rs-fabric-m3-travel-6c9e1ea5cd4c",
-    "worldId": "bc0be4d6-4301-42ff-9e04-26123d723b0c",
-    "actionPosition": [7, 124, -6],
+    "worldName": "rs-fabric-m3-travel-c8fd9980f2f8",
+    "worldId": "4f3e5a38-371a-44a1-9a68-eb9b07cfece0",
+    "actionPosition": [8, 65, 4],
     "run1": {
       "mode": "--rust-player-action-once + Protocol 763 Glass-to-Air break",
-      "rustGrants": 371,
-      "javaAcks": 371,
-      "javaWorldDomainTicks": 1113,
-      "epoch": "59980128-10e7-4045-ac16-6274a3bb4b3a",
+      "rustGrants": 366,
+      "javaAcks": 366,
+      "javaWorldDomainTicks": 1098,
+      "epoch": "0e71dba1-105e-4779-b37a-ce81196928c7",
       "committedHighWater": 1,
       "currentRevision": 1,
       "retainedRecords": 1,
-      "physicalBytes": 398,
+      "physicalBytes": 396,
       "dedupIndexBytes": 112,
       "evictedRecords": 0,
       "compactions": 0,
@@ -197,27 +207,27 @@
       "quarantined": false,
       "leftoverJournalFilesCleaned": true,
       "serverLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/server-1.log",
-        "bytes": 41670,
-        "sha256": "93bbce80b14b3e9c065f57a033bdadb598265a9a3549201b9954c99637a0dd81"
+        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/server-1.log",
+        "bytes": 41581,
+        "sha256": "0cd984c46ee652063b9ec7aeee745127bcc86663f969a1bcc0dbcc56d725ff66"
       },
       "clientLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/client-1.log",
-        "bytes": 658,
-        "sha256": "02f7c774da07fa1062d347d3875515e44ddaf1bae0df5239c4d2ee4e6aafcf44"
+        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/client-1.log",
+        "bytes": 651,
+        "sha256": "f59b992abe668e32590ad4754e51b717b8c0b7a72b5bbaa739824731075b3fc4"
       },
       "clientReport": {
-        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/client-1.json",
-        "bytes": 18803,
-        "sha256": "a92faa04ad2f7266ed345e1e65de8b57f653632e307c86fbb40b18e0c1a9db75"
+        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/client-1.json",
+        "bytes": 18754,
+        "sha256": "59b9b440006f72b01a529cd63e4b4d8e3679280e11711098f8336fbe3eb74d1a"
       }
     },
     "run2": {
       "mode": "same-world non-durable Java restart + Protocol 763 Air readback",
-      "rustGrants": 317,
-      "javaAcks": 317,
-      "javaWorldDomainTicks": 951,
-      "epoch": "d17fb038-fc9a-43d2-8b27-b34ae4728ed8",
+      "rustGrants": 321,
+      "javaAcks": 321,
+      "javaWorldDomainTicks": 963,
+      "epoch": "5b14a4ba-4e4c-40ae-9be8-d47219d2d9b7",
       "distinctEpochFromRun1": true,
       "airReadbackStateId": 0,
       "startupReconciliation": {
@@ -241,37 +251,37 @@
       "quarantined": false,
       "leftoverJournalFilesCleaned": true,
       "serverLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/server-2.log",
-        "bytes": 24817,
-        "sha256": "4f189176534c6737830c60bb0b2de6d50d5b93d40bb3e8498f522a2c64332782"
+        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/server-2.log",
+        "bytes": 24757,
+        "sha256": "7af5dcb2726b26aad04884453fa097fd071b02c4bbdbcffbb022cd805e2b7495"
       },
       "clientLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/client-2.log",
-        "bytes": 276,
-        "sha256": "108c5ff983e51ff823133dd92c59b3324f333020d5cd7b7ff84b00094dd032b2"
+        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/client-2.log",
+        "bytes": 270,
+        "sha256": "d60ec55460f0b6015c2d9a331432e64b7a88ea51ef7d409e56222c9637ede27f"
       },
       "clientReport": {
-        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/client-2.json",
-        "bytes": 15073,
-        "sha256": "55702397a53cf1f8babc1527b097c2f3de196f3b86d25d7514177b6034a90225"
+        "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/client-2.json",
+        "bytes": 15049,
+        "sha256": "aee3bb55ac77e66035f4feee6078ed92efcb62dfa29d8190780ef9f88d87ff09"
       }
     },
     "resultJson": {
-      "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-6c9e1ea5cd4c/result.json",
-      "bytes": 6262,
-      "sha256": "77c66a3e07cd6e85784523f79e349417e31e208041403e33dfcc225e70787ad1"
+      "path": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence/m3-receipt-journal-c8fd9980f2f8/result.json",
+      "bytes": 6255,
+      "sha256": "dbeff42d9dfd855f93f3188701cacfb9b4acee31ca3d0fc4d131e496926ab98c"
     },
     "fixtureRemoved": true,
     "taskDirectoriesRemoved": true
   },
   "retainedTaskEvidence": {
     "cacheRoot": "/home/nico/.cache/rs-fabric-m3-receipt-journal-task/evidence",
-    "totalBytes": 160540,
+    "totalBytes": 160298,
     "internalFilesystem": "/dev/nvme0n1p2",
-    "availableBytesObserved": 142713241600
+    "availableBytesObserved": 137284481024
   },
   "limits": [
-    "High-volume journal eviction at record 4,097, 64 MiB atomic compaction, backpressure on 2nd concurrent batch, 2s/5s/30s deadlines, ObjectHandle validation, SHA-256 tamper quarantine, and restored baseline high-water replay are verified by Rust unit and M3TickGate integration tests; the live 2-run Minecraft server check proves live Protocol 763 commit recording, non-durable Java restart reconciliation with distinct epoch, and clean backing-file cleanup.",
+    "High-volume journal eviction at record 4,097, 64 MiB atomic compaction, backpressure on 2nd concurrent batch, 2s/5s/30s deadlines (including active pending callback_deadline expiry), ObjectHandle validation, SHA-256 tamper quarantine, and restored baseline high-water replay are verified by Rust unit and M3TickGate integration tests; the live 2-run Minecraft server check proves live Protocol 763 commit recording, non-durable Java restart reconciliation with distinct epoch, and clean backing-file cleanup.",
     "Java remains the physical Minecraft world writer in this profile and ordinary startup remains Full Java.",
     "PR #401 End Gold-after-restart acceptance was not repeated; its existing evidence remains authoritative.",
     "Does not claim M3 Exit or any M0-M12 milestone completion."
