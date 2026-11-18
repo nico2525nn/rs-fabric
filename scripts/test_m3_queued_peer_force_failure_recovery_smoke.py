@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -28,6 +27,10 @@ def valid_runtime_log() -> str:
             "Gamerule spawnRadius is now set to: 0",
             f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid=00000000-0000-0000-0000-000000000001 username={OWNER}",
             f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid=00000000-0000-0000-0000-000000000002 username={PEER}",
+            f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid=00000000-0000-0000-0000-000000000001 username={OWNER}",
+            f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid=00000000-0000-0000-0000-000000000002 username={PEER}",
+            f"{OWNER} joined the game",
+            f"{PEER} joined the game",
             "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=start",
             "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation=1 uuid=00000000-0000-0000-0000-000000000001 phase=start",
             "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6",
@@ -44,32 +47,19 @@ def valid_runtime_log() -> str:
     )
 
 
-def write_peer_report(path: Path, *, stop_sent: bool = False, server_closed: bool = True) -> Path:
-    path.write_text(
-        json.dumps(
-            {
-                "status": {},
-                "login": {
-                    "loginSuccessPackets": 1,
-                    "gameJoinPackets": 1,
-                    "playerAction": {
-                        "position": [10, 64, -3],
-                        "startSent": True,
-                        "stopSent": stop_sent,
-                        "serverClosed": server_closed,
-                        "targetUnchanged": True,
-                        "expectedInitialStateId": 519,
-                    },
-                },
-            }
-        ),
-        encoding="utf-8",
+def valid_peer_log() -> str:
+    return "\n".join(
+        (
+            "STATUS_OK version=1.20.1 protocol=763",
+            "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY position=(10, 64, -3) start_sequence=2 stop_sequence=3",
+            "Traceback (most recent call last):",
+            "EOFError: closed after 0 of 1 bytes",
+        )
     )
-    return path
 
 
 class QueuedPeerForceFailureTests(unittest.TestCase):
-    def test_owner_wait_budget_exceeds_full_peer_login_budget(self):
+    def test_peer_start_stop_barrier_holds_stop_until_server_failure(self):
         owner = RUNNER._player_command(
             username=OWNER,
             port=25570,
@@ -91,64 +81,69 @@ class QueuedPeerForceFailureTests(unittest.TestCase):
             release=Path("peer-release"),
             owner=False,
             position=[10, 64, -3],
+            stop_ready=Path("peer-stop-ready"),
+            stop_release=Path("peer-stop-release"),
         )
-        self.assertEqual(owner[owner.index("--timeout") + 1], "240.0")
+        self.assertEqual(owner[owner.index("--timeout") + 1], "120.0")
         self.assertEqual(peer[peer.index("--timeout") + 1], "120.0")
+        self.assertIn("--m3-break-stop-ready-file", peer)
+        self.assertNotIn("--m3-break-expect-disconnect-before-stop", peer)
 
     def test_exact_peer_start_stays_behind_owner_force_failure_and_both_sessions_retire(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            report = write_peer_report(Path(temporary) / "peer.json")
-            result = RUNNER.validate_queued_peer_failure(valid_runtime_log(), 0, OWNER, PEER, report)
+        result = RUNNER.validate_queued_peer_failure(valid_runtime_log(), 0, OWNER, PEER, valid_peer_log())
         self.assertEqual(result["ownerGeneration"], 1)
         self.assertEqual(result["peerGeneration"], 2)
         self.assertTrue(result["onlyOwnerStartStopDispatched"])
         self.assertTrue(result["bothSessionsRetired"])
 
     def test_rejects_peer_start_promoted_to_java(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            report = write_peer_report(Path(temporary) / "peer.json")
-            log = valid_runtime_log().replace(
-                "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
-                "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=2 uuid=00000000-0000-0000-0000-000000000002 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=8 idempotency_key=00000000-0000-0000-0000-000000000005 position=10,64,-3 phase=start",
-            )
-            with self.assertRaisesRegex(ValueError, "only dispatched action"):
-                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+        log = valid_runtime_log().replace(
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=2 uuid=00000000-0000-0000-0000-000000000002 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=8 idempotency_key=00000000-0000-0000-0000-000000000005 position=10,64,-3 phase=start",
+        )
+        with self.assertRaisesRegex(ValueError, "only dispatched action"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
 
     def test_rejects_peer_queued_after_owner_durability_gate(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            report = write_peer_report(Path(temporary) / "peer.json")
-            log = valid_runtime_log().replace(
-                "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
-                "",
-            ).replace(
-                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n",
-                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n"
-                "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
-            )
-            with self.assertRaisesRegex(ValueError, "not deferred before"):
-                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+        log = valid_runtime_log().replace(
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
+            "",
+        ).replace(
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n"
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
+        )
+        with self.assertRaisesRegex(ValueError, "not deferred before"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
 
     def test_rejects_released_gate_or_peer_stop_packet(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            report = write_peer_report(Path(temporary) / "peer.json", stop_sent=True)
-            log = valid_runtime_log().replace("packet_gate_released=false", "packet_gate_released=true")
-            with self.assertRaisesRegex(ValueError, "failed force was accepted"):
-                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+        log = valid_runtime_log().replace("packet_gate_released=false", "packet_gate_released=true")
+        with self.assertRaisesRegex(ValueError, "failed force was accepted"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
+
+    def test_rejects_peer_stop_release_or_missing_disconnect(self):
+        for peer_log in (
+            valid_peer_log().replace(
+                "Traceback (most recent call last):",
+                "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED position=(10, 64, -3) "
+                "start_sequence=2 stop_sequence=3\nTraceback (most recent call last):",
+            ),
+            valid_peer_log().replace("EOFError: closed after 0 of 1 bytes", "TimeoutError: still connected"),
+        ):
+            with self.subTest(peer_log=peer_log):
+                with self.assertRaisesRegex(ValueError, "START sent while STOP remained held"):
+                    RUNNER.validate_queued_peer_failure(valid_runtime_log(), 0, OWNER, PEER, peer_log)
 
     def test_rejects_incomplete_terminal_retirement(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            report = write_peer_report(Path(temporary) / "peer.json")
-            log = valid_runtime_log().replace(
-                "retired_sessions=2 completed_sessions=2", "retired_sessions=1 completed_sessions=1"
-            )
-            with self.assertRaisesRegex(ValueError, "did not retire both"):
-                RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, report)
+        log = valid_runtime_log().replace(
+            "retired_sessions=2 completed_sessions=2", "retired_sessions=1 completed_sessions=1"
+        )
+        with self.assertRaisesRegex(ValueError, "did not retire both"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
 
     def test_rejects_faulted_runtime_error_exit(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            report = write_peer_report(Path(temporary) / "peer.json")
-            with self.assertRaisesRegex(ValueError, "did not finish the terminal stop-drain"):
-                RUNNER.validate_queued_peer_failure(valid_runtime_log(), 1, OWNER, PEER, report)
+        with self.assertRaisesRegex(ValueError, "did not finish the terminal stop-drain"):
+            RUNNER.validate_queued_peer_failure(valid_runtime_log(), 1, OWNER, PEER, valid_peer_log())
 
     def test_task_cleanup_reopens_snapshot_dirs_and_does_not_follow_symlinks(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -91,13 +91,13 @@ def _player_command(
     else:
         if target_file is not None or position is None or len(position) != 3:
             raise ValueError("queued peer requires the owner's exact three-coordinate target")
-        if stop_ready is not None or stop_release is not None:
-            raise ValueError("only the owner client may have a second START/STOP barrier")
+        if (stop_ready is None) != (stop_release is None):
+            raise ValueError("queued peer START/STOP barrier requires both ready and release files")
         command = [sys.executable, str(SCRIPTS / "phase1-smoke.py")]
     command.extend(
         (
             "--host", "127.0.0.1", "--port", str(port),
-            "--timeout", str(timeout),
+            "--timeout", str(min(timeout, 120.0)),
             "--allow-variable-spawn", "--allow-uncompressed", "--fabric-server-budget",
             "--username", username,
             "--m3-break-block", "auto" if owner else ",".join(map(str, position or ())),
@@ -108,35 +108,10 @@ def _player_command(
             "--report", str(report),
         )
     )
-    if owner:
+    if stop_ready is not None:
         command.extend(("--m3-break-stop-ready-file", str(stop_ready)))
         command.extend(("--m3-break-stop-release-file", str(stop_release)))
-    else:
-        command.append("--m3-break-expect-disconnect-before-stop")
     return command
-
-
-def _validate_player_report(report_path: Path, position: list[int]) -> dict[str, object]:
-    if report_path.is_symlink() or not report_path.is_file() or report_path.stat().st_size > 2_000_000:
-        raise ValueError("queued peer did not produce a bounded Protocol 763 result report")
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    login = report.get("login") if isinstance(report, dict) else None
-    action = login.get("playerAction") if isinstance(login, dict) else None
-    if not isinstance(action, dict):
-        raise ValueError("queued peer report has no completed fail-closed action observation")
-    expected = {
-        "position": position,
-        "startSent": True,
-        "stopSent": False,
-        "serverClosed": True,
-        "targetUnchanged": True,
-        "expectedInitialStateId": 519,
-    }
-    if any(action.get(key) != value for key, value in expected.items()):
-        raise ValueError(f"queued peer did not stop before its queued START could be promoted: {action}")
-    if login.get("loginSuccessPackets") != 1 or login.get("gameJoinPackets") != 1:
-        raise ValueError("queued peer did not complete the real Minecraft login and world join")
-    return {key: action[key] for key in expected}
 
 
 def validate_queued_peer_failure(
@@ -144,7 +119,7 @@ def validate_queued_peer_failure(
     runtime_exit: int,
     owner_username: str,
     peer_username: str,
-    peer_report: Path,
+    peer_client_log: str,
 ) -> dict[str, object]:
     if runtime_exit != 0:
         raise ValueError("the expected participant failure did not finish the terminal stop-drain profile")
@@ -159,6 +134,16 @@ def validate_queued_peer_failure(
     by_username = {STOP_DRAIN.field(line, "username"): line for line in opened}
     if set(by_username) != {owner_username, peer_username}:
         raise ValueError("the live server did not bind the two expected player identities")
+    bound = [
+        line for line in log_text.splitlines()
+        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_BOUND ")
+    ]
+    if len(bound) != 2 or {STOP_DRAIN.field(line, "username") for line in bound} != {
+        owner_username, peer_username
+    }:
+        raise ValueError("both real Minecraft clients did not complete player binding")
+    if any(f"{username} joined the game" not in log_text for username in (owner_username, peer_username)):
+        raise ValueError("both Protocol 763 clients did not complete the Minecraft world join")
     owner = by_username[owner_username]
     peer = by_username[peer_username]
     owner_generation = STOP_DRAIN.field(owner, "generation")
@@ -266,7 +251,33 @@ def validate_queued_peer_failure(
     )
     if any(STOP_DRAIN.field(drained, key) != "2" for key in ("retired_sessions", "completed_sessions")):
         raise ValueError("Rust stop-drain did not retire both player generations")
-    peer_observation = _validate_player_report(peer_report, list(map(int, intent_identities[0]["position"].split(","))))
+    if "STATUS_OK version=1.20.1 protocol=763" not in peer_client_log:
+        raise ValueError("queued peer did not use the real Protocol 763 status/login flow")
+    peer_start = STOP_DRAIN.one_line(
+        peer_client_log,
+        "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY ",
+        "queued peer START send barrier",
+    )
+    position = list(map(int, intent_identities[0]["position"].split(",")))
+    try:
+        peer_start_sequence = int(STOP_DRAIN.field(peer_start, "start_sequence"))
+        peer_stop_sequence = int(STOP_DRAIN.field(peer_start, "stop_sequence"))
+    except ValueError as error:
+        raise ValueError("queued peer did not report valid START/STOP sequence numbers") from error
+    disconnect = next(
+        (marker for marker in ("EOFError:", "ConnectionResetError:") if marker in peer_client_log),
+        None,
+    )
+    if (
+        f"position=({position[0]}, {position[1]}, {position[2]})" not in peer_start
+        or peer_start_sequence <= 0
+        or peer_stop_sequence != peer_start_sequence + 1
+        or "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED " in peer_client_log
+        or "M3_PLAYER_BLOCK_BREAK_OK " in peer_client_log
+        or disconnect is None
+        or peer_client_log.index(peer_start) >= peer_client_log.index(disconnect)
+    ):
+        raise ValueError("queued peer did not disconnect with START sent while STOP remained held")
     return {
         "ownerGeneration": int(owner_generation),
         "peerGeneration": int(peer_generation),
@@ -276,7 +287,7 @@ def validate_queued_peer_failure(
         "participantForceFailed": True,
         "durableReceiptAccepted": False,
         "packetGateReleased": False,
-        "peerStoppedBeforeStopPacket": peer_observation["serverClosed"],
+        "peerStoppedBeforeStopPacket": True,
         "bothSessionsRetired": True,
     }
 
@@ -285,7 +296,7 @@ def validate_reconciliation(
     fault_log: str,
     fault_exit: int,
     owner_client_log: str,
-    peer_client_report: Path,
+    peer_client_log: str,
     recovery_log: str,
     recovery_exit: int,
     world_before: str,
@@ -301,7 +312,7 @@ def validate_reconciliation(
     if "All dimensions are saved" not in fault_log:
         raise ValueError("terminal SERVER_STOPPED did not finish saving the Minecraft world")
     peer = validate_queued_peer_failure(
-        fault_log, fault_exit, owner_username, peer_username, peer_client_report
+        fault_log, fault_exit, owner_username, peer_username, peer_client_log
     )
     action = RECOVERY.verify_faulted_action(fault_log, world_before, FAILURE_BOUNDARY)
     RECOVERY.verify_client_action_attempt(owner_client_log, fault_log, action["position"])
@@ -431,6 +442,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     owner_stop_release = directory / "owner-stop-release"
     peer_ready = directory / "peer-ready"
     peer_release = directory / "peer-release"
+    peer_stop_ready = directory / "peer-stop-ready"
+    peer_stop_release = directory / "peer-stop-release"
     runtime_process = owner_process = peer_process = None
     fixture_created = False
     result: dict[str, object] | None = None
@@ -488,7 +501,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         owner_command = _player_command(
             username=owner_username,
             port=rust_port,
-            timeout=max(args.timeout, 240.0),
+            timeout=args.timeout,
             report=owner_report,
             ready=owner_ready,
             release=owner_release,
@@ -526,6 +539,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             release=peer_release,
             owner=False,
             position=baseline_position,
+            stop_ready=peer_stop_ready,
+            stop_release=peer_stop_release,
         )
         with peer_log.open("xb") as output:
             peer_process = subprocess.Popen(
@@ -548,6 +563,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             args.timeout,
         )
         peer_release.write_text("release\n", encoding="ascii")
+        wait_for_file(peer_stop_ready, peer_process, args.timeout)
         TIME.wait_for_log_marker(
             runtime_log,
             "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
@@ -564,15 +580,15 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         runtime_text = runtime_log.read_text(encoding="utf-8", errors="replace")
         owner_text = owner_log.read_text(encoding="utf-8", errors="replace")
         peer_text = peer_log.read_text(encoding="utf-8", errors="replace")
+        if peer_stop_release.exists() or peer_stop_release.is_symlink():
+            raise ValueError("the queued peer STOP barrier was unexpectedly released")
         queued = validate_queued_peer_failure(
-            runtime_text, fault_exit, owner_username, peer_username, peer_report
+            runtime_text, fault_exit, owner_username, peer_username, peer_text
         )
         action = RECOVERY.verify_faulted_action(runtime_text, world_before, FAILURE_BOUNDARY)
         if action["position"] != baseline_position:
             raise ValueError("the failed owner action changed the exact server-prepared target")
         RECOVERY.verify_client_action_attempt(owner_text, runtime_text, baseline_position)
-        if "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP " not in peer_text:
-            raise ValueError("the peer Protocol 763 client did not observe stop before its queued action")
         participant = fixture / world_name / RECOVERY.wal_smoke.PARTICIPANT_RELATIVE_PATH
         participant_before = RECOVERY.wal_smoke._read_participant(
             RECOVERY.phase4_smoke, participant
@@ -605,7 +621,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             runtime_text,
             fault_exit,
             owner_text,
-            peer_report,
+            peer_text,
             recovery_text,
             restart["exitCode"],
             world_before,
@@ -643,7 +659,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "peerLog": {"path": peer_log.name, "sha256": TIME.sha256(peer_log)},
             "faultServerLog": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
             "recoveryServerLog": {"path": restart["log"].name, "sha256": restart["logSha256"]},
-            "peerClientReport": {"path": peer_report.name, "sha256": TIME.sha256(peer_report)},
             "restartClient": restart["client"],
             "spawnRadius": 0,
             "spawnRadiusCommandMarker": spawn_radius_marker,
