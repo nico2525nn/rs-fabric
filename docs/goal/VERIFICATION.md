@@ -32,6 +32,7 @@ Branch `goal/m3-receipt-journal` (worktree `/home/nico/dev/rs-fabric-goal-m3-rec
 
 - Compaction at 64 MiB, 4,096-record eviction, backpressure, handle/deadline faults, SHA-256 tamper quarantine, and restored baseline high-water lookup are established by deterministic Rust tests; the live 2-run server check proves real Protocol 763 commit recording, non-durable Java restart reconciliation under a distinct epoch, and clean backing-file teardown.
 - Java remains the physical Minecraft world writer, ordinary startup remains Full Java, PR #401 End Gold-after-restart acceptance was not repeated, and M3 Exit / M0–M12 remain open.
+- Initial independent exact-head review of Draft [PR #431](https://github.com/nico2525nn/rs-fabric/pull/431) at pre-correction tip `fe90cf324bf9758fac29a4f44012f2d840e81391` / tree `cc14240991be371624d47b390cc62b72269c80ea` scored **9/10** with zero P0–P2 findings and one P3: a SHA-256 hex typo in the manifest entry for `scripts/m3-receipt-journal-live-check.py` (`5a7ecb8d08f6d7d0...` vs actual `5a7ecb8d08f67d0e220f44a6785a4da342486dfa7410560e0cab72f50a3cd244`). This docs-only update fixes that digest and records PR #431's pre-correction review scope; the updated head is submitted for its own exact-head strict review before merge.
 
 <a id="m3-partial-player-session-retention-2026-11-18"></a>
 ## M3 partial player-session resource retention and cleanup retry — PR #429 — 2026-11-18

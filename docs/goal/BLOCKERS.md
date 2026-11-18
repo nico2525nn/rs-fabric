@@ -6,6 +6,7 @@ Bounded scope and remaining blockers:
 - 4,097-record eviction, 64 MiB atomic compaction, backpressure, handle/deadline faults, SHA-256 tamper quarantine, and restored baseline replay are proven by deterministic Rust unit/integration tests; the live server check covers real Protocol 763 commit recording, distinct restart epoch reconciliation, and clean file teardown.
 - Historical `scripts/verify_m3_authority_contract.py` remains mismatched with `origin/main` `M3_AUTHORITY.md` (`2026-10-27` hash snapshot) and was left untouched.
 - Java remains the physical Minecraft world writer in this profile, ordinary startup remains Full Java, PR #401 End Gold-after-restart acceptance was not repeated, and M3 Exit plus M4–M12 remain open.
+- Initial independent exact-head review of Draft [PR #431](https://github.com/nico2525nn/rs-fabric/pull/431) at `fe90cf324bf9758fac29a4f44012f2d840e81391` scored **9/10** with zero P0–P2 findings and one P3 manifest SHA-256 typo (`scripts/m3-receipt-journal-live-check.py`), fixed in this `[skip ci]` docs-only update before final exact-head review.
 
 ---
 
