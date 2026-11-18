@@ -130,6 +130,7 @@ fn main() {
     #[cfg(feature = "jvm-callback")]
     let (java_callback, phase4_harness) =
         start_optional_java_runtime(&command).unwrap_or_else(|error| {
+            rs_fabric_runtime::java_bridge::cleanup_m3_receipt_journal_global();
             eprintln!("JVM callback startup failed: {error}");
             std::process::exit(1);
         });
