@@ -9895,3 +9895,61 @@ Independent exact-code-head review of `209cc64` / tree `bde9c737` scored **9/10 
 The earlier two artifact-preparation stalls and their bounded pivot are retained in [the historical preflight record](#m3-terminal-restart-reconciliation-preflight-2026-11-18). Afterward the exact pinned artifacts were located in an internal cache and individually hash-verified; no mismatched artifacts were substituted and no broad Gradle setup or smoke was repeated. No Actions were dispatched, and no GUI, Prism, display, audio, desktop input, `/tmp` large output, or external disk was used. `cargo clean` removed 3,168 files / 2.5 GiB; staged artifacts and the live TMP directory were removed; the task Cargo target is absent and 94 GiB is free.
 
 This proves the one participant-file force-failure terminal-stop and same-world software-restart recovery boundary only. End Gold-after-restart is separately proven by PR #401 and was not repeated. It does not close M3 Exit, prove power-loss recovery or every dead-handle path, complete the whole single-World-Authority matrix, establish broad Fabric/Mixin/Create compatibility, performance or soak criteria, or close M4–M12. The Goal remains active.
+
+<a id="m3-queued-peer-participant-force-failure-and-restart-recovery-2026-11-18"></a>
+## M3 queued-peer participant-force failure and restart recovery — private PR #425 — 2026-11-18
+
+### Scope, architecture, and exact source
+
+Private Draft [PR #425](https://github.com/nico2525nn/rs-fabric/pull/425), branch `goal/m3-queued-peer-force-failure-recovery`, is based on `origin/main` `5c7200e79f1caf49cea9249e7aca19b5abd4a381`. Tested implementation head is `546d2b0f215c89d2913069326630c64bae96bf52` / tree `741e3ed1269ff88d94ff4b0e1be00d0b10f07f96`. The Rust change enables the existing participant-force-failure profile to run with its explicitly requested bounded two-session capacity; its public one-session entry point remains unchanged. A separate runner and focused tests verify that player B's START is deferred while player A owns the action gate, that an injected participant-file force failure does not release a durable receipt or packet gate, that terminal stop drains both sessions while B's STOP remains held, and that the exact pending WAL is reconciled by a same-world restart.
+
+No existing M3 smoke was extended. `PLAN.md` SHA-256 remains `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and user-owned root `PLAN2.md` both remain `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No architecture change was made. Java remains the physical Minecraft world writer in this bounded profile. End Gold-after-restart remains the separate PR #401 result and was not repeated.
+
+### Exact-head local verification
+
+All generated Rust outputs and `TMPDIR` were kept on the internal NVMe under `/home/nico/dev/rs-fabric-cache`; evidence is under private `/home/nico/.cache`. No GitHub Actions were dispatched.
+
+| Gate | Result |
+|---|---|
+| Focused Python suite | **9/9 passed**: `python3 -B scripts/test_m3_queued_peer_force_failure_recovery_smoke.py` |
+| Rust capacity regression | **1/1 passed**: `cargo test --locked --features jvm-callback -p rs-fabric-runtime participant_force_failure_session_capacity_is_bounded` |
+| Runtime build | Passed: `cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime`; runtime SHA-256 `feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e` |
+| Formatting and runner | `cargo fmt --all -- --check`, `git diff --check`, and runner `--help` passed |
+| Build identity | The build record binds revision `546d2b0f215c89d2913069326630c64bae96bf52`, tree `741e3ed1269ff88d94ff4b0e1be00d0b10f07f96`, command, runtime hash, and passed result. The private local record is `/home/nico/dev/rs-fabric-cache/goal-m3-queued-peer-force-failure/runtime-build-record.json`, SHA-256 `4b50cb3b0e4b7f30275b18ca2826b896a2066c3ed81fe13c1397174c762dba0a`. |
+
+The source-bound headless command was:
+
+```sh
+python3 -B scripts/m3-queued-peer-force-failure-recovery-smoke.py \
+  --runtime /home/nico/dev/rs-fabric-cache/goal-m3-queued-peer-force-failure/cargo-target/debug/rs-fabric-runtime \
+  --server-template /home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture \
+  --artifact-directory /home/nico/dev/rs-fabric-cache/goal-m3-queued-peer-force-failure/artifacts \
+  --java-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 \
+  --runtime-build-record /home/nico/dev/rs-fabric-cache/goal-m3-queued-peer-force-failure/runtime-build-record.json \
+  --evidence-directory /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence \
+  --timeout 120
+```
+
+### Headless real-server result
+
+Run `ef367f2e282e` passed at the exact source head on Minecraft 1.20.1 / Fabric / Protocol 763. Players A and B joined the same live server under distinct Rust session generations. The Rust log showed B's START deferred behind A's owner generation before A's durability gate armed. The participant-file force failed at revision 1 / sequence 631; no durable receipt was accepted and the packet gate remained closed. The client STOP barrier for B was never released. The terminal server stop retired both sessions; the runtime exited 0 and the two clients exited 1 after the server closed their connections.
+
+Same-world restart preserved world UUID `72530495-a0bd-4df7-93a3-e7ede4b7b08e`. Recovery promoted the exact pending WAL (digest `2292c58fd32b596d57c0b01e9a4f49880e42f508332503986b0028d098d52553`), with participant and region force/readback checks true. The original Overworld target `(-320,65,-76)` changed from Glass/state 519 to Air/state 0. The restarted Protocol 763 client independently read state 0 at that coordinate, and the recovery server exited 0. Fixture and task temporary directories were removed before the runner emitted success.
+
+| Artifact | Identity |
+|---|---|
+| Result JSON | [`m3-queued-peer-force-failure-recovery-2026-11-18.json`](evidence/m3-queued-peer-force-failure-recovery-2026-11-18.json), 20,083 bytes; SHA-256 `d216a2a141c12e56891359aa329ea78aa55385df6910c2b14f18e45fb52da805` |
+| Raw evidence directory | `/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence/m3-queued-peer-force-failure-ef367f2e282e/` |
+| Fault server log | SHA-256 `0174128b9c7defdad646a6d4830a35bed2b3565726003f18f9b9780742fcc2c6` |
+| Owner client log | SHA-256 `6d1800302086394960ed7eedf938ce86d0e92776b6b8468270ff5ab1cb9479b1` |
+| Queued peer client log | SHA-256 `df795a72e8ea1539e15fd92970dd47485830a6892254b5c30a2b8221f37667cc` |
+| Recovery server log | SHA-256 `e1ee39afacbcccaa61877fda0dfa93313d42b3e841b7e68e81e9d896e6393786` |
+| Restart Protocol 763 client report | SHA-256 `9493ee8081ef8a91b6d502b198455574d63ba5bf87b3ef03a90971ca58480bc1`; target state ID 0 |
+
+Pinned runtime artifacts matched: Minecraft server JAR `3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0`, frontend `39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10`, bridge `65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e`, observer agent `e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c`, and world-authority agent `5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a`. The structured result records `displayUsed=false`, `audioUsed=false`, `prismLaunched=false`, `desktopInputUsed=false`, and `githubActionsDispatched=false`.
+
+### Review state and limits
+
+The first two full runs exposed verifier-only defects: Minecraft's logger wraps player-close markers in `[STDOUT]`, and the cleanup guard belongs to the reconciliation helper. Both were corrected and regression-checked; only the final exact-head run is counted as passing evidence. Independent strict review of final PR/code/docs tip is pending, so PR #425 remains Draft and unmerged. Resolve all findings, rerun affected gates at the final reviewed head, and merge only with zero actionable findings.
+
+This proves one queued-peer interaction under participant-file force failure and software restart. It does not prove machine power-loss recovery, the full failure matrix, every dead-handle path, the full production single-World-Authority contract, broad Fabric/Mixin/Create compatibility, performance, long-duration stability, release, M3 Exit, or M4–M12. The M0–M12 Goal remains active.
