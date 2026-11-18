@@ -9948,8 +9948,6 @@ Pinned test artifacts matched: Minecraft server JAR 3af73a9dc5a102e38147946360dd
 
 ### Review state and limits
 
-### Review state and limits
-
 Independent exact-tip review of PR head 213b5888c9239337574cc9aa77153308fd25a479 / tree 298a69c914f497e57ad07aaf8941192d246072ca scored **9/10 with zero P0–P3 findings**. The reviewer reran the focused Python suite (**12/12**), replayed the retained live logs with the current validator, matched the read-only runtime binary to its build record and raw build log, matched the checked-in result JSON and all server/client log hashes, and confirmed the corrected PLAN.md digest and unchanged MASTER_PLAN/PLAN2 equivalence. The reviewer confirmed PR #401's route-plus-End-Gold-after-restart result had already passed and merged, and that PR #425 makes no M3-completion claim. No Actions or Minecraft were run by the reviewer. Recommendation: merge after marking ready.
 
 The exact code/runtime/live-run evidence is at ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220. Tip 213b5888 contains only synchronized evidence/ledger updates after that tested code head. The current documentation commit records the independent review result; it does not alter product or test code.
