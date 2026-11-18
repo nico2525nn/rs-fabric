@@ -1,0 +1,46 @@
+{
+  "actionsDispatched": false,
+  "dimensionDispatchCounts": {
+    "minecraft:overworld": 621,
+    "minecraft:the_end": 621,
+    "minecraft:the_nether": 621
+  },
+  "dimensionOwnerMasks": {
+    "minecraft:overworld": {
+      "java": 2043,
+      "rust": 4
+    },
+    "minecraft:the_end": {
+      "java": 2047,
+      "rust": 0
+    },
+    "minecraft:the_nether": {
+      "java": 2047,
+      "rust": 0
+    }
+  },
+  "faultServerLogBytes": 42375,
+  "faultServerLogSha256": "c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479",
+  "minecraft": "1.20.1",
+  "notProven": [
+    "M3 Exit or full World Authority",
+    "all mutation writer uniqueness",
+    "broad mod compatibility",
+    "power-loss, soak, performance, release, or M4-M12"
+  ],
+  "participantForceFailure": "file",
+  "playerActionGeneration": 1,
+  "protocol": 763,
+  "queuedPeerGeneration": 2,
+  "restartStateId": 0,
+  "result": "passed",
+  "resultManifestSha256": "d539854a2a7fac43ce1d81aca3c8629daacb4e45dc939e3747167eca28728926",
+  "runtimeSha256": "feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e",
+  "schemaVersion": 1,
+  "scope": "One pinned Fabric/Minecraft 1.20.1 Protocol 763 process recorded split-domain ticks and a real player action/fault path.",
+  "serverTicks": 621,
+  "sourceRevision": "ffc282a91ad00392caa679cd3b231b3c1f2b7d48",
+  "sourceTree": "309a11a7f7385cbe5a723c3da5c30022e96b4220",
+  "worldId": "1a7881a4-c0ad-4145-866a-be9440ae439e",
+  "worldTicks": 1863
+}

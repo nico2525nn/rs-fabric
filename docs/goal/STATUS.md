@@ -1,3 +1,13 @@
+## Latest status — M3 live Hybrid tick/action co-observation audit — 2026-11-18
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. To avoid repeating an already-passing server setup, a separate verifier now joins two previously separate checks against the exact retained PR #425 live run: 621 ticks of Rust/Java domain ownership plus a real Protocol 763 player action, queued-peer fault, and same-world restart. It requires the exact result-manifest and raw fault-server log hashes; no old smoke was modified and no Minecraft process was launched for this audit.
+
+The audit reports 621 server ticks / 1,863 world dispatches, exactly 621 dispatches in each Overworld, End, and Nether, the mixed Overworld Rust mask 4 / Java mask 2043, and a committed player transaction in that same run. All evidence is pinned to source `ffc282a91ad00392caa679cd3b231b3c1f2b7d48`, tree `309a11a7f7385cbe5a723c3da5c30022e96b4220`, runtime SHA-256 `feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e`, and fault-server log SHA-256 `c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479`.
+
+Focused tests pass **12/12**; the CLI and real-evidence audit pass. This stage changes only a standalone audit and its test, so no product build was repeated. No Actions were dispatched. This adds one bounded integration observation; it does **not** close M3 Exit or prove complete World Authority, writer uniqueness across every mutation, broad compatibility, power-loss safety, soak, performance, release, or M4–M12. Details and audit output: [verification](VERIFICATION.md#m3-hybrid-tick-action-co-observation-audit-2026-11-18) and [summary](evidence/m3-hybrid-tick-authority-audit-2026-11-18.json).
+
+---
+
 ## Latest status — PR #425 merged after clean strict review — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #425](https://github.com/nico2525nn/rs-fabric/pull/425) was squash-merged as 7f211558ae018ba5cc4a09c9749f8123dbfa165e at 2026-11-18T01:17:19Z. Merge tree 2fedddb4c2fced3b249ae09432e4f406d7ca6f42 exactly matches reviewed PR tip be629d05a5bd816dd257542eb54441a2a9c24ef9. Independent strict review scored **9/10 with zero P0–P3 findings**. The change adds the bounded participant-force-failure session-capacity path and a standalone queued-peer recovery probe; no existing smoke or architecture was changed.
