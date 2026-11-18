@@ -887,14 +887,45 @@ pub fn run_on_app_until_participant_force_failure(
     network: NetworkSettings,
     action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
+    run_on_app_until_participant_force_failure_with_max_active_sessions(
+        app,
+        runtime,
+        network,
+        action_observation,
+        1,
+    )
+}
+
+fn participant_force_failure_session_limit(max_active_sessions: usize) -> Result<u64, String> {
+    u64::try_from(max_active_sessions)
+        .ok()
+        .filter(|sessions| (1..=MAX_REQUIRED_SESSIONS).contains(sessions))
+        .ok_or_else(|| {
+            format!(
+                "M3 participant-force failure session capacity must be between 1 and {MAX_REQUIRED_SESSIONS}"
+            )
+        })
+}
+
+/// Runs the bounded participant-force failure profile with an exact finite
+/// session capacity. Multi-session use is reserved for the persistent-server
+/// failure probe that verifies queued peers are retired without promotion.
+pub fn run_on_app_until_participant_force_failure_with_max_active_sessions(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    action_observation: M3PlayerActionObservation,
+    max_active_sessions: usize,
+) -> Result<(), String> {
+    let session_limit = participant_force_failure_session_limit(max_active_sessions)?;
     run_on_app_profile(
         app,
         runtime,
         M3PlayerTransportRunConfig {
             network,
             failure_injection: FailureInjection::None,
-            session_limit: Some(1),
-            max_active_sessions: 1,
+            session_limit: Some(session_limit),
+            max_active_sessions,
             runtime_deadline: Some(Duration::from_secs(MAX_RUN_SECONDS)),
             pause_packet_drain_after_player_action: false,
             stop_after_required_sessions: true,
@@ -3976,9 +4007,9 @@ mod tests {
         finish_action_owner_after_session_close, is_serverbound_play_keepalive,
         live_packet_replay_timing, mark_action_abort_dispatched, observe_deferred_action,
         observe_deferred_action_at, parse_max_active_sessions, parse_queue_drain_pause,
-        parse_required_sessions, player_session_tick_counts_match,
-        poll_world_snapshot_before_action_deadline, promote_deferred_inbound,
-        promote_deferred_inbound_at, protocol_763_block_update_trace,
+        parse_required_sessions, participant_force_failure_session_limit,
+        player_session_tick_counts_match, poll_world_snapshot_before_action_deadline,
+        promote_deferred_inbound, promote_deferred_inbound_at, protocol_763_block_update_trace,
         release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
         require_player_action_world_receipt, take_next_inbound_keepalive,
         take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
@@ -5878,6 +5909,15 @@ mod tests {
         assert!(parse_required_sessions(Some("0")).is_err());
         assert!(parse_required_sessions(Some("17")).is_err());
         assert!(parse_required_sessions(Some("many")).is_err());
+    }
+
+    #[test]
+    fn participant_force_failure_session_capacity_is_bounded() {
+        assert_eq!(participant_force_failure_session_limit(1).unwrap(), 1);
+        assert_eq!(participant_force_failure_session_limit(2).unwrap(), 2);
+        assert_eq!(participant_force_failure_session_limit(16).unwrap(), 16);
+        assert!(participant_force_failure_session_limit(0).is_err());
+        assert!(participant_force_failure_session_limit(17).is_err());
     }
 
     #[test]

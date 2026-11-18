@@ -181,11 +181,12 @@ fn main() {
             Some(
                 "participant-file" | "participant-directory" | "participant-published-directory",
             ) => {
-                rs_fabric_runtime::m3_player_transport::run_on_app_until_participant_force_failure(
+                rs_fabric_runtime::m3_player_transport::run_on_app_until_participant_force_failure_with_max_active_sessions(
                     &mut app,
                     runtime,
                     config.network,
                     config.action_observation,
+                    config.max_active_sessions,
                 )
             }
             _ => {

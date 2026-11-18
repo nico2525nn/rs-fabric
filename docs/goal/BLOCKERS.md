@@ -1,4 +1,13 @@
-## Latest B-M3 update — PR #423 merged after live restart reconciliation and clean exact-head review — 2026-11-18
+## Latest B-M3 update — PR #425 strict review clean; merge gate satisfied — 2026-11-18
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private Draft [PR #425](https://github.com/nico2525nn/rs-fabric/pull/425) passed exact-tip independent review at 213b5888c9239337574cc9aa77153308fd25a479 / tree 298a69c914f497e57ad07aaf8941192d246072ca. The reviewer scored **9/10**, found zero P0–P3 findings, and recommends merge. The two prior P2 findings are resolved: opened/bound session generation+UUID are correlated, and the deferred Rust packet sequence equals the real peer START sequence. The runtime/build/result/log identities and synchronized docs were independently checked.
+
+The local evidence is complete: focused Python 12/12, two focused Rust regressions 1/1 each, locked build with retained raw build log and exact runtime artifact, and a fresh real-server same-world restart/readback run. There are no open review findings. Keep the PR Draft only until the review result is recorded at the final docs tip; then mark ready and merge. After integration, clean this task's Cargo target and temporary build cache while retaining the small hash-pinned build evidence.
+
+The user-requested route-plus-End-Gold-after-restart acceptance already passed and merged in PR #401. PR #425 verifies a separate queued-peer failure boundary and does not repeat it. M3 Exit and M0–M12 remain open; this PR does not claim phase completion.
+
+---
+## Previous B-M3 update — PR #423 merged after live restart reconciliation and clean exact-head review — 2026-11-18
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #423](https://github.com/nico2525nn/rs-fabric/pull/423) was squash-merged as `42fb9b228ecf0078502b7f2f83c5d9715fdc0cea`. Its merge tree `a192c7dfef495bb52a0ebdd3262e23d898a44cfc` exactly matches the final reviewed tip `bf638459be9d15ef7f11f1aab6423bf6627e7202` / the same tree. The live participant-file force-failure, terminal `SERVER_STOPPED`, same-world WAL promotion, and Protocol 763 Air-readback case passed at implementation head `209cc64ae5112fe1dd04090e0f3c32f50893c0a9`. Independent exact-code review scored **9/10 with zero P0–P3 findings**; final exact-tip review scored **10/10 with zero P0–P3 findings** after one stale-ledger P3 was corrected. The focused suite passed 29/29; the runtime build is bound to the tested source revision/tree and hash. The result, client-report/log hashes, server logs, artifact pins, review history, and merge metadata are recorded in [the verification entry](VERIFICATION.md#m3-terminal-restart-reconciliation-2026-11-18), [the run manifest](evidence/m3-terminal-restart-reconciliation-2026-11-18.json), and [the merge record](evidence/m3-pr423-merge-2026-11-18.json).
 
