@@ -186,6 +186,21 @@
     "rootCheckout": "main remains untouched at d31c26fff08dbbe9adc30fcce4b20c96d482c2e6 with only user-owned PLAN2.md and plan.md untracked.",
     "implementationWorktree": "Retained on goal/m3-partial-session-cleanup-retry at the pushed implementation commit for strict review."
   },
-  "hostedActions": "not dispatched",
+  "hostedActions": {
+    "manualDispatch": false,
+    "automaticPullRequestRun": {
+      "runId": 44239287291,
+      "url": "https://github.com/nico2525nn/rs-fabric/actions/runs/44239287291",
+      "workflow": "world-authority-platform",
+      "head": "639ac943647b2635a43007c4e1a6e554ecc9ebee",
+      "startedAt": "2026-11-18T04:43:27Z",
+      "cancelledAt": "2026-11-18T04:45:39Z",
+      "elapsedSeconds": 132,
+      "conclusion": "cancelled",
+      "completedCheckResult": false,
+      "cause": "A documentation-only commit omitted the [skip ci] marker."
+    },
+    "subsequentCommitPolicy": "Use [skip ci] and run verification locally."
+  },
   "desktopAndAudio": "No Prism, Minecraft GUI, display, audio, or desktop input was used."
 }
