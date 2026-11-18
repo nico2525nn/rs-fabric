@@ -682,7 +682,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         for path in (temp_recovery, cache_recovery):
             _remove_private_tree(path, directory)
 
-    RECOVERY.validate_task_cleanup(
+    RECONCILE.validate_task_cleanup(
         (fixture, temp_fault, cache_fault, runtime_artifacts, temp_recovery, cache_recovery)
     )
     if result is None:
