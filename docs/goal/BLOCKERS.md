@@ -1,3 +1,11 @@
+## Latest B-M3 update — PR #429 Draft; cleanup retry slice under review — 2026-11-18
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) adds generation-scoped partial Java session snapshots and updates the fail-closed frontend artifact pin to the exact rebuilt Mod. Local Java, Rust, Python, and headless two-session checks passed; the evidence manifest is [here](evidence/m3-partial-player-session-retention-2026-11-18.json).
+
+The live run proves normal concurrent bind, packet exchange, shared ticks, close, and retirement. It does not directly inject failure between Java player creation and connection/channel setup. Keep the PR in Draft until independent exact-head review decides whether the focused snapshot regression and adjacent live lifecycle evidence are sufficient or a narrower injected-server check is required. Do not infer M3 Exit, broad Mod/Create compatibility, Rust world-writer activation, or M0–M12 completion. The End Gold restart acceptance from PR #401 was not repeated.
+
+---
+
 ## Latest B-M3 update — PR #427 merged after strict review; M3 Exit remains open — 2026-11-18
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #427](https://github.com/nico2525nn/rs-fabric/pull/427) merged as `68adaca2b11d98efa1e1dd574d6751d02b6b5e6f`; its merge tree matches the reviewed head exactly. Final independent review scored **9/10 with zero P0–P3 findings** after correcting one P3 terminology issue on the initial tip. A standalone audit of the exact PR #425 live result and raw server log confirms that one Fabric/Minecraft 1.20.1 / Protocol 763 process recorded both the 621-tick Rust/Java split-domain schedule and the real player action / participant-force-failure path. The same run has 621 dispatches in each dimension, a complete owner map, and successful same-world restart readback. See [verification](VERIFICATION.md#m3-hybrid-tick-action-co-observation-audit-2026-11-18) and [merge/cleanup record](evidence/m3-pr427-merge-2026-11-18.json).

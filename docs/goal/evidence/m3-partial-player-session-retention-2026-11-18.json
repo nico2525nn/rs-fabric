@@ -1,0 +1,155 @@
+{
+  "schema": "rs-fabric-goal-m3-verification-v1",
+  "date": "2026-11-18",
+  "pullRequest": {
+    "number": 429,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/429",
+    "state": "open-draft",
+    "base": "2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345",
+    "head": "78869dd1de5651b9001c2662af24ba79348fb902",
+    "tree": "e60df5e5df2c987ab89a752772f454b86fe53494"
+  },
+  "architecture": {
+    "plan": "PLAN.md unchanged",
+    "worldWriter": "Java remains the physical Minecraft world writer",
+    "ordinaryStartup": "Full Java"
+  },
+  "change": {
+    "partialSessionRetention": "M3PlayerSessionBridge records each generation after the Java player, connection, and embedded channel are created; retry restoration checks exact MinecraftServer identity.",
+    "sourceFiles": {
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "d1b1d1627fa7b4426cdaea144f79a98bc2bfce936c10cc45afc2b7b529af06a6",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3PlayerSessionBridgeTest.java": "63fe3fbf390e86e377150983994fd42344051f2b1de97da079bfd11b14b8d41d",
+      "runtime-rust/src/execution_profile.rs": "884bbe5089a9e805b31f6b61259559558d288d9e423816da6c6ba4c2690ec2ba",
+      "runtime-rust/src/execution_profile/fabric_install.rs": "e545994a05c91a6e025043cb0ed3bd5c0aba1c7951e4b4619c650d644f08f41e"
+    },
+    "frontendArtifact": {
+      "path": "fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "bytes": 532399,
+      "sha256": "08497b215df614aeba720933fc1208899a2a6a33696d305e6ea73c094ef45994"
+    },
+    "persistentRustTimeModpackSha256": "9f1b12af602357a19d03ff4347e9a7e0779662c4f3e392cce9d882c5f0f511b4",
+    "persistentFingerprintFormulaCrossCheck": "The previous 531979-byte artifact recomputes to its previous pinned digest 64e33aef12016403c8b4b12d256a438633fa5736ff797defee8e1a7975772ae5; applying the same Rust hash_field encoding to the rebuilt artifact yields the new digest above.",
+    "runtimeBinary": {
+      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/cargo-target/debug/rs-fabric-runtime",
+      "sha256": "178c11ede09dd443bf3a968854c416c0175cf081af2234b0d327984bb2915fe4"
+    }
+  },
+  "localChecks": [
+    {
+      "name": "Gradle/JUnit",
+      "result": "passed",
+      "tests": 528,
+      "suites": 70,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "scope": "The Java implementation and Java regression files in this commit were unchanged after this run.",
+      "reportArchive": {
+        "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/verification/gradle-junit-528.zip",
+        "bytes": 52419,
+        "sha256": "1441a3269e14e0a11d547f8d971147d69a06cecdd140332efdaf1164875db59e"
+      }
+    },
+    {
+      "name": "Rust exact persistent-profile admission regression",
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_rust_time_authority_requires_the_exact_reviewed_modpack_profile -- --test-threads=1",
+      "result": "passed",
+      "tests": 1
+    },
+    {
+      "name": "Rust runtime build",
+      "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "passed"
+    },
+    {
+      "name": "Persistent Rust-time smoke tests",
+      "command": "python3 -B scripts/test_m3_persistent_rust_time_smoke.py",
+      "result": "passed",
+      "tests": 15
+    },
+    {
+      "name": "Installed player-session verifier tests",
+      "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "result": "passed",
+      "tests": 156
+    },
+    {
+      "name": "Formatting and patch checks",
+      "commands": [
+        "cargo fmt --all -- --check",
+        "git diff --check"
+      ],
+      "result": "passed"
+    }
+  ],
+  "headlessMinecraftRun": {
+    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair --jdk17-home /home/nico/.cache/rs-fabric-goal-m3/internal-toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/.gradle --skip-build --player-concurrent-session-pair",
+    "profile": "two concurrent offline Protocol 763 sessions",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "javaRuntime": "17",
+    "result": "passed",
+    "marker": "M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK",
+    "runtimeExitCode": 0,
+    "players": [
+      {
+        "generation": 1,
+        "uuid": "e10a30c6-335f-3ea1-bf94-ef4626496e35",
+        "username": "M3ConcurrentA",
+        "javaPlayerCountAtBind": 1,
+        "rustPacketsToJava": 4,
+        "javaPacketsToRust": 7562
+      },
+      {
+        "generation": 2,
+        "uuid": "0105e6a1-a766-3f61-b8d0-32603fd325ea",
+        "username": "M3ConcurrentB",
+        "javaPlayerCountAtBind": 2,
+        "rustPacketsToJava": 3,
+        "javaPacketsToRust": 6496
+      }
+    ],
+    "rustTickGrants": 734,
+    "javaTickAcknowledgements": 734,
+    "bothSessionsClosedAndRetired": true,
+    "observerReport": {
+      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/evidence/441b6d86ed7742fab5df1f66b5dc29c8/concurrent-player-sessions-observer-report.json",
+      "bytes": 1400140,
+      "sha256": "2c4937ef438655e42216a04c1677d5f3e5fd8fc81fc308fe711f3821f7de3fe4"
+    },
+    "clients": [
+      {
+        "report": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/evidence/441b6d86ed7742fab5df1f66b5dc29c8/m3concurrenta-client.json",
+        "sha256": "e3cd4ee43ba740862d99d54a9564dd7cdf929d88583b857b3aa8ea522fff6f41"
+      },
+      {
+        "report": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/evidence/441b6d86ed7742fab5df1f66b5dc29c8/m3concurrentb-client.json",
+        "sha256": "8d6ab2eb71f5159bfa5480a93563973033072eb47878ccc489ef63309bde5d38"
+      }
+    ],
+    "runtimeLog": {
+      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/evidence/441b6d86ed7742fab5df1f66b5dc29c8/runtime.log",
+      "bytes": 24622,
+      "sha256": "f70398582630ec7aead5d33d4f3c1b856aad131a551559a0347b645b658925b6"
+    },
+    "resultJson": {
+      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/evidence/441b6d86ed7742fab5df1f66b5dc29c8/result.json",
+      "bytes": 37468,
+      "sha256": "1b23968da22e6e542743debbac47677535027d06b89a40b6f69b6da241e70b60"
+    }
+  },
+  "methodAdjustments": [
+    "The broad phase4 setup stopped before a server run at the readiness-provider artifact-origin check.",
+    "The first installed-session preparation rejected ambient JAVA_TOOL_OPTIONS before JVM startup; the next run omitted it and reused the built runtime.",
+    "The runtime then correctly rejected the changed frontend JAR under the stale Rust pin. The fail-closed frontend pin and derived persistent Modpack fingerprint were updated instead of bypassing admission.",
+    "The first server run reached both player completions, but the existing summary parser still expected required_sessions while the runtime emits session_limit. The parser and its existing fixtures were synchronized, 156 verifier tests passed, and the same bounded server profile then passed end-to-end."
+  ],
+  "limits": [
+    "The live profile proves normal concurrent bind, packet exchange, shared tick authority, and retirement; it does not inject the partial-bind cleanup failure itself.",
+    "The partial snapshot unit regression covers player-only, player-plus-connection, and complete-session snapshots and rejects a different server identity.",
+    "The separate End Gold-after-restart acceptance from PR #401 was not repeated.",
+    "This is not M3 Exit, broad Fabric/Mixin/Create compatibility, soak, performance, power-loss, release, or M0-M12 completion evidence."
+  ],
+  "hostedActions": "not dispatched",
+  "desktopAndAudio": "No Prism, Minecraft GUI, display, audio, or desktop input was used."
+}

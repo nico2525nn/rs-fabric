@@ -1,3 +1,35 @@
+<a id="m3-partial-player-session-retention-2026-11-18"></a>
+## M3 partial player-session resource retention and concurrent bind verification — PR #429 Draft — 2026-11-18
+
+Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) is an isolated M3 cleanup-retry slice based on `origin/main` `2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345`. Implementation head `78869dd1de5651b9001c2662af24ba79348fb902` / tree `e60df5e5df2c987ab89a752772f454b86fe53494` records each generation's Java `ServerPlayerEntity`, `ClientConnection`, and `AddressEmbeddedChannel` as those objects become available. Restoration continues to require the exact `MinecraftServer` identity. A pure snapshot regression checks player-only, player-plus-connection, and complete resource sets and rejects cross-server restoration.
+
+The exact frontend build artifact is 532,399 bytes / SHA-256 `08497b215df614aeba720933fc1208899a2a6a33696d305e6ea73c094ef45994`. The Rust frontend admission pin, persistent Rust-time profile fixture, and derived Modpack fingerprint were updated to those bytes without weakening fail-closed validation. An existing installed-session verifier was also corrected to consume Rust's current `session_limit` field in its completion marker.
+
+### Local checks
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Gradle/JUnit | **528 tests / 70 suites passed**, zero failures, errors, or skips. The Java bridge and Java test files were unchanged after this run. | Archived 70 JUnit XML files: `/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/verification/gradle-junit-528.zip`, 52,419 bytes / SHA-256 `1441a3269e14e0a11d547f8d971147d69a06cecdd140332efdaf1164875db59e`. |
+| Rust exact persistent-profile admission | **1/1 passed** using the updated artifact bytes and derived profile digest. | `cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_rust_time_authority_requires_the_exact_reviewed_modpack_profile -- --test-threads=1`. |
+| Rust runtime build | **Passed** with `--locked --features jvm-callback -p rs-fabric-runtime`; runtime SHA-256 `178c11ede09dd443bf3a968854c416c0175cf081af2234b0d327984bb2915fe4`. | Task-local Cargo target under `/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/installed-session-pair/cargo-target`. |
+| Persistent Rust-time Python | **15/15 passed**. | `python3 -B scripts/test_m3_persistent_rust_time_smoke.py`. |
+| Installed player-session Python | **156/156 passed** after updating existing completion-marker parsing. | `python3 -B scripts/test_m3_installed_player_session_smoke.py`. |
+| Format and diff | `cargo fmt --all -- --check` and `git diff --check` passed. | No hosted checks were used. |
+
+### Headless installed-server run
+
+The existing `--player-concurrent-session-pair` profile ran against an installed Minecraft 1.20.1 / Fabric Loader 0.19.5 server with two offline Protocol 763 clients. Both exact Java players were present concurrently (`players=1` then `players=2` at bind), each exchanged packets in both directions, and both generations closed and retired. The shared scheduler completed 734 Rust grants and 734 Java acknowledgements. The runner exited 0 with `M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK`; its result JSON SHA-256 is `1b23968da22e6e542743debbac47677535027d06b89a40b6f69b6da241e70b60`. The raw runtime log is 24,622 bytes / SHA-256 `f70398582630ec7aead5d33d4f3c1b856aad131a551559a0347b645b658925b6`. The complete per-client and observer hashes are in [the evidence manifest](evidence/m3-partial-player-session-retention-2026-11-18.json); raw files remain in the internal task evidence cache.
+
+The setup was shortened after the first two preparation stalls: the Phase 4 helper stopped before Minecraft at its readiness-provider artifact-origin check, and the small installed runner rejected ambient `JAVA_TOOL_OPTIONS` before JVM startup. A build-free run then correctly rejected the newly built frontend JAR because Rust still pinned the previous digest. The pin and derived profile were updated instead of bypassing validation. The first live run completed both sessions but exposed a stale parser label (`required_sessions` versus Rust's `session_limit`); after synchronizing that existing verifier and its fixtures, the verifier tests passed and the same profile passed end-to-end. No more broad setup was attempted.
+
+### Scope and remaining gap
+
+This run proves normal concurrent Java session binding, packet flow, shared tick authority, and retirement with the updated artifact. It does **not** inject a failure between resource-creation stages or prove that a partially bound player is removed by the terminal retry; the new unit regression checks only snapshot retention/restoration for each resource stage. PR #429 remains Draft until independent exact-head review determines whether the focused unit regression plus this adjacent real-server path are adequate for the narrow code change. No M3 Exit claim is made. The separate PR #401 route-plus-End-Gold-after-restart acceptance remains the applicable evidence and was not repeated.
+
+`PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. Java remains the physical world writer, and ordinary startup remains Full Java. No GitHub Actions, Prism, Minecraft GUI, display, audio, desktop input, or external disk was used; task build targets and temporary outputs stayed on the internal NVMe. Goal M3 and M0–M12 remain open.
+
+---
+
 <a id="m3-hybrid-tick-action-co-observation-audit-2026-11-18"></a>
 ## M3 Hybrid tick/action co-observation audit — 2026-11-18
 

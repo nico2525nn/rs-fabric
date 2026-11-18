@@ -1,3 +1,15 @@
+## Latest status — PR #429 Draft; M3 partial player-session cleanup retry — 2026-11-18
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) is Draft on `goal/m3-partial-session-cleanup-retry`, implementation head `78869dd1de5651b9001c2662af24ba79348fb902` / tree `e60df5e5df2c987ab89a752772f454b86fe53494`, based on `origin/main` `2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345`.
+
+The Java bridge now records the current generation after each bind resource is created, preserving partial player, connection, or channel references for cleanup retry. Rust artifact admission remains fail-closed; its frontend digest and derived persistent Modpack fingerprint now match the 532,399-byte frontend JAR produced by this source. The existing session-profile verifier was corrected to parse Rust's current `session_limit` field.
+
+Local checks passed: Gradle/JUnit **528 tests / 70 suites**, focused Rust profile test **1/1**, Rust runtime build, persistent Rust-time Python **15/15**, installed-session verifier Python **156/156**, formatting, and diff checks. A headless installed Minecraft/Fabric run connected two Protocol 763 clients at once, retained both Java players, matched **734/734** Rust tick grants and Java acknowledgements, and closed/retired both sessions. The evidence manifest is [here](evidence/m3-partial-player-session-retention-2026-11-18.json); detailed logs and scope are in [VERIFICATION](VERIFICATION.md#m3-partial-player-session-retention-2026-11-18).
+
+The live pair profile exercises normal bind, switching, and retirement; it does not inject the partial-bind cleanup failure. Unit tests cover progressive resource snapshots and server identity. PR #429 remains Draft pending independent exact-head review and judgment on that narrow fault-injection gap. The PR #401 End Gold-after-restart acceptance was not repeated. No GitHub Actions, Prism, GUI, display, audio, or desktop input was used. This slice does not close M3 Exit or any M0–M12 milestone.
+
+---
+
 ## Latest status — PR #427 merged after strict review — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #427](https://github.com/nico2525nn/rs-fabric/pull/427) was squash-merged as `68adaca2b11d98efa1e1dd574d6751d02b6b5e6f` at `2026-11-18T02:19:01Z`. Its merge tree `6dee7e2358ee852a31b8ab52124fdc063eac9021` exactly matches the independent-review final tip `ff53eef283cce286729c54e88b8e89b117bff25e`; final strict review scored **9/10 with zero P0–P3 findings**. An earlier 7/10 review found one ambiguous output-field P3, fixed before the final exact-tip review.
