@@ -4575,48 +4575,57 @@ impl JavaCallbackRuntime {
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
-        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
-            let world_id = gate.world_id().to_string();
-            let epoch = gate
-                .epoch()
-                .expect("new M3 tick gate is admitted until the first tick")
-                .to_string();
-            java_vm
-                .attach_current_thread(|environment| -> jni::errors::Result<()> {
-                    let system = environment.find_class(jni_str!("java/lang/System"))?;
-                    let world_key = environment.new_string("rsfabric.m3.worldId")?;
-                    let world_value = environment.new_string(world_id)?;
-                    let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
-                    let epoch_value = environment.new_string(&epoch)?;
-                    let world_key = JObject::from(world_key);
-                    let world_value = JObject::from(world_value);
-                    let epoch_key = JObject::from(epoch_key);
-                    let epoch_value = JObject::from(epoch_value);
-                    environment.call_static_method(
-                        &system,
-                        jni_str!("setProperty"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&world_key), JValue::Object(&world_value)],
-                    )?;
-                    environment.call_static_method(
-                        &system,
-                        jni_str!("setProperty"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
-                    )?;
-                    Ok(())
-                })
-                .map_err(|error| {
-                    format!("cannot bind M3 Java transaction decoder to the leased world epoch: {error}")
-                })?;
+        let startup_result = (|| -> Result<(), String> {
+            if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                let world_id = gate.world_id().to_string();
+                let epoch = gate
+                    .epoch()
+                    .expect("new M3 tick gate is admitted until the first tick")
+                    .to_string();
+                java_vm
+                    .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                        let system = environment.find_class(jni_str!("java/lang/System"))?;
+                        let world_key = environment.new_string("rsfabric.m3.worldId")?;
+                        let world_value = environment.new_string(world_id)?;
+                        let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
+                        let epoch_value = environment.new_string(&epoch)?;
+                        let world_key = JObject::from(world_key);
+                        let world_value = JObject::from(world_value);
+                        let epoch_key = JObject::from(epoch_key);
+                        let epoch_value = JObject::from(epoch_value);
+                        environment.call_static_method(
+                            &system,
+                            jni_str!("setProperty"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&world_key), JValue::Object(&world_value)],
+                        )?;
+                        environment.call_static_method(
+                            &system,
+                            jni_str!("setProperty"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
+                        )?;
+                        Ok(())
+                    })
+                    .map_err(|error| {
+                        format!(
+                            "cannot bind M3 Java transaction decoder to the leased world epoch: {error}"
+                        )
+                    })?;
+            }
+            if let Some(authorization) = m3_player_session_authorization.as_ref() {
+                crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                    &game_directory,
+                    &authorization.server_properties_sha256,
+                )?;
+            }
+            start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
+            Ok(())
+        })();
+        if let Err(error) = startup_result {
+            cleanup_m3_receipt_journal_global();
+            return Err(error);
         }
-        if let Some(authorization) = m3_player_session_authorization.as_ref() {
-            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
-                &game_directory,
-                &authorization.server_properties_sha256,
-            )?;
-        }
-        start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
             java_vm,

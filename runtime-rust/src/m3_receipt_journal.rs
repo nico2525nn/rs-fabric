@@ -316,9 +316,9 @@ impl M3ReceiptJournal {
     }
 
     pub fn close_admission(&mut self, quarantine: bool) {
+        let had_pending = self.pending.take().is_some();
         self.admission_open = false;
-        self.pending = None;
-        if quarantine {
+        if quarantine || had_pending {
             self.quarantined = true;
         }
     }
@@ -435,6 +435,10 @@ impl M3ReceiptJournal {
         }
 
         if let Some(pending) = self.pending {
+            if now >= pending.callback_deadline {
+                self.close_admission(true);
+                return Err(JournalFault::DeadlineExpired);
+            }
             if pending.sequence == request.sequence
                 && pending.idempotency_key == request.idempotency_key
             {
@@ -2005,5 +2009,98 @@ mod tests {
                 Err(JournalFault::InvalidOrStaleHandle)
             );
         }
+    }
+
+    #[test]
+    fn pending_batch_quarantines_on_close_or_admission_fault_and_expires_at_callback_deadline() {
+        let dir = TestDirectory::new("m3-journal-pending-quarantine-deadline");
+        let world_id = Uuid::new_v4();
+        let epoch = Uuid::new_v4();
+        let t0 = Instant::now();
+
+        // (a) close_admission(false) while a batch is pending must quarantine.
+        let mut j1 = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        let k1 = Uuid::new_v4();
+        assert!(matches!(
+            j1.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, k1, t0, b"in-flight"),
+                |_| true,
+                || t0,
+            ),
+            Ok(JournalAdmission::Reserved { sequence: 1, .. })
+        ));
+        j1.close_admission(false);
+        assert!(!j1.summary().admission_open);
+        assert!(j1.summary().quarantined);
+        assert_eq!(
+            j1.lookup_committed(world_id, epoch, 1, k1),
+            Err(JournalFault::JournalCorrupted)
+        );
+
+        // (b) An admission fault while a batch is pending must quarantine.
+        let mut j2 = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        let k2 = Uuid::new_v4();
+        j2.admit_or_replay_with_clock(
+            test_request(world_id, epoch, 1, k2, t0, b"in-flight"),
+            |_| true,
+            || t0,
+        )
+        .unwrap();
+        let mut off_owner = test_request(world_id, epoch, 2, Uuid::new_v4(), t0, b"bad");
+        off_owner.on_owner_thread = false;
+        assert_eq!(
+            j2.admit_or_replay_with_clock(off_owner, |_| true, || t0),
+            Err(JournalFault::OffOwnerThread)
+        );
+        assert!(!j2.summary().admission_open);
+        assert!(j2.summary().quarantined);
+
+        // (c) Pending callback_deadline expiry fails closed and quarantines on subsequent admit.
+        let mut j3 = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        let k3 = Uuid::new_v4();
+        j3.admit_or_replay_with_clock(
+            test_request(world_id, epoch, 1, k3, t0, b"in-flight"),
+            |_| true,
+            || t0,
+        )
+        .unwrap();
+        let just_before = t0 + CROSS_LANGUAGE_CALLBACK_DEADLINE - Duration::from_nanos(1);
+        assert_eq!(
+            j3.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 2, Uuid::new_v4(), just_before, b"queued"),
+                |_| true,
+                || just_before,
+            ),
+            Ok(JournalAdmission::Backpressure)
+        );
+        let at_expiry = t0 + CROSS_LANGUAGE_CALLBACK_DEADLINE;
+        assert_eq!(
+            j3.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 2, Uuid::new_v4(), at_expiry, b"late"),
+                |_| true,
+                || at_expiry,
+            ),
+            Err(JournalFault::DeadlineExpired)
+        );
+        assert!(!j3.summary().admission_open);
+        assert!(j3.summary().quarantined);
     }
 }
