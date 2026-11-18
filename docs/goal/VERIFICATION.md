@@ -28,6 +28,8 @@ This run proves normal concurrent Java session binding, packet flow, shared tick
 
 `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. Java remains the physical world writer, and ordinary startup remains Full Java. No GitHub Actions, Prism, Minecraft GUI, display, audio, desktop input, or external disk was used; task build targets and temporary outputs stayed on the internal NVMe. Goal M3 and M0–M12 remain open.
 
+After capturing the source-bound evidence, `cargo clean` removed **4,459 files / 3.9 GiB** from the task target, `./gradlew clean` removed the frontend build, and the worktree's generated `.gradle` cache plus task TMP/pycache were removed. The 70 JUnit XML reports were archived before cleanup (52,419 bytes / SHA-256 `1441a3269e14e0a11d547f8d971147d69a06cecdd140332efdaf1164875db59e`). The result JSON and compact runtime/client/observer logs remain under `/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry`; the complete task cache is 1.7 MiB. The internal NVMe has 99,799,887,872 bytes available. No large files were placed in `/tmp`, no external disk was used, and the root `main` checkout stayed untouched.
+
 ---
 
 <a id="m3-hybrid-tick-action-co-observation-audit-2026-11-18"></a>

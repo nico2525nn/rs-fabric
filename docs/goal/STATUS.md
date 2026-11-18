@@ -8,6 +8,8 @@ Local checks passed: Gradle/JUnit **528 tests / 70 suites**, focused Rust profil
 
 The live pair profile exercises normal bind, switching, and retirement; it does not inject the partial-bind cleanup failure. Unit tests cover progressive resource snapshots and server identity. PR #429 remains Draft pending independent exact-head review and judgment on that narrow fault-injection gap. The PR #401 End Gold-after-restart acceptance was not repeated. No GitHub Actions, Prism, GUI, display, audio, or desktop input was used. This slice does not close M3 Exit or any M0–M12 milestone.
 
+After capturing the evidence, Cargo removed the task's 3.9 GiB target, Gradle removed the frontend build and project cache, and task TMP/pycache were removed. The result, compact logs, and JUnit archive remain in a 1.7 MiB task evidence cache on `/dev/nvme0n1p2`; 99,799,887,872 bytes are available. The root `main` checkout remains untouched, and this implementation worktree stays registered for review.
+
 ---
 
 ## Latest status — PR #427 merged after strict review — 2026-11-18

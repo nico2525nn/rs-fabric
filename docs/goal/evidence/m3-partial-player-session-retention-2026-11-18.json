@@ -150,6 +150,20 @@
     "The separate End Gold-after-restart acceptance from PR #401 was not repeated.",
     "This is not M3 Exit, broad Fabric/Mixin/Create compatibility, soak, performance, power-loss, release, or M0-M12 completion evidence."
   ],
+  "cleanup": {
+    "cargoClean": "Removed 4,459 files / 3.9 GiB from the task-local Cargo target.",
+    "gradleClean": "The frontend build and its task-local project .gradle cache were removed after archiving the 70 JUnit XML reports.",
+    "temporaryDirectories": "Task TMP and Python bytecode caches were removed.",
+    "retainedTaskEvidence": {
+      "cacheRoot": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry",
+      "bytes": "approximately 1.7 MiB",
+      "contents": "headless result, compact runtime/client/observer logs, and JUnit XML archive"
+    },
+    "internalFilesystem": "/dev/nvme0n1p2",
+    "availableBytesAfterCleanup": 99799887872,
+    "rootCheckout": "main remains untouched at d31c26fff08dbbe9adc30fcce4b20c96d482c2e6 with only user-owned PLAN2.md and plan.md untracked.",
+    "implementationWorktree": "Retained on goal/m3-partial-session-cleanup-retry at PR head for review."
+  },
   "hostedActions": "not dispatched",
   "desktopAndAudio": "No Prism, Minecraft GUI, display, audio, or desktop input was used."
 }
