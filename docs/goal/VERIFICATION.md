@@ -1,3 +1,38 @@
+<a id="m3-bounded-receipt-journal-2026-11-18"></a>
+## M3 cross-language bounded receipt journal and dedup index — 2026-11-18
+
+Branch `goal/m3-receipt-journal` (worktree `/home/nico/dev/rs-fabric-goal-m3-receipt-journal`, based on `origin/main` `f43015d99743144deb5be397b057086102c71f6f`) implements M3's cross-language bounded receipt journal and fixed-size dedup index on `testedImplementation` commit `6771efbd9d66445498873bd467e30a2cdf07ad46` / tree `83134135f047801913fd6d1e6e59503e7bde4b41`. Full hashes and per-check metrics are in [the evidence manifest](evidence/m3-receipt-journal-2026-11-18.json).
+
+### Architecture & Bounds Verified
+
+- `runtime-rust/src/m3_receipt_journal.rs` implements `M3ReceiptJournal` backed by private isolated cache storage (`$XDG_CACHE_HOME/rs-fabric-m3-receipt-journals`, never inside Minecraft's world directory) storing 144-byte SHA-256 framed receipt bodies on disk while retaining only fixed-size `DedupIndexEntry` (`112` bytes each, compile-time checked `<= 1,024` bytes and `<= 4 MiB` at `4,096` entries) in memory.
+- Enforces `M3_TRANSACTION_PROTOCOL_VERSION = 763`, `MAX_ENCODED_TRANSACTION_BYTES = 1 MiB`, `MAX_OPERATIONS_PER_BATCH = 1,024`, `MAX_QUEUED_OR_IN_FLIGHT_BATCHES = 1` (backpressure), `MAX_RETAINED_RECEIPT_RECORDS = 4,096` (returning `AlreadyCommitted { snapshot_refresh_required: true }` above the retained window and on restored baselines), `MAX_RECEIPT_JOURNAL_BYTES = 64 MiB` with atomic `.compact.tmp` compaction, strict `ObjectHandle` generation validation, owner-thread enforcement, and `2s`/`5s`/`30s` deadlines.
+- Integrated into `M3TickGate` (`runtime-rust/src/m3_tick_gate.rs`), `JavaCallbackRuntime::flush_m3_tick_gate_observation` (`RS_FABRIC_M3_RECEIPT_JOURNAL_SUMMARY ...` + cleanup), `Drop for JavaCallbackRuntime`, and early failure exits in `runtime-rust/src/main.rs` (`cleanup_m3_receipt_journal_global` / `cleanup_m3_receipt_journal`).
+- `PLAN.md`, `docs/goal/MASTER_PLAN.md` (`PLAN2.md`), and `docs/goal/M3_AUTHORITY.md` were not modified.
+
+### Local Checks (Exact `6771efbd` Code/Tree)
+
+| Gate | Result | Notes |
+|---|---|---|
+| Rust fmt & clippy | **Passed** | `cargo fmt --all -- --check` and both `cargo clippy --locked` passes (`default` & `--features jvm-callback`) with `-D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn`. |
+| Rust tests (`default`) | **397 passed, 0 failed, 1 ignored** | `cargo test --locked -p rs-fabric-runtime --bins --tests` (`lib`: 363/1 ignored; `bin`: 33; `phase8_cli_feature_gate`: 1). |
+| Rust tests (`jvm-callback`) | **532 passed, 0 failed, 2 ignored** | `cargo test --locked --features jvm-callback -p rs-fabric-runtime --bins --tests` (`lib`: 470/2 ignored incl. 8/8 `m3_receipt_journal` & 2/2 `m3_tick_gate` journal tests; `bin`: 61; `m3_prebind_artifact`: 1). |
+| Locked `jvm-callback` build | **Passed** | `rs-fabric-runtime` SHA-256 `939d5af97246f19a80294f06cbf042360babe52b123ff81e24d31b1ce60e4467`. |
+| Gradle JUnit + JARs | **529 tests / 70 suites passed** | Zero failures/errors/skipped (`gradle-junit.zip` 52,617 bytes, SHA-256 `19d04b99...`); excluded the 8 standalone native/JNI adjunct tasks. Verified exact pins: frontend JAR (`54d10b08...`, 532,731 bytes) & bridge JAR (`65cf6e89...`, 116,823 bytes). |
+| Python suites & syntax | **Passed** | `test_m3_receipt_journal_live_check.py` (7/7), `test_m3_persistent_rust_time_smoke.py` (15/15), `test_m3_persistent_rust_player_action_smoke.py` (7/7), `test_m3_installed_player_session_smoke.py` (156/156), `test_phase1_smoke.py` (109/109), `test_phase4_smoke.py` (208/208), `py_compile`. Pre-existing `verify_m3_authority_contract.py` still fails on its historical `2026-10-27` document hash (`8952dabe...` vs `origin/main` `aaeafa4a...`) and was left untouched. |
+
+### Headless Live Minecraft 1.20.1 / Protocol 763 Run (`m3-receipt-journal-6c9e1ea5cd4c`)
+
+`scripts/m3-receipt-journal-live-check.py` emitted `M3_RECEIPT_JOURNAL_LIVE_CHECK_OK` (`result.json` 6,262 bytes, SHA-256 `77c66a3e...`) on clean commit `6771efbd` (`world_id=bc0be4d6-4301-42ff-9e04-26123d723b0c`, action `[7, 124, -6]`):
+- **Run 1 (`--rust-player-action-once`)**: **371/371** Rust tick grants/Java ACKs; Glass break committed on epoch `59980128-10e7-4045-ac16-6274a3bb4b3a`; `RS_FABRIC_M3_RECEIPT_JOURNAL_SUMMARY` reported `committed_high_water=1 current_revision=1 retained_records=1 physical_bytes=398 dedup_index_bytes=112 evicted_records=0 compactions=0 backpressure_events=0 admission_open=false quarantined=false`; zero leftover `.bin`/`.compact.tmp` files in `xdg-cache-1`.
+- **Run 2 (same-world non-durable Java restart)**: **317/317** Rust tick grants/Java ACKs; Protocol 763 read Air (`stateId=0`) at `[7, 124, -6]`; startup reconciliation recorded `revision=1 owner=java checkpoint_empty=true checkpoint_live_match=true live_receipt_match=true rust_map=discarded baseline_restore=skipped`; journal summary reported distinct epoch `d17fb038-fc9a-43d2-8b27-b34ae4728ed8` with all-zero counters (`committed_high_water=0 physical_bytes=0 admission_open=false quarantined=false`); zero leftover journal files in `xdg-cache-2`.
+- Fixture and temporary task directories were removed cleanly; retained private evidence totals **160,540 bytes** on internal NVMe (`142,713,241,600` bytes free).
+
+### Scope & Remaining Gaps
+
+- Compaction at 64 MiB, 4,096-record eviction, backpressure, handle/deadline faults, SHA-256 tamper quarantine, and restored baseline high-water lookup are established by deterministic Rust tests; the live 2-run server check proves real Protocol 763 commit recording, non-durable Java restart reconciliation under a distinct epoch, and clean backing-file teardown.
+- Java remains the physical Minecraft world writer, ordinary startup remains Full Java, PR #401 End Gold-after-restart acceptance was not repeated, and M3 Exit / M0–M12 remain open.
+
 <a id="m3-partial-player-session-retention-2026-11-18"></a>
 ## M3 partial player-session resource retention and cleanup retry — PR #429 — 2026-11-18
 

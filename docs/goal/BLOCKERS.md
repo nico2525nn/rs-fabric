@@ -1,3 +1,14 @@
+## Latest B-M3 update — M3 Checkpoint 1 bounded receipt journal verified; M3 remains Critical/Open — 2026-11-18
+
+On `goal/m3-receipt-journal` (tested implementation `6771efbd9d66445498873bd467e30a2cdf07ad46` / tree `83134135f047801913fd6d1e6e59503e7bde4b41`), the M3 bounded receipt journal (`4,096` retained records, `64 MiB` physical SHA-256 journal with atomic compaction, `112`-byte dedup index entries, `1 MiB` / `1,024`-op / `1`-in-flight bounds, `ObjectHandle` and `2s`/`5s`/`30s` deadline checks) passed Rust (`397` default / `532` `jvm-callback`), Gradle (`529/529`), Python (`7/7`, `15/15`, `7/7`, `156/156`, `109/109`, `208/208`), and 2-run headless Minecraft 1.20.1 / Protocol 763 verification (`M3_RECEIPT_JOURNAL_LIVE_CHECK_OK`). See [verification](VERIFICATION.md#m3-bounded-receipt-journal-2026-11-18) and [evidence manifest](evidence/m3-receipt-journal-2026-11-18.json).
+
+Bounded scope and remaining blockers:
+- 4,097-record eviction, 64 MiB atomic compaction, backpressure, handle/deadline faults, SHA-256 tamper quarantine, and restored baseline replay are proven by deterministic Rust unit/integration tests; the live server check covers real Protocol 763 commit recording, distinct restart epoch reconciliation, and clean file teardown.
+- Historical `scripts/verify_m3_authority_contract.py` remains mismatched with `origin/main` `M3_AUTHORITY.md` (`2026-10-27` hash snapshot) and was left untouched.
+- Java remains the physical Minecraft world writer in this profile, ordinary startup remains Full Java, PR #401 End Gold-after-restart acceptance was not repeated, and M3 Exit plus M4–M12 remain open.
+
+---
+
 ## Latest B-M3 update — PR #429 merged; M3 remains Critical/Open — 2026-11-18
 
 Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) was squash-merged as `5991876c3e87f502b9416e6a3276f931921ea2c8`; merge tree `616174fdc113b86f48205af4577861241d5b602b` equals final reviewed head `aaf38ecb95ec0a373aa0f96d161ffccab5079aed`. Independent strict review scored **10/10 with zero actionable P0–P3 findings**. The work covers partial player-session resource retention, actual `SERVER_STOPPED` cleanup retry orchestration, and ordinary concurrent-session lifecycle. The one automatic Actions run was cancelled after 132 seconds without a completed check result; only local checks count as verification. The task worktree and local/remote topic refs are removed, and generated output was cleaned.
