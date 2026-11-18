@@ -39,8 +39,8 @@ def valid_runtime_log() -> str:
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED durable_receipt=false restart_reconciliation_required=true",
             "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED generation=1 world_snapshot_sequence=1 accepted_action_receipts=1 rust_grants=40 java_acks=40 durable_receipt=false packet_gate_released=false",
-            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Minecraft_server_stopped",
-            "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=0 reason=Minecraft_server_stopped",
+            "[09:18:00] [Server thread/INFO]: [STDOUT]: RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Minecraft_server_stopped",
+            "[09:18:00] [Server thread/INFO]: [STDOUT]: RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=0 reason=Minecraft_server_stopped",
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
             "RS_FABRIC_M3_RUST_TRANSPORT_STOP_DRAIN_COMPLETE retired_sessions=2 completed_sessions=2",
         )

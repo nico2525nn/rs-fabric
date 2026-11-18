@@ -234,7 +234,7 @@ def validate_queued_peer_failure(
 
     closed = [
         line for line in log_text.splitlines()
-        if line.startswith("RS_FABRIC_M3_RUST_PLAYER_CLOSED ")
+        if "RS_FABRIC_M3_RUST_PLAYER_CLOSED " in line
         and STOP_DRAIN.field(line, "reason") == "Minecraft_server_stopped"
     ]
     if len(closed) != 2 or {STOP_DRAIN.field(line, "generation") for line in closed} != {
