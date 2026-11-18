@@ -1,8 +1,10 @@
-## Latest B-M3 update — PR #429 Draft; cleanup retry slice under review — 2026-11-18
+## Latest B-M3 update — PR #429 Draft; strict-review P2 remediation pending re-review — 2026-11-18
 
-M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) adds generation-scoped partial Java session snapshots and updates the fail-closed frontend artifact pin to the exact rebuilt Mod. Local Java, Rust, Python, and headless two-session checks passed; the evidence manifest is [here](evidence/m3-partial-player-session-retention-2026-11-18.json).
+M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) is still Draft. Its initial exact-head independent review scored **6/10** with one P2: coverage exercised resource snapshot helpers but did not drive cleanup failure into the actual stop retry.
 
-The live run proves normal concurrent bind, packet exchange, shared ticks, close, and retirement. It does not directly inject failure between Java player creation and connection/channel setup. Keep the PR in Draft until independent exact-head review decides whether the focused snapshot regression and adjacent live lifecycle evidence are sufficient or a narrower injected-server check is required. Do not infer M3 Exit, broad Mod/Create compatibility, Rust world-writer activation, or M0–M12 completion. The End Gold restart acceptance from PR #401 was not repeated.
+The pushed follow-up `0cadf13e2125df0db3e755d07abed441d69e9944` adds an injected nonterminal cleanup failure, calls the real `SERVER_STOPPED` bridge orchestration, checks that the exact server/generation/connection are restored from the retained session record, and confirms Rust retires the generation. Current JUnit, Rust pin/build, Python, remapped-jar, and headless concurrent-session checks pass on the revised source. The evidence manifest is [here](evidence/m3-partial-player-session-retention-2026-11-18.json). Implementation head `0cadf13e2125df0db3e755d07abed441d69e9944` / tree `43ec4f8c2f0e28cfa15914e2843c038141bf62b1` is awaiting independent strict re-review; keep the Draft open and do not merge while that review is pending.
+
+The live server run confirms normal concurrent binds and retirement, not live failure injection between player creation and connection setup. The fault path is covered by the focused Java injection regression. No M3 Exit, broad Fabric/Mixin/Create compatibility, Rust world-writer activation, or M0–M12 completion is claimed. PR #401's End Gold-after-restart acceptance was not repeated.
 
 ---
 
