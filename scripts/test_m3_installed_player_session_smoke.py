@@ -5545,7 +5545,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={PLAYER_UUID} username=M3Installed "
                 "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
                 "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=375 java_acks=375 failure=None",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 session_limit=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
             )
         )
         reconnect_client_output = (
@@ -5589,7 +5589,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={PLAYER_UUID} username=M3Installed "
                 "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
                 "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=375 java_acks=375 failure=None",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 session_limit=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
             )
         )
         reconnect_client_output = "LOGIN_AND_CHUNKS_OK\nM3_CLIENT_HOLD_OPEN_COMPLETE seconds=2\n"
@@ -5616,7 +5616,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={PLAYER_UUID} username=M3Installed "
                 "rust_packets_to_java=0 java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
                 "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=375 java_acks=375 failure=None",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 session_limit=2 generations=1,2 rust_grants=375 java_acks=375 failure=None",
             )
         )
         reconnect_client_output = "LOGIN_AND_CHUNKS_OK\nM3_CLIENT_HOLD_OPEN_COMPLETE seconds=2\n"
@@ -8269,7 +8269,7 @@ class InstalledM3DimensionTravelEvidenceTests(unittest.TestCase):
                 f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} "
                 f"uuid={player_uuid} username=M3Installed rust_packets_to_java=40 "
                 "java_packets_to_rust=20 java_outbound_bytes=800 rust_disconnect=true java_close=true",
-                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 required_sessions=1 "
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 session_limit=1 "
                 f"generations={generation} rust_grants=41 java_acks=41 failure=None",
                 "RS_FABRIC_M3_PLAYER_DIMENSION_TRAVEL_WORLD_ACTIVITY sampled_ticks=41 dimensions=3 "
                 "activity_ranges=minecraft:overworld=1-21|minecraft:the_end=41-41|minecraft:the_nether=21-41",

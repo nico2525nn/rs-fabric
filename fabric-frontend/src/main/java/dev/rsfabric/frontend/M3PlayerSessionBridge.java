@@ -264,7 +264,8 @@ public final class M3PlayerSessionBridge {
             int.class);
 
     private static volatile MinecraftServer boundServer;
-    private static final Map<Long, BoundPlayerSession> BOUND_SESSIONS = new LinkedHashMap<>();
+    private static final Map<Long, BoundPlayerSession<MinecraftServer, ServerPlayerEntity, ClientConnection, AddressEmbeddedChannel>>
+            BOUND_SESSIONS = new LinkedHashMap<>();
     private static long boundGeneration;
     private static ServerPlayerEntity boundPlayer;
     private static ClientConnection boundConnection;
@@ -346,41 +347,51 @@ public final class M3PlayerSessionBridge {
     private static final M3PlayerInventoryCallbackAdmission INVENTORY_CALLBACK_ADMISSION =
             new M3PlayerInventoryCallbackAdmission();
 
-    private record BoundPlayerSession(
-            long generation,
-            MinecraftServer server,
-            ServerPlayerEntity player,
-            ClientConnection connection,
-            AddressEmbeddedChannel channel,
-            boolean disconnectionHandled) {}
+    record BoundPlayerSession<S, P, C, H>(
+            long generation, S server, P player, C connection, H channel, boolean disconnectionHandled) {}
 
     private M3PlayerSessionBridge() {}
 
     private static void rememberBoundSession() {
-        if (boundGeneration > 0
-                && boundServer != null
-                && boundPlayer != null
-                && boundConnection != null
-                && boundChannel != null) {
-            BOUND_SESSIONS.put(
-                    boundGeneration,
-                    new BoundPlayerSession(
-                            boundGeneration,
-                            boundServer,
-                            boundPlayer,
-                            boundConnection,
-                            boundChannel,
-                            boundConnectionDisconnectionHandled));
+        rememberBoundSession(
+                BOUND_SESSIONS,
+                boundGeneration,
+                boundServer,
+                boundPlayer,
+                boundConnection,
+                boundChannel,
+                boundConnectionDisconnectionHandled);
+    }
+
+    static <S, P, C, H> BoundPlayerSession<S, P, C, H> restoreBoundSession(
+            Map<Long, BoundPlayerSession<S, P, C, H>> sessions, S server, long generation) {
+        BoundPlayerSession<S, P, C, H> session = sessions.get(generation);
+        if (session != null && session.server() != server) {
+            throw new IllegalStateException(
+                    "M3 player-session generation " + generation + " belongs to a different Minecraft server");
+        }
+        return session;
+    }
+
+    static <S, P, C, H> void rememberBoundSession(
+            Map<Long, BoundPlayerSession<S, P, C, H>> sessions,
+            long generation,
+            S server,
+            P player,
+            C connection,
+            H channel,
+            boolean disconnectionHandled) {
+        if (generation > 0 && server != null) {
+            sessions.put(
+                    generation,
+                    new BoundPlayerSession<>(generation, server, player, connection, channel, disconnectionHandled));
         }
     }
 
     private static void activateBoundSession(MinecraftServer server, long generation) {
         rememberBoundSession();
-        BoundPlayerSession session = BOUND_SESSIONS.get(generation);
-        if (session != null && session.server() != server) {
-            throw new IllegalStateException(
-                    "M3 player-session generation " + generation + " belongs to a different Minecraft server");
-        }
+        BoundPlayerSession<MinecraftServer, ServerPlayerEntity, ClientConnection, AddressEmbeddedChannel> session =
+                restoreBoundSession(BOUND_SESSIONS, server, generation);
         boundServer = server;
         boundGeneration = generation;
         boundPlayer = session == null ? null : session.player();
@@ -4230,6 +4241,7 @@ public final class M3PlayerSessionBridge {
         boundServer = server;
         boundGeneration = generation;
         boundPlayer = player;
+        rememberBoundSession();
         if (Boolean.getBoolean(INJECT_BIND_SETUP_FAILURE_PROPERTY) && !injectedBindSetupFailure) {
             injectedBindSetupFailure = true;
             System.err.printf(
@@ -4241,8 +4253,10 @@ public final class M3PlayerSessionBridge {
         ClientConnection connection = new ClientConnection(NetworkSide.SERVERBOUND);
         boundConnection = connection;
         boundConnectionDisconnectionHandled = false;
+        rememberBoundSession();
         AddressEmbeddedChannel channel = new AddressEmbeddedChannel(connection, remoteAddress);
         boundChannel = channel;
+        rememberBoundSession();
 
         server.getPlayerManager().onPlayerConnect(connection, player);
         M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);

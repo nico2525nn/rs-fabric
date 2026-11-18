@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,49 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionBridgeTest {
+    @Test
+    void partialPlayerSessionSnapshotsRetainEveryResourceAsItIsCreated() {
+        java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<Object, Object, Object, Object>> sessions =
+                new java.util.LinkedHashMap<>();
+        Object server = new Object();
+        Object player = new Object();
+        Object connection = new Object();
+        Object channel = new Object();
+        long generation = 701;
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, generation, server, player, null, null, false);
+        var playerOnly = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+        assertSame(player, playerOnly.player());
+        assertNull(playerOnly.connection());
+        assertNull(playerOnly.channel());
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, generation, server, player, connection, null, false);
+        var connectionReady = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+        assertSame(player, connectionReady.player());
+        assertSame(connection, connectionReady.connection());
+        assertNull(connectionReady.channel());
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, generation, server, player, connection, channel, false);
+        var fullyBound = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+        assertSame(player, fullyBound.player());
+        assertSame(connection, fullyBound.connection());
+        assertSame(channel, fullyBound.channel());
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3PlayerSessionBridge.restoreBoundSession(sessions, new Object(), generation));
+    }
+
+    @Test
+    void partialPlayerSessionSnapshotRejectsInvalidGenerationOrMissingServer() {
+        java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<Object, Object, Object, Object>> sessions =
+                new java.util.LinkedHashMap<>();
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, 0, new Object(), new Object(), null, null, false);
+        M3PlayerSessionBridge.rememberBoundSession(sessions, 702, null, new Object(), null, null, false);
+
+        assertTrue(sessions.isEmpty());
+    }
+
     @Test
     void serverStoppedRetiresEveryGenerationAndKeepsPendingWorldReceiptGate() throws Exception {
         String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
