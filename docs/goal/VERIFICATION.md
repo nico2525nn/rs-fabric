@@ -1,3 +1,28 @@
+<a id="m3-hybrid-tick-action-co-observation-audit-2026-11-18"></a>
+## M3 Hybrid tick/action co-observation audit — 2026-11-18
+
+### Purpose and scope
+
+The last M3 work left a narrow integration gap: the persistent Rust-time verifier checked Hybrid domain ownership and tick totals in one run, while the queued-peer recovery verifier checked a real player action and participant-force failure in another. This new standalone audit joins those requirements against the exact retained PR #425 run. It does not modify any existing smoke or product source. It verifies one observed live process and deliberately does not claim M3 Exit or complete single-World-Authority semantics.
+
+### Pinned live evidence
+
+The input result manifest is [m3-queued-peer-force-failure-recovery-2026-11-18.json](evidence/m3-queued-peer-force-failure-recovery-2026-11-18.json), SHA-256 `d539854a2a7fac43ce1d81aca3c8629daacb4e45dc939e3747167eca28728926`. The raw `fault-server.log` is retained in `/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence/m3-queued-peer-force-failure-32711abeec29/`, SHA-256 `c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479` (42,375 bytes). It is the reviewed Fabric/Minecraft 1.20.1 / Protocol 763 live run from source `ffc282a91ad00392caa679cd3b231b3c1f2b7d48` / tree `309a11a7f7385cbe5a723c3da5c30022e96b4220`, using runtime SHA-256 `feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e`.
+
+The audit verifies unique Rust time, world-domain, world-dispatch, world-phase, action, per-dimension owner, and final-map markers; all 11 domain rows per dimension; exact disjoint owner masks covering the known 11-domain mask; 621 ticks per dimension; 1,863 dimension-world dispatches; and the one committed real player START/STOP world action. The exact result-manifest hash binds the participant-force failure, queued-peer hold/session retirement, same world UUID, promoted sequence, and restart client readback already recorded for this live run. The verifier is [m3-hybrid-tick-authority-audit.py](../../scripts/m3-hybrid-tick-authority-audit.py), with focused tests in [test_m3_hybrid_tick_authority_audit.py](../../scripts/test_m3_hybrid_tick_authority_audit.py). The audit JSON is [m3-hybrid-tick-authority-audit-2026-11-18.json](evidence/m3-hybrid-tick-authority-audit-2026-11-18.json), SHA-256 `5bad831bac5e2a0d6f8bb2920bd2ad8fa5619aede74959669c4c4fca540c86fe`.
+
+### Local verification and limitations
+
+The new standalone tests pass **12/12**. The CLI `--help`, exact pinned live-evidence audit, and `git diff --check` pass. The real audit command is:
+
+    PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/m3-hybrid-tick-authority-audit.py --result docs/goal/evidence/m3-queued-peer-force-failure-recovery-2026-11-18.json --log /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence/m3-queued-peer-force-failure-32711abeec29/fault-server.log --output docs/goal/evidence/m3-hybrid-tick-authority-audit-2026-11-18.json
+
+No product source changed, so a duplicate Cargo/Gradle build or Minecraft launch would add no coverage and was not run. The checked-in raw log is hash-pinned to the prior exact-source live run; this step revalidates that real behavior and the manifest rather than claiming a new runtime. No GitHub Actions were dispatched. `PLAN.md` remains SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and user-owned root `PLAN2.md` remain SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. User-owned root `plan.md` remains SHA-256 `e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa`. These files were read-only and unchanged.
+
+This run does not prove full M3 Exit, causal ordering between every domain callback and the player transaction, unique writers for every world mutation, broad Fabric/Mixin/Create compatibility, physical power-loss safety, performance, soak, release, or M4–M12. Java remains the physical Minecraft writer. The separate End Gold-after-restart acceptance remains the PR #401 result and was not repeated.
+
+---
+
 <a id="m3-terminal-player-session-close-2026-11-18"></a>
 ## M3 terminal player-session close, Rust stop-drain, and End Gold restart — PR #419 — 2026-11-18
 
