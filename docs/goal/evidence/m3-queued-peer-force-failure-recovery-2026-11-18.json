@@ -1,0 +1,888 @@
+{
+  "artifactSha256": {
+    "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "rs-fabric-bridge.jar": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "rs-fabric-frontend-0.1.0.jar": "39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10",
+    "rs-fabric-frontend-agent.jar": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+  },
+  "audioUsed": false,
+  "capturedAtUtc": "2026-11-18T00:53:17Z",
+  "desktopInputUsed": false,
+  "displayUsed": false,
+  "failureBoundary": "participant-file",
+  "faultServerLog": {
+    "path": "fault-server.log",
+    "sha256": "c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479"
+  },
+  "fixtureRemoved": true,
+  "githubActionsDispatched": false,
+  "minecraft": "1.20.1",
+  "ownerAction": {
+    "durableReceiptAccepted": false,
+    "intentDigest": "5e57608a9c2f52cd562f8e055dbc5d434b01658322beb1e5b92bf994ed1bfd0f",
+    "packetGateReleased": false,
+    "participantForceFailure": {
+      "artifact": "participant",
+      "boundary": "file"
+    },
+    "participantSequence": 621,
+    "participantState": "pending-wal",
+    "position": [
+      0,
+      81,
+      -28
+    ],
+    "revision": 1
+  },
+  "ownerClientExitCode": 1,
+  "ownerLog": {
+    "path": "owner-client.log",
+    "sha256": "0d0f1160c1d0309c5e6058e683fb59caca33dc9dee19c07b9ea86901e99ee3f6"
+  },
+  "ownerPendingReceiptPromotedExactly": true,
+  "participantAfterRestart": {
+    "committed_authority_owner": "rust",
+    "committed_receipt": "RSFCP|1|1a7881a4-c0ad-4145-866a-be9440ae439e|cee618b1-fd6c-45c4-86a8-9b940533dfe4|1884aa76-cdd9-4cc8-9cde-ff1bbfaecf28|621|1|minecraft:overworld|0|81|-28|minecraft:glass|519|minecraft:air|0|5e57608a9c2f52cd562f8e055dbc5d434b01658322beb1e5b92bf994ed1bfd0f",
+    "pending_authority_owner": "unknown",
+    "pending_receipt": "",
+    "rollback_receipt": "",
+    "schema": 6,
+    "world_authority_checkpoint": "RSFWA|1|1a7881a4-c0ad-4145-866a-be9440ae439e|1|1|1|minecraft:overworld,0,81,-28,minecraft:air,0,1|3c21bd7677d4beed6d89b5852fce3ac5b282488eda284c1d82082bf8c7ce45cf"
+  },
+  "participantBeforeRestart": {
+    "bytes": 337,
+    "path": "/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence/m3-queued-peer-force-failure-32711abeec29/participant-before-restart.dat",
+    "sha256": "78ff8f295afb6a9a5234da7c4b7a149db7eeaa55b69c8d85b3f7e06e628ceb8b"
+  },
+  "peerLog": {
+    "path": "queued-peer-client.log",
+    "sha256": "b979744a103fb3d8f1abc1afa5e15dfd7f934c2f893d1493fc2386266210673c"
+  },
+  "position": [
+    0,
+    81,
+    -28
+  ],
+  "prismLaunched": false,
+  "protocol": 763,
+  "queuedPeer": {
+    "bothSessionsRetired": true,
+    "durableReceiptAccepted": false,
+    "onlyOwnerStartStopDispatched": true,
+    "ownerGeneration": 1,
+    "packetGateReleased": false,
+    "participantForceFailed": true,
+    "peerGeneration": 2,
+    "peerStoppedBeforeStopPacket": true,
+    "queuedStartGeneration": 2,
+    "queuedStartOwnerGeneration": 1
+  },
+  "queuedPeerClientExitCode": 1,
+  "recovery": {
+    "after": "minecraft:air",
+    "after_state_id": "0",
+    "before": "minecraft:glass",
+    "before_state_id": "519",
+    "block": "minecraft:air",
+    "digest": "5e57608a9c2f52cd562f8e055dbc5d434b01658322beb1e5b92bf994ed1bfd0f",
+    "dimension": "minecraft:overworld",
+    "outcome": "promoted",
+    "participant_directory_force": "true",
+    "participant_file_force": "true",
+    "participant_readback": "true",
+    "position": "0,81,-28",
+    "region_directory_force": "true",
+    "region_file_absent": "false",
+    "region_file_force": "true",
+    "revision": "1",
+    "sequence": "621",
+    "world_id": "1a7881a4-c0ad-4145-866a-be9440ae439e"
+  },
+  "recoveryServerLog": {
+    "path": "recovery-server.log",
+    "sha256": "282426cbd4ac3cfb502216db84efdf548eb030406e2fc21965ae9dff9e5c4350"
+  },
+  "restartClient": {
+    "blockUpdates": [],
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          0,
+          -2
+        ],
+        "packetBodySha256": "fc071fb4c7d8c11f8ddf00a0e1b1da99e64c81e741908e4181a8ad898ea5a716",
+        "position": [
+          0,
+          81,
+          -28
+        ],
+        "stateId": 0
+      }
+    ],
+    "chunkBodySha256": [
+      {
+        "sha256": "bf101f57735583657cca91b995434ec795b902fa0c241d329c0104b78fb16210",
+        "x": -4,
+        "z": -5
+      },
+      {
+        "sha256": "eebed931f5d2a47c59ae21c8b069c8dff6810bb0cb8408cca36a141622cdc6a5",
+        "x": -4,
+        "z": -4
+      },
+      {
+        "sha256": "0dba4ff969ce6721ca20384f19cf7f98c722f5eebde6351031fdd73fa52ed6b8",
+        "x": -4,
+        "z": -3
+      },
+      {
+        "sha256": "9f3f0d9f7b2fabf7183ff2befad9b900f1647bc5ff08caca6d73da48288f48bc",
+        "x": -4,
+        "z": -2
+      },
+      {
+        "sha256": "c17a73427d2ac961f7cac6a7f62b345970f2d06425e95bd87a31325be92ed2b4",
+        "x": -4,
+        "z": -1
+      },
+      {
+        "sha256": "1b59d1c0eb1381e68f41435e2f9504a1ad648eaf7ce09916b57fa00698cabd41",
+        "x": -4,
+        "z": 0
+      },
+      {
+        "sha256": "1fd2e3c6b0a8208cb5762ee99934d637d39673f9badbe54649a69ac451322bb8",
+        "x": -4,
+        "z": 1
+      },
+      {
+        "sha256": "5b31ce8db4d6115ceb26ec8c63a2f7244241d63e362f00eb326cd43e243ad983",
+        "x": -3,
+        "z": -6
+      },
+      {
+        "sha256": "df0c159bddd582167afff734896b1f88cf99b8e682b0746d7cc598bb62b2b73b",
+        "x": -3,
+        "z": -5
+      },
+      {
+        "sha256": "403630a78687ca9fb5de720071f002e443696ee6e3d87f5c9c8f90548332c944",
+        "x": -3,
+        "z": -4
+      },
+      {
+        "sha256": "e6aca45ebd1738dee1e696ccb37c11a6eb1d828e26fff3c297c1990b68db2858",
+        "x": -3,
+        "z": -3
+      },
+      {
+        "sha256": "76ad9e2fcb014e7000620c4a582e7dee600793ae3ce535e137ad9dd406da5ab3",
+        "x": -3,
+        "z": -2
+      },
+      {
+        "sha256": "a6b473aa62afb8da4317d9ededfed7e9b3f0868cb420aa138b444f9ed6555b4a",
+        "x": -3,
+        "z": -1
+      },
+      {
+        "sha256": "643b39160d39193c2d7b7037f244658cdf3eeba576ea3c87bbff8c8edeec9301",
+        "x": -3,
+        "z": 0
+      },
+      {
+        "sha256": "d654e970c857b17ed08e841c6ec189b8a24de49e3230b696e72d97ed1b77321b",
+        "x": -3,
+        "z": 1
+      },
+      {
+        "sha256": "4a20d632d26a1bb58d53b52bad68cd80e432d4d4359dd42a2d11abebc05b3d6e",
+        "x": -3,
+        "z": 2
+      },
+      {
+        "sha256": "5f4ee1bf40de1035408a3db36ed6b8424ec3af93b03a3568d73aca450d94ab1d",
+        "x": -2,
+        "z": -6
+      },
+      {
+        "sha256": "f8a18acf6d0d5b7a7f8fe18090c66e1c65323694313034bb1c4cfeb95ad7834d",
+        "x": -2,
+        "z": -5
+      },
+      {
+        "sha256": "4116adc5bcf16ae6498602347d11eb7ee13400f7c726643015e5b084e79552f4",
+        "x": -2,
+        "z": -4
+      },
+      {
+        "sha256": "2e97d05d2f2dce3db09ef06c05c3da9da1d6cd7a76efdace14cb344d347885a9",
+        "x": -2,
+        "z": -3
+      },
+      {
+        "sha256": "b51517f4e997c26c2c48272a93dc5f7c11fe42d7e7280f7de28977b1a81422b9",
+        "x": -2,
+        "z": -2
+      },
+      {
+        "sha256": "881fd2e7fae6a2ca26a86959d5ce5ac92773d2e6827dc02802538794617f11e5",
+        "x": -2,
+        "z": -1
+      },
+      {
+        "sha256": "3a2c40b2af7b199e46224d7b860bf223673cb9a21bee5ddda07d15d8fc0ea6e6",
+        "x": -2,
+        "z": 0
+      },
+      {
+        "sha256": "5b0b2f9bb650b5abc2f00d12d1a2c3c14f79b1e0f3c4352e5fdda660c9fdb5b1",
+        "x": -2,
+        "z": 1
+      },
+      {
+        "sha256": "e6ab8cffddfac7c90f80f2df20e99a8b8f463575a9aade7d4053700fecc8d281",
+        "x": -2,
+        "z": 2
+      },
+      {
+        "sha256": "1ece896e28ebd6742e2462733179fa9a8a95a9138f7425a8b9733741d93dd30b",
+        "x": -1,
+        "z": -6
+      },
+      {
+        "sha256": "52d3702dd3e932f665d30043a4aec9a8a70329add23678f6f8ce4b8b93fda132",
+        "x": -1,
+        "z": -5
+      },
+      {
+        "sha256": "e059e528764553aa6e1762112f5f3e3679cea07d33628521ff1c00cbd15d2676",
+        "x": -1,
+        "z": -4
+      },
+      {
+        "sha256": "ef041f33397c570b10decbf44f4cadd6f1ed20b022007ad29d31b89bbd671aac",
+        "x": -1,
+        "z": -3
+      },
+      {
+        "sha256": "7b5bbe2ed2e8c38b13260a97a5f8a07fa2cd43c81e8145cd3848ac27221c4dd3",
+        "x": -1,
+        "z": -2
+      },
+      {
+        "sha256": "61311dab5f705679eab728bf77a90725a7d681a08cb886a3384a353f4d468036",
+        "x": -1,
+        "z": -1
+      },
+      {
+        "sha256": "0fbefbeb8535b536617fffed3b5362f8c5ebdec7cb8055b5e4f6a892d6e7e46a",
+        "x": -1,
+        "z": 0
+      },
+      {
+        "sha256": "f092e9a73c14cb3e5a1c7b76e1a337af1691da1b983225cab227c0dcbbae800c",
+        "x": -1,
+        "z": 1
+      },
+      {
+        "sha256": "c6f5025172e0780d1501b2e29476c7819bd50c9e61fcc3e203af1a6e25d71669",
+        "x": -1,
+        "z": 2
+      },
+      {
+        "sha256": "1619b9a2876fd21e87bc0c7da8d1f951a2ffcf276b342ab25a8deccf3bebd7f0",
+        "x": 0,
+        "z": -6
+      },
+      {
+        "sha256": "7796b6076d324cee649cf1a6454530cbf5b0754b35196b95c0ebdaa477df1d94",
+        "x": 0,
+        "z": -5
+      },
+      {
+        "sha256": "33fcde6a119de50980c295a587ea5c4069f49ae231d278800147ab622a11242e",
+        "x": 0,
+        "z": -4
+      },
+      {
+        "sha256": "55ff887511174d6a6924687304653d498a839a03a220089c397735b05c701d3d",
+        "x": 0,
+        "z": -3
+      },
+      {
+        "sha256": "fc071fb4c7d8c11f8ddf00a0e1b1da99e64c81e741908e4181a8ad898ea5a716",
+        "x": 0,
+        "z": -2
+      },
+      {
+        "sha256": "97eab8c84e47288efa6bbb076b5b46357a50e1e17fb740c66e86888cf957885b",
+        "x": 0,
+        "z": -1
+      },
+      {
+        "sha256": "0a23dae4c5638de4ca88c91382140b540849d06d7fd18b68238f3228547aea82",
+        "x": 0,
+        "z": 0
+      },
+      {
+        "sha256": "4eab2a763d4ed1e5c34402bdf6cbb78459f645708150c105f57f8c9bed51b539",
+        "x": 0,
+        "z": 1
+      },
+      {
+        "sha256": "d24e7d375f6327d9a3745ce58375c375ef0cfbea2185aa9f01f955d44ed4ea73",
+        "x": 0,
+        "z": 2
+      },
+      {
+        "sha256": "64dccdb21abaa2537a56a1c80289e3cb503f2bdfbe52199a8c9a1b76e437dab4",
+        "x": 1,
+        "z": -6
+      },
+      {
+        "sha256": "abc3f11cf225c43c77ad82df893a3e7686621055a102aba7e726126de4868c08",
+        "x": 1,
+        "z": -5
+      },
+      {
+        "sha256": "5d3a710aaa199505a68ed16eac1cc22156e42d37cd3a1958a7edd4923cbaf607",
+        "x": 1,
+        "z": -4
+      },
+      {
+        "sha256": "93fad5092769d5ee8d2824f8802f01d651e3c848ddb5b9848dd1fa3665e6b33b",
+        "x": 1,
+        "z": -3
+      },
+      {
+        "sha256": "15d5bffc6873c0fadb63ff1a623916938fd89b48de9670ea5a067a789c9b4c73",
+        "x": 1,
+        "z": -2
+      },
+      {
+        "sha256": "a41452731817ac03dd63c5d6edcf41f890afce8d986a5745c3d32e6d909e753f",
+        "x": 1,
+        "z": -1
+      },
+      {
+        "sha256": "f1c86d12fb3e97565a421766d1d080778d147ea327150b95009e4f7508ad88ee",
+        "x": 1,
+        "z": 0
+      },
+      {
+        "sha256": "3a2abe833b640657907d40f9071695e1420ab23d1a57117eba86837972feede3",
+        "x": 1,
+        "z": 1
+      },
+      {
+        "sha256": "cb36480c78175139198ae387fa41291887b923d9a19c75d486cca4627e359741",
+        "x": 1,
+        "z": 2
+      },
+      {
+        "sha256": "4a9110951184665715b71e88e8cc0bd099e7d00f7e85f3a6d134173dacc5efed",
+        "x": 2,
+        "z": -6
+      },
+      {
+        "sha256": "53e42e130dc9507623741cb4490090f7da72645fdde05c0c7fbd88e692986903",
+        "x": 2,
+        "z": -5
+      },
+      {
+        "sha256": "5e41cc88b5282fe7be68dd31e34a7dcfd412f528786b7e58816591a133883312",
+        "x": 2,
+        "z": -4
+      },
+      {
+        "sha256": "7e2243381220be3b9b7d66b8c019e9b1b5eec8b45e5ee33e61058e3cb8fb0b2c",
+        "x": 2,
+        "z": -3
+      },
+      {
+        "sha256": "391510e0dd4e905a28a114a567874d789ae37df83414db8f98eca3dc160bb8df",
+        "x": 2,
+        "z": -2
+      },
+      {
+        "sha256": "e0c78aa917729412f36adb4216047d753b4e2f821f991963846bb8bbfb365de5",
+        "x": 2,
+        "z": -1
+      },
+      {
+        "sha256": "99c8187bc3de3e8ca4e99dfe2a080cdfecb8cbb89aa78214fae4520985f21757",
+        "x": 2,
+        "z": 0
+      },
+      {
+        "sha256": "ec0d6dd23299e69268fe4a8b376cd180ebee082da721b75da2f8e725293ae5a3",
+        "x": 2,
+        "z": 1
+      },
+      {
+        "sha256": "a1b56df41e7aa7c499694d6d7ad737c8a43957487550cb8426cc90f65ca2f697",
+        "x": 2,
+        "z": 2
+      },
+      {
+        "sha256": "71e9cd902a60ce5e94b3baca2f46801fcba87f2045018c513f1e53597ad4a041",
+        "x": 3,
+        "z": -6
+      },
+      {
+        "sha256": "e8503ac5eb444279c8a8679ecd694d4ec6d73aedda3fbc02d0a840158e1d256c",
+        "x": 3,
+        "z": -5
+      },
+      {
+        "sha256": "f473958dbbe580dce575bb9685c8d62fac8fcd1ce4260bf6071193615fd5a4a1",
+        "x": 3,
+        "z": -4
+      },
+      {
+        "sha256": "d728aa4820db6b3a4a73ca548bc74d1515c899089ec740699b84ce35d0f5da75",
+        "x": 3,
+        "z": -3
+      },
+      {
+        "sha256": "576393bda94ca6980aa7692fab0b05c2ada8b4340fb3c5d502550cc28df5a24e",
+        "x": 3,
+        "z": -2
+      },
+      {
+        "sha256": "3dfec1e42418e295b77f78aa2239e17f130965d7477ad9436ae563cb86bbae11",
+        "x": 3,
+        "z": -1
+      },
+      {
+        "sha256": "63eb99554e91b2193514f1c7fadbea5aa18fb19cf5f324cdab2ef6341a685ac7",
+        "x": 3,
+        "z": 0
+      },
+      {
+        "sha256": "9d75d249becf2bbf819f80a0fbc90ab25c4158daa7cde4be5188d5179b8d2079",
+        "x": 3,
+        "z": 1
+      },
+      {
+        "sha256": "b76ca46c6aa44ca9fb46a6b9c58256d875233cd4bd55841afda4acca6fdf2bd8",
+        "x": 3,
+        "z": 2
+      },
+      {
+        "sha256": "dbd6943af7783dbc2704e527a21ea6c69e4f34b79cbd05b178340d5087cfb3ac",
+        "x": 4,
+        "z": -5
+      },
+      {
+        "sha256": "5c27da050eb85a04dee4b9c4bbf76b8d15263ecb413491988507973c78a7f99b",
+        "x": 4,
+        "z": -4
+      },
+      {
+        "sha256": "41fedb2944cf7a7528fc556056c80f58c087c8f2d81c8eb5a2eeed728c36063b",
+        "x": 4,
+        "z": -3
+      },
+      {
+        "sha256": "e9f232758376381bfc565da810da027e4562c5dee71a4a002d8f6c59885c0f62",
+        "x": 4,
+        "z": -2
+      },
+      {
+        "sha256": "e01fd8cc3292603c97caece5ea9b87b2b8010c02fffdf025f3caef21beaaccce",
+        "x": 4,
+        "z": -1
+      },
+      {
+        "sha256": "4bca3a0894146438e790b0869f64550d8a0ec064e9e10c25a558aec231afdbbb",
+        "x": 4,
+        "z": 0
+      },
+      {
+        "sha256": "c1a409119a0b78f73ebd6127cb0ef891ec77a7ac358460eaf7f5ec2c2e2d20f5",
+        "x": 4,
+        "z": 1
+      }
+    ],
+    "chunkDataPackets": 77,
+    "clientInformationSent": true,
+    "clientViewDistance": 2,
+    "clientWriteFragmentation": {
+      "bytesSent": 31,
+      "frameBytes": [
+        17,
+        14
+      ],
+      "profile": null,
+      "strategy": "coalesced_application_write",
+      "tcpNoDelay": false,
+      "wireSegmentBoundariesObserved": false,
+      "writeCount": 1,
+      "writeSizes": [
+        31
+      ]
+    },
+    "compressedPackets": 0,
+    "expectedBlockUpdate": null,
+    "fallbackBaselineUpdates": [],
+    "gameJoinPackets": 1,
+    "inventoryObservationWindowSeconds": null,
+    "inventoryUpdates": [],
+    "keepAliveResponses": 1,
+    "loginPluginRequests": [],
+    "loginSuccessPackets": 1,
+    "playerAction": null,
+    "playerActions": [],
+    "respawnDimensions": [],
+    "secondBlockUpdates": [],
+    "secondExpectedBlockUpdate": null,
+    "secondPlayerActionBlockUpdates": [],
+    "setCompressionPackets": 0,
+    "spawnChunk": [
+      0,
+      -2
+    ],
+    "spawnPosition": [
+      0.5,
+      80.0,
+      -31.5
+    ],
+    "uniqueChunkCoordinates": [
+      [
+        -4,
+        -5
+      ],
+      [
+        -4,
+        -4
+      ],
+      [
+        -4,
+        -3
+      ],
+      [
+        -4,
+        -2
+      ],
+      [
+        -4,
+        -1
+      ],
+      [
+        -4,
+        0
+      ],
+      [
+        -4,
+        1
+      ],
+      [
+        -3,
+        -6
+      ],
+      [
+        -3,
+        -5
+      ],
+      [
+        -3,
+        -4
+      ],
+      [
+        -3,
+        -3
+      ],
+      [
+        -3,
+        -2
+      ],
+      [
+        -3,
+        -1
+      ],
+      [
+        -3,
+        0
+      ],
+      [
+        -3,
+        1
+      ],
+      [
+        -3,
+        2
+      ],
+      [
+        -2,
+        -6
+      ],
+      [
+        -2,
+        -5
+      ],
+      [
+        -2,
+        -4
+      ],
+      [
+        -2,
+        -3
+      ],
+      [
+        -2,
+        -2
+      ],
+      [
+        -2,
+        -1
+      ],
+      [
+        -2,
+        0
+      ],
+      [
+        -2,
+        1
+      ],
+      [
+        -2,
+        2
+      ],
+      [
+        -1,
+        -6
+      ],
+      [
+        -1,
+        -5
+      ],
+      [
+        -1,
+        -4
+      ],
+      [
+        -1,
+        -3
+      ],
+      [
+        -1,
+        -2
+      ],
+      [
+        -1,
+        -1
+      ],
+      [
+        -1,
+        0
+      ],
+      [
+        -1,
+        1
+      ],
+      [
+        -1,
+        2
+      ],
+      [
+        0,
+        -6
+      ],
+      [
+        0,
+        -5
+      ],
+      [
+        0,
+        -4
+      ],
+      [
+        0,
+        -3
+      ],
+      [
+        0,
+        -2
+      ],
+      [
+        0,
+        -1
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        -6
+      ],
+      [
+        1,
+        -5
+      ],
+      [
+        1,
+        -4
+      ],
+      [
+        1,
+        -3
+      ],
+      [
+        1,
+        -2
+      ],
+      [
+        1,
+        -1
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        -6
+      ],
+      [
+        2,
+        -5
+      ],
+      [
+        2,
+        -4
+      ],
+      [
+        2,
+        -3
+      ],
+      [
+        2,
+        -2
+      ],
+      [
+        2,
+        -1
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        3,
+        -6
+      ],
+      [
+        3,
+        -5
+      ],
+      [
+        3,
+        -4
+      ],
+      [
+        3,
+        -3
+      ],
+      [
+        3,
+        -2
+      ],
+      [
+        3,
+        -1
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        4,
+        -5
+      ],
+      [
+        4,
+        -4
+      ],
+      [
+        4,
+        -3
+      ],
+      [
+        4,
+        -2
+      ],
+      [
+        4,
+        -1
+      ],
+      [
+        4,
+        0
+      ],
+      [
+        4,
+        1
+      ]
+    ]
+  },
+  "restartExitCode": 0,
+  "restartReadback": {
+    "position": [
+      0,
+      81,
+      -28
+    ],
+    "stateId": 0
+  },
+  "result": "passed",
+  "resultPath": "/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence/m3-queued-peer-force-failure-32711abeec29/result.json",
+  "runtimeBuildRecord": "/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/runtime-build-record.json",
+  "runtimeExitCode": 0,
+  "runtimeSha256": "feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e",
+  "schemaVersion": 1,
+  "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+  "sourceRevision": "ffc282a91ad00392caa679cd3b231b3c1f2b7d48",
+  "sourceTree": "309a11a7f7385cbe5a723c3da5c30022e96b4220",
+  "spawnRadius": 0,
+  "spawnRadiusCommandMarker": "Gamerule spawnRadius is now set to: 0",
+  "taskFixtureCleanupComplete": true,
+  "taskTemporaryDirectoriesRemoved": true,
+  "workingTreeClean": true,
+  "worldId": "1a7881a4-c0ad-4145-866a-be9440ae439e",
+  "worldIdentityPreserved": true
+}
