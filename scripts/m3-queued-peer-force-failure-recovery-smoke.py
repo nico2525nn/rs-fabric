@@ -97,7 +97,7 @@ def _player_command(
     command.extend(
         (
             "--host", "127.0.0.1", "--port", str(port),
-            "--timeout", str(min(timeout, 120.0)),
+            "--timeout", str(timeout),
             "--allow-variable-spawn", "--allow-uncompressed", "--fabric-server-budget",
             "--username", username,
             "--m3-break-block", "auto" if owner else ",".join(map(str, position or ())),
@@ -488,7 +488,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         owner_command = _player_command(
             username=owner_username,
             port=rust_port,
-            timeout=args.timeout,
+            timeout=max(args.timeout, 240.0),
             report=owner_report,
             ready=owner_ready,
             release=owner_release,
@@ -520,7 +520,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         peer_command = _player_command(
             username=peer_username,
             port=rust_port,
-            timeout=args.timeout,
+            timeout=min(args.timeout, 120.0),
             report=peer_report,
             ready=peer_ready,
             release=peer_release,

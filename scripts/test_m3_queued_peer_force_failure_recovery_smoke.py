@@ -69,6 +69,32 @@ def write_peer_report(path: Path, *, stop_sent: bool = False, server_closed: boo
 
 
 class QueuedPeerForceFailureTests(unittest.TestCase):
+    def test_owner_wait_budget_exceeds_full_peer_login_budget(self):
+        owner = RUNNER._player_command(
+            username=OWNER,
+            port=25570,
+            timeout=240.0,
+            report=Path("owner.json"),
+            ready=Path("owner-ready"),
+            release=Path("owner-release"),
+            owner=True,
+            target_file=Path("target.json"),
+            stop_ready=Path("owner-stop-ready"),
+            stop_release=Path("owner-stop-release"),
+        )
+        peer = RUNNER._player_command(
+            username=PEER,
+            port=25570,
+            timeout=120.0,
+            report=Path("peer.json"),
+            ready=Path("peer-ready"),
+            release=Path("peer-release"),
+            owner=False,
+            position=[10, 64, -3],
+        )
+        self.assertEqual(owner[owner.index("--timeout") + 1], "240.0")
+        self.assertEqual(peer[peer.index("--timeout") + 1], "120.0")
+
     def test_exact_peer_start_stays_behind_owner_force_failure_and_both_sessions_retire(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = write_peer_report(Path(temporary) / "peer.json")
