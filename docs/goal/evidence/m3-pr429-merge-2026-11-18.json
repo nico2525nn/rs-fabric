@@ -1,0 +1,117 @@
+{
+  "schema": "rs-fabric-goal-pr-merge-v1",
+  "date": "2026-11-18",
+  "pullRequest": {
+    "number": 429,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/429",
+    "repositoryVisibility": "private",
+    "title": "M3: retain partial player session resources for cleanup retry",
+    "state": "MERGED",
+    "baseCommit": "2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345",
+    "testedImplementationCommit": "0cadf13e2125df0db3e755d07abed441d69e9944",
+    "testedImplementationTree": "43ec4f8c2f0e28cfa15914e2843c038141bf62b1",
+    "finalReviewedHead": "aaf38ecb95ec0a373aa0f96d161ffccab5079aed",
+    "finalReviewedTree": "616174fdc113b86f48205af4577861241d5b602b",
+    "mergeCommit": "5991876c3e87f502b9416e6a3276f931921ea2c8",
+    "mergeParent": "2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345",
+    "mergeTree": "616174fdc113b86f48205af4577861241d5b602b",
+    "mergedAt": "2026-11-18T04:56:26Z",
+    "mergeStrategy": "squash"
+  },
+  "independentReview": {
+    "reviewedCommit": "aaf38ecb95ec0a373aa0f96d161ffccab5079aed",
+    "reviewedTree": "616174fdc113b86f48205af4577861241d5b602b",
+    "scoreOutOf10": 10,
+    "actionableFindings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "reviewHistory": [
+      {
+        "tip": "42fa32c",
+        "scoreOutOf10": 6,
+        "finding": "P2: snapshot-helper tests did not exercise cleanup failure through the actual SERVER_STOPPED retry path."
+      },
+      {
+        "tip": "b58d3b16c04cd2dcc8792d4c3073918076cc6f34",
+        "tree": "f2691ae532773f0a3f8e6e702c0a102fb1e58d35",
+        "scoreOutOf10": 8,
+        "finding": "P2 closed; two ledger-only P3 findings remained."
+      },
+      {
+        "tip": "639ac943647b2635a43007c4e1a6e554ecc9ebee",
+        "scoreOutOf10": 7,
+        "finding": "P2: missing [skip ci] caused automatic Actions run; P3: PR description was stale."
+      },
+      {
+        "tip": "aaf38ecb95ec0a373aa0f96d161ffccab5079aed",
+        "tree": "616174fdc113b86f48205af4577861241d5b602b",
+        "scoreOutOf10": 10,
+        "finding": "No actionable P0–P3 findings."
+      }
+    ]
+  },
+  "localVerification": {
+    "evidenceManifest": "docs/goal/evidence/m3-partial-player-session-retention-2026-11-18.json",
+    "evidenceManifestSha256": "8f6ebce60171254a3f284c5f70fbebd96c9e098c50aed80fe41122559fa428d0",
+    "junitTests": 529,
+    "junitSuites": 70,
+    "junitFailures": 0,
+    "junitErrors": 0,
+    "junitSkipped": 0,
+    "rustProfileAdmissionTests": "1/1 passed",
+    "rustRuntimeBuild": "passed",
+    "pythonPersistentRustTimeTests": "15/15 passed",
+    "pythonInstalledSessionTests": "156/156 passed",
+    "frontendRemapJar": "passed",
+    "headlessMinecraft": {
+      "version": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "clients": 2,
+      "protocol": 763,
+      "rustTickGrants": 735,
+      "javaTickAcknowledgements": 735,
+      "bothPlayerGenerationsRetired": true
+    },
+    "scopeLimit": "The Java fault-injection regression exercises the production SERVER_STOPPED orchestration; the live server covers normal concurrent binds, not live partial-bind failure injection."
+  },
+  "hostedActions": {
+    "manualDispatch": false,
+    "automaticRunId": 44239287291,
+    "automaticRunUrl": "https://github.com/nico2525nn/rs-fabric/actions/runs/44239287291",
+    "head": "639ac943647b2635a43007c4e1a6e554ecc9ebee",
+    "startedAt": "2026-11-18T04:43:27Z",
+    "cancelledAt": "2026-11-18T04:45:39Z",
+    "elapsedSeconds": 132,
+    "conclusion": "cancelled",
+    "completedCheckResult": false,
+    "countedAsVerificationPass": false,
+    "subsequentCommitPolicy": "[skip ci]; verification is performed locally."
+  },
+  "cleanup": {
+    "implementationWorktree": "Removed after merge.",
+    "localTopicBranch": "Deleted after merge.",
+    "remoteTopicBranch": "Deleted after merge; absent from origin heads.",
+    "generatedCargoTarget": "3.8 GiB removed.",
+    "generatedFrontendBuild": "Removed.",
+    "generatedGradleCache": "58 MiB removed.",
+    "retainedTaskEvidenceBytes": 3149647,
+    "evidenceFilesystem": "/dev/nvme0n1p2",
+    "externalDiskUsed": false,
+    "largeTmpArtifactsCreated": false,
+    "rootMain": "Preserved at d31c26fff08dbbe9adc30fcce4b20c96d482c2e6; user-owned untracked PLAN2.md and plan.md untouched.",
+    "originMain": "Fetched merge commit 5991876c3e87f502b9416e6a3276f931921ea2c8; its tree equals the reviewed PR tree."
+  },
+  "architectureAndGoal": {
+    "plan": "PLAN.md remains the architecture source of truth and was not changed.",
+    "physicalMinecraftWorldWriter": "Java",
+    "ordinaryStartup": "Full Java",
+    "m3Status": "Critical/Open",
+    "goalStatus": "active at time this record was written",
+    "unprovenBoundary": "Live server injection of a partial bind failure between player creation and connection setup remains unproven.",
+    "endGoldAfterRestart": "Already proven separately by PR #401; not repeated.",
+    "completionClaim": "No M3 Exit or M0-M12 completion is claimed."
+  }
+}

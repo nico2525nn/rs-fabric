@@ -1,4 +1,14 @@
-## Latest status — PR #429 cleanup-retry review correction — 2026-11-18
+## Latest status — PR #429 merged after exact-head review — 2026-11-18
+
+The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) was squash-merged at `2026-11-18T04:56:26Z` as `5991876c3e87f502b9416e6a3276f931921ea2c8`. Its merge tree `616174fdc113b86f48205af4577861241d5b602b` exactly matches the final reviewed PR head `aaf38ecb95ec0a373aa0f96d161ffccab5079aed`; independent strict review scored **10/10 with zero actionable P0–P3 findings**. The implementation source tested for this slice is `0cadf13e2125df0db3e755d07abed441d69e9944` / tree `43ec4f8c2f0e28cfa15914e2843c038141bf62b1`. Full code, local verification, and earlier review history remain in [the verification record](VERIFICATION.md#m3-partial-player-session-retention-2026-11-18); exact merge, review, Actions, and cleanup details are in [the merge evidence](evidence/m3-pr429-merge-2026-11-18.json).
+
+The one automatically triggered Actions run was cancelled after 132 seconds and produced no completed check result; no hosted result is counted as a pass. Local evidence includes 529 JUnit tests, Rust profile admission/build, Python suites 15/15 and 156/156, remapJar, and a headless Minecraft 1.20.1 / Fabric 0.19.5 two-client run with 735/735 Rust grants/Java acknowledgements and both generations retired. The injected stop-retry regression and live run cover separate boundaries: the live server did not inject partial-bind failure. Java remains the physical world writer and ordinary startup remains Full Java. PR #401 remains the evidence for End Gold after restart; this slice does not close M3 Exit or any M0–M12 milestone.
+
+After merge, the exact implementation worktree and local/remote topic branch were removed. The retained task evidence is 3,149,647 bytes on internal NVMe. Root `main` and its user-owned untracked plan files remain untouched. All generated build output was cleaned; no large `/tmp` or external-disk artifacts were used.
+
+---
+
+## Previous status — PR #429 cleanup-retry review correction — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) is on `goal/m3-partial-session-cleanup-retry`, based on `origin/main` `2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345`. Tested implementation head `0cadf13e2125df0db3e755d07abed441d69e9944` / tree `43ec4f8c2f0e28cfa15914e2843c038141bf62b1`. The initial independent exact-head review scored **6/10** and found one P2: snapshot-helper tests did not prove that a nonterminal cleanup failure preserves resources for the actual `SERVER_STOPPED` retry.
 
