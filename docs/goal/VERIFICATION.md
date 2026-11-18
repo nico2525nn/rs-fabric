@@ -1,3 +1,34 @@
+<a id="m3-partial-player-session-retention-2026-11-18"></a>
+## M3 partial player-session resource retention and cleanup retry — PR #429 — 2026-11-18
+
+Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) is an isolated branch/worktree change based on `origin/main` `2eaf5b0cf04c97ccf6be739f0f6a34d6c1caa345`. Tested implementation head `0cadf13e2125df0db3e755d07abed441d69e9944` / tree `43ec4f8c2f0e28cfa15914e2843c038141bf62b1`; the manifest separately labels the PR tip reviewed before this ledger correction. The bridge snapshots each generation as its Java player, connection, and embedded channel are created and still requires exact `MinecraftServer` identity on restoration. Its fail-closed frontend pin now matches the remapped JAR: **532,731 bytes**, SHA-256 `54d10b08bf397c015fcb85b329a9fcb19bd5b9f082cf1eb0edf8f437ca0ce329`. The persistent Modpack fingerprint recomputes to `dd71a6ee9ce2fedbebf6ad271934c3f3913fb491159bf66086d8c01e2464479b` with the existing Rust `hash_field` encoding. The existing installed-session verifier now parses Rust's `session_limit` marker.
+
+The initial independent exact-head review scored **6/10** with one P2: helper-only resource snapshot assertions did not prove that cleanup failure retained resources for actual `SERVER_STOPPED` retry. The follow-up regression creates a partial session record, injects failure from the first nonterminal generation-finalization operation through `close`, clears active references, and calls the real `serverStopped` orchestration. It asserts the same server, generation, and connection are restored, terminal Rust generation retirement succeeds, and the retained record is cleared. It uses injected cleanup operations to avoid bootstrapping a full Minecraft world inside JUnit. The test does not claim a live server injected failure between player creation and connection setup. Independent follow-up review of pre-correction PR tip `b58d3b16c04cd2dcc8792d4c3073918076cc6f34` / tree `f2691ae532773f0a3f8e6e702c0a102fb1e58d35` scored **8/10** and closed the P2 with zero P0–P2 findings. It identified two P3 ledger issues: the manifest conflated the tested implementation commit with the PR tip, and the evidence-cache size rounded incorrectly. This docs-only correction separates those identities and changes the size to **3,149,647 bytes (3.0 MiB)**. The 8/10 result applies to the preceding tip, not this corrected tip.
+
+### Local checks
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Gradle/JUnit | **529 tests / 70 suites passed**, zero failures, errors, or skips. The run excluded unchanged standalone native/JNI adjunct tasks and exercised every JUnit test, including the injected stop-retry regression. | Archived XML: `/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/verification/gradle-junit-529.zip`, 52,486 bytes / SHA-256 `234c861f5e4074f125c317a249b44c43aa1fd891992191179c9f164046fce474`. |
+| Frontend remap | `remapJar` passed with the pin-checked frontend bytes above. | `./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 --console=plain remapJar`. |
+| Rust profile admission | **1/1 passed** against the updated exact Modpack fingerprint. | `cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_rust_time_authority_requires_the_exact_reviewed_modpack_profile -- --test-threads=1`. |
+| Rust runtime build | Passed; executable SHA-256 `24af2e52c3233516f42cb4a406b14581be2b1a36d9db4cd6ba3eeab233869a05`. | Persistent task target `/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/cargo-target`. |
+| Persistent Rust-time Python | **15/15 passed**. | `python3 -B scripts/test_m3_persistent_rust_time_smoke.py`. |
+| Installed-session verifier Python | **156/156 passed**. | `python3 -B scripts/test_m3_installed_player_session_smoke.py`. |
+| Format and patch | `cargo fmt --all -- --check` and `git diff --check` passed. | Current implementation worktree. |
+
+### Headless installed-server run
+
+The updated JAR and runtime passed the existing `--player-concurrent-session-pair` profile on installed Minecraft 1.20.1 / Fabric Loader 0.19.5 with two offline Protocol 763 clients. Java PlayerManager observed both sessions at once (counts 1 then 2); each exchanged Rust/Java packets and both clients exited 0. Shared authority completed **735 Rust tick grants / 735 Java acknowledgements**, then both generations retired. Runtime exited 0 with `M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK`. The current result JSON is 37,698 bytes / SHA-256 `4aeb46f51ac0df74eab769ae32e6c3ba9a349c9a1605db1919d9ce0ab7420967`; runtime log is 24,548 bytes / SHA-256 `190a8caa99b709a7cbc9f731d7bf77909584594ae2430cc318723e45b9374e2f`. Observer/client reports and their hashes are included in [the evidence manifest](evidence/m3-partial-player-session-retention-2026-11-18.json). No Prism or GUI was used.
+
+The separate PR #401 route-plus-End-Gold-after-restart acceptance remains the applicable evidence and was not repeated. This PR adds no End Gold scenario to an existing smoke.
+
+### Scope and remaining gaps
+
+This covers exact partial session resource snapshots, a fault-injected nonterminal cleanup failure with real `SERVER_STOPPED` restoration, and normal concurrent installed-server lifecycle. The live server itself did not inject a partial-bind failure. Java remains the physical Minecraft world writer, and ordinary startup remains Full Java. This does not prove M3 Exit, broad Fabric/Mixin/Create compatibility, arbitrary mod fallback, performance, soak, power-loss behavior, release readiness, or M4–M12. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. No workflow was manually dispatched. A documentation-only push at head `639ac943647b2635a43007c4e1a6e554ecc9ebee` automatically triggered `world-authority-platform` run [44239287291](https://github.com/nico2525nn/rs-fabric/actions/runs/44239287291); it was cancelled after 132 seconds and produced no completed check result. This correction uses `[skip ci]`, and subsequent verification remains local. No Prism/Minecraft GUI was launched, and no external disk or large `/tmp` artifact was used.
+
+The evidence manifest binds code/artifact hashes, test results, live reports, cache cleanup, and the cancelled Actions run. Reviews of prior tips are recorded with their exact scopes; no review score is attributed to a later head. PR #429 remains Draft pending a zero-actionable-finding review of the current pushed head. The M0–M12 Goal remains active.
+
 <a id="m3-hybrid-tick-action-co-observation-audit-2026-11-18"></a>
 ## M3 Hybrid tick/action co-observation audit — 2026-11-18
 

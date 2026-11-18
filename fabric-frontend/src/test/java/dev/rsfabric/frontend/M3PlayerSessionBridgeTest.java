@@ -3,17 +3,251 @@ package dev.rsfabric.frontend;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rsfabric.bridge.Phase4NativeEventBridge;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionBridgeTest {
+    @Test
+    void partialPlayerSessionSnapshotsRetainEveryResourceAsItIsCreated() {
+        java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<Object, Object, Object, Object>> sessions =
+                new java.util.LinkedHashMap<>();
+        Object server = new Object();
+        Object player = new Object();
+        Object connection = new Object();
+        Object channel = new Object();
+        long generation = 701;
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, generation, server, player, null, null, false);
+        var playerOnly = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+        assertSame(player, playerOnly.player());
+        assertNull(playerOnly.connection());
+        assertNull(playerOnly.channel());
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, generation, server, player, connection, null, false);
+        var connectionReady = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+        assertSame(player, connectionReady.player());
+        assertSame(connection, connectionReady.connection());
+        assertNull(connectionReady.channel());
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, generation, server, player, connection, channel, false);
+        var fullyBound = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+        assertSame(player, fullyBound.player());
+        assertSame(connection, fullyBound.connection());
+        assertSame(channel, fullyBound.channel());
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3PlayerSessionBridge.restoreBoundSession(sessions, new Object(), generation));
+    }
+
+    @Test
+    void partialPlayerSessionSnapshotRejectsInvalidGenerationOrMissingServer() {
+        java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<Object, Object, Object, Object>> sessions =
+                new java.util.LinkedHashMap<>();
+
+        M3PlayerSessionBridge.rememberBoundSession(sessions, 0, new Object(), new Object(), null, null, false);
+        M3PlayerSessionBridge.rememberBoundSession(sessions, 702, null, new Object(), null, null, false);
+
+        assertTrue(sessions.isEmpty());
+    }
+
+    @Test
+    void serverStoppedRestoresAndRetriesFailedPartialPlayerSessionCleanup() throws Exception {
+        String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
+        String priorDimensionSequence = System.getProperty("rsfabric.m3.testDimensionTravelSequence");
+        System.setProperty("rsfabric.m3.tickGate", "true");
+        System.clearProperty("rsfabric.m3.testDimensionTravelSequence");
+        java.lang.reflect.Field boundServerField = bridgeField("boundServer");
+        java.lang.reflect.Field boundGenerationField = bridgeField("boundGeneration");
+        java.lang.reflect.Field boundPlayerField = bridgeField("boundPlayer");
+        java.lang.reflect.Field boundConnectionField = bridgeField("boundConnection");
+        java.lang.reflect.Field boundChannelField = bridgeField("boundChannel");
+        java.lang.reflect.Field sessionsField = bridgeField("BOUND_SESSIONS");
+        Object priorBoundServer = boundServerField.get(null);
+        Object priorBoundGeneration = boundGenerationField.get(null);
+        Object priorBoundPlayer = boundPlayerField.get(null);
+        Object priorBoundConnection = boundConnectionField.get(null);
+        Object priorBoundChannel = boundChannelField.get(null);
+        Object priorDisconnectionHandled = bridgeField("boundConnectionDisconnectionHandled").get(null);
+        @SuppressWarnings("unchecked")
+        java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<
+                        MinecraftServer, ServerPlayerEntity, ClientConnection, Object>> sessions =
+                (java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<
+                                MinecraftServer, ServerPlayerEntity, ClientConnection, Object>>) sessionsField.get(null);
+        java.util.Map<Long, M3PlayerSessionBridge.BoundPlayerSession<
+                        MinecraftServer, ServerPlayerEntity, ClientConnection, Object>> priorSessions =
+                new java.util.LinkedHashMap<>(sessions);
+        assertArrayEquals(new long[0], Phase4NativeEventBridge.m3PlayerSessionGenerations());
+
+        long generation = System.currentTimeMillis() * 1_000 + 701;
+        MinecraftServer server = (MinecraftServer) allocateServerSentinel();
+        ClientConnection connection = (ClientConnection) allocateSentinel(ClientConnection.class);
+        AtomicInteger firstFinishAttempts = new AtomicInteger();
+        AtomicInteger terminalFinishAttempts = new AtomicInteger();
+        String uuid = UUID.randomUUID().toString();
+        try {
+            sessions.clear();
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(generation, uuid, "Partial", "[]", "127.0.0.1"));
+
+            setStatic(boundServerField, server);
+            setStatic(boundGenerationField, generation);
+            setStatic(boundPlayerField, null);
+            setStatic(boundConnectionField, connection);
+            setStatic(boundChannelField, null);
+            setStatic(bridgeField("boundConnectionDisconnectionHandled"), false);
+            M3PlayerSessionBridge.rememberBoundSession(
+                    sessions, generation, server, null, connection, null, false);
+
+            Throwable initialCleanupFailure = M3PlayerSessionBridge.close(
+                    server,
+                    "injected initial partial-bind cleanup failure",
+                    false,
+                    cleanupOperations(() -> {
+                        firstFinishAttempts.incrementAndGet();
+                        throw new IllegalStateException("injected first cleanup failure");
+                    }));
+            assertNotNull(initialCleanupFailure);
+            assertEquals(1, firstFinishAttempts.get());
+            var retained = M3PlayerSessionBridge.restoreBoundSession(sessions, server, generation);
+            assertNotNull(retained);
+            assertNull(retained.player());
+            assertSame(connection, retained.connection());
+            assertNull(retained.channel());
+
+            // Match the state after a failed bind has unwound its active context.
+            setStatic(boundGenerationField, 0L);
+            setStatic(boundPlayerField, null);
+            setStatic(boundConnectionField, null);
+            setStatic(boundChannelField, null);
+            assertEquals(0L, getStaticLong(boundGenerationField));
+            assertNull(boundPlayerField.get(null));
+
+            M3PlayerSessionBridge.serverStopped(server, stoppingGeneration -> {
+                assertEquals(generation, stoppingGeneration);
+                assertSame(server, getStatic(boundServerField));
+                assertEquals(generation, getStaticLong(boundGenerationField));
+                assertNull(getStatic(boundPlayerField));
+                assertSame(connection, getStatic(boundConnectionField));
+                assertNull(getStatic(boundChannelField));
+                var restored = M3PlayerSessionBridge.restoreBoundSession(sessions, server, stoppingGeneration);
+                assertNotNull(restored);
+                assertNull(restored.player());
+                assertSame(connection, restored.connection());
+                return cleanupOperations(() -> {
+                    terminalFinishAttempts.incrementAndGet();
+                    assertTrue(M3PlayerSessionBridge.finishSessionGeneration(stoppingGeneration, -1, true));
+                });
+            });
+
+            assertEquals(1, terminalFinishAttempts.get());
+            assertTrue(sessions.isEmpty());
+            assertArrayEquals(new long[0], Phase4NativeEventBridge.m3PlayerSessionGenerations());
+            assertNull(boundServerField.get(null));
+            assertEquals(0L, getStaticLong(boundGenerationField));
+            assertNull(boundPlayerField.get(null));
+        } finally {
+            for (long openGeneration : Phase4NativeEventBridge.m3PlayerSessionGenerations()) {
+                Phase4NativeEventBridge.finishM3PlayerSessionCloseAfterServerStop(openGeneration, -1);
+            }
+            sessions.clear();
+            sessions.putAll(priorSessions);
+            setStatic(boundServerField, priorBoundServer);
+            setStatic(boundGenerationField, priorBoundGeneration);
+            setStatic(boundPlayerField, priorBoundPlayer);
+            setStatic(boundConnectionField, priorBoundConnection);
+            setStatic(boundChannelField, priorBoundChannel);
+            setStatic(bridgeField("boundConnectionDisconnectionHandled"), priorDisconnectionHandled);
+            if (priorDimensionSequence == null) {
+                System.clearProperty("rsfabric.m3.testDimensionTravelSequence");
+            } else {
+                System.setProperty("rsfabric.m3.testDimensionTravelSequence", priorDimensionSequence);
+            }
+            if (priorTickGate == null) {
+                System.clearProperty("rsfabric.m3.tickGate");
+            } else {
+                System.setProperty("rsfabric.m3.tickGate", priorTickGate);
+            }
+        }
+    }
+
+    private static M3PlayerSessionCleanup.Operations cleanupOperations(CleanupFinish finish) {
+        return new M3PlayerSessionCleanup.Operations() {
+            @Override
+            public void disconnect() {}
+
+            @Override
+            public void drainPendingTasks() {}
+
+            @Override
+            public void handleDisconnection() {}
+
+            @Override
+            public void removePlayer() {}
+
+            @Override
+            public void releaseChannel() {}
+
+            @Override
+            public void reportFailure(String message) {}
+
+            @Override
+            public void finishGeneration() throws Throwable {
+                finish.run();
+            }
+        };
+    }
+
+    private static java.lang.reflect.Field bridgeField(String name) throws Exception {
+        java.lang.reflect.Field field = M3PlayerSessionBridge.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static void setStatic(java.lang.reflect.Field field, Object value) throws IllegalAccessException {
+        field.set(null, value);
+    }
+
+    private static Object getStatic(java.lang.reflect.Field field) {
+        try {
+            return field.get(null);
+        } catch (IllegalAccessException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static long getStaticLong(java.lang.reflect.Field field) {
+        try {
+            return field.getLong(null);
+        } catch (IllegalAccessException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static Object allocateSentinel(Class<?> type) throws Exception {
+        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        java.lang.reflect.Field singleton = unsafeClass.getDeclaredField("theUnsafe");
+        singleton.setAccessible(true);
+        Object unsafe = singleton.get(null);
+        return unsafeClass.getMethod("allocateInstance", Class.class).invoke(unsafe, type);
+    }
+
+    @FunctionalInterface
+    private interface CleanupFinish {
+        void run() throws Throwable;
+    }
+
     @Test
     void serverStoppedRetiresEveryGenerationAndKeepsPendingWorldReceiptGate() throws Exception {
         String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
