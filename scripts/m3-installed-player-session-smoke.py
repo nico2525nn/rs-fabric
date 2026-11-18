@@ -10440,7 +10440,7 @@ def verify_same_player_reconnect(output, reconnect_client_output, *, player_uuid
         if line.startswith("RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE ")
     ]
     summary_match = re.fullmatch(
-        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 "
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 session_limit=2 "
         r"generations=1,2 rust_grants=(\d+) java_acks=(\d+) failure=None",
         summary[0] if len(summary) == 1 else "",
     )
@@ -11526,7 +11526,7 @@ def verify_concurrent_transport_sessions(runtime_output):
     bound_by_generation = {row[0]: row for row in bound}
     completed_by_generation = {row[0]: row for row in completed}
     session_summary = re.findall(
-        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 "
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 session_limit=2 "
         r"generations=([^ ]+) rust_grants=(\d+) java_acks=(\d+) failure=None",
         runtime_output,
     )
@@ -11662,7 +11662,7 @@ def verify_m3_dimension_travel_session(
         )
     ]
     summary_pattern = re.compile(
-        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 required_sessions=1 "
+        r"RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=1 session_limit=1 "
         rf"generations={generation} rust_grants=(\d+) java_acks=(\d+) failure=None"
     )
     summaries = [summary_pattern.fullmatch(line) for line in runtime_output.splitlines() if "RUST_PLAYER_SESSIONS_COMPLETE" in line]
