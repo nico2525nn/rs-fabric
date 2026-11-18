@@ -1,0 +1,83 @@
+{
+  "cleanup": {
+    "buildRecordAndArtifactManifestRetained": true,
+    "cleanupMethod": "cargo clean safely refused because CACHEDIR.TAG was absent. The exact task-specific target/cache path was checked for symlinks and ownership, then only that generated path was removed.",
+    "pinnedRuntimeBytes": 291007272,
+    "pinnedRuntimeRemovedAfterReviewAndMerge": true,
+    "pinnedRuntimeSha256BeforeRemoval": "feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e",
+    "rawBuildLogRetained": true,
+    "rawRunEvidenceRetained": true,
+    "rootMainUserChangesPreserved": true,
+    "stagedTaskArtifactsRemoved": true,
+    "taskCargoTargetApproxSizeBeforeRemoval": "3.5 GiB",
+    "taskCargoTargetRemoved": true,
+    "worktreeDisk": "internal /home/nico/dev on NVMe; no external disk or /tmp build cache used."
+  },
+  "goalStatus": "M3 Critical/Open; M0-M12 Goal active.",
+  "liveRun": {
+    "faultServerLogSha256": "c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479",
+    "ownerClientLogSha256": "0d0f1160c1d0309c5e6058e683fb59caca33dc9dee19c07b9ea86901e99ee3f6",
+    "participantSequence": 621,
+    "position": [
+      0,
+      81,
+      -28
+    ],
+    "queuedPeerClientLogSha256": "b979744a103fb3d8f1abc1afa5e15dfd7f934c2f893d1493fc2386266210673c",
+    "recoveredBlock": "minecraft:air",
+    "recoveredStateId": 0,
+    "recoveryServerLogSha256": "282426cbd4ac3cfb502216db84efdf548eb030406e2fc21965ae9dff9e5c4350",
+    "result": "passed",
+    "resultBytes": 19786,
+    "resultSha256": "d539854a2a7fac43ce1d81aca3c8629daacb4e45dc939e3747167eca28728926",
+    "runId": "32711abeec29",
+    "worldId": "1a7881a4-c0ad-4145-866a-be9440ae439e"
+  },
+  "postMergeVerification": {
+    "cargoFmt": "passed",
+    "gitDiffCheck": "passed",
+    "githubActionsDispatched": false,
+    "mergeTreeEqualsReviewedTree": true,
+    "minecraftRerunNeeded": false,
+    "minecraftRerunReason": "Merged tree matches the reviewed tree and has no product/test source changes after the successful pinned-binary live run.",
+    "productAndTestSourcesUnchangedAfterLiveRun": true,
+    "pythonFocusedTests": "12/12 passed",
+    "rustCapacityRegression": "1/1 passed",
+    "rustTerminalStopGateRegression": "1/1 passed"
+  },
+  "pr": {
+    "implementationWorktreeRemoved": true,
+    "localTopicBranchDeleted": true,
+    "mergeCommit": "7f211558ae018ba5cc4a09c9749f8123dbfa165e",
+    "mergeParent": "5c7200e79f1caf49cea9249e7aca19b5abd4a381",
+    "mergeTree": "2fedddb4c2fced3b249ae09432e4f406d7ca6f42",
+    "mergedAtUtc": "2026-11-18T01:17:19Z",
+    "number": 425,
+    "remoteTopicBranchDeleted": true,
+    "reviewFindings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "reviewScoreOutOf10": 9,
+    "reviewedTip": "be629d05a5bd816dd257542eb54441a2a9c24ef9",
+    "reviewedTree": "2fedddb4c2fced3b249ae09432e4f406d7ca6f42",
+    "state": "merged",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/425"
+  },
+  "recordedAtUtc": "2026-11-18T01:27:01Z",
+  "relatedAcceptance": {
+    "pr401": "merged",
+    "routePlusEndGoldAfterRestart": "passed separately; not repeated by this queued-peer recovery run."
+  },
+  "schemaVersion": 1,
+  "testedCode": {
+    "artifactManifestSha256": "ab954881d3c113af3d46425ef0d245beb947c21046a17d0b76490a5339ae6861",
+    "buildLogSha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a",
+    "buildRecordSha256": "fc0a65ab31a3c0faad8a02f514fe93e90810405493e7118c88e5b988f15292f3",
+    "runtimeSha256": "feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e",
+    "sourceRevision": "ffc282a91ad00392caa679cd3b231b3c1f2b7d48",
+    "sourceTree": "309a11a7f7385cbe5a723c3da5c30022e96b4220"
+  }
+}
