@@ -21,6 +21,14 @@ No product source changed, so a duplicate Cargo/Gradle build or Minecraft launch
 
 This run does not prove full M3 Exit, causal ordering between every domain callback and the player transaction, unique writers for every world mutation, broad Fabric/Mixin/Create compatibility, physical power-loss safety, performance, soak, release, or M4–M12. Java remains the physical Minecraft writer. The separate End Gold-after-restart acceptance remains the PR #401 result and was not repeated.
 
+### PR #427 independent review, merge, and cleanup
+
+Private [PR #427](https://github.com/nico2525nn/rs-fabric/pull/427) was based on `origin/main` `911d839bef527c9dac6b50b38b4dd520d47fa40b` and squash-merged at `2026-11-18T02:19:01Z` as `68adaca2b11d98efa1e1dd574d6751d02b6b5e6f`. Its tree `6dee7e2358ee852a31b8ab52124fdc063eac9021` exactly matches the final reviewed head `ff53eef283cce286729c54e88b8e89b117bff25e`. Independent exact-tip review scored **9/10 with zero actionable P0–P3 findings**. The first exact-tip review scored **7/10** and identified one P3 ambiguity (`actionsDispatched` could be read as a missing game action); it was renamed to `githubActionsDispatched`, asserted in tests, and the evidence JSON regenerated before the final review. The final reviewed diff remained six files; the follow-up fix was four small line changes in the audit, test, JSON, and ledger.
+
+At the final review tip, the focused suite passed **12/12**, the CLI audit passed against the exact pinned manifest and real fault-server log, and `--help` plus `git diff --check` passed. The same 12 tests and exact log audit passed again after merge. GitHub reported no check runs; both relevant path-filtered workflows excluded this change, and no Actions were manually dispatched. No new Minecraft process or product build was used because this PR only added an auditor over the already source-bound live run; the product code and tested runtime were unchanged.
+
+The 25 MiB implementation worktree, local topic branch, and remote topic branch were removed after merge. The 1.4 KiB PR body cache was deleted; no Cargo target or new generated runtime artifact was created. The 160 KiB pinned raw logs/reports from the original live run remain in the internal cache. Disk reported 93 GiB free. Root main remained at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` with only the pre-existing untracked user files `PLAN2.md` and `plan.md`; their hashes and the `PLAN.md` / master-plan hashes remain unchanged. Exact merge, review, verification, and cleanup metadata are in [m3-pr427-merge-2026-11-18.json](evidence/m3-pr427-merge-2026-11-18.json).
+
 ---
 
 <a id="m3-terminal-player-session-close-2026-11-18"></a>

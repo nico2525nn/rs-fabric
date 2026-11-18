@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "pullRequest": {
+    "number": 427,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/427",
+    "privateRepository": true,
+    "baseBranch": "main",
+    "baseSha": "911d839bef527c9dac6b50b38b4dd520d47fa40b",
+    "headBranch": "goal/m3-hybrid-tick-authority-audit",
+    "reviewedHeadSha": "ff53eef283cce286729c54e88b8e89b117bff25e",
+    "reviewedTree": "6dee7e2358ee852a31b8ab52124fdc063eac9021",
+    "mergeSha": "68adaca2b11d98efa1e1dd574d6751d02b6b5e6f",
+    "mergeTree": "6dee7e2358ee852a31b8ab52124fdc063eac9021",
+    "mergedAtUtc": "2026-11-18T02:19:01Z",
+    "mergeTreeMatchesReviewedTree": true
+  },
+  "independentReview": {
+    "initialHead": "67d7a7bc453d704e375d8e0be8e140486bbd0092",
+    "initialScoreOutOf10": 7,
+    "initialFindings": [
+      {
+        "severity": "P3",
+        "finding": "The output key actionsDispatched was ambiguous beside the successful in-game player action."
+      }
+    ],
+    "fixCommit": "ff53eef283cce286729c54e88b8e89b117bff25e",
+    "finalScoreOutOf10": 9,
+    "finalFindingsP0P3": 0,
+    "mergeRecommended": true
+  },
+  "verification": {
+    "focusedTestsBeforeMerge": "12/12 passed",
+    "focusedTestsAfterMerge": "12/12 passed",
+    "exactPinnedRealLogAudit": "passed before and after merge",
+    "auditResultJsonSha256": "5bad831bac5e2a0d6f8bb2920bd2ad8fa5619aede74959669c4c4fca540c86fe",
+    "inputResultManifestSha256": "d539854a2a7fac43ce1d81aca3c8629daacb4e45dc939e3747167eca28728926",
+    "inputFaultServerLogSha256": "c715368a5f6a55b0315d7396ff08cc462471996102aba65a224e019cb7d82479",
+    "patchCheck": "passed",
+    "githubActionsDispatched": false,
+    "githubCheckRuns": 0,
+    "newMinecraftProcessLaunched": false,
+    "newProductBuildRun": false
+  },
+  "productRunIdentity": {
+    "sourceRevision": "ffc282a91ad00392caa679cd3b231b3c1f2b7d48",
+    "sourceTree": "309a11a7f7385cbe5a723c3da5c30022e96b4220",
+    "runtimeSha256": "feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e",
+    "minecraft": "1.20.1",
+    "protocol": 763
+  },
+  "cleanup": {
+    "implementationWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-hybrid-tick-authority-audit",
+      "removed": true,
+      "reportedSizeBeforeRemoval": "25M"
+    },
+    "localTopicBranchDeleted": true,
+    "remoteTopicBranchDeleted": true,
+    "implementationCargoTargetCreated": false,
+    "prBodyCache": {
+      "path": "/home/nico/.cache/rs-fabric-m3-hybrid-tick-authority-audit",
+      "bytes": 1408,
+      "removed": true
+    },
+    "rawRunEvidenceRetained": {
+      "path": "/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence/m3-queued-peer-force-failure-32711abeec29",
+      "reportedDirectorySize": "160K",
+      "faultServerLogBytes": 42375
+    },
+    "freeSpaceAfterCleanup": "93G",
+    "rootMainHeadPreserved": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "rootMainPreexistingUntrackedFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "planHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
+      "MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    }
+  },
+  "scope": {
+    "m3ExitClosed": false,
+    "m0ToM12GoalComplete": false,
+    "javaRemainsPhysicalMinecraftWriter": true
+  }
+}
