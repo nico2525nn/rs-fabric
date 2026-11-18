@@ -33,7 +33,7 @@ def valid_runtime_log() -> str:
             f"{PEER} joined the game",
             "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=start",
             "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER generation=1 uuid=00000000-0000-0000-0000-000000000001 phase=start",
-            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6",
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=2 frame_bytes=6",
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3",
             "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=participant boundary=file",
@@ -96,6 +96,27 @@ class QueuedPeerForceFailureTests(unittest.TestCase):
         self.assertTrue(result["onlyOwnerStartStopDispatched"])
         self.assertTrue(result["bothSessionsRetired"])
 
+    def test_rejects_bound_generation_that_does_not_match_opened_session(self):
+        log = valid_runtime_log().replace(
+            f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid=00000000-0000-0000-0000-000000000002 username={PEER}",
+            f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=3 uuid=00000000-0000-0000-0000-000000000002 username={PEER}",
+        )
+        with self.assertRaisesRegex(ValueError, "did not match its opened Rust session"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
+
+    def test_rejects_bound_uuid_that_does_not_match_opened_session(self):
+        log = valid_runtime_log().replace(
+            "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid=00000000-0000-0000-0000-000000000002",
+            "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid=00000000-0000-0000-0000-000000000099",
+        )
+        with self.assertRaisesRegex(ValueError, "did not match its opened Rust session"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
+
+    def test_rejects_deferred_packet_sequence_that_differs_from_peer_start(self):
+        log = valid_runtime_log().replace("packet_sequence=2", "packet_sequence=9")
+        with self.assertRaisesRegex(ValueError, "peer START packet sequence"):
+            RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())
+
     def test_rejects_peer_start_promoted_to_java(self):
         log = valid_runtime_log().replace(
             "RS_FABRIC_M3_PLAYER_ACTION_INTENT generation=1 uuid=00000000-0000-0000-0000-000000000001 world_id=00000000-0000-0000-0000-000000000003 epoch=1 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000004 position=10,64,-3 phase=stop",
@@ -106,12 +127,12 @@ class QueuedPeerForceFailureTests(unittest.TestCase):
 
     def test_rejects_peer_queued_after_owner_durability_gate(self):
         log = valid_runtime_log().replace(
-            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=2 frame_bytes=6\n",
             "",
         ).replace(
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n",
             "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED generation=1 operation_sequence=7 position=10,64,-3\n"
-            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=9 frame_bytes=6\n",
+            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 packet_sequence=2 frame_bytes=6\n",
         )
         with self.assertRaisesRegex(ValueError, "not deferred before"):
             RUNNER.validate_queued_peer_failure(log, 0, OWNER, PEER, valid_peer_log())

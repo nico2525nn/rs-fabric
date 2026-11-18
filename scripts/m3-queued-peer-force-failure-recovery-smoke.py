@@ -134,22 +134,41 @@ def validate_queued_peer_failure(
     by_username = {STOP_DRAIN.field(line, "username"): line for line in opened}
     if set(by_username) != {owner_username, peer_username}:
         raise ValueError("the live server did not bind the two expected player identities")
+    owner = by_username[owner_username]
+    peer = by_username[peer_username]
     bound = [
         line for line in log_text.splitlines()
         if line.startswith("RS_FABRIC_M3_RUST_PLAYER_BOUND ")
     ]
-    if len(bound) != 2 or {STOP_DRAIN.field(line, "username") for line in bound} != {
+    bound_by_username = {STOP_DRAIN.field(line, "username"): line for line in bound}
+    if len(bound) != 2 or set(bound_by_username) != {
         owner_username, peer_username
     }:
         raise ValueError("both real Minecraft clients did not complete player binding")
+    for username, opened_session in by_username.items():
+        bound_session = bound_by_username[username]
+        if any(
+            STOP_DRAIN.field(bound_session, field) != STOP_DRAIN.field(opened_session, field)
+            for field in ("generation", "uuid")
+        ):
+            raise ValueError("a bound player identity did not match its opened Rust session")
     if any(f"{username} joined the game" not in log_text for username in (owner_username, peer_username)):
         raise ValueError("both Protocol 763 clients did not complete the Minecraft world join")
-    owner = by_username[owner_username]
-    peer = by_username[peer_username]
     owner_generation = STOP_DRAIN.field(owner, "generation")
     peer_generation = STOP_DRAIN.field(peer, "generation")
     if owner_generation == peer_generation or STOP_DRAIN.field(owner, "uuid") == STOP_DRAIN.field(peer, "uuid"):
         raise ValueError("the two live clients did not receive distinct Rust generations and UUIDs")
+
+    peer_start = STOP_DRAIN.one_line(
+        peer_client_log,
+        "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY ",
+        "queued peer START send barrier",
+    )
+    try:
+        peer_start_sequence = int(STOP_DRAIN.field(peer_start, "start_sequence"))
+        peer_stop_sequence = int(STOP_DRAIN.field(peer_start, "stop_sequence"))
+    except ValueError as error:
+        raise ValueError("queued peer did not report valid START/STOP sequence numbers") from error
 
     intents = [
         line for line in log_text.splitlines()
@@ -181,6 +200,10 @@ def validate_queued_peer_failure(
     deferred = STOP_DRAIN.one_line(
         log_text, "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ", "queued peer START"
     )
+    try:
+        deferred_packet_sequence = int(STOP_DRAIN.field(deferred, "packet_sequence"))
+    except ValueError as error:
+        raise ValueError("queued peer deferred START had an invalid packet sequence") from error
     if (
         STOP_DRAIN.field(owner_claim, "generation") != owner_generation
         or STOP_DRAIN.field(owner_claim, "phase") != "start"
@@ -192,10 +215,14 @@ def validate_queued_peer_failure(
         STOP_DRAIN.field(gate, "generation") != owner_generation
         or STOP_DRAIN.field(deferred, "generation") != peer_generation
         or STOP_DRAIN.field(deferred, "owner") != owner_generation
-        or STOP_DRAIN.field(deferred, "packet_sequence") == "0"
+        or deferred_packet_sequence != peer_start_sequence
+        or peer_start_sequence <= 0
+        or peer_stop_sequence != peer_start_sequence + 1
         or STOP_DRAIN.field(gate, "position") != intent_identities[0]["position"]
     ):
-        raise ValueError("the peer START was not held behind the exact owner's pending durability gate")
+        raise ValueError(
+            "the peer START packet sequence was not held behind the exact owner's pending durability gate"
+        )
 
     failed = STOP_DRAIN.one_line(
         log_text, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED ", "participant force failure"
@@ -253,17 +280,7 @@ def validate_queued_peer_failure(
         raise ValueError("Rust stop-drain did not retire both player generations")
     if "STATUS_OK version=1.20.1 protocol=763" not in peer_client_log:
         raise ValueError("queued peer did not use the real Protocol 763 status/login flow")
-    peer_start = STOP_DRAIN.one_line(
-        peer_client_log,
-        "M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY ",
-        "queued peer START send barrier",
-    )
     position = list(map(int, intent_identities[0]["position"].split(",")))
-    try:
-        peer_start_sequence = int(STOP_DRAIN.field(peer_start, "start_sequence"))
-        peer_stop_sequence = int(STOP_DRAIN.field(peer_start, "stop_sequence"))
-    except ValueError as error:
-        raise ValueError("queued peer did not report valid START/STOP sequence numbers") from error
     disconnect = next(
         (marker for marker in ("EOFError:", "ConnectionResetError:") if marker in peer_client_log),
         None,
