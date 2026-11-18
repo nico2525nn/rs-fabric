@@ -3,6 +3,17 @@
   "date": "2026-11-18",
   "branch": "goal/m3-receipt-journal",
   "baseCommit": "f43015d99743144deb5be397b057086102c71f6f",
+  "pullRequest": {
+    "number": 431,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/431",
+    "stateAtReview": "open-draft"
+  },
+  "preCorrectionReviewedTip": {
+    "commit": "fe90cf324bf9758fac29a4f44012f2d840e81391",
+    "tree": "cc14240991be371624d47b390cc62b72269c80ea",
+    "scoreOutOf10": 9,
+    "finding": "P3: SHA-256 typo in scripts/m3-receipt-journal-live-check.py entry (5a7ecb8d08f6d7d0... vs actual 5a7ecb8d08f67d0e...); corrected in this docs-only commit."
+  },
   "testedImplementation": {
     "commit": "6771efbd9d66445498873bd467e30a2cdf07ad46",
     "tree": "83134135f047801913fd6d1e6e59503e7bde4b41",
@@ -41,7 +52,7 @@
       },
       "scripts/m3-receipt-journal-live-check.py": {
         "bytes": 20270,
-        "sha256": "5a7ecb8d08f6d7d0e220f44a6785a4da342486dfa7410560e0cab72f50a3cd244"
+        "sha256": "5a7ecb8d08f67d0e220f44a6785a4da342486dfa7410560e0cab72f50a3cd244"
       },
       "scripts/test_m3_receipt_journal_live_check.py": {
         "bytes": 8645,
