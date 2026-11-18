@@ -1,3 +1,11 @@
+## Latest B-M3 update — same-process Hybrid tick/action record audited — 2026-11-18
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. A standalone strict audit of the exact PR #425 live result and raw server log confirms that one Fabric/Minecraft 1.20.1 / Protocol 763 server process recorded both the 621-tick Rust/Java split-domain schedule and the real player action / participant-force-failure path. The same run has 621 dispatches in each of the three dimensions, an explicit complete owner map, and successful same-world restart readback. The report binds the exact manifest and raw-log hashes; see [verification](VERIFICATION.md#m3-hybrid-tick-action-co-observation-audit-2026-11-18) and [audit JSON](evidence/m3-hybrid-tick-authority-audit-2026-11-18.json).
+
+This closes only the gap between those two observations being checked independently; it does not prove their full causal ordering or the complete single-World-Authority contract. The Java server remains the physical Minecraft writer. M3 still needs event-order, stale/dead-handle, and remaining failure-path coverage from the master plan. No proven End Gold boundary was repeated, and no Minecraft setup or hosted Actions job was started. Continue with the next unproven M3 contract rather than expanding this audit into a general M3 completion claim.
+
+---
+
 ## Latest B-M3 update — PR #425 merged; M3 Exit remains open — 2026-11-18
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private PR #425 was squash-merged as 7f211558ae018ba5cc4a09c9749f8123dbfa165e, with merge tree 2fedddb4c2fced3b249ae09432e4f406d7ca6f42 equal to its independently reviewed tip. The strict review scored **9/10, zero P0–P3 findings**. The exact session/UUID and peer START/deferred-packet sequence correlations are covered by positive and negative tests. The result/build/runtime/log hashes are recorded in [the detailed verification](VERIFICATION.md#m3-queued-peer-participant-force-failure-and-restart-recovery-2026-11-18) and [the merge manifest](evidence/m3-pr425-merge-2026-11-18.json).
