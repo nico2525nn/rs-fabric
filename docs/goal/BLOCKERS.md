@@ -1,4 +1,12 @@
-## Latest B-M3 update — PR #429 cleanup-retry review correction — 2026-11-18
+## Latest B-M3 update — PR #429 merged; M3 remains Critical/Open — 2026-11-18
+
+Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) was squash-merged as `5991876c3e87f502b9416e6a3276f931921ea2c8`; merge tree `616174fdc113b86f48205af4577861241d5b602b` equals final reviewed head `aaf38ecb95ec0a373aa0f96d161ffccab5079aed`. Independent strict review scored **10/10 with zero actionable P0–P3 findings**. The work covers partial player-session resource retention, actual `SERVER_STOPPED` cleanup retry orchestration, and ordinary concurrent-session lifecycle. The one automatic Actions run was cancelled after 132 seconds without a completed check result; only local checks count as verification. The task worktree and local/remote topic refs are removed, and generated output was cleaned.
+
+This is a bounded M3 slice. Live-server failure injection between player creation and connection setup remains unproven; PR #401 separately covers route plus End Gold after restart. Java remains the physical Minecraft world writer and startup remains Full Java. M3 Exit, broader Fabric/Mixin/Create behavior, performance, soak, release, and M4–M12 remain open. Continue with a distinct highest-priority unproven M3 acceptance boundary, without repeating PR #401's accepted check. See [verification](VERIFICATION.md#m3-partial-player-session-retention-2026-11-18) and [merge/cleanup evidence](evidence/m3-pr429-merge-2026-11-18.json).
+
+---
+
+## Previous B-M3 update — PR #429 cleanup-retry review correction — 2026-11-18
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains **active**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) was Draft at the reviewed tips. Its initial exact-head independent review scored **6/10** with one P2: coverage exercised resource snapshot helpers but did not drive cleanup failure into the actual stop retry. The follow-up review of tip `b58d3b16c04cd2dcc8792d4c3073918076cc6f34` scored **8/10**, closed that P2 with no P0–P2 findings, and identified two ledger-only P3s, corrected in the next docs-only tip. Review of tip `639ac943647b2635a43007c4e1a6e554ecc9ebee` scored **7/10** and found a P2: its docs commit omitted `[skip ci]`, automatically starting Actions run 44239287291, plus a P3 because the PR body had not been synchronized. That automatic run was cancelled after 132 seconds and produced no completed check result. This docs-only correction records the run and syncs the PR description; its commit uses `[skip ci]`, and no Actions result is treated as a pass.
 
