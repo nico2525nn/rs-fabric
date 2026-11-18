@@ -9897,41 +9897,37 @@ The earlier two artifact-preparation stalls and their bounded pivot are retained
 This proves the one participant-file force-failure terminal-stop and same-world software-restart recovery boundary only. End Gold-after-restart is separately proven by PR #401 and was not repeated. It does not close M3 Exit, prove power-loss recovery or every dead-handle path, complete the whole single-World-Authority matrix, establish broad Fabric/Mixin/Create compatibility, performance or soak criteria, or close M4–M12. The Goal remains active.
 
 <a id="m3-queued-peer-participant-force-failure-and-restart-recovery-2026-11-18"></a>
-## M3 queued-peer participant-force failure and restart recovery — private PR #425 — 2026-11-18
+## M3 queued-peer participant-force failure and restart recovery — PR #425 merged — 2026-11-18
 
 ### Scope, architecture, and source identity
 
-Private Draft [PR #425](https://github.com/nico2525nn/rs-fabric/pull/425), branch goal/m3-queued-peer-force-failure-recovery, is based on origin/main 5c7200e79f1caf49cea9249e7aca19b5abd4a381. The tested code head is ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220. The Rust change enables the existing participant-force-failure profile to use its explicitly requested bounded two-session capacity; the existing one-session entry point retains its behavior. A separate runner and test module cover queued peer action, participant-file force failure, terminal stop-drain, and same-world restart recovery. No existing M3 smoke is extended.
+Private [PR #425](https://github.com/nico2525nn/rs-fabric/pull/425), branch goal/m3-queued-peer-force-failure-recovery, was based on origin/main 5c7200e79f1caf49cea9249e7aca19b5abd4a381 and squash-merged as 7f211558ae018ba5cc4a09c9749f8123dbfa165e. The merge tree 2fedddb4c2fced3b249ae09432e4f406d7ca6f42 exactly matches the reviewed PR tip be629d05a5bd816dd257542eb54441a2a9c24ef9. The independent strict reviewer scored it **9/10 with zero P0–P3 findings**. See [the merge and cleanup manifest](evidence/m3-pr425-merge-2026-11-18.json).
 
-PLAN.md SHA-256 remains fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d. docs/goal/MASTER_PLAN.md and user-owned root PLAN2.md both remain 410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70. No architecture change was made; Java remains the physical Minecraft world writer in this bounded profile.
+The tested code head was ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220. Its bounded Rust change passes an explicitly requested two-session capacity into the existing participant-force-failure profile; the existing one-session entry point retains its behavior. A separate runner and test module cover queued peer action, participant-file force failure, terminal stop-drain, and same-world restart recovery. No existing M3 smoke is extended.
 
-The strict review of prior tip dcf53ade scored 5/10 and reported two P2 findings: session and deferred packet correlations were incomplete, and the tested runtime artifact/raw build output were not retained. Commit ffc282a adds exact opened-session-to-bound-session generation/UUID checks, exact peer START-to-deferred packet sequence checks, and negative tests. It also resolves the evidence gap by retaining the exact-head runtime build output and a read-only copy of the runtime used for the fresh live run. Independent strict review of the corrected tip is pending; the PR remains Draft.
+PLAN.md SHA-256 is fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d. docs/goal/MASTER_PLAN.md and user-owned root PLAN2.md both have SHA-256 410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70. No architecture change was made; Java remains the physical Minecraft world writer in this bounded profile.
 
-### Exact-head local verification
+### Local verification
 
-Generated Rust outputs and TMPDIR stayed on the internal NVMe. The cargo target is /home/nico/dev/rs-fabric-cache/goal-m3-queued-peer-force-failure/cargo-target; temporary build files stayed under /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/tmp. No GitHub Actions workflow was dispatched.
+The exact-source locked jvm-callback runtime build passed. It bound code revision ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220 to runtime SHA-256 feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e. At run time, the executable was a read-only copy under /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact. Its raw build log SHA-256 is 2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a; source-bound build record SHA-256 is fc0a65ab31a3c0faad8a02f514fe93e90810405493e7118c88e5b988f15292f3; artifact manifest SHA-256 is ab954881d3c113af3d46425ef0d245beb947c21046a17d0b76490a5339ae6861. The executable itself was removed after review and merge to recover disk space; its hash and build identity remain recorded.
 
-| Gate | Result |
-|---|---|
-| Focused Python suite | **12/12 passed** with PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_queued_peer_force_failure_recovery_smoke.py -v |
-| Rust session-capacity regression | **1/1 passed**: participant_force_failure_session_capacity_is_bounded |
-| Rust terminal stop-gate regression | **1/1 passed**: terminal_server_stop_retires_session_without_releasing_pending_world_action_gate |
-| Runtime build | Passed at code head ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220 using cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime |
-| Runtime identity | Runtime SHA-256 feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e. Read-only tested copy: /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/rs-fabric-runtime. |
-| Raw build evidence | Build log SHA-256 2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a. Build record SHA-256 fc0a65ab31a3c0faad8a02f514fe93e90810405493e7118c88e5b988f15292f3. Artifact manifest SHA-256 ab954881d3c113af3d46425ef0d245beb947c21046a17d0b76490a5339ae6861. |
-| Formatting and runner | cargo fmt --all -- --check, runner --help, and git diff --check passed. |
+| Gate | Pre-merge exact-source result | Post-merge result |
+|---|---|---|
+| Focused Python suite | **12/12 passed**, including negative session/UUID and packet-sequence correlation tests | **12/12 passed** |
+| Rust session-capacity regression | **1/1 passed** | **1/1 passed** |
+| Rust terminal stop-gate regression | **1/1 passed** | **1/1 passed** |
+| Runtime build | Passed at exact source revision/tree above | No product source changed after that tested build |
+| Real Fabric/Minecraft server | Run 32711abeec29 passed | Merge tree equals reviewed tree and product/test sources are unchanged after the run; no redundant server relaunch |
+| Formatting/patch | cargo fmt --all -- --check, runner --help, git diff --check passed | cargo fmt --all -- --check and git diff --check passed |
+| Hosted Actions | None dispatched | None dispatched |
 
-The build record and artifact manifest are retained beside the binary in the private local runtime-build directory above. The full build path, exact source revision/tree, runtime hash, and raw-log hash are mutually recorded there.
-
-The source-bound live command was:
-
-    env TMPDIR=/home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/tmp       PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/m3-queued-peer-force-failure-recovery-smoke.py       --runtime /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/rs-fabric-runtime       --server-template /home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture       --artifact-directory /home/nico/dev/rs-fabric-cache/goal-m3-queued-peer-force-failure/artifacts       --java-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17       --runtime-build-record /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/runtime-build-record.json       --evidence-directory /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/evidence       --timeout 120
+The task-specific cargo target and staged runtime artifacts were stored on internal NVMe, not /tmp or an external disk. The command used TMPDIR /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/tmp and the pinned binary at /home/nico/.cache/rs-fabric-m3-queued-peer-force-failure/runtime-build/ffc282a9-exact/rs-fabric-runtime, plus the pinned server fixture, artifact bundle, and JDK 17 listed in the original source-bound invocation.
 
 ### Headless real-server result
 
-Run 32711abeec29 passed on Minecraft 1.20.1 / Fabric / Protocol 763. Both real clients joined one Rust-backed server. The peer client reported START sequence 2 / STOP sequence 3; the Rust server deferred packet sequence 2 for peer generation 2 behind owner generation 1. Each bound generation and UUID matched its corresponding opened Rust session. The STOP barrier stayed held. Injected participant-file force failure occurred at revision 1 / sequence 621; no durable receipt was accepted and the packet gate stayed closed. Terminal stop drained both player sessions. Faulted runtime exit code was 0; both clients exited 1 after server disconnect.
+Run 32711abeec29 passed on Minecraft 1.20.1 / Fabric / Protocol 763. Both real clients joined one Rust-backed server. The peer client reported START sequence 2 / STOP sequence 3; Rust deferred peer packet sequence 2 for peer generation 2 behind owner generation 1. Each bound generation and UUID matched its opened Rust session. The peer STOP barrier stayed held. Injected participant-file force failure occurred at revision 1 / sequence 621; no durable receipt was accepted and the packet gate stayed closed. Terminal stop drained both sessions. The faulted runtime exited 0; both clients exited 1 after server disconnect.
 
-The same world UUID 1a7881a4-c0ad-4145-866a-be9440ae439e restarted. Recovery promoted the exact pending WAL, digest 5e57608a9c2f52cd562f8e055dbc5d434b01658322beb1e5b92bf994ed1bfd0f, at revision 1 / sequence 621. Participant and region force/readback checks passed. The target (0,81,-28) changed from Glass/state 519 to Air/state 0; a restarted Protocol 763 client independently read state 0 at that coordinate. Recovery server exit code was 0. The fixture and task temporary directories were removed before success was reported.
+The same world UUID 1a7881a4-c0ad-4145-866a-be9440ae439e restarted. Recovery promoted the exact pending WAL, digest 5e57608a9c2f52cd562f8e055dbc5d434b01658322beb1e5b92bf994ed1bfd0f, at revision 1 / sequence 621. Participant and region force/readback checks passed. The target (0,81,-28) changed from Glass/state 519 to Air/state 0; a restarted Protocol 763 client independently read state 0 at that coordinate. Recovery server exited 0; fixture and task temporary cleanup passed.
 
 | Artifact | Identity |
 |---|---|
@@ -9941,15 +9937,16 @@ The same world UUID 1a7881a4-c0ad-4145-866a-be9440ae439e restarted. Recovery pro
 | Owner client log | SHA-256 0d0f1160c1d0309c5e6058e683fb59caca33dc9dee19c07b9ea86901e99ee3f6 |
 | Queued peer client log | SHA-256 b979744a103fb3d8f1abc1afa5e15dfd7f934c2f893d1493fc2386266210673c |
 | Recovery server log | SHA-256 282426cbd4ac3cfb502216db84efdf548eb030406e2fc21965ae9dff9e5c4350 |
-| Runtime binary used | SHA-256 feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e; read-only pinned artifact path recorded above |
-| Restart Protocol 763 client | The checked-in JSON records the client report, recovered coordinate, and state ID 0. |
+| Runtime binary used | SHA-256 feb9fb80c3595bcea3d26db1f3b0cd2c49e5b622e12065bfbd65e70679f41c9e; executable was cleaned after integration |
+| Post-merge verification | Python 12/12, each focused Rust regression 1/1, formatting and diff checks passed |
+| Merge/cleanup record | [m3-pr425-merge-2026-11-18.json](evidence/m3-pr425-merge-2026-11-18.json) |
 
-Pinned test artifacts matched: Minecraft server JAR 3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0; frontend 39cedca1926d4fb40f8c1f8b4c6ed53184fc14bac809b2dc31ae17cd4e87fb10; bridge 65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e; observer agent e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c; world-authority agent 5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a. The result records displayUsed=false, audioUsed=false, prismLaunched=false, desktopInputUsed=false, and githubActionsDispatched=false.
+### Review, merge, and cleanup
 
-### Review state and limits
+Independent strict review of exact PR tip be629d05a5bd816dd257542eb54441a2a9c24ef9 / tree 2fedddb4c2fced3b249ae09432e4f406d7ca6f42 scored **9/10, zero P0–P3 findings**. The reviewer reran the focused suite, revalidated retained logs, confirmed the runtime/build/result hashes, verified the correct PLAN.md digest and MASTER_PLAN/PLAN2 equality, and confirmed PR #401's route-plus-End-Gold acceptance was already merged.
 
-Independent exact-tip review of PR head 213b5888c9239337574cc9aa77153308fd25a479 / tree 298a69c914f497e57ad07aaf8941192d246072ca scored **9/10 with zero P0–P3 findings**. The reviewer reran the focused Python suite (**12/12**), replayed the retained live logs with the current validator, matched the read-only runtime binary to its build record and raw build log, matched the checked-in result JSON and all server/client log hashes, and confirmed the corrected PLAN.md digest and unchanged MASTER_PLAN/PLAN2 equivalence. The reviewer confirmed PR #401's route-plus-End-Gold-after-restart result had already passed and merged, and that PR #425 makes no M3-completion claim. No Actions or Minecraft were run by the reviewer. Recommendation: merge after marking ready.
+The merge tree is exactly the reviewed tree. Post-merge tests were rerun locally. No Minecraft relaunch was needed because the merged tree contains no product or test source changes after the successful pinned-binary run. The remote topic branch, local topic branch, and dedicated implementation worktree were deleted.
 
-The exact code/runtime/live-run evidence is at ffc282a91ad00392caa679cd3b231b3c1f2b7d48 / tree 309a11a7f7385cbe5a723c3da5c30022e96b4220. Tip 213b5888 contains only synchronized evidence/ledger updates after that tested code head. The current documentation commit records the independent review result; it does not alter product or test code.
+The task Cargo target measured about 3.5 GiB and the pinned runtime was 291,007,272 bytes. cargo clean safely aborted because the target lacked CACHEDIR.TAG. After confirming the target/cache path belonged only to this task and contained no symlinks, only those exact generated task directories and staged artifacts were removed. The pinned executable and temporary build cache were removed after review/merge; the raw build log, source-bound build record, artifact metadata, and raw Minecraft logs remain in the private internal cache. Free space increased from 90 GiB to 93 GiB. The dirty root main worktree and user-owned plan files were preserved.
 
-This proves one queued-peer interaction under participant-file force failure and software restart. It does not prove machine power-loss recovery, the full durability/failure matrix, every dead-handle path, the full production single-World-Authority contract, broad Fabric/Mixin/Create compatibility, performance, long-duration stability, release, or M3 Exit. The user-requested minimal route-plus-End-Gold-after-restart acceptance was independently passed and merged in PR #401; this queued-peer run is a separate M3 reliability boundary and intentionally did not repeat that check. The M0–M12 Goal remains active.
+The user-requested minimal route-plus-End-Gold-after-restart acceptance already passed and merged in PR #401; PR #425 is a different queued-peer durability boundary and did not repeat that check. This PR proves one participant-file force-failure/restart slice only. It does not prove machine power-loss recovery, the full durability matrix, every dead-handle path, the production single-World-Authority contract, broad Fabric/Mixin/Create compatibility, performance, soak stability, release, or M3 Exit. The M0–M12 Goal remains active. Continue with a still-unproven M3 Exit criterion.
