@@ -38,6 +38,27 @@ final class M3PlayerActionTransactionTest {
         assertEquals(30_000, stop.worldReceiptMaxAgeMillis());
         assertEquals(30_000_000_123L, stop.worldReceiptDeadlineNanos(123));
         assertThrows(ArithmeticException.class, () -> stop.worldReceiptDeadlineNanos(Long.MAX_VALUE));
+
+        M3PlayerActionTransaction abort = M3PlayerActionTransaction.decode(
+                encoded("abort", 2),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                new PlayerActionC2SPacket(
+                        PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK, POSITION, Direction.UP, 2));
+        assertTrue(start.sameOperation(abort));
+        assertTrue(M3PlayerSessionBridge.isMatchingPlayerActionOperation(start, abort));
+        M3PlayerActionTransaction stale = M3PlayerActionTransaction.decode(
+                encoded("abort", 2).replace(IDEMPOTENCY, "a3dc97a6-00bb-49b6-a8b2-30c723400005"),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                new PlayerActionC2SPacket(
+                        PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK, POSITION, Direction.UP, 2));
+        assertFalse(start.sameOperation(stale));
+        assertFalse(M3PlayerSessionBridge.isMatchingPlayerActionOperation(start, stale));
     }
 
     @Test
