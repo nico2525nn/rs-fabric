@@ -39,6 +39,31 @@ final class FrontendMixinConfigPluginTest {
     }
 
     @Test
+    void onLoadLatchesRepeatAirProfileAndRejectsTheCallbackProbeVariant() {
+        String repeatProperty = "rsfabric.m3.playerActionRepeat";
+        String callbackProperty = "rsfabric.m3.playerFabricModMutationProbe";
+        String priorRepeat = System.getProperty(repeatProperty);
+        String priorCallback = System.getProperty(callbackProperty);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        try {
+            System.setProperty(repeatProperty, "true");
+            System.clearProperty(callbackProperty);
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertTrue(dev.rsfabric.frontend.M3PlayerSessionBridge.repeatAirProfileLatched());
+
+            System.setProperty(callbackProperty, "true");
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertFalse(dev.rsfabric.frontend.M3PlayerSessionBridge.repeatAirProfileLatched());
+        } finally {
+            dev.rsfabric.frontend.M3PlayerSessionBridge.latchRepeatAirProfile(false, false);
+            if (priorRepeat == null) System.clearProperty(repeatProperty);
+            else System.setProperty(repeatProperty, priorRepeat);
+            if (priorCallback == null) System.clearProperty(callbackProperty);
+            else System.setProperty(callbackProperty, priorCallback);
+        }
+    }
+
+    @Test
     void m3TickGateInjectionIsAbsentFromOrdinaryFabricLaunches() {
         String property = "rsfabric.m3.tickGate";
         String previousValue = System.getProperty(property);

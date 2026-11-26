@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend.mixin;
 
+import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import java.util.List;
 import java.util.Set;
 
@@ -34,6 +35,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_PLAYER_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String M3_PLAYER_ACTION_MIXIN = "M3PlayerActionProbeMixin";
     private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
+    private static final String M3_PLAYER_ACTION_REPEAT_PROPERTY = "rsfabric.m3.playerActionRepeat";
+    private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
+            "rsfabric.m3.playerFabricModMutationProbe";
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
     private static final String M3_PLAYER_BREAK_CALLBACK_INTEREST_MIXIN =
             "M3PlayerBreakCallbackInterestMixin";
@@ -50,6 +54,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {
         m3PlayerActionWorldWriteGuardInstalled = Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 || Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+        M3PlayerSessionBridge.latchRepeatAirProfile(
+                Boolean.getBoolean(M3_PLAYER_ACTION_REPEAT_PROPERTY),
+                Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY));
     }
 
     /** Reports the startup-latched physical write guard state to the M3 bridge. */

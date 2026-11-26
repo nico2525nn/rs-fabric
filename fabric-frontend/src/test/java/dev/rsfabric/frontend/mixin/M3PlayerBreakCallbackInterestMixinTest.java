@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend.mixin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.lang.reflect.Method;
@@ -33,5 +34,6 @@ final class M3PlayerBreakCallbackInterestMixinTest {
         assertEquals(1, namedInjection.require());
         assertEquals("HEAD", headInjection.at()[0].value());
         assertEquals(1, headInjection.require());
+        assertFalse(headInjection.cancellable());
     }
 }
