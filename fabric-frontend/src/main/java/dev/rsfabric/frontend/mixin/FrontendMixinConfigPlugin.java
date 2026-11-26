@@ -50,6 +50,7 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static volatile boolean m3PlayerActionWorldWriteGuardInstalled;
     private static volatile boolean m3RepeatAirProfileLatched;
     private static volatile boolean m3RepeatAirCallbackRegistrationRefused;
+    private static int m3RepeatAirCanceledRegistrations;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -58,9 +59,8 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
         boolean repeatAir = Boolean.getBoolean(M3_PLAYER_ACTION_REPEAT_PROPERTY)
                 && !Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY);
         m3RepeatAirProfileLatched = repeatAir;
-        if (!repeatAir) {
-            m3RepeatAirCallbackRegistrationRefused = false;
-        }
+        m3RepeatAirCallbackRegistrationRefused = false;
+        m3RepeatAirCanceledRegistrations = 0;
     }
 
     /** Primitive startup latch; this class must not reference game or bridge types from onLoad. */
@@ -74,6 +74,23 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
 
     public static void markRepeatAirCallbackRegistrationRefused() {
         m3RepeatAirCallbackRegistrationRefused = true;
+    }
+
+    /**
+     * The pinned Fabric API startup registers exactly one CANCELED listener that only sends
+     * corrective block updates. Permit that first registration; any additional CANCELED
+     * registration invalidates future repeat admission rather than crashing boot.
+     */
+    public static synchronized boolean claimRepeatAirCanceledRegistration() {
+        if (!m3RepeatAirProfileLatched) {
+            return true;
+        }
+        if (m3RepeatAirCanceledRegistrations == 0) {
+            m3RepeatAirCanceledRegistrations = 1;
+            return true;
+        }
+        m3RepeatAirCallbackRegistrationRefused = true;
+        return false;
     }
 
     /** Reports the startup-latched physical write guard state to the M3 bridge. */

@@ -3233,8 +3233,7 @@ public final class M3PlayerSessionBridge {
             boolean repeatAction, Object event) {
         return repeatAction
                 && (event == PlayerBlockBreakEvents.BEFORE
-                        || event == PlayerBlockBreakEvents.AFTER
-                        || event == PlayerBlockBreakEvents.CANCELED);
+                        || event == PlayerBlockBreakEvents.AFTER);
     }
 
     static String repeatBlockedBlockBreakCallbackName(Object event) {
@@ -3251,8 +3250,21 @@ public final class M3PlayerSessionBridge {
      */
     public static void rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
             Object event, Identifier phaseIdentifier) {
-        if (!repeatProfileForbidsBlockBreakCallbackRegistration(
-                FrontendMixinConfigPlugin.m3RepeatAirProfileLatched(), event)) {
+        if (!FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+            return;
+        }
+        if (event == PlayerBlockBreakEvents.CANCELED) {
+            boolean accepted = FrontendMixinConfigPlugin.claimRepeatAirCanceledRegistration();
+            System.out.printf(
+                    "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CANCELED_REGISTRATION "
+                            + "scope=repeat-air-startup-latched phase=%s stock_canceled=%s "
+                            + "future_admission=%s%n",
+                    phaseIdentifier,
+                    accepted,
+                    accepted ? "allowed" : "invalidated");
+            return;
+        }
+        if (!repeatProfileForbidsBlockBreakCallbackRegistration(true, event)) {
             return;
         }
         FrontendMixinConfigPlugin.markRepeatAirCallbackRegistrationRefused();
