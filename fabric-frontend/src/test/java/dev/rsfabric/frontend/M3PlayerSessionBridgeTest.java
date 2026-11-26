@@ -456,38 +456,42 @@ final class M3PlayerSessionBridgeTest {
     }
 
     @Test
-    void repeatAirRejectsRelevantCallbackRegistrationBeforePublicationAndLatchesRefusal() {
+    void repeatAirAllowsOneStockCanceledRegistrationAndRejectsUnsafeEvents() {
         net.minecraft.util.Identifier phase = new net.minecraft.util.Identifier("rsfabric:test");
         try {
             latchRepeatAirForTest(true, false);
             assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
+            assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    true, PlayerBlockBreakEvents.CANCELED));
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
                     true, PlayerBlockBreakEvents.BEFORE));
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
                     true, PlayerBlockBreakEvents.AFTER));
-            assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
-                    true, PlayerBlockBreakEvents.CANCELED));
-            assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
-                    true, new Object()));
 
-            assertThrows(IllegalStateException.class, () ->
-                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
-                            PlayerBlockBreakEvents.BEFORE, phase));
+            M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                    PlayerBlockBreakEvents.CANCELED, phase);
+            assertFalse(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
+
+            M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                    PlayerBlockBreakEvents.CANCELED, phase);
             assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
             assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
             assertTrue(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(true));
+
+            latchRepeatAirForTest(true, false);
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.BEFORE, phase));
             assertThrows(IllegalStateException.class, () ->
                     M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
                             PlayerBlockBreakEvents.AFTER, phase));
-            assertThrows(IllegalStateException.class, () ->
-                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
-                            PlayerBlockBreakEvents.CANCELED, phase));
             M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
                     new Object(), phase);
+            assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
 
             latchRepeatAirForTest(false, false);
             M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
-                    PlayerBlockBreakEvents.BEFORE, phase);
+                    PlayerBlockBreakEvents.CANCELED, phase);
             assertFalse(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
         } finally {
             latchRepeatAirForTest(false, false);
