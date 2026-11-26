@@ -1,8 +1,10 @@
 package dev.rsfabric.frontend;
 
+import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
 import java.lang.reflect.Field;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 /** Confirms that real Fabric Loader startup applied this mod's Mixin. */
 public final class FrontendProbeMod implements ModInitializer {
@@ -10,6 +12,10 @@ public final class FrontendProbeMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        if (FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+            ServerLifecycleEvents.SERVER_STARTING.register(
+                    server -> FrontendMixinConfigPlugin.sealRepeatAirStartupWindow());
+        }
         try {
             Class<?> serverClass = Class.forName("net.minecraft.server.MinecraftServer", false,
                     getClass().getClassLoader());

@@ -9,6 +9,7 @@ import com.mojang.authlib.properties.Property;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
 import dev.rsfabric.frontend.mixin.M3ServerPlayNetworkHandlerKeepAliveAccessor;
@@ -3254,15 +3255,33 @@ public final class M3PlayerSessionBridge {
             return;
         }
         if (event == PlayerBlockBreakEvents.CANCELED) {
+            if (!Event.DEFAULT_PHASE.equals(phaseIdentifier)) {
+                FrontendMixinConfigPlugin.markRepeatAirCallbackRegistrationRefused();
+                System.out.printf(
+                        "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CALLBACK_REGISTRATION_REJECTED "
+                                + "scope=repeat-air-startup-window event=CANCELED phase=%s "
+                                + "reason=non-default-phase%n",
+                        phaseIdentifier);
+                throw new IllegalStateException(
+                        "M3 repeat Air profile rejected non-default-phase CANCELED "
+                                + "player-break callback registration: phase=" + phaseIdentifier);
+            }
             boolean accepted = FrontendMixinConfigPlugin.claimRepeatAirCanceledRegistration();
+            if (accepted) {
+                System.out.printf(
+                        "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CANCELED_REGISTRATION "
+                                + "scope=repeat-air-startup-window phase=%s stock_canceled=true%n",
+                        phaseIdentifier);
+                return;
+            }
             System.out.printf(
-                    "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CANCELED_REGISTRATION "
-                            + "scope=repeat-air-startup-latched phase=%s stock_canceled=%s "
-                            + "future_admission=%s%n",
-                    phaseIdentifier,
-                    accepted,
-                    accepted ? "allowed" : "invalidated");
-            return;
+                    "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CALLBACK_REGISTRATION_REJECTED "
+                            + "scope=repeat-air-startup-window event=CANCELED phase=%s%n",
+                    phaseIdentifier);
+            throw new IllegalStateException(
+                    "M3 repeat Air profile rejected an unexpected or late CANCELED "
+                            + "player-break callback registration before publication: phase="
+                            + phaseIdentifier);
         }
         if (!repeatProfileForbidsBlockBreakCallbackRegistration(true, event)) {
             return;
@@ -3279,7 +3298,10 @@ public final class M3PlayerSessionBridge {
     }
 
     static boolean repeatAirActionAdmissionAllowed(boolean abort) {
-        return abort || !FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused();
+        return abort
+                || (!FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused()
+                        && FrontendMixinConfigPlugin.m3RepeatAirStartupWindowSealed()
+                        && FrontendMixinConfigPlugin.m3RepeatAirCanceledRegistrations() == 1);
     }
 
     static boolean allowsPlayerBreakCallbackFallbackReplan(
