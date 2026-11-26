@@ -459,9 +459,8 @@ final class M3PlayerSessionBridgeTest {
     void repeatAirRejectsRelevantCallbackRegistrationBeforePublicationAndLatchesRefusal() {
         net.minecraft.util.Identifier phase = new net.minecraft.util.Identifier("rsfabric:test");
         try {
-            M3PlayerSessionBridge.resetRepeatAirProfileForTest();
-            M3PlayerSessionBridge.latchRepeatAirProfile(true, false);
-            assertTrue(M3PlayerSessionBridge.repeatAirProfileLatched());
+            latchRepeatAirForTest(true, false);
+            assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
                     true, PlayerBlockBreakEvents.BEFORE));
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
@@ -474,7 +473,7 @@ final class M3PlayerSessionBridgeTest {
             assertThrows(IllegalStateException.class, () ->
                     M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
                             PlayerBlockBreakEvents.BEFORE, phase));
-            assertTrue(M3PlayerSessionBridge.repeatAirCallbackRegistrationRefused());
+            assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
             assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
             assertTrue(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(true));
             assertThrows(IllegalStateException.class, () ->
@@ -486,12 +485,12 @@ final class M3PlayerSessionBridgeTest {
             M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
                     new Object(), phase);
 
-            M3PlayerSessionBridge.latchRepeatAirProfile(false, false);
+            latchRepeatAirForTest(false, false);
             M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
                     PlayerBlockBreakEvents.BEFORE, phase);
-            assertFalse(M3PlayerSessionBridge.repeatAirCallbackRegistrationRefused());
+            assertFalse(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
         } finally {
-            M3PlayerSessionBridge.resetRepeatAirProfileForTest();
+            latchRepeatAirForTest(false, false);
         }
     }
 
@@ -504,10 +503,47 @@ final class M3PlayerSessionBridgeTest {
     }
 
     @Test
+    void repeatAbortWithoutPermitFailsClosedOnlyForAnActiveRepeatOperation() {
+        assertFalse(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, false, false, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, true, false, false, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, true, false, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, false, true, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, false, false, true));
+        assertFalse(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                false, true, true, true, true));
+    }
+
+    @Test
     void repeatAbortSkipsWorldTargetChecksWithoutChangingLegacyAbort() {
         assertTrue(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(true, true));
         assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(true, false));
         assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(false, true));
         assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(false, false));
     }
+
+    private static void latchRepeatAirForTest(boolean repeatAction, boolean callbackProbe) {
+        String repeatProperty = "rsfabric.m3.playerActionRepeat";
+        String callbackProperty = "rsfabric.m3.playerFabricModMutationProbe";
+        String priorRepeat = System.getProperty(repeatProperty);
+        String priorCallback = System.getProperty(callbackProperty);
+        try {
+            if (repeatAction) System.setProperty(repeatProperty, "true");
+            else System.clearProperty(repeatProperty);
+            if (callbackProbe) System.setProperty(callbackProperty, "true");
+            else System.clearProperty(callbackProperty);
+            new dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin()
+                    .onLoad("dev.rsfabric.frontend.mixin");
+        } finally {
+            if (priorRepeat == null) System.clearProperty(repeatProperty);
+            else System.setProperty(repeatProperty, priorRepeat);
+            if (priorCallback == null) System.clearProperty(callbackProperty);
+            else System.setProperty(callbackProperty, priorCallback);
+        }
+    }
+
 }

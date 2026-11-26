@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 final class FrontendMixinConfigPluginTest {
@@ -49,17 +51,28 @@ final class FrontendMixinConfigPluginTest {
             System.setProperty(repeatProperty, "true");
             System.clearProperty(callbackProperty);
             plugin.onLoad("dev.rsfabric.frontend.mixin");
-            assertTrue(dev.rsfabric.frontend.M3PlayerSessionBridge.repeatAirProfileLatched());
+            assertTrue(FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
 
             System.setProperty(callbackProperty, "true");
             plugin.onLoad("dev.rsfabric.frontend.mixin");
-            assertFalse(dev.rsfabric.frontend.M3PlayerSessionBridge.repeatAirProfileLatched());
+            assertFalse(FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
         } finally {
-            dev.rsfabric.frontend.M3PlayerSessionBridge.latchRepeatAirProfile(false, false);
             if (priorRepeat == null) System.clearProperty(repeatProperty);
             else System.setProperty(repeatProperty, priorRepeat);
             if (priorCallback == null) System.clearProperty(callbackProperty);
             else System.setProperty(callbackProperty, priorCallback);
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+        }
+    }
+
+    @Test
+    void onLoadClassHasNoGameOrBridgeClassDependency() throws Exception {
+        try (InputStream input = FrontendMixinConfigPlugin.class.getResourceAsStream(
+                "FrontendMixinConfigPlugin.class")) {
+            assertTrue(input != null, "plugin class bytes are available");
+            String constants = new String(input.readAllBytes(), StandardCharsets.ISO_8859_1);
+            assertFalse(constants.contains("M3PlayerSessionBridge"));
+            assertFalse(constants.contains("net/minecraft"));
         }
     }
 
