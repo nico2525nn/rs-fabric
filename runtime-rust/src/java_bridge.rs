@@ -2836,6 +2836,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
     pub m3_player_action_durable_commit: bool,
     pub m3_player_action_durable_commit_recovery: bool,
+    pub m3_player_action_repeat: bool,
     pub m3_region_write_delay_probe: bool,
     pub m3_rust_player_action_mutation: bool,
     pub m3_player_fabric_mod_mutation: bool,
@@ -3076,6 +3077,7 @@ impl JavaCallbackRuntime {
         playerdata_after_force_before_region_crash: bool,
         playerdata_after_vanilla_backup_crash: bool,
         durable_startup_recovery: bool,
+        player_action_repeat: bool,
     ) -> Result<Self, String> {
         let persistent_server_rust_world_time_requested = persistent_server_rust_world_time;
         let persistent_server_rust_player_action =
@@ -3480,6 +3482,7 @@ impl JavaCallbackRuntime {
             m3_player_action_reload_position: player_action_reload_position,
             m3_player_action_durable_commit: durable_player_action,
             m3_player_action_durable_commit_recovery: durable_startup_recovery,
+            m3_player_action_repeat: player_action_repeat,
             m3_region_write_delay_probe,
             m3_rust_player_action_mutation: durable_player_action,
             m3_player_fabric_mod_mutation: player_fabric_mod_mutation_probe,
@@ -3526,6 +3529,7 @@ impl JavaCallbackRuntime {
             m3_player_action_durable_commit: m3_player_action_durable_commit_requested,
             m3_player_action_durable_commit_recovery:
                 m3_player_action_durable_commit_recovery_requested,
+            m3_player_action_repeat,
             m3_region_write_delay_probe,
             m3_rust_player_action_mutation: m3_rust_player_action_mutation_requested,
             m3_player_fabric_mod_mutation,
@@ -3554,6 +3558,12 @@ impl JavaCallbackRuntime {
         let m3_persistent_server_rust_player_action =
             m3_persistent_server_rust_player_action_requested
                 && m3_persistent_server_rust_world_time;
+        if m3_player_action_repeat && !m3_persistent_server_rust_player_action {
+            return Err(
+                "M3 repeated player-action policy requires the exact persistent durable Rust player-action profile"
+                    .into(),
+            );
+        }
         if durable_startup_recovery
             && !m3_durable_startup_recovery_profile_is_isolated(
                 m3_player_session_runtime_probe,
@@ -4082,6 +4092,9 @@ impl JavaCallbackRuntime {
             }
             if m3_player_action_durable_commit_probe {
                 jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
+            }
+            if m3_player_action_repeat {
+                jvm_options.push("-Drsfabric.m3.playerActionRepeat=true".into());
             }
             if let Some(recovery_property) = m3_player_action_durable_commit_recovery_jvm_option(
                 m3_player_action_durable_commit_capability,

@@ -68,6 +68,7 @@ public final class M3PlayerSessionBridge {
     private static final String TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT =
             "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
+    private static final String PLAYER_ACTION_REPEAT_PROPERTY = "rsfabric.m3.playerActionRepeat";
     private static final String PLAYER_BLOCK_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String INJECT_CLEAR_DURABLE_COMMIT_AFTER_RUST_COMMIT_PROPERTY =
             "rsfabric.m3.injectClearDurablePlayerActionCommitAfterRustCommit";
@@ -1866,6 +1867,8 @@ public final class M3PlayerSessionBridge {
             }
         }
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
+        boolean repeatAction = Boolean.getBoolean(PLAYER_ACTION_REPEAT_PROPERTY);
+        boolean operationScopedAction = crossTargetProbe || repeatAction;
         boolean sameCellJavaFallbackProbe =
                 Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE_PROPERTY);
         BlockPos currentInteractionTarget = M3TickTransactionApplier.interactionPosition();
@@ -1882,13 +1885,34 @@ public final class M3PlayerSessionBridge {
                     Registries.BLOCK.getId(fallbackBaseline.getBlock()).toString(),
                     Block.STATE_IDS.getRawId(fallbackBaseline));
         }
-        BlockPos target = M3TickTransactionApplier.selectPlayerActionTarget(
-                packet.getPos(), allowSameCellJavaFallback);
+        BlockPos target;
+        if (repeatAction) {
+            if (crossTargetProbe || !transactionProbe || transaction == null
+                    || !"minecraft:glass".equals(transaction.expectedBlock())
+                    || !"minecraft:air".equals(transaction.resultBlock())
+                    || (!abort && (!isEligibleRustPlayerActionMutation(player, transaction)
+                            || !M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server)
+                            || hasPlayerBlockBreakCallbackInterest()))) {
+                throw new IllegalStateException("M3 repeated action is outside the admitted Glass-to-Air profile");
+            }
+            // The packet and Rust permit must identify a real loaded position, not a probe marker.
+            target = transaction.position();
+            if (!actionWorld.isInBuildLimit(target)
+                    || !actionWorld.getWorldBorder().contains(target)
+                    || !actionWorld.isChunkLoaded(target)) {
+                throw new IllegalStateException("M3 repeated action target is outside the loaded world");
+            }
+        } else {
+            target = M3TickTransactionApplier.selectPlayerActionTarget(packet.getPos(), allowSameCellJavaFallback);
+        }
         if (target == null || !target.equals(packet.getPos())) {
             throw new IllegalStateException(
                     "M3 player action targeted an unexpected block: " + packet.getPos());
         }
         BlockState targetState = actionWorld.getBlockState(target);
+        if (repeatAction && !abort && !targetState.isOf(Blocks.GLASS)) {
+            throw new IllegalStateException("M3 repeated action requires an exact live Glass baseline");
+        }
         int targetStateId = Block.STATE_IDS.getRawId(targetState);
         String targetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
         boolean exactGlassToAirStart = transaction != null
@@ -1984,14 +2008,20 @@ public final class M3PlayerSessionBridge {
                         player.getUuid());
             }
             observedPlayerActionGeneration = generation;
-            if (crossTargetProbe) {
+            if (operationScopedAction) {
                 if (activeCrossTargetActionPosition != null
                         || activeCrossTargetActionStarted
                         || activeCrossTargetActionStopped
                         || pendingActionStart != null
-                        || pendingActionCommit != null) {
+                        || pendingActionCommit != null
+                        || (repeatAction && (pendingDurableOutboundTransaction != null
+                                || pendingDurableOutboundCandidate != null))) {
                     throw new IllegalStateException(
                             "M3 sequential player-action received START before the prior target committed");
+                }
+                if (repeatAction) {
+                    observedStartDestroyPackets = 0;
+                    observedStopDestroyPackets = 0;
                 }
                 activeCrossTargetActionPosition = target;
                 activeCrossTargetActionStarted = true;
@@ -2071,7 +2101,7 @@ public final class M3PlayerSessionBridge {
                 throw new IllegalStateException(
                         "M3 promoted START observed Air and must be canceled by ABORT before any STOP commit");
             }
-            if (crossTargetProbe) {
+            if (operationScopedAction) {
                 if (!activeCrossTargetActionStarted
                         || activeCrossTargetActionStopped
                         || !target.equals(activeCrossTargetActionPosition)) {
@@ -2266,7 +2296,7 @@ public final class M3PlayerSessionBridge {
                 pendingRustPlayerActionMutationActive = false;
                 pendingActionWriteIntent = null;
                 pendingActionBlockWriteIntent = null;
-                if (crossTargetProbe) {
+                if (operationScopedAction) {
                     activeCrossTargetActionPosition = null;
                     activeCrossTargetActionStarted = false;
                     activeCrossTargetActionStopped = false;
@@ -3744,6 +3774,7 @@ public final class M3PlayerSessionBridge {
             return;
         }
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
+        boolean operationScopedAction = crossTargetProbe || Boolean.getBoolean(PLAYER_ACTION_REPEAT_PROPERTY);
         boolean placementProbe = Boolean.getBoolean(PLAYER_BLOCK_PLACEMENT_PROPERTY);
         M3PlayerActionTransaction pendingTransaction = pendingActionCommit;
         boolean javaFallbackAction = pendingJavaFallbackAction;
@@ -3751,7 +3782,7 @@ public final class M3PlayerSessionBridge {
                 && pendingTransaction != null
                 && "place".equals(pendingTransaction.phase());
         if ((!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") && !placementProbe)
-                || (interactionWorldChangeObserved && !crossTargetProbe)) {
+                || (interactionWorldChangeObserved && !operationScopedAction)) {
             return;
         }
         if (server == null || !server.isOnThread() || tickSequence <= 0) {
@@ -3760,13 +3791,13 @@ public final class M3PlayerSessionBridge {
         ServerPlayerEntity player = boundPlayer;
         BlockPos target = placement
                 ? pendingTransaction.position()
-                : crossTargetProbe
+                : operationScopedAction
                         ? activeCrossTargetActionPosition
                         : M3TickTransactionApplier.interactionPosition();
         if (player == null || target == null) {
             return;
         }
-        if (!placement && crossTargetProbe
+        if (!placement && operationScopedAction
                 && (!activeCrossTargetActionStarted || !activeCrossTargetActionStopped)) {
             return;
         }
@@ -4065,8 +4096,10 @@ public final class M3PlayerSessionBridge {
             server.stop(false);
             return;
         }
-        if (crossTargetProbe && !placement) {
-            M3TickTransactionApplier.completePlayerActionTarget(target, javaFallbackAction);
+        if (operationScopedAction && !placement) {
+            if (crossTargetProbe) {
+                M3TickTransactionApplier.completePlayerActionTarget(target, javaFallbackAction);
+            }
             activeCrossTargetActionPosition = null;
             activeCrossTargetActionStarted = false;
             activeCrossTargetActionStopped = false;
@@ -4269,7 +4302,9 @@ public final class M3PlayerSessionBridge {
         rememberBoundSession();
 
         server.getPlayerManager().onPlayerConnect(connection, player);
-        M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
+        if (!Boolean.getBoolean(PLAYER_ACTION_REPEAT_PROPERTY)) {
+            M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
+        }
         M3TickTransactionApplier.publishPlayerPersistenceProbe(server, player);
         M3PlayerPersistenceProbe.prepareStonePlacement(server, player);
         M3PlayerPersistenceProbe.prepareAndSync(server, player);
