@@ -456,26 +456,42 @@ final class M3PlayerSessionBridgeTest {
     }
 
     @Test
-    void repeatAirAdmissionRejectsEveryBreakCallbackRegistrationBeforePublication() {
-        String prior = System.getProperty("rsfabric.m3.playerActionRepeat");
+    void repeatAirRejectsRelevantCallbackRegistrationBeforePublicationAndLatchesRefusal() {
+        net.minecraft.util.Identifier phase = new net.minecraft.util.Identifier("rsfabric:test");
         try {
-            System.setProperty("rsfabric.m3.playerActionRepeat", "true");
+            M3PlayerSessionBridge.resetRepeatAirProfileForTest();
+            M3PlayerSessionBridge.latchRepeatAirProfile(true, false);
+            assertTrue(M3PlayerSessionBridge.repeatAirProfileLatched());
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
-                    PlayerBlockBreakEvents.BEFORE));
+                    true, PlayerBlockBreakEvents.BEFORE));
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
-                    PlayerBlockBreakEvents.AFTER));
+                    true, PlayerBlockBreakEvents.AFTER));
             assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
-                    PlayerBlockBreakEvents.CANCELED));
-            assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(new Object()));
-            System.clearProperty("rsfabric.m3.playerActionRepeat");
+                    true, PlayerBlockBreakEvents.CANCELED));
             assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
-                    PlayerBlockBreakEvents.BEFORE));
+                    true, new Object()));
+
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.BEFORE, phase));
+            assertTrue(M3PlayerSessionBridge.repeatAirCallbackRegistrationRefused());
+            assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
+            assertTrue(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(true));
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.AFTER, phase));
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.CANCELED, phase));
+            M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                    new Object(), phase);
+
+            M3PlayerSessionBridge.latchRepeatAirProfile(false, false);
+            M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                    PlayerBlockBreakEvents.BEFORE, phase);
+            assertFalse(M3PlayerSessionBridge.repeatAirCallbackRegistrationRefused());
         } finally {
-            if (prior == null) {
-                System.clearProperty("rsfabric.m3.playerActionRepeat");
-            } else {
-                System.setProperty("rsfabric.m3.playerActionRepeat", prior);
-            }
+            M3PlayerSessionBridge.resetRepeatAirProfileForTest();
         }
     }
 

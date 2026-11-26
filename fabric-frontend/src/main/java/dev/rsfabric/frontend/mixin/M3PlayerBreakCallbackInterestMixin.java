@@ -21,10 +21,8 @@ public abstract class M3PlayerBreakCallbackInterestMixin {
             require = 1)
     private void rsfabric$beforeNamedPhaseRegistration(
             Identifier phaseIdentifier, Object listener, CallbackInfo callbackInfo) {
-        if (M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(this)) {
-            M3PlayerSessionBridge.noteRepeatBlockBreakCallbackRegistrationRejected(this, phaseIdentifier);
-            callbackInfo.cancel();
-        }
+        M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                this, phaseIdentifier);
     }
 
     @Inject(
