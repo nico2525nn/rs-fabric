@@ -111,8 +111,8 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
 
     /**
      * The pinned Fabric API startup registers exactly one CANCELED listener that only sends
-     * corrective block updates. Permit that first registration; any additional CANCELED
-     * registration invalidates future repeat admission rather than crashing boot.
+     * corrective block updates. Claim that one startup slot. Further claims invalidate repeat
+     * admission so the registration hook rejects them before publication.
      */
     public static synchronized boolean claimRepeatAirCanceledRegistration() {
         if (!m3RepeatAirProfileLatched) {

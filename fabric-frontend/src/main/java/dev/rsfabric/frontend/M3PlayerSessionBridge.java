@@ -736,9 +736,9 @@ public final class M3PlayerSessionBridge {
                     interactionWorldChangeObserved,
                     actionTransactionCommitObserved);
             if (FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
-                // Repeat packets are reset per operation; this is not a lifetime total.
-                System.out.println(
-                        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY_SCOPE scope=last-operation repeat=true");
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY_SCOPE scope=%s repeat=true world_change_scope=cumulative%n",
+                        actionTransactionCommitObserved ? "last-committed-operation" : "uncommitted-observation");
             }
         }
         if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
