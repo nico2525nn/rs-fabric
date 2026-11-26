@@ -60,7 +60,7 @@ use crate::{
 };
 
 const PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256: &str =
-    "04bd287655534b085a6bfdb1ee9ca0922da8e78f385091fde4743bfdc5f8bcd9";
+    "883b073b027b75744e71930a4f61572a1823dc7f3f68a397e13874022d319b9e";
 const PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256: &str =
     "6e4e70d805d8d52838bdd473d66a74e399dea616513e98fa600ad98f1e39b558";
 const PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256: &str =
@@ -395,9 +395,9 @@ fn is_pinned_m3_persistent_rust_time_profile(
         && fabric_api.byte_length == 2_137_232
         && fabric_api.sha256 == "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
         && rs_fabric_frontend.relative_path == "rs-fabric-frontend-0.1.0.jar"
-        && rs_fabric_frontend.byte_length == 534_519
+        && rs_fabric_frontend.byte_length == 534_762
         && rs_fabric_frontend.sha256
-            == "39a65cc52b220c834d5fe297f45dcefa81dcbaeb7fa97f6f3df12c02d6b8f232"
+            == "78283fcd01ce1cd380aec044273cb02cfd5ea4f5b43a9c4d6bf8b1b0bcee41db"
         && fingerprint.digest == PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256
         && classpath_profile_sha256 == PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256
         && observer_agent_sha256 == PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256
@@ -5797,8 +5797,8 @@ mod tests {
                 },
                 ModFileFingerprint {
                     relative_path: "rs-fabric-frontend-0.1.0.jar".into(),
-                    byte_length: 534_519,
-                    sha256: "39a65cc52b220c834d5fe297f45dcefa81dcbaeb7fa97f6f3df12c02d6b8f232"
+                    byte_length: 534_762,
+                    sha256: "78283fcd01ce1cd380aec044273cb02cfd5ea4f5b43a9c4d6bf8b1b0bcee41db"
                         .into(),
                 },
             ],

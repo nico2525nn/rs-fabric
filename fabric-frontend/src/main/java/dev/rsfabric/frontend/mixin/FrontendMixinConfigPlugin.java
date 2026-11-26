@@ -1,6 +1,5 @@
 package dev.rsfabric.frontend.mixin;
 
-import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import java.util.List;
 import java.util.Set;
 
@@ -49,14 +48,32 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_SHUTDOWN_REGION_WRITE_DELAY_MIXIN =
             "M3ShutdownRegionWriteDelayProbeMixin";
     private static volatile boolean m3PlayerActionWorldWriteGuardInstalled;
+    private static volatile boolean m3RepeatAirProfileLatched;
+    private static volatile boolean m3RepeatAirCallbackRegistrationRefused;
 
     @Override
     public void onLoad(String mixinPackage) {
         m3PlayerActionWorldWriteGuardInstalled = Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 || Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
-        M3PlayerSessionBridge.latchRepeatAirProfile(
-                Boolean.getBoolean(M3_PLAYER_ACTION_REPEAT_PROPERTY),
-                Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY));
+        boolean repeatAir = Boolean.getBoolean(M3_PLAYER_ACTION_REPEAT_PROPERTY)
+                && !Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY);
+        m3RepeatAirProfileLatched = repeatAir;
+        if (!repeatAir) {
+            m3RepeatAirCallbackRegistrationRefused = false;
+        }
+    }
+
+    /** Primitive startup latch; this class must not reference game or bridge types from onLoad. */
+    public static boolean m3RepeatAirProfileLatched() {
+        return m3RepeatAirProfileLatched;
+    }
+
+    public static boolean m3RepeatAirCallbackRegistrationRefused() {
+        return m3RepeatAirCallbackRegistrationRefused;
+    }
+
+    public static void markRepeatAirCallbackRegistrationRefused() {
+        m3RepeatAirCallbackRegistrationRefused = true;
     }
 
     /** Reports the startup-latched physical write guard state to the M3 bridge. */
