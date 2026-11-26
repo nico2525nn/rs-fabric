@@ -395,7 +395,9 @@ impl M3PlayerActionObservation {
 
     /// Admits repeated sequential empty-hand Survival Glass-to-Air actions.
     /// Every action still requires its exact durable receipt; there is no
-    /// terminal receipt count or operation count in product admission.
+    /// terminal receipt count or lifetime operation total in product admission.
+    /// The actual world bound is the existing 512-cell / 45,056-byte checkpoint
+    /// limit in `M3WorldAuthorityCheckpoint`; the smoke summary is last-operation only.
     pub const fn repeated_glass_break_receipts() -> Self {
         Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::Air),

@@ -454,4 +454,44 @@ final class M3PlayerSessionBridgeTest {
         assertNull(M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.CANCELED));
         assertNull(M3PlayerSessionBridge.playerBlockBreakCallbackEventName(new Object()));
     }
+
+    @Test
+    void repeatAirAdmissionRejectsEveryBreakCallbackRegistrationBeforePublication() {
+        String prior = System.getProperty("rsfabric.m3.playerActionRepeat");
+        try {
+            System.setProperty("rsfabric.m3.playerActionRepeat", "true");
+            assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    PlayerBlockBreakEvents.BEFORE));
+            assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    PlayerBlockBreakEvents.AFTER));
+            assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    PlayerBlockBreakEvents.CANCELED));
+            assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(new Object()));
+            System.clearProperty("rsfabric.m3.playerActionRepeat");
+            assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    PlayerBlockBreakEvents.BEFORE));
+        } finally {
+            if (prior == null) {
+                System.clearProperty("rsfabric.m3.playerActionRepeat");
+            } else {
+                System.setProperty("rsfabric.m3.playerActionRepeat", prior);
+            }
+        }
+    }
+
+    @Test
+    void repeatAirNeverReplansCallbackFallbackButLegacyProfilesKeepTheirPath() {
+        assertFalse(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(true, true));
+        assertFalse(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(true, false));
+        assertTrue(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(false, true));
+        assertFalse(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(false, false));
+    }
+
+    @Test
+    void repeatAbortSkipsWorldTargetChecksWithoutChangingLegacyAbort() {
+        assertTrue(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(true, true));
+        assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(true, false));
+        assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(false, true));
+        assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(false, false));
+    }
 }
