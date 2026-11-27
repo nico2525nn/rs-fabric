@@ -17,6 +17,19 @@ public abstract class M3PlayerBreakCallbackInterestMixin {
 
     @Inject(
             method = "register(Lnet/minecraft/util/Identifier;Ljava/lang/Object;)V",
+            at = @At("HEAD"),
+            require = 1)
+    private void rsfabric$beforeNamedPhaseRegistration(
+            Identifier phaseIdentifier, Object listener, CallbackInfo callbackInfo) {
+        if (!FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+            return;
+        }
+        M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                this, phaseIdentifier);
+    }
+
+    @Inject(
+            method = "register(Lnet/minecraft/util/Identifier;Ljava/lang/Object;)V",
             at = @At("TAIL"),
             require = 1)
     private void rsfabric$afterNamedPhaseRegistration(

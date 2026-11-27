@@ -34,6 +34,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_PLAYER_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String M3_PLAYER_ACTION_MIXIN = "M3PlayerActionProbeMixin";
     private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
+    private static final String M3_PLAYER_ACTION_REPEAT_PROPERTY = "rsfabric.m3.playerActionRepeat";
+    private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
+            "rsfabric.m3.playerFabricModMutationProbe";
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
     private static final String M3_PLAYER_BREAK_CALLBACK_INTEREST_MIXIN =
             "M3PlayerBreakCallbackInterestMixin";
@@ -45,11 +48,82 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_SHUTDOWN_REGION_WRITE_DELAY_MIXIN =
             "M3ShutdownRegionWriteDelayProbeMixin";
     private static volatile boolean m3PlayerActionWorldWriteGuardInstalled;
+    private static volatile boolean m3RepeatAirProfileLatched;
+    private static volatile boolean m3RepeatAirCallbackRegistrationRefused;
+    private static volatile boolean m3RepeatAirStartupWindowOpen;
+    private static volatile boolean m3RepeatAirStartupWindowSealed;
+    private static int m3RepeatAirCanceledRegistrations;
 
     @Override
     public void onLoad(String mixinPackage) {
         m3PlayerActionWorldWriteGuardInstalled = Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 || Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+        boolean repeatAir = Boolean.getBoolean(M3_PLAYER_ACTION_REPEAT_PROPERTY)
+                && !Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY);
+        m3RepeatAirProfileLatched = repeatAir;
+        m3RepeatAirCallbackRegistrationRefused = false;
+        m3RepeatAirStartupWindowOpen = repeatAir;
+        m3RepeatAirStartupWindowSealed = false;
+        m3RepeatAirCanceledRegistrations = 0;
+    }
+
+    /**
+     * Seals the startup window after Fabric Loader has completed every main entrypoint and
+     * Minecraft is about to start (SERVER_STARTING, before player manager/world/network use).
+     */
+    public static synchronized void sealRepeatAirStartupWindow() {
+        m3RepeatAirStartupWindowOpen = false;
+        m3RepeatAirStartupWindowSealed = true;
+        if (m3RepeatAirProfileLatched && m3RepeatAirCanceledRegistrations != 1) {
+            m3RepeatAirCallbackRegistrationRefused = true;
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CANCELED_REGISTRATION_SEALED "
+                        + "scope=repeat-air-server-starting canceled_registrations=%d "
+                        + "admission=%s%n",
+                m3RepeatAirCanceledRegistrations,
+                !m3RepeatAirCallbackRegistrationRefused && m3RepeatAirStartupWindowSealed
+                                && m3RepeatAirCanceledRegistrations == 1
+                        ? "ready"
+                        : "refused");
+    }
+
+    /** Primitive startup latch; this class must not reference game or bridge types from onLoad. */
+    public static boolean m3RepeatAirProfileLatched() {
+        return m3RepeatAirProfileLatched;
+    }
+
+    public static boolean m3RepeatAirCallbackRegistrationRefused() {
+        return m3RepeatAirCallbackRegistrationRefused;
+    }
+
+    public static boolean m3RepeatAirStartupWindowSealed() {
+        return m3RepeatAirStartupWindowSealed;
+    }
+
+    public static int m3RepeatAirCanceledRegistrations() {
+        return m3RepeatAirCanceledRegistrations;
+    }
+
+    public static void markRepeatAirCallbackRegistrationRefused() {
+        m3RepeatAirCallbackRegistrationRefused = true;
+    }
+
+    /**
+     * The pinned Fabric API startup registers exactly one CANCELED listener that only sends
+     * corrective block updates. Claim that one startup slot. Further claims invalidate repeat
+     * admission so the registration hook rejects them before publication.
+     */
+    public static synchronized boolean claimRepeatAirCanceledRegistration() {
+        if (!m3RepeatAirProfileLatched) {
+            return true;
+        }
+        if (m3RepeatAirStartupWindowOpen && m3RepeatAirCanceledRegistrations == 0) {
+            m3RepeatAirCanceledRegistrations = 1;
+            return true;
+        }
+        m3RepeatAirCallbackRegistrationRefused = true;
+        return false;
     }
 
     /** Reports the startup-latched physical write guard state to the M3 bridge. */

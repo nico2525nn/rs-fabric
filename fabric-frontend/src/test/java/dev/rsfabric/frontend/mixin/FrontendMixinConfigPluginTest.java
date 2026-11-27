@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 final class FrontendMixinConfigPluginTest {
@@ -35,6 +37,42 @@ final class FrontendMixinConfigPluginTest {
             } else {
                 System.setProperty(property, previousValue);
             }
+        }
+    }
+
+    @Test
+    void onLoadLatchesRepeatAirProfileAndRejectsTheCallbackProbeVariant() {
+        String repeatProperty = "rsfabric.m3.playerActionRepeat";
+        String callbackProperty = "rsfabric.m3.playerFabricModMutationProbe";
+        String priorRepeat = System.getProperty(repeatProperty);
+        String priorCallback = System.getProperty(callbackProperty);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        try {
+            System.setProperty(repeatProperty, "true");
+            System.clearProperty(callbackProperty);
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertTrue(FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
+
+            System.setProperty(callbackProperty, "true");
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertFalse(FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
+        } finally {
+            if (priorRepeat == null) System.clearProperty(repeatProperty);
+            else System.setProperty(repeatProperty, priorRepeat);
+            if (priorCallback == null) System.clearProperty(callbackProperty);
+            else System.setProperty(callbackProperty, priorCallback);
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+        }
+    }
+
+    @Test
+    void onLoadClassHasNoGameOrBridgeClassDependency() throws Exception {
+        try (InputStream input = FrontendMixinConfigPlugin.class.getResourceAsStream(
+                "FrontendMixinConfigPlugin.class")) {
+            assertTrue(input != null, "plugin class bytes are available");
+            String constants = new String(input.readAllBytes(), StandardCharsets.ISO_8859_1);
+            assertFalse(constants.contains("M3PlayerSessionBridge"));
+            assertFalse(constants.contains("net/minecraft"));
         }
     }
 

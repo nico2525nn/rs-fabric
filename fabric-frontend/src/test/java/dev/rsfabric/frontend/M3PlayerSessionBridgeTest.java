@@ -454,4 +454,112 @@ final class M3PlayerSessionBridgeTest {
         assertNull(M3PlayerSessionBridge.playerBlockBreakCallbackEventName(PlayerBlockBreakEvents.CANCELED));
         assertNull(M3PlayerSessionBridge.playerBlockBreakCallbackEventName(new Object()));
     }
+
+    @Test
+    void repeatAirAllowsOneStockCanceledRegistrationOnlyAfterServerStartingSeal() {
+        net.minecraft.util.Identifier defaultPhase = net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE;
+        net.minecraft.util.Identifier nonDefaultPhase = new net.minecraft.util.Identifier("rsfabric:test");
+        try {
+            latchRepeatAirForTest(true, false);
+            assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
+            assertFalse(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    true, PlayerBlockBreakEvents.CANCELED));
+            assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    true, PlayerBlockBreakEvents.BEFORE));
+            assertTrue(M3PlayerSessionBridge.repeatProfileForbidsBlockBreakCallbackRegistration(
+                    true, PlayerBlockBreakEvents.AFTER));
+
+            M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                    PlayerBlockBreakEvents.CANCELED, defaultPhase);
+            assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
+            dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.sealRepeatAirStartupWindow();
+            assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirStartupWindowSealed());
+            assertTrue(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.CANCELED, defaultPhase));
+            assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
+            assertTrue(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(true));
+
+            latchRepeatAirForTest(true, false);
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.CANCELED, nonDefaultPhase));
+            dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.sealRepeatAirStartupWindow();
+            assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
+
+            latchRepeatAirForTest(true, false);
+            dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.sealRepeatAirStartupWindow();
+            assertFalse(M3PlayerSessionBridge.repeatAirActionAdmissionAllowed(false));
+            assertTrue(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
+
+            latchRepeatAirForTest(true, false);
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.BEFORE, defaultPhase));
+            assertThrows(IllegalStateException.class, () ->
+                    M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                            PlayerBlockBreakEvents.AFTER, defaultPhase));
+
+            latchRepeatAirForTest(false, false);
+            M3PlayerSessionBridge.rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
+                    PlayerBlockBreakEvents.CANCELED, defaultPhase);
+            assertFalse(dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused());
+        } finally {
+            latchRepeatAirForTest(false, false);
+        }
+    }
+
+    @Test
+    void repeatAirNeverReplansCallbackFallbackButLegacyProfilesKeepTheirPath() {
+        assertFalse(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(true, true));
+        assertFalse(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(true, false));
+        assertTrue(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(false, true));
+        assertFalse(M3PlayerSessionBridge.allowsPlayerBreakCallbackFallbackReplan(false, false));
+    }
+
+    @Test
+    void repeatAbortWithoutPermitFailsClosedOnlyForAnActiveRepeatOperation() {
+        assertFalse(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, false, false, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, true, false, false, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, true, false, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, false, true, false));
+        assertTrue(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                true, false, false, false, true));
+        assertFalse(M3PlayerSessionBridge.repeatAbortWithoutPermitRequiresActiveOperation(
+                false, true, true, true, true));
+    }
+
+    @Test
+    void repeatAbortSkipsWorldTargetChecksWithoutChangingLegacyAbort() {
+        assertTrue(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(true, true));
+        assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(true, false));
+        assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(false, true));
+        assertFalse(M3PlayerSessionBridge.repeatAbortSkipsWorldTargetChecks(false, false));
+    }
+
+    private static void latchRepeatAirForTest(boolean repeatAction, boolean callbackProbe) {
+        String repeatProperty = "rsfabric.m3.playerActionRepeat";
+        String callbackProperty = "rsfabric.m3.playerFabricModMutationProbe";
+        String priorRepeat = System.getProperty(repeatProperty);
+        String priorCallback = System.getProperty(callbackProperty);
+        try {
+            if (repeatAction) System.setProperty(repeatProperty, "true");
+            else System.clearProperty(repeatProperty);
+            if (callbackProbe) System.setProperty(callbackProperty, "true");
+            else System.clearProperty(callbackProperty);
+            new dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin()
+                    .onLoad("dev.rsfabric.frontend.mixin");
+        } finally {
+            if (priorRepeat == null) System.clearProperty(repeatProperty);
+            else System.setProperty(repeatProperty, priorRepeat);
+            if (priorCallback == null) System.clearProperty(callbackProperty);
+            else System.setProperty(callbackProperty, priorCallback);
+        }
+    }
+
 }
