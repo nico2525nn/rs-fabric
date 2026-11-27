@@ -1,0 +1,58 @@
+{
+  "testedProductHead": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+  "testedProductTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f",
+  "productMerge": "43e2a6480fc8018d41364f94557aadb4c9094eb7",
+  "productRuntimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+  "reports": {
+    "full-java-handoff-readback.json": {
+      "bytes": 6114,
+      "sha256": "97850710ede853df1bb6fcd1105762f01e323607774a4b3acc224912e863c218"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/java-handoff/corrected-verification.json": {
+      "bytes": 4680,
+      "sha256": "924dd15fd9aaae862110e744fbff7046fdfc9f8aab736e7cae50f1d009a67d9e"
+    },
+    "private-artifacts/initial-full-java/result.json": {
+      "bytes": 2908,
+      "sha256": "66e098a56b62cc19a68bd85a67928e3807b3dcd66eb48fb61620f97745441efb"
+    },
+    "private-artifacts/initial-full-java/client.log": {
+      "bytes": 971,
+      "sha256": "b0ee160cc9b969227e5086d92c70d8399f0cfb65b13c677f36c250361a3a2e66"
+    },
+    "private-artifacts/initial-full-java/server.log": {
+      "bytes": 8390,
+      "sha256": "ed7b8e066fdfca58884fdfdf3b92c45ba7b726c4b7b01adecb4bfab1b234c7d3"
+    },
+    "private-artifacts/initial-full-java/read_handoff.py": {
+      "bytes": 6242,
+      "sha256": "db50382bef7d3a15a4acb8fc6b534d469a189442d739492af72a8cd14915bc24"
+    },
+    "private-artifacts/verified-full-java/result.json": {
+      "bytes": 4330,
+      "sha256": "dda21b0ab959b6ae7c6116693db0804378fe407736dfbd0668afc7635bfbabf1"
+    },
+    "private-artifacts/verified-full-java/client.log": {
+      "bytes": 555,
+      "sha256": "9a82994dcee81010b032fabb7c011bd769c349109957d02b1165669dfa2f1e1c"
+    },
+    "private-artifacts/verified-full-java/server.log": {
+      "bytes": 8659,
+      "sha256": "33a0cee76c04eee234c0958ca5c1def8f5a15ee3790ee5b25b3f7229d4dc17fc"
+    },
+    "private-artifacts/verified-full-java/protocol.json": {
+      "bytes": 15575,
+      "sha256": "1969c706aa2a6cfdd8c3410a172e0421398f820954658f956434c902cae8c945"
+    },
+    "private-artifacts/verified-full-java/read_handoff.py": {
+      "bytes": 6267,
+      "sha256": "22cc789bc29ab88d7bc501394ec5c98eab7b46284dfd3a27400d4e04fc7b8251"
+    },
+    "private-artifacts/verified-full-java/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    }
+  }
+}

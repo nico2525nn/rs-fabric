@@ -1,0 +1,94 @@
+{
+  "testedHead": "76ef5365a14870dc20651cb59c34793083e35a6b",
+  "productMerge": "40fb3526e3d0185ce0a8230c62d6d69764d46c94",
+  "testedAndMergedTree": "5b6c68125e92ad87d5fdeb3272a98115aafed592",
+  "releaseRuntimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+  "reports": {
+    "checkpoint-rejection.json": {
+      "bytes": 3237,
+      "sha256": "b3059bfb61135b351b7b0f24e2dfc13d012a328ee53f057020ce1a54aba67530"
+    },
+    "clean-control.json": {
+      "bytes": 2630,
+      "sha256": "54aafe78a66832268a08da5e1505c5abf804bf09949d00973a61f7135ef60896"
+    },
+    "exact-rejection-recheck.json": {
+      "bytes": 788,
+      "sha256": "3d67d9a41e4ab76c99452c1b6c0afcd11692052ec8606e150b540855f998746d"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/release-build/build.log": {
+      "bytes": 167,
+      "sha256": "e5b2e13d8fab2dc89104e0cdb1d0c662b305ce4e56ed75964776d405482c8575"
+    },
+    "private-artifacts/release-build/source.txt": {
+      "bytes": 82,
+      "sha256": "69c605edbbdf4d636c0fb02d02770215282a06f37709ad1778fc16f81b5ee44d"
+    },
+    "private-artifacts/rust-tests/default.log": {
+      "bytes": 55776,
+      "sha256": "536304ba4e3ad5157abbad899a14ad1325e02f8f5d85ed5b877347413aff32f3"
+    },
+    "private-artifacts/rust-tests/jvm-callback.log": {
+      "bytes": 57864,
+      "sha256": "5931025fb25b55a1db84bf1bcc1ee3381e751d76b14c319090054914a1fb0edc"
+    },
+    "private-artifacts/rust-tests/clippy.log": {
+      "bytes": 25248,
+      "sha256": "c36bb6d75aba9d15bae84c91bb03d415508635d928e2e35e327f853e8281b5b0"
+    },
+    "private-artifacts/rust-tests/source.txt": {
+      "bytes": 82,
+      "sha256": "69c605edbbdf4d636c0fb02d02770215282a06f37709ad1778fc16f81b5ee44d"
+    },
+    "private-artifacts/clean-control/result.json": {
+      "bytes": 17373,
+      "sha256": "e66ee6270a389949b3810d63e45191cb5b7fa406b219d06915244c22b0215935"
+    },
+    "private-artifacts/clean-control/run_two_action_parameterized.py": {
+      "bytes": 45496,
+      "sha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9"
+    },
+    "private-artifacts/clean-control/logs/first-server.log": {
+      "bytes": 71832,
+      "sha256": "cfdfa88fe7345768f1adaa08f1188063fe7577519f8647792c84822d91114b4e"
+    },
+    "private-artifacts/clean-control/logs/restart-server.log": {
+      "bytes": 25641,
+      "sha256": "b887a4a76e883a0cb4dc59d1e3352c933770b90cc54bd3a2144b68685102d4c4"
+    },
+    "private-artifacts/clean-control/clients/first-report.json": {
+      "bytes": 20103,
+      "sha256": "63bec5f416f6894c428f29d224f324c27f73733565c43404f16a5359bf77585e"
+    },
+    "private-artifacts/clean-control/clients/restart-report.json": {
+      "bytes": 15223,
+      "sha256": "44cf2616bd732ee70cc9fb32b920cee6c1d2628882faf9b0c51f0e6c91a73bbb"
+    },
+    "private-artifacts/checkpoint-rejection/result.json": {
+      "bytes": 13402,
+      "sha256": "01eab0269f6e6905071b46202111bb110bbaa4305222608afe1eccb6706f313c"
+    },
+    "private-artifacts/checkpoint-rejection/logs/startup-exit-server.log": {
+      "bytes": 10902,
+      "sha256": "6f8252a1e53dcc8d9a97c5df1091f00126973937d178d827fa40892fbf9a2e21"
+    },
+    "private-artifacts/checkpoint-rejection/run_startup_exit.py": {
+      "bytes": 31862,
+      "sha256": "033f0a4cd3ae1750940597d2f5d7cbff343965575ac68271e4092ed9544b038e"
+    },
+    "private-artifacts/checkpoint-rejection/run-console.log": {
+      "bytes": 1707,
+      "sha256": "fc897216babfcb90356a9f4d5c3429422be274e8d798f96d63f1fb972c2190bd"
+    },
+    "private-artifacts/checkpoint-rejection/verify_exact_rejection.py": {
+      "bytes": 2389,
+      "sha256": "cfead2cf256fbcf221c23787c789235970b247c04ddecdc391ccf82fcc937ebf"
+    },
+    "private-artifacts/checkpoint-rejection/exact-rejection-recheck.json": {
+      "bytes": 788,
+      "sha256": "3d67d9a41e4ab76c99452c1b6c0afcd11692052ec8606e150b540855f998746d"
+    }
+  }
+}

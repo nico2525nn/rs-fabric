@@ -1,4 +1,12 @@
-## Latest status — Hybrid tick audit, dimension travel and checkpoint preflight — 2026-11-27
+## Latest status — Hybrid startup rejection and Full Java reopen — 2026-11-27
+
+M3 remains **Critical/Open**. PR #442 fixed the process result for a rejected startup. The same missing-checkpoint case now stops before world load and exits 1. The clean repeat control ran two real Fabric callbacks and recovered both Gold cells on restart, with exit 0 in both processes. [Startup result verification](VERIFICATION.md#m3-checkpoint-rejection-process-result)
+
+The ordinary selector also reopened a separate copy after Java ownership handoff. The Full Java client and saved region both returned Stone and Gold under the same world identity. [Full Java verification](VERIFICATION.md#m3-full-java-selector-after-handoff)
+
+---
+
+## Previous status — Hybrid tick audit, dimension travel and checkpoint preflight — 2026-11-27
 
 M3 remains **Critical/Open**. The pinned repeat profile correlated two Fabric callbacks with one session, one tick stream and the durable writes. A separate same-profile client stayed in one generation through vanilla teleportation to the Nether and End and read Java-placed Gold from End Chunk Data. [Tick audit](VERIFICATION.md#m3-pinned-repeat-tick-callback-audit) · [Dimension travel](VERIFICATION.md#m3-pinned-repeat-dimension-travel)
 
