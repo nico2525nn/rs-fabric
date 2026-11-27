@@ -1,5 +1,7 @@
 # Performance Evidence Ledger
 
+PR #432 counts tick grants and acknowledgements as execution evidence. Representative workload latency and throughput remain unmeasured for this path. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
+
 ## Claims allowed at baseline
 
 - No production server speedup claim is currently supported.
