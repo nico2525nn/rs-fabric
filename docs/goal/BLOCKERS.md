@@ -1,3 +1,10 @@
+<a id="m3-hybrid-reconnect-checkpoint-blocker"></a>
+## Latest B-M3 update — reconnect and Rust checkpoint readback — 2026-11-27
+
+B-M3 remains **Critical/Open**. The pinned callback profile proved same-UUID reconnect after an uncommitted `START`, then two commits in the new generation. Both a clean restart and a restart after an injected process halt following the durable receipts restored the two Rust-owned Gold cells at revision 2. Delayed old-generation frame delivery and pre-receipt failure recovery remain open. The broader single-authority, compatibility, selector, benchmark, soak and release gates remain open. [Verification](VERIFICATION.md#m3-hybrid-reconnect-checkpoint-pr436-pr437)
+
+---
+
 <a id="m3-hybrid-fabric-after-repeat-blocker"></a>
 ## Latest B-M3 update — pinned Fabric gameplay callback merged — 2026-11-27
 

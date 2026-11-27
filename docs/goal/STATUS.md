@@ -1,3 +1,13 @@
+## Latest status — Hybrid reconnect and Rust checkpoint restart — 2026-11-27
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains active. PR #436 merged as `426eb74a9170aff58f9c79b809ef45c9c4719be6`. PR #437 merged as `43e2a6480fc8018d41364f94557aadb4c9094eb7`. Each merge matches its tested and independently reviewed tree. [Verification](VERIFICATION.md#m3-hybrid-reconnect-checkpoint-pr436-pr437)
+
+The pinned offline Hybrid path now retires a client that disconnects after `START`, removes its Java player, and accepts the same UUID in a new generation. That generation committed two real Fabric callbacks. A separate same-profile restart restored Rust revision 2 with both Gold cells and exited cleanly with zero new actions. [PR #436](https://github.com/nico2525nn/rs-fabric/pull/436) · [PR #437](https://github.com/nico2525nn/rs-fabric/pull/437)
+
+An injected `SIGKILL` after both durable receipts also restored the two Gold cells and exited cleanly after restart. The remaining M3 work includes delayed old-generation delivery after reconnect and recovery from interruption before the durable receipt. [M3 blocker](BLOCKERS.md#m3-hybrid-reconnect-checkpoint-blocker)
+
+---
+
 ## Latest status — PR #434 merged — 2026-11-27
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains active. PR #434 squash-merged as `c5dcb71333694bced7aa20a667df4d2202431923`. Its tree `0152c69be182e2e9c10fcb35f5d2b67db78e2574` matches reviewed and tested head `9c9bba49493b4b22f0e257de80d2b861721eaefe`. [PR #434](https://github.com/nico2525nn/rs-fabric/pull/434)
