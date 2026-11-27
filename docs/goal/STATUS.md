@@ -1,4 +1,10 @@
-## Latest status — Hybrid startup rejection and Full Java reopen — 2026-11-27
+## Latest status — World lease with Full Java started first — 2026-11-27
+
+M3 remains **Critical/Open**. A Full Java holder blocked the overlapping Hybrid startup. After Full Java released its lease, Hybrid took over the same copied world, read back Stone and Gold, and stopped with 300 matched Rust grants and Java ACKs. Direct client readback on the active online-mode Full Java holder remains unverified. [Reverse overlap verification](VERIFICATION.md#m3-full-java-holder-lease)
+
+---
+
+## Previous status — Hybrid startup rejection and Full Java reopen — 2026-11-27
 
 M3 remains **Critical/Open**. PR #442 fixed the process result for a rejected startup. The same missing-checkpoint case now stops before world load and exits 1. The clean repeat control ran two real Fabric callbacks and recovered both Gold cells on restart, with exit 0 in both processes. [Startup result verification](VERIFICATION.md#m3-checkpoint-rejection-process-result)
 
