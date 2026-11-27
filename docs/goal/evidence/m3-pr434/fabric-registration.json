@@ -1,0 +1,24 @@
+{
+  "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+  "exitCode": 0,
+  "frontendSha256": "ed454f5964837ace5b89e2a17e0d174cd294bcbe41009f5a5403058f93c021eb",
+  "log": "/home/nico/.cache/rs-fabric-m3-after-registration.d3RFHP/registration.log",
+  "logSha256": "6b0663656fa277b3f93f42ed7afabc2d8efa7f7535fefdcd6b8074cb095ab60f",
+  "observed": {
+    "eventClass": "net.fabricmc.fabric.impl.base.event.ArrayBackedEvent",
+    "eventIdentity": 1052658892,
+    "expectGuard": true,
+    "invokedAfterRegister": false,
+    "invokerThrownClass": "",
+    "registered": false,
+    "testOnly": true,
+    "thrownClass": "java.lang.IllegalStateException",
+    "thrownMessage": "M3 repeat Air profile rejected player-break callback registration before publication: AFTER phase=fabric:default",
+    "unrelatedInvoked": true,
+    "unrelatedThrownClass": ""
+  },
+  "report": "/home/nico/.cache/rs-fabric-m3-after-registration.d3RFHP/fixture/arraybacked-test-result.json",
+  "reportSha256": "df7f4cd00feaa79363c0c2d6001aab42406ff0ae0fb2c3f567cad6f0006027a9",
+  "result": "passed",
+  "testOnly": true
+}

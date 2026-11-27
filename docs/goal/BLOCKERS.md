@@ -1,3 +1,10 @@
+<a id="m3-hybrid-fabric-after-repeat-blocker"></a>
+## Latest B-M3 update — pinned Fabric gameplay callback merged — 2026-11-27
+
+B-M3 remains **Critical/Open**. PR #434 verifies two exact Fabric `AFTER` writes, Rust snapshots, durable receipts and client readback across a clean restart in the pinned offline Hybrid profile. ABORT and retry passed in the same profile. Evidence is still needed for a delayed old-generation action after reconnect, for Rust action-checkpoint restoration, and for recovery from an injected failure on this path. The next case is old-generation retirement and current-generation continuation on the same server. Ordinary mode selection, general Fabric/Mixin/Create compatibility, representative performance, soak and release remain open. [Verification](VERIFICATION.md#m3-hybrid-fabric-after-repeat-pr434)
+
+---
+
 <a id="m3-persistent-hybrid-repeat-blocker"></a>
 ## Latest B-M3 update — repeat actions merged — 2026-11-27
 
