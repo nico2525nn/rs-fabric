@@ -2,6 +2,12 @@
 
 This file records decisions made for the ultra-long Goal. `PLAN.md` remains the architectural source of truth. Decisions here may refine execution or document a justified deviation, but do not silently replace that architecture.
 
+## ADR-0019 — Admit one pinned Fabric AFTER listener for repeat gameplay
+
+- **Decision:** Explicit offline-loopback Hybrid selection can admit the built-in Fabric `AFTER` listener by object identity during the default startup phase. Require the stock CANCELED registration and seal the window at `SERVER_STARTING`. Unknown and late registrations fail before publication and close further repeat admission.
+- **Write ownership:** The callback runs on the Minecraft server thread and uses the same action identity as the Rust reservation. Its Gold projection consumes the exact one-use write intent. The durable receipt governs packet release.
+- **Reversal:** Revert PR #434 with its artifact pins. [Verification](VERIFICATION.md#m3-hybrid-fabric-after-repeat-pr434)
+
 ## ADR-0018 — Bound repeat gameplay by live operation and checkpoint capacity
 
 - **Decision:** In the pinned offline repeat profile, admit one active empty-hand Survival Glass break at a time and retain the existing 512-cell and 45,056-byte checkpoint ceilings. Keep the one-shot smoke receipt count specific to the one-shot profile.
