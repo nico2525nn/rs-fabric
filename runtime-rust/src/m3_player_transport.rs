@@ -393,6 +393,22 @@ impl M3PlayerActionObservation {
         }
     }
 
+    /// Admits repeated sequential empty-hand Survival Glass-to-Air actions.
+    /// Every action still requires its exact durable receipt; there is no
+    /// terminal receipt count or lifetime operation total in product admission.
+    /// The actual world bound is the existing 512-cell / 45,056-byte checkpoint
+    /// limit in `M3WorldAuthorityCheckpoint`; the smoke summary is last-operation only.
+    pub const fn repeated_glass_break_receipts() -> Self {
+        Self {
+            expected_world_snapshot: Some(M3WorldSnapshotExpectation::Air),
+            require_world_receipt: true,
+            require_abort_consumption_acknowledgement: true,
+            require_inventory_callback_receipt: false,
+            exact_world_receipt_count: None,
+            maximum_operation_count: None,
+        }
+    }
+
     pub fn from_snapshot_probe(
         expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
         require_world_receipt: bool,
@@ -5855,6 +5871,30 @@ mod tests {
             0,
         )
         .is_err());
+    }
+
+    #[test]
+    fn repeated_glass_break_policy_has_no_terminal_receipt_or_operation_count() {
+        let repeated = M3PlayerActionObservation::repeated_glass_break_receipts();
+        assert_eq!(
+            repeated.expected_world_snapshot(),
+            Some(M3WorldSnapshotExpectation::Air)
+        );
+        assert!(repeated.requires_world_receipt());
+        assert!(repeated.requires_abort_consumption_acknowledgement());
+        assert!(!repeated.requires_inventory_callback_receipt());
+        assert_eq!(repeated.exact_world_receipt_count(), None);
+        assert_eq!(repeated.maximum_operation_count(), None);
+
+        let once = M3PlayerActionObservation::with_exact_world_receipt_count(
+            M3WorldSnapshotExpectation::Air,
+            1,
+        )
+        .unwrap();
+        assert_eq!(once.exact_world_receipt_count(), Some(1));
+        assert_eq!(once.maximum_operation_count(), Some(1));
+        assert_ne!(repeated, once);
+        assert_ne!(repeated, M3PlayerActionObservation::disabled());
     }
 
     #[test]
