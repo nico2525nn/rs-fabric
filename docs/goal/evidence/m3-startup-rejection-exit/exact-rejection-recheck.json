@@ -1,0 +1,21 @@
+{
+  "source": {
+    "clean": true,
+    "head": "76ef5365a14870dc20651cb59c34793083e35a6b",
+    "mergeBase": "869a4cccfd964da463a09edc2eb3938bd6be02b0",
+    "statusPorcelain": "",
+    "tree": "5b6c68125e92ad87d5fdeb3272a98115aafed592"
+  },
+  "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+  "rawReportSha256": "01eab0269f6e6905071b46202111bb110bbaa4305222608afe1eccb6706f313c",
+  "rawServerLogSha256": "6f8252a1e53dcc8d9a97c5df1091f00126973937d178d827fa40892fbf9a2e21",
+  "runnerSha256": "cfead2cf256fbcf221c23787c789235970b247c04ddecdc391ccf82fcc937ebf",
+  "osExit": 1,
+  "observed": {
+    "release": 9852,
+    "exactFailure": 10647,
+    "accepted": true
+  },
+  "unrelatedRustFailureRejected": true,
+  "failureBeforeLifecycleReleaseRejected": true
+}

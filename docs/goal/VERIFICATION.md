@@ -1,3 +1,28 @@
+<a id="m3-checkpoint-rejection-process-result"></a>
+## M3 rejected checkpoint startup reports process failure — 2026-11-27
+
+PR #442 makes the persistent Hybrid transport observe the callback failure before accepting a completed Java stop. It waits for a pending startup rejection to finalize within the applicable deadlines. Independently reviewed head `76ef5365a14870dc20651cb59c34793083e35a6b` and squash merge `40fb3526e3d0185ce0a8230c62d6d69764d46c94` have the same tree `5b6c68125e92ad87d5fdeb3272a98115aafed592`. The final review scored 10/10 with zero actionable findings. The locked offline release build, both Rust suites, format and selected Clippy gates passed locally. GitHub recorded zero hosted check runs. [PR #442](https://github.com/nico2525nn/rs-fabric/pull/442) · [Artifact manifest](evidence/m3-startup-rejection-exit/manifest.json)
+
+On the exact release binary, a copy with a missing committed revision-2 Rust checkpoint rejected before world load. Java lifecycle release preceded the specific deferred startup error, and the process exited **1** with zero ticks and no admitted clients. The edited participant and region were preserved. Vanilla rewrote `level.dat` and retained its prior bytes as `level.dat_old`. A stricter rerun of the verifier on the retained log accepted the exact rejection and rejected both an unrelated Rust error and reversed ordering. [Rejection](evidence/m3-startup-rejection-exit/checkpoint-rejection.json) · [Verifier recheck](evidence/m3-startup-rejection-exit/exact-rejection-recheck.json)
+
+A normal run on the same binary committed two Fabric `AFTER` actions with 574 grants and 574 ACKs. The same-profile restart restored the 235-byte Rust checkpoint at revision 2, read back two Gold blocks and matched 337 grants to 337 ACKs. Both processes exited **0**. Java recovery from the missing-checkpoint state remains open. [Normal control](evidence/m3-startup-rejection-exit/clean-control.json)
+
+---
+
+<a id="m3-full-java-selector-after-handoff"></a>
+## M3 ordinary Full Java readback after Java ownership handoff — 2026-11-27
+
+On the pinned product tree from PR #437, a separate process opened a disposable copy of the Java-owned world from [the tracked-cell handoff](#m3-hybrid-java-handoff-and-region-recovery). Ordinary `--select-launch` selected `FULL_JAVA`, claimed the same persisted world UUID and reached authenticated-v2 readiness. A direct Protocol 763 client read Stone `1` at `(100,-60,102)` and Gold `2091` at `(101,-60,102)`. Both the client and the supervised runtime exited 0. [Structured evidence](evidence/m3-full-java-shared-world/full-java-handoff-readback.json) · [Artifact manifest](evidence/m3-full-java-shared-world/manifest.json)
+
+The clean stop rewrote the copy's region, and an independent palette read of the saved region returned Stone and Gold at the same positions. The participant bytes, world identity and source fixture were preserved. The initial client failed its status query because the copied Hybrid properties disabled Java status. Enabling status on a fresh loopback copy allowed the direct Java client to proceed. This evidence covers an operator-started Full Java reopen after a completed handoff. Automatic fallback and the remaining M3 gates stay open.
+
+<a id="m3-hybrid-full-java-lease-overlap"></a>
+### Same-world lease across Hybrid and Full Java
+
+A separate Linux run used the same pinned #437 runtime and another disposable copy of the Java-owned world. The running Hybrid server held an exclusive lock on the world-root inode. An overlapping ordinary `--select-launch` returned exit **1** with `RS_FABRIC_WORLD_AUTHORITY_BUSY` for that world root. The contender ran its JDK version check and exited before starting a Minecraft server JVM. The already-running Hybrid server continued serving Stone and Gold to a Protocol 763 client and stopped normally with **305** Rust grants and **305** Java ACKs. After release, ordinary Full Java claimed the same persisted UUID and took the lock on the same world-root inode. It reached readiness and stopped normally. The source fixture's 123-file manifest was unchanged. This covers a Hybrid holder and a Full Java contender on one copied world. [Lease evidence](evidence/m3-full-java-shared-world/world-authority-lease.json)
+
+---
+
 <a id="m3-pinned-repeat-tick-callback-audit"></a>
 ## M3 tick ownership and Fabric callbacks in one pinned Hybrid process — 2026-11-27
 
