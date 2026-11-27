@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+PR #436 verifies same-UUID reconnect after disconnect during an uncommitted `START` on the pinned offline Fabric callback profile. PR #437 verifies same-profile restart after clean stop and after an injected halt following the durable receipts. Both Rust-owned cells were restored, and the read-only session closed cleanly. Ordinary modes, arbitrary Modpacks and online authentication still require acceptance evidence for this route. [Verification](VERIFICATION.md#m3-hybrid-reconnect-checkpoint-pr436-pr437)
+
 PR #434 verifies the built-in Fabric `PlayerBlockBreakEvents.AFTER` listener during two actions in the pinned Minecraft 1.20.1 offline Hybrid profile. The real callback's Gold state agreed across client updates, Rust snapshots and restart readback. The profile identifies that exact listener and refuses unknown registrations. General Fabric/Mixin/Create behavior and ordinary Hybrid selection remain open. [Verification](VERIFICATION.md#m3-hybrid-fabric-after-repeat-pr434)
 
 PR #432 verifies Minecraft 1.20.1 / Protocol 763 repeated Glass → Air actions and same-world Java save readback in the opt-in pinned offline Hybrid profile. A transformed test-only Fabric registration fixture verified that the repeat profile refuses additional callback registration before publication. Gameplay Fabric callbacks, Create, and ordinary Hybrid selection remain outside this profile's verified scope. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
