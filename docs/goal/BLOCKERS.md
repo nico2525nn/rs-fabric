@@ -1,3 +1,10 @@
+<a id="m3-persistent-hybrid-repeat-blocker"></a>
+## Latest B-M3 update — repeat actions merged — 2026-11-27
+
+B-M3 remains **Critical/Open**. PR #432 covers repeat Glass breaks, matching ABORT and retry, Java-saved world readback, and a separate Fabric registration refusal. The next open boundary is a gameplay `AFTER` callback that writes under the same Hybrid action identity, with agreement across Rust state, client packets, and same-world restart. Old-generation rejection, Rust action-checkpoint restore, and failure recovery on that route still need evidence. Ordinary mode selection, Create compatibility, performance, soak, and release acceptance remain open. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
+
+---
+
 ## Latest B-M3 update — PR #429 merged; M3 remains Critical/Open — 2026-11-18
 
 Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) was squash-merged as `5991876c3e87f502b9416e6a3276f931921ea2c8`; merge tree `616174fdc113b86f48205af4577861241d5b602b` equals final reviewed head `aaf38ecb95ec0a373aa0f96d161ffccab5079aed`. Independent strict review scored **10/10 with zero actionable P0–P3 findings**. The work covers partial player-session resource retention, actual `SERVER_STOPPED` cleanup retry orchestration, and ordinary concurrent-session lifecycle. The one automatic Actions run was cancelled after 132 seconds without a completed check result; only local checks count as verification. The task worktree and local/remote topic refs are removed, and generated output was cleaned.
