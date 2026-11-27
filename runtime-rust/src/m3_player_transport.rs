@@ -5,7 +5,7 @@ use std::{
     env,
     net::IpAddr,
     path::PathBuf,
-    sync::OnceLock,
+    sync::{Arc, Mutex, OnceLock},
     thread,
     time::{Duration, Instant},
 };
@@ -35,6 +35,7 @@ use crate::java_bridge::JavaCallbackRuntime;
 use crate::m3_player_action::{
     M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
 };
+use crate::m3_tick_gate::M3RepeatActionRoute;
 use crate::m3_world_commit::M3WorldCommitReceipt;
 use crate::m3_world_mutation::is_supported_m3_dimension;
 use crate::m3_world_snapshot::M3WorldSnapshot;
@@ -592,6 +593,7 @@ impl M3WorldSnapshotExpectation {
 
 #[derive(Resource)]
 struct M3PlayerTransportState {
+    repeat_action_route: Option<Arc<Mutex<M3RepeatActionRoute>>>,
     session_limit: Option<u64>,
     max_active_sessions: usize,
     retain_completed_session_details: bool,
@@ -734,6 +736,7 @@ impl M3PlayerTransportState {
         require_abort_consumption_acknowledgement: bool,
     ) -> Self {
         Self {
+            repeat_action_route: None,
             session_limit,
             max_active_sessions,
             retain_completed_session_details: session_limit.is_some(),
@@ -761,6 +764,12 @@ impl M3PlayerTransportState {
             outbound_bytes: 0,
             failure: None,
         }
+    }
+
+    fn disable_rust_player_actions(&mut self) {
+        self.player_action_tracker = None;
+        self.require_player_action_world_receipt = false;
+        self.require_abort_consumption_acknowledgement = false;
     }
 }
 
@@ -1122,6 +1131,10 @@ fn run_on_app_profile(
     }
     ensure_transport_profile_can_be_added(app)?;
 
+    let repeat_action_route = action_observation
+        .allow_startup_java_actions
+        .then(|| runtime.m3_repeat_action_route())
+        .transpose()?;
     let requested_address = network.address;
     app.insert_resource(ServerSettings {
         compression_threshold: CompressionThreshold(-1),
@@ -1144,6 +1157,9 @@ fn run_on_app_profile(
             .after(SpawnClientsSet),
     )
     .add_systems(EventLoopPostUpdate, collect_player_packets);
+    app.world_mut()
+        .resource_mut::<M3PlayerTransportState>()
+        .repeat_action_route = repeat_action_route.clone();
 
     app.finish();
     app.cleanup();
@@ -1377,9 +1393,7 @@ fn run_on_app_profile(
                     startup_action_owner_pending = false;
                     if runtime.m3_startup_java_owned_world_baseline()? {
                         let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-                        state.player_action_tracker = None;
-                        state.require_player_action_world_receipt = false;
-                        state.require_abort_consumption_acknowledgement = false;
+                        state.disable_rust_player_actions();
                         require_world_snapshot = false;
                         println!(
                             "RS_FABRIC_M3_RUST_PLAYER_ACTION_STARTUP_ROUTE owner=java rust_permits=false"
@@ -1425,6 +1439,21 @@ fn run_on_app_profile(
             continue;
         }
         app.update();
+
+        if require_world_snapshot
+            && repeat_action_route.as_ref().is_some_and(|route| {
+                *route
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    == M3RepeatActionRoute::Java
+            })
+        {
+            app.world_mut()
+                .resource_mut::<M3PlayerTransportState>()
+                .disable_rust_player_actions();
+            require_world_snapshot = false;
+            println!("RS_FABRIC_M3_RUST_PLAYER_ACTION_LIVE_ROUTE owner=java rust_permits=false");
+        }
 
         let (world_snapshot, action_deadline_failure) = poll_world_snapshot_before_action_deadline(
             require_world_snapshot,
@@ -1582,9 +1611,30 @@ fn run_on_app_profile(
                 }
             }
         }
-        transfer_rust_packets_to_java(app, runtime)?;
+        let transferring = repeat_action_route.as_ref().is_some_and(|route| {
+            *route
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                == M3RepeatActionRoute::TransferringToJava
+        });
+        if !transferring {
+            transfer_rust_packets_to_java(app, runtime)?;
+        }
         transfer_java_packets_to_rust(app, runtime)?;
         retire_closed_session(app, runtime, false)?;
+        if let Some(route) = &repeat_action_route {
+            if app
+                .world()
+                .resource::<M3PlayerTransportState>()
+                .action_owner_generation
+                .is_none()
+            {
+                route
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .release_rust_action();
+            }
+        }
 
         let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
         if matches!(failure_injection, FailureInjection::AfterAcknowledgements(threshold) if acknowledged >= threshold)
@@ -2323,6 +2373,16 @@ fn observe_deferred_action_at(
     let Some(tracker) = state.player_action_tracker.as_mut() else {
         return Ok(None);
     };
+    if state.repeat_action_route.as_ref().is_some_and(|route| {
+        !route
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reserve_rust_action()
+    }) {
+        // Java's server thread holds dispatch while it persists and verifies the handoff.
+        // Preserve this frame in order, but do not associate it with a Rust operation.
+        return Ok(None);
+    }
     let require_action_receipt = state.require_player_action_world_receipt;
     let permit = match action {
         DeferredAction::BlockAction(action) => {
