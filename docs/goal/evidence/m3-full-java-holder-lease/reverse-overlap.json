@@ -43,8 +43,8 @@
     "hybridServesPersistedStoneAndGold": true,
     "hybridStillRunningAfterReadback": true,
     "hybridStoppedNormally": true,
-    "propertiesNotEditedWhileHolderRan": true,
-    "sourceFixtureUnchanged": true
+    "sourceFixtureUnchanged": true,
+    "propertiesHashMatchedAtProbeAndAfterHolderStop": true
   },
   "holderAuthentication": {
     "onlineMode": true,
@@ -56,7 +56,7 @@
   "overlappingHybrid": {
     "exitCode": 1,
     "reason": "RS_FABRIC_WORLD_AUTHORITY_BUSY",
-    "serverJvmStarted": false
+    "minecraftServerStarted": false
   },
   "fullJavaShutdown": {
     "exitCode": 0,
