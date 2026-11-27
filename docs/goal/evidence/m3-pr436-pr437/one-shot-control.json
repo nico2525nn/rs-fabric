@@ -1,0 +1,76 @@
+{
+  "result": "passed",
+  "scope": "live one-shot profile rejects zero receipts after idle console stop",
+  "source": {
+    "head": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+    "tree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f",
+    "sourcePathsClean": true
+  },
+  "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+  "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+  "serverCommand": [
+    "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+    "--m3-hybrid-server",
+    "/home/nico/.cache/rs-fabric-m3-one-shot-idle-control.HVIJcA/fixture",
+    "1",
+    "--offline-loopback",
+    "--rust-player-action-once"
+  ],
+  "clientCommand": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nico/.cache/rs-fabric-m3-one-shot-idle-control.HVIJcA/phase1-smoke.py",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "55657",
+    "--timeout",
+    "90",
+    "--username",
+    "M3Fixture7e086cb",
+    "--allow-variable-spawn",
+    "--allow-uncompressed",
+    "--fabric-server-budget",
+    "--expect-block-in-chunk",
+    "100,-60,102:519",
+    "--expect-second-block-in-chunk",
+    "101,-60,102:519",
+    "--report",
+    "/home/nico/.cache/rs-fabric-m3-one-shot-idle-control.HVIJcA/clients/one-shot-read.json"
+  ],
+  "worldId": "3ef1b554-4251-4b1c-99e2-0b1bedd9fcc7",
+  "expectedRuntimeExit": 1,
+  "runtimeExit": 1,
+  "clientExit": 0,
+  "chunkStates": [
+    {
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "chunk": [
+        6,
+        6
+      ],
+      "stateId": 519,
+      "packetBodySha256": "1835e0145ba6b482d2bb5a9e9323690ac55498112c23067ab4bd1fcf5a183437"
+    },
+    {
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "chunk": [
+        6,
+        6
+      ],
+      "stateId": 519,
+      "packetBodySha256": "1835e0145ba6b482d2bb5a9e9323690ac55498112c23067ab4bd1fcf5a183437"
+    }
+  ],
+  "serverLog": "/home/nico/.cache/rs-fabric-m3-one-shot-idle-control.HVIJcA/logs/one-shot.log",
+  "serverLogSha256": "4fd9e0143c3dd217d8973e1f0f6176cf8c934881013bcfb9593b87c6e42454db",
+  "clientReportSha256": "6dcbf4014914b00cd73a93040973bf7004031ef1a91ab712b5a38011318409a4"
+}

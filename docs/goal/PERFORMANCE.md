@@ -1,5 +1,7 @@
 # Performance Evidence Ledger
 
+PR #436 and PR #437 use grant/ACK agreement to verify reconnect and restart behavior. Representative workload timing and throughput remain unmeasured for these paths. [Verification](VERIFICATION.md#m3-hybrid-reconnect-checkpoint-pr436-pr437)
+
 PR #434 verifies action, callback, persistence and tick-grant agreement. No representative latency, throughput or speedup measurement was taken for this profile. [Verification](VERIFICATION.md#m3-hybrid-fabric-after-repeat-pr434)
 
 PR #432 counts tick grants and acknowledgements as execution evidence. Representative workload latency and throughput remain unmeasured for this path. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
