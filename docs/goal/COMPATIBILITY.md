@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+After a persisted Java ownership handoff on the pinned Minecraft 1.20.1 Hybrid profile, ordinary `--select-launch` reopened a copy in `FULL_JAVA` under the same world UUID. Direct Protocol 763 readback and the saved region agreed on the Stone and Gold states. This covers the explicit Full Java reopen following the handoff. Automatic transitions and general Modpack acceptance remain open. [Verification](VERIFICATION.md#m3-full-java-selector-after-handoff)
+
 The pinned offline Minecraft 1.20.1 Hybrid repeat profile kept one connection generation through vanilla console teleports to the Nether and End. The Protocol 763 client read a Java-placed Gold block from End Chunk Data. Fabric action writes in the destination dimensions and arbitrary Modpack behavior remain open. [Dimension travel](VERIFICATION.md#m3-pinned-repeat-dimension-travel)
 
 The pinned offline Minecraft 1.20.1 Hybrid callback profile transferred ownership before one Java console write outside its Rust action profile. The Java-owned Stone result survived same-profile restart with an empty Rust checkpoint. This case establishes compatibility for that tracked-cell write and leaves arbitrary Modpack behavior and the ordinary selector open. [Verification](VERIFICATION.md#m3-hybrid-java-handoff-and-region-recovery)

@@ -1,0 +1,91 @@
+{
+  "source": {
+    "adapterSha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "76ef5365a14870dc20651cb59c34793083e35a6b",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9",
+    "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "5b6c68125e92ad87d5fdeb3272a98115aafed592"
+  },
+  "runs": {
+    "first": {
+      "runtimeExit": 0,
+      "rustGrants": 574,
+      "javaAcks": 574
+    },
+    "restart": {
+      "runtimeExit": 0,
+      "rustGrants": 337,
+      "javaAcks": 337
+    }
+  },
+  "retainedEvidence": {
+    "buildLog": {
+      "bytes": 167,
+      "sha256": "e5b2e13d8fab2dc89104e0cdb1d0c662b305ce4e56ed75964776d405482c8575"
+    },
+    "defaultTests": {
+      "bytes": 55776,
+      "sha256": "536304ba4e3ad5157abbad899a14ad1325e02f8f5d85ed5b877347413aff32f3"
+    },
+    "jvmTests": {
+      "bytes": 57864,
+      "sha256": "5931025fb25b55a1db84bf1bcc1ee3381e751d76b14c319090054914a1fb0edc"
+    },
+    "clippy": {
+      "bytes": 25248,
+      "sha256": "c36bb6d75aba9d15bae84c91bb03d415508635d928e2e35e327f853e8281b5b0"
+    },
+    "positiveReport": {
+      "bytes": 17373,
+      "sha256": "e66ee6270a389949b3810d63e45191cb5b7fa406b219d06915244c22b0215935"
+    },
+    "positiveRunner": {
+      "bytes": 45496,
+      "sha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9"
+    }
+  },
+  "acceptedRevisions": [
+    1,
+    2
+  ],
+  "restoredCheckpoint": {
+    "bytes": 235,
+    "cells": 2,
+    "revision": 2
+  },
+  "restartChunkStates": [
+    {
+      "chunk": [
+        6,
+        6
+      ],
+      "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "stateId": 2091
+    },
+    {
+      "chunk": [
+        6,
+        6
+      ],
+      "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "stateId": 2091
+    }
+  ]
+}

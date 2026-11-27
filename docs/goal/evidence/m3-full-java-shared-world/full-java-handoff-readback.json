@@ -1,0 +1,169 @@
+{
+  "result": "passed",
+  "source": {
+    "adapterSha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9",
+    "runtime": "private-artifacts/clean-checkpoint/rs-fabric-runtime",
+    "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
+  },
+  "worldId": "f1a33bb4-1b9c-4013-a560-d8123496d117",
+  "command": [
+    "private-artifacts/clean-checkpoint/rs-fabric-runtime",
+    "--select-launch",
+    "private-artifacts/verified-full-java/fixture"
+  ],
+  "clientCommand": [
+    "python3",
+    "-uB",
+    "private-artifacts/verified-full-java/phase1-smoke.py",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "51199",
+    "--timeout",
+    "100",
+    "--username",
+    "M3Fixture7e086cb",
+    "--allow-variable-spawn",
+    "--fabric-server-budget",
+    "--expect-block-in-chunk",
+    "100,-60,102:1",
+    "--expect-second-block-in-chunk",
+    "101,-60,102:2091",
+    "--report",
+    "private-artifacts/verified-full-java/protocol.json"
+  ],
+  "worldBefore": {
+    "rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": "ae9a8d0465415a4b6c44ab15e2597aa43cf8450fe71ede25a9d889a99dc3efd0",
+    "rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": "28a5f531eed36b9a5d7254e911666a0cd93987069e94f58af879e9fd4f96381d",
+    "rs-fabric-two-cell-7e086cb96ff3/.rs-fabric-world-identity.json": "1eb240916d3655f73483f3055e9ee7d74d33f4b0c7fe128d86a0940fce92b960"
+  },
+  "clientExit": 0,
+  "chunkStates": [
+    {
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "chunk": [
+        6,
+        6
+      ],
+      "stateId": 1,
+      "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d"
+    },
+    {
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "chunk": [
+        6,
+        6
+      ],
+      "stateId": 2091,
+      "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d"
+    }
+  ],
+  "runtimeExit": 0,
+  "copyAfter": {
+    "rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": "ae9a8d0465415a4b6c44ab15e2597aa43cf8450fe71ede25a9d889a99dc3efd0",
+    "rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": "d570b993e1d9c350c7dbc2db63d096668bb9e147a77164ba17ab37304b5d6ac9",
+    "rs-fabric-two-cell-7e086cb96ff3/.rs-fabric-world-identity.json": "1eb240916d3655f73483f3055e9ee7d74d33f4b0c7fe128d86a0940fce92b960"
+  },
+  "runtimeMarkers": [
+    "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA reason=no_exact_verified_hybrid_profile fingerprint=1bdc706efeff3f03dcf949186ae88cf4b6dfca5ec59d3a75d13056b29c36b6b3 mod_files=2 minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1",
+    "RS_FABRIC_WORLD_AUTHORITY_CLAIMED world_id=f1a33bb4-1b9c-4013-a560-d8123496d117 root=private-artifacts/verified-full-java/fixture/rs-fabric-two-cell-7e086cb96ff3",
+    "RS_FABRIC_FULL_JAVA_SERVER_READY"
+  ],
+  "evidence": {
+    "server.log": {
+      "bytes": 8659,
+      "sha256": "33a0cee76c04eee234c0958ca5c1def8f5a15ee3790ee5b25b3f7229d4dc17fc"
+    },
+    "client.log": {
+      "bytes": 555,
+      "sha256": "9a82994dcee81010b032fabb7c011bd769c349109957d02b1165669dfa2f1e1c"
+    },
+    "protocol.json": {
+      "bytes": 15575,
+      "sha256": "1969c706aa2a6cfdd8c3410a172e0421398f820954658f956434c902cae8c945"
+    },
+    "read_handoff.py": {
+      "bytes": 6267,
+      "sha256": "22cc789bc29ab88d7bc501394ec5c98eab7b46284dfd3a27400d4e04fc7b8251"
+    }
+  },
+  "originalRegionBlockStates": [
+    {
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "paletteIndex": 4,
+      "name": "minecraft:stone"
+    },
+    {
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "paletteIndex": 5,
+      "name": "minecraft:gold_block"
+    }
+  ],
+  "savedRegionBlockStates": [
+    {
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "paletteIndex": 4,
+      "name": "minecraft:stone"
+    },
+    {
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "paletteIndex": 5,
+      "name": "minecraft:gold_block"
+    }
+  ],
+  "authenticatedPropertiesReceipt": [
+    "RS_FABRIC_EFFECTIVE_PROPERTIES_RECEIPT_ACCEPTED protocol=authenticated-v2 loaded_digest=7beeb856694300bd8b99015d36ef2440f506b2e2d5ac1beda451c5eb5b2a6c84 authorized_raw_digest=8d7eea0a499a4b5bd54b151c504bf6fd9bf5638581eada8e9b415c540f87a4e8"
+  ],
+  "worldDirectoryCopyOnly": true,
+  "fixtureProperties": {
+    "serverIp": "127.0.0.1",
+    "onlineMode": false,
+    "enableStatus": true
+  },
+  "scope": "ordinary FULL_JAVA selector and direct client readback of a previously Java-owned copy",
+  "verifiedOriginals": {
+    "javaHandoffReport": "924dd15fd9aaae862110e744fbff7046fdfc9f8aab736e7cae50f1d009a67d9e",
+    "initialFullJavaReport": "66e098a56b62cc19a68bd85a67928e3807b3dcd66eb48fb61620f97745441efb",
+    "verifiedFullJavaReport": "dda21b0ab959b6ae7c6116693db0804378fe407736dfbd0668afc7635bfbabf1"
+  },
+  "initialClientStatusFailure": {
+    "cause": "The copied Hybrid fixture disabled Java server-list status. The direct client disconnected while waiting for the status response.",
+    "verifierAdjustedProperties": "enable-status=true on the new disposable copy",
+    "initialRunnerSha256": "db50382bef7d3a15a4acb8fc6b534d469a189442d739492af72a8cd14915bc24",
+    "initialClientLogSha256": "b0ee160cc9b969227e5086d92c70d8399f0cfb65b13c677f36c250361a3a2e66"
+  }
+}

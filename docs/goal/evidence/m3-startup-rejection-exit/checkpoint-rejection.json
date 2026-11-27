@@ -1,0 +1,94 @@
+{
+  "source": {
+    "clean": true,
+    "head": "76ef5365a14870dc20651cb59c34793083e35a6b",
+    "mergeBase": "869a4cccfd964da463a09edc2eb3938bd6be02b0",
+    "statusPorcelain": "",
+    "tree": "5b6c68125e92ad87d5fdeb3272a98115aafed592"
+  },
+  "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+  "startupRejectedBeforeWorldLoad": true,
+  "runtimeExit": 1,
+  "grants": 0,
+  "acknowledgedTicks": 0,
+  "admittedSessions": 0,
+  "serverLogLineNumbers": {
+    "javaRejectionLifecycleRelease": 102,
+    "explicitRustFailure": 107
+  },
+  "sourceFixtureAfter": {
+    "fileCount": 150,
+    "levelDatSha256": "86febc38446ee9e90103b7ebbf4f9d7260b5bc6409298dfb24c88c3524e7eb0c",
+    "manifestSha256": "4fb2b7ae97a61f568af8da4ecded02ee9bcbab4949b4988d1312260678da920d",
+    "participantSha256": "a9e403cef9b4d53afa3ff80b9dbb5c584a089b7b19c07f6daa1fdb07a2c705bf",
+    "regionSha256": "3310e0f64d61d0ba5977cc3582a54b9e07b9a0d5e7760150f57b7829b031309a",
+    "unchanged": true
+  },
+  "copyAfterRejection": {
+    "checkpointEmpty": true,
+    "committedAuthorityOwner": "rust",
+    "committedReceiptSha256": "6ea2a0a4cd8e1f4dd90800e501f3c41e885ff6bb0016a47a18c2e119957f6e12",
+    "hashes": {
+      "levelDat": "d929d76c03003c8d70c32d8290a770bdfff33acbd8472cd8b63303d64bfe1cd7",
+      "levelDatOld": "86febc38446ee9e90103b7ebbf4f9d7260b5bc6409298dfb24c88c3524e7eb0c",
+      "participant": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a",
+      "region": "3310e0f64d61d0ba5977cc3582a54b9e07b9a0d5e7760150f57b7829b031309a"
+    },
+    "levelDatChanged": true,
+    "sizes": {
+      "levelDat": 1480,
+      "levelDatOld": 1482,
+      "participant": 341,
+      "region": 3457024
+    }
+  },
+  "checks": {
+    "copyMatchesSourceFixture": true,
+    "exactMissingRevision2Checkpoint": true,
+    "explicitRuntimeFailure": true,
+    "localLoopbackTransport": true,
+    "noClientAdmission": true,
+    "noOwnershipRecovery": true,
+    "noSuccessMarker": true,
+    "noTicks": true,
+    "noWorldLoadOrReady": true,
+    "osExitOne": true,
+    "participantByteUnchanged": true,
+    "prePublicationLifecycleRelease": true,
+    "preflightRejectedBeforeWorldLoad": true,
+    "profileEnabled": true,
+    "regionByteUnchanged": true,
+    "rejectedShutdownObserved": true,
+    "rejectedWorldSaveSkipped": true,
+    "rejectionCauseExplicit": true,
+    "rejectionDeferred": true,
+    "releaseBeforeExplicitFailure": true,
+    "runtimeShaExact": true,
+    "sourceBaseExact": true,
+    "sourceFixtureUnchanged": true,
+    "sourceRepoClean": true,
+    "sourceRepoHeadExact": true,
+    "sourceTreeExact": true,
+    "surgeryOnlyCheckpoint": true,
+    "zeroAcks": true,
+    "zeroGrants": true
+  },
+  "localEvidence": {
+    "report": {
+      "bytes": 13402,
+      "sha256": "01eab0269f6e6905071b46202111bb110bbaa4305222608afe1eccb6706f313c"
+    },
+    "serverLog": {
+      "bytes": 10902,
+      "sha256": "6f8252a1e53dcc8d9a97c5df1091f00126973937d178d827fa40892fbf9a2e21"
+    },
+    "runner": {
+      "bytes": 31862,
+      "sha256": "033f0a4cd3ae1750940597d2f5d7cbff343965575ac68271e4092ed9544b038e"
+    },
+    "console": {
+      "bytes": 1707,
+      "sha256": "fc897216babfcb90356a9f4d5c3429422be274e8d798f96d63f1fb972c2190bd"
+    }
+  }
+}
