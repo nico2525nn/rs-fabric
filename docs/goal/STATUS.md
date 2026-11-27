@@ -1,4 +1,10 @@
-## Latest status — Hybrid startup after an ordinary Full Java save — 2026-11-27
+## Latest status — Java-owned gameplay after checkpoint quarantine — 2026-11-27
+
+M3 remains **Critical/Open**. After the live-cell mismatch transferred ownership to Java, the opt-in persistent Hybrid profile without a Rust action profile passed a survival Glass break through its Rust connection. The client saw Air live and after restart, with the adjacent Gold and Java ownership preserved. [Gameplay and restart verification](VERIFICATION.md#m3-java-owned-gameplay-after-quarantine)
+
+---
+
+## Previous status — Hybrid startup after an ordinary Full Java save — 2026-11-27
 
 M3 remains **Critical/Open**. Ordinary Full Java saved a changed cell while its old, complete Rust checkpoint remained on disk. The next pinned Hybrid start detected the live mismatch, persisted Java ownership and preserved both saved cells. The pinned client exercised readback only after the transfer. [Restart verification](VERIFICATION.md#m3-full-java-save-hybrid-quarantine)
 

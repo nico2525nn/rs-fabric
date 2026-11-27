@@ -1,7 +1,14 @@
-<a id="m3-java-save-hybrid-quarantine-blocker"></a>
-## Latest B-M3 update — stale complete checkpoint after a Java save — 2026-11-27
+<a id="m3-java-owned-gameplay-after-quarantine-blocker"></a>
+## Latest B-M3 update — Java-owned gameplay after transfer — 2026-11-27
 
-B-M3 remains **Critical/Open**. A normal Java save changed a tracked cell while retaining a complete Rust checkpoint. Pinned Hybrid quarantined the checkpoint on restart and continued with a persisted Java owner and the same world state. Acceptance still needs subsequent Java-owned gameplay on this route, recovery from the missing-checkpoint state and ordinary automatic fallback. [Restart verification](VERIFICATION.md#m3-full-java-save-hybrid-quarantine)
+B-M3 remains **Critical/Open**. One Java-owned survival break and restart have live evidence on the opt-in persistent Hybrid command after checkpoint quarantine. The run used the profile with Rust action admission disabled. Durable handling of the separate missing-checkpoint state, Rust action readmission and ordinary automatic fallback remain open. [Gameplay verification](VERIFICATION.md#m3-java-owned-gameplay-after-quarantine)
+
+---
+
+<a id="m3-java-save-hybrid-quarantine-blocker"></a>
+## Previous B-M3 update — stale complete checkpoint after a Java save — 2026-11-27
+
+B-M3 remained **Critical/Open** after this readback run. A normal Java save changed a tracked cell while retaining a complete Rust checkpoint. Pinned Hybrid quarantined the checkpoint on restart and continued with a persisted Java owner and the same world state. The follow-up verified one Java-owned survival break and restart with Rust action admission disabled. Recovery from the missing-checkpoint state and ordinary automatic fallback remain open. [Restart verification](VERIFICATION.md#m3-full-java-save-hybrid-quarantine) · [Gameplay follow-up](VERIFICATION.md#m3-java-owned-gameplay-after-quarantine)
 
 ---
 
