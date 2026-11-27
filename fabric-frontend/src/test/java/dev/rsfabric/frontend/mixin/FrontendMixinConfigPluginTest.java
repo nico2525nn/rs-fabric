@@ -41,7 +41,7 @@ final class FrontendMixinConfigPluginTest {
     }
 
     @Test
-    void onLoadLatchesRepeatAirProfileAndRejectsTheCallbackProbeVariant() {
+    void onLoadLatchesRepeatBreakProfileAndRejectsTheCallbackProbeVariant() {
         String repeatProperty = "rsfabric.m3.playerActionRepeat";
         String callbackProperty = "rsfabric.m3.playerFabricModMutationProbe";
         String priorRepeat = System.getProperty(repeatProperty);
@@ -51,11 +51,11 @@ final class FrontendMixinConfigPluginTest {
             System.setProperty(repeatProperty, "true");
             System.clearProperty(callbackProperty);
             plugin.onLoad("dev.rsfabric.frontend.mixin");
-            assertTrue(FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
+            assertTrue(FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched());
 
             System.setProperty(callbackProperty, "true");
             plugin.onLoad("dev.rsfabric.frontend.mixin");
-            assertFalse(FrontendMixinConfigPlugin.m3RepeatAirProfileLatched());
+            assertFalse(FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched());
         } finally {
             if (priorRepeat == null) System.clearProperty(repeatProperty);
             else System.setProperty(repeatProperty, priorRepeat);
