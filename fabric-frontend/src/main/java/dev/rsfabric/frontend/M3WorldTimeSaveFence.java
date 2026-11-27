@@ -132,6 +132,11 @@ public final class M3WorldTimeSaveFence {
         return decision;
     }
 
+    static synchronized boolean isPlayerRemovalDeferred(Object server, Object player) {
+        State state = STATES.get(server);
+        return state != null && !state.quarantined && state.deferredPlayerRemovalIdentities.contains(player);
+    }
+
     /** Returns queued removals only after the matching tick is acknowledged. */
     public static synchronized List<Object> deferredPlayerRemovals(Object server) {
         State state = server == null ? null : STATES.get(server);
