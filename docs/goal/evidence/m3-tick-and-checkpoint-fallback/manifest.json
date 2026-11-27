@@ -1,0 +1,129 @@
+{
+  "testedHead": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+  "productMerge": "43e2a6480fc8018d41364f94557aadb4c9094eb7",
+  "testedAndMergedTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f",
+  "releaseRuntimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+  "reports": {
+    "world-tick-callback-audit.json": {
+      "bytes": 2488,
+      "sha256": "eba21ca7ab04626bae2e4b077f84cbaa9a5d8372009c1867530e8bfddf6ca2f7",
+      "privateOriginal": {
+        "path": "private-artifacts/clean-checkpoint/world-tick-callback-audit.json",
+        "bytes": 2538,
+        "sha256": "4d7436b80804b366c338689a599cfc3c1b5ecd9f06191e311b0f4891b20c3177"
+      }
+    },
+    "checkpoint-preflight-rejection.json": {
+      "bytes": 15176,
+      "sha256": "0e4d452c9885ecd62c4e254e2e57e443d04cf6c6284e7f32a9522f2272d311bb",
+      "privateOriginal": {
+        "path": "private-artifacts/checkpoint-rejection/evidence.json",
+        "bytes": 15726,
+        "sha256": "39dfc0435896fe9ceb5008e3ef90a61b96b39cfc0131cda940a6e52e60b9f800"
+      }
+    },
+    "dimension-travel-initial.json": {
+      "bytes": 2648,
+      "sha256": "6dc4062c1397e38de1655d7a049655716a6ad81b2d96386eb34f73d0757a4468",
+      "privateOriginal": {
+        "path": "private-artifacts/dimension-initial/result.json",
+        "bytes": 2276,
+        "sha256": "5eab32fac92208f3e78f7f7c9b8f4c211001479903f4056370a4b24085382ff8"
+      }
+    },
+    "dimension-travel-verified.json": {
+      "bytes": 3691,
+      "sha256": "36a98c137df6cb567eb961308f491d50ae8bb6613c49ff02e87735bbd669853d",
+      "privateOriginal": {
+        "path": "private-artifacts/dimension-verified/result.json",
+        "bytes": 3736,
+        "sha256": "c97ddfbdf70db146d4d4b32b6467b2607c70e205a19ae801e5920b656ac70393"
+      }
+    }
+  },
+  "localRawEvidence": {
+    "checkpointBaselineRuntime": {
+      "bytes": 71778,
+      "sha256": "a95487f521ebbe989839ba89a5f3d81298bba4ba04ca5c9d2886dc154f838b09",
+      "path": "private-artifacts/clean-checkpoint/logs/first-server.log"
+    },
+    "checkpointBaselineReport": {
+      "bytes": 17289,
+      "sha256": "50bbe28a9fda82d678b8f73a350d47bf49fee7e04d137ae15bd0f9b100228c74",
+      "path": "private-artifacts/clean-checkpoint/result.json"
+    },
+    "checkpointRejectionRuntime": {
+      "bytes": 11051,
+      "sha256": "719fe7596e28d09b49733e095e4f707b0b666bc7bda8b64cd64d460804843327",
+      "path": "private-artifacts/checkpoint-rejection/logs/incomplete-checkpoint-server.log"
+    },
+    "checkpointRejectionConsole": {
+      "bytes": 1126,
+      "sha256": "8eda312ebca159b428daf43e8c2016b21f4e8a6799e1dc710b6ab43b86de4e3a",
+      "path": "private-artifacts/checkpoint-rejection/run-console.log"
+    },
+    "dimensionInitialRuntime": {
+      "bytes": 24130,
+      "sha256": "a7ff0c48d8706924b08573e3ec7a1f05590effedbac6024438bcaac7acfc60e9",
+      "path": "private-artifacts/dimension-initial/logs/dimension-travel-server.log"
+    },
+    "dimensionInitialClient": {
+      "bytes": 870,
+      "sha256": "36ac8be84e14922109e9d1b537e1eb0d3b26e4bc97916d3cab49bfb4ef65407f",
+      "path": "private-artifacts/dimension-initial/clients/dimension-travel.log"
+    },
+    "dimensionVerifiedRuntime": {
+      "bytes": 905312,
+      "sha256": "3ac5952981327d8d849aa5a68b99f1c1e6d37c67e1d4ae2261a307d93374a2a4",
+      "path": "private-artifacts/dimension-verified/logs/dimension-travel-server.log"
+    },
+    "dimensionVerifiedClient": {
+      "bytes": 486,
+      "sha256": "7ea74e79ca52443512ae0e3f0a37b4a1a971827b1e92cd6131dc611b0fdc84c7",
+      "path": "private-artifacts/dimension-verified/clients/dimension-travel.log"
+    },
+    "dimensionVerifiedProtocolReport": {
+      "bytes": 28254,
+      "sha256": "f8f262da51e97879a156ec0112f9a04f88d177b2b1a37ff28eb4a660a06e9e8d",
+      "path": "private-artifacts/dimension-verified/clients/dimension-travel.json"
+    }
+  },
+  "testSources": {
+    "checkpointRejectionRunner": {
+      "bytes": 23491,
+      "sha256": "82071a028865107d23182d0789be74a406463991bcf184bf09b2242b534b1748",
+      "path": "private-artifacts/checkpoint-rejection/run_incomplete_checkpoint.py"
+    },
+    "dimension/phase1-smoke.py": {
+      "bytes": 213114,
+      "sha256": "5c18f220a12fb83c49734e1962199c9f569762e3505712d871d5871ba3af908a",
+      "path": "private-artifacts/dimension-verified/phase1-smoke.py"
+    },
+    "dimension/verify_console_dimension_read.py": {
+      "bytes": 5538,
+      "sha256": "2c510d449b80ef52a0d18126544a61678de560e18f24b7d03cff8caf8e01600c",
+      "path": "private-artifacts/dimension-verified/verify_console_dimension_read.py"
+    },
+    "dimension/run_two_action_parameterized.py": {
+      "bytes": 45496,
+      "sha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9",
+      "path": "private-artifacts/dimension-verified/run_two_action_parameterized.py"
+    },
+    "dimension-initial/phase1-smoke.py": {
+      "path": "private-artifacts/dimension-initial/phase1-smoke.py",
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "dimension-initial/run_two_action_parameterized.py": {
+      "path": "private-artifacts/dimension-initial/run_two_action_parameterized.py",
+      "bytes": 45496,
+      "sha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9"
+    },
+    "dimension-initial/verify_console_dimension_read.py": {
+      "path": "private-artifacts/dimension-initial/verify_console_dimension_read.py",
+      "bytes": 5230,
+      "sha256": "c6ff4a5b31da115f45b48eca112091818168bccc0cb4681bb1d02b373e5b4a16"
+    }
+  },
+  "privateArtifactPaths": "Logical relative locators identify retained artifacts in the private run archive. Public reports are path-scrubbed summaries. Private-original hashes apply to the original bytes."
+}
