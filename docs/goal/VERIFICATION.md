@@ -14,7 +14,7 @@ On the reviewed PR #442 runtime, ordinary `FULL_JAVA` opened a disposable copy w
 
 On the same copied world, pinned Hybrid repeat passed pre-world-load identity and checkpoint preflight, then compared the checkpoint against the loaded world. It quarantined revision 2 with `reason=live-cell-mismatch`, saved owner `java` and an empty checkpoint, and retained the revision-2 receipt. The world reached readiness with Java ownership of the action state and Rust ownership of world time. A read-only client saw the same Stone and Gold, and the region decode after clean exit **0** confirmed both cells. The final server log records **339** Rust grants and **339** Java ACKs. The original narrative reports 337. The final log whose hash matches the run report supplies the count above.
 
-The source fixture's manifest and the copy's world identity were preserved. The client performed readback only. Rust action readmission and subsequent Java-owned player writes remain unverified for this path. The distinct [missing-checkpoint case](#m3-full-java-reopen-missing-checkpoint) still lacks a durable ownership transfer.
+The source fixture's manifest and the copy's world identity were preserved. This client performed readback only. A later run verified one Java-owned survival break and restart with Rust action admission disabled. Rust action readmission and durable ownership transfer in the missing-checkpoint case remain unverified. [Gameplay follow-up](#m3-java-owned-gameplay-after-quarantine) · [Missing-checkpoint case](#m3-full-java-reopen-missing-checkpoint)
 
 ---
 
