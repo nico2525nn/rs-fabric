@@ -1,0 +1,122 @@
+{
+  "underlyingBaseline": {
+    "adapterSha256": "df59f4ce5fddccde35d0e9fca2a016d691ddcd020bb7d755058659511e5c1b33",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "ed454f5964837ace5b89e2a17e0d174cd294bcbe41009f5a5403058f93c021eb",
+    "head": "9c9bba49493b4b22f0e257de80d2b861721eaefe",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "b5849c1e8ab1b8ff97843fb42cc98bc079995bebd2eb9891b77e90856b24fe23",
+    "runtime": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
+    "runtimeSha256": "2f79dbf689c610bc6939ecf76f9f58ded3660f9f652007de3a4d6148b7e67244",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "0152c69be182e2e9c10fcb35f5d2b67db78e2574"
+  },
+  "testedCandidate": {
+    "adapterSha256": "df59f4ce5fddccde35d0e9fca2a016d691ddcd020bb7d755058659511e5c1b33",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "4e144ae882062a3c870b436ef2bee845804fe401",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "327568dc1d8593724a418278343070af6baf4b49444e5317fbc8dd79c7c6d9be",
+    "runtime": "/home/nico/.cache/rs-fabric-m3-reconnect-fix.8EoYoW/rs-fabric-runtime",
+    "runtimeSha256": "912754cfd2d9fdef9114ee7612f574fc5f221ca8ca1fcb2dd67b65715037b24e",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "895683f27612643dc05a75163409745ffd0df80f"
+  },
+  "junit": {
+    "reports": 70,
+    "tests": 536,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "focusedPython": 22,
+  "baselineFailure": {
+    "report": {
+      "path": "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/result.json",
+      "bytes": 4987,
+      "sha256": "a4779b2a506e07a7b785d60f76d15c05844b5c29c190ff18c6f5fef917e86e02"
+    },
+    "log": {
+      "path": "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/logs/first-server.log",
+      "bytes": 28113,
+      "sha256": "82e5178c564ac1ad442b4cb5555ca28ea4730f3716cf8df656a934c51e14077a"
+    },
+    "orderedMarkers": [
+      {
+        "line": 212,
+        "text": "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Rust_transport_closed"
+      },
+      {
+        "line": 213,
+        "text": "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 reason=session-closed-before-commit-dispatch"
+      },
+      {
+        "line": 216,
+        "text": "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=2 error=java.lang.IllegalStateException message=the authenticated UUID already has a Java ServerPlayerEntity"
+      }
+    ]
+  },
+  "candidateReconnect": {
+    "report": {
+      "path": "/home/nico/.cache/rs-fabric-m3-reconnect-fix.8EoYoW/result.json",
+      "bytes": 17918,
+      "sha256": "6c2a18d18dd6e52ad54e088997f9f1e760f385ea595ecdf9781b7035c9187cf8"
+    },
+    "log": {
+      "path": "/home/nico/.cache/rs-fabric-m3-reconnect-fix.8EoYoW/logs/first-server.log",
+      "bytes": 76538,
+      "sha256": "dd0420b78298065ce5cd33695a68742c497d62992cb14725aa28209eba620f40"
+    },
+    "orderedMarkers": [
+      {
+        "line": 209,
+        "text": "RS_FABRIC_M3_UNCOMMITTED_PLAYER_ACTION_CANCELED_ON_CLOSE generation=1 operation_sequence=1 idempotency_key=8a2c2941-74ce-4a38-af31-b616eb7f2e3d"
+      },
+      {
+        "line": 214,
+        "text": "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=1 reason=Rust_transport_closed"
+      },
+      {
+        "line": 216,
+        "text": "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=302 uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a mounted=false vehicle=none"
+      },
+      {
+        "line": 221,
+        "text": "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a username=M3Fixture7e086cb players=1 remote=/127.0.0.1:0 handler=net.minecraft.class_3244"
+      },
+      {
+        "line": 238,
+        "text": "RS_FABRIC_M3_PLAYER_ACTION_SESSION_GENERATION_ADVANCED previous_generation=1 generation=2 serialized=true exact_player_uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a"
+      }
+    ]
+  },
+  "logs": {
+    "gradle": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/reconnect-exact-gradle.log",
+      "bytes": 7365,
+      "sha256": "a802ad0e873ba8aed463aab9c6aa4f7589ad7bcc2c552efb361e692b49bb1aa1"
+    },
+    "rustDefault": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/reconnect-rust-default.log",
+      "bytes": 55929,
+      "sha256": "7e08c36045d595518f2d53391c9ea836fac05e3e001ed59e5821d8cab85af492"
+    },
+    "rustJvmCallback": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/reconnect-rust-jvm.log",
+      "bytes": 57914,
+      "sha256": "0288bd154a228a6ebfc8a8c963dcccfa98320ff98af5ad28daf85bc6e3c19cea"
+    },
+    "rustRelease": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/reconnect-rust-release.log",
+      "bytes": 192,
+      "sha256": "51f3693063c36ca401fc33d35c8f57a9e5ce7d04d436c4e5cf167110b2133fd6"
+    }
+  }
+}

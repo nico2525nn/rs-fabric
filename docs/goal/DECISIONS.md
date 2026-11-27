@@ -2,6 +2,12 @@
 
 This file records decisions made for the ultra-long Goal. `PLAN.md` remains the architectural source of truth. Decisions here may refine execution or document a justified deviation, but do not silently replace that architecture.
 
+## ADR-0020 — Settle action ownership at reconnect and shutdown boundaries
+
+- **Reconnect:** Cancel the closing generation's exact uncommitted `START` observation and release its receipt fence before post-ACK Java removal. Delay a repeat-profile bind while that exact player has a deferred removal. Admit a newer action generation after the predecessor retires.
+- **Shutdown:** Keep every repeat action subject to snapshot, receipt and ABORT checks. A normal persistent shutdown requires no outstanding owner, durable snapshot or ABORT acknowledgement. The finite and one-shot probes retain their required terminal evidence.
+- **Reversal:** PR #436 and PR #437 can be reverted individually in reverse dependency order. [Verification](VERIFICATION.md#m3-hybrid-reconnect-checkpoint-pr436-pr437)
+
 ## ADR-0019 — Admit one pinned Fabric AFTER listener for repeat gameplay
 
 - **Decision:** Explicit offline-loopback Hybrid selection can admit the built-in Fabric `AFTER` listener by object identity during the default startup phase. Require the stock CANCELED registration and seal the window at `SERVER_STARTING`. Unknown and late registrations fail before publication and close further repeat admission.

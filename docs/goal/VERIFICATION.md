@@ -1,3 +1,23 @@
+<a id="m3-hybrid-reconnect-checkpoint-pr436-pr437"></a>
+## M3 same-UUID Hybrid reconnect and Rust checkpoint restart — 2026-11-27
+
+| PR | Tested and independently reviewed head | Verified merge and tree | Review |
+|---|---|---|---|
+| [#436](https://github.com/nico2525nn/rs-fabric/pull/436) | `4e144ae882062a3c870b436ef2bee845804fe401` | `426eb74a9170aff58f9c79b809ef45c9c4719be6`, tree `895683f27612643dc05a75163409745ffd0df80f` | 95/100, zero actionable P0–P3 |
+| [#437](https://github.com/nico2525nn/rs-fabric/pull/437) | `5a5251261562a825329679fab418c6d8b1b5fa1b` | `43e2a6480fc8018d41364f94557aadb4c9094eb7`, tree `b41e7c2accf0b1d1e76da5cd440845e4cff5b56f` | 100/100, zero actionable P0–P3 |
+
+For each product head, local clean Gradle and Java **536/536**, both locked Rust profiles, focused Python **22/22**, release JVM-callback build, format and patch checks passed. The frontend rebuilt to the same pinned `04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320` on both heads. GitHub listed zero check runs for each PR. [Evidence manifest](evidence/m3-pr436-pr437/manifest.json)
+
+- **Same-server reconnect.** Before #436, Rust retired generation 1 after disconnect, but Java still held the corresponding `ServerPlayerEntity` and rejected the same UUID in generation 2. On the fixed head, generation 1 delivered `START` and disconnected before `STOP`, with zero writes or commits. The exact baseline cancellation and deferred Java removal preceded the generation 2 bind. Generation 2 committed operations 2 and 3 as durable revisions 1 and 2 via the real Fabric `AFTER` callback. Both Gold cells read back after a no-action-profile restart of the same world. Tick grants/Java ACKs were 886/886 and 334/334. Both runtime processes exited 0. [Failed baseline](evidence/m3-pr436-pr437/reconnect-baseline.json) · [Passing reconnect](evidence/m3-pr436-pr437/reconnect.json) · [Lifecycle and build evidence](evidence/m3-pr436-pr437/reconnect-correlation.json)
+- **ABORT regression.** The #436 head separately suppressed the canceled write and receipt. One Fabric callback on retry returned Gold and committed revision 1. Tick grants/Java ACKs were 377/377. [ABORT and retry](evidence/m3-pr436-pr437/reconnect-abort-regression.json)
+- **Rust checkpoint restart.** Before #437, a restart with the same repeat profile restored Rust revision 2 with 2 cells and returned Gold. Console stop then exited 1 because the transport required a new live world snapshot. The fixed head committed two Fabric callbacks and restored the 235-byte Rust checkpoint with both cells at revision 2 on a same-profile restart. A read-only Protocol 763 client saw Gold at both cells. The restart performed zero new actions. Both runtime processes exited 0 with tick grants/Java ACKs 573/573 and 325/325. [Failed baseline](evidence/m3-pr436-pr437/idle-stop-baseline.json) · [Passing checkpoint restart](evidence/m3-pr436-pr437/checkpoint-restart.json)
+- **One-shot negative control.** The #437 head read both Glass cells using the pinned one-shot profile with zero actions. The runtime returned the expected exit 1 with zero receipts and a required count of one. The read-only client exited 0. [One-shot control](evidence/m3-pr436-pr437/one-shot-control.json)
+- **Process halt after durable receipts.** A separate #437 run sent `SIGKILL` to the fixture process after both durable receipts and the client's Gold updates. The first process exited with signal 9. Restarting the same world with the same profile restored the 235-byte Rust checkpoint at revision 2 with 2 cells. Both Gold cells read back from Chunk Data. The read-only restart console-stopped with exit 0 and grants/ACKs 338/338. [Post-receipt process halt](evidence/m3-pr436-pr437/post-receipt-process-halt.json)
+
+Delayed old-generation delivery and interruption before the durable receipt still need real-server tests on this profile. [M3 blocker](BLOCKERS.md#m3-hybrid-reconnect-checkpoint-blocker)
+
+---
+
 <a id="m3-hybrid-fabric-after-repeat-pr434"></a>
 ## M3 repeated Fabric AFTER writes in pinned Hybrid — PR #434 — 2026-11-27
 
