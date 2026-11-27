@@ -1,4 +1,10 @@
-## Latest status — Java-owned gameplay after checkpoint quarantine — 2026-11-27
+## Latest status — repeat startup routes Java-owned gameplay — 2026-11-28
+
+M3 remains **Critical/Open**. PR #448 lets the opt-in repeat profile serve Java-owned survival gameplay after it restores the saved owner at startup. Real Minecraft runs confirmed a break and same-profile restart on an existing Java-owned save, plus a break and durable Java ownership after same-startup quarantine. A Rust-owned control answered early status and login, admitted the player after route selection, and restored two Fabric callback writes after restart. [Verification](VERIFICATION.md#m3-repeat-startup-action-route)
+
+---
+
+## Previous status — Java-owned gameplay after checkpoint quarantine — 2026-11-27
 
 M3 remains **Critical/Open**. After the live-cell mismatch transferred ownership to Java, the opt-in persistent Hybrid profile without a Rust action profile passed a survival Glass break through its Rust connection. The client saw Air live and after restart, with the adjacent Gold and Java ownership preserved. [Gameplay and restart verification](VERIFICATION.md#m3-java-owned-gameplay-after-quarantine)
 
