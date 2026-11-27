@@ -1,3 +1,10 @@
+<a id="m3-java-save-hybrid-quarantine-blocker"></a>
+## Latest B-M3 update — stale complete checkpoint after a Java save — 2026-11-27
+
+B-M3 remains **Critical/Open**. A normal Java save changed a tracked cell while retaining a complete Rust checkpoint. Pinned Hybrid quarantined the checkpoint on restart and continued with a persisted Java owner and the same world state. Acceptance still needs subsequent Java-owned gameplay on this route, recovery from the missing-checkpoint state and ordinary automatic fallback. [Restart verification](VERIFICATION.md#m3-full-java-save-hybrid-quarantine)
+
+---
+
 <a id="m3-missing-checkpoint-full-java-readback-blocker"></a>
 ## Latest B-M3 update — Full Java readback and persisted ownership — 2026-11-27
 

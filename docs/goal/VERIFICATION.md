@@ -1,3 +1,14 @@
+<a id="m3-full-java-save-hybrid-quarantine"></a>
+## M3 Hybrid restart after an ordinary Full Java save — 2026-11-27
+
+On the reviewed PR #442 runtime, ordinary `FULL_JAVA` opened a disposable copy with a complete two-cell Rust checkpoint at revision 2. A vanilla console `setblock` changed the first Gold cell at `(100,-60,102)` to Stone. The Protocol 763 client and saved-region decode both returned Stone there and Gold at `(101,-60,102)`, the cell identified by the latest committed receipt. Full Java stopped with exit **0**. Its save left the participant bytes unchanged, with the Rust owner and the intact Gold/Gold checkpoint. [Run report](evidence/m3-java-save-hybrid-quarantine/java-owner-continuation.json) · [Artifact manifest](evidence/m3-java-save-hybrid-quarantine/manifest.json)
+
+On the same copied world, pinned Hybrid repeat passed pre-world-load identity and checkpoint preflight, then compared the checkpoint against the loaded world. It quarantined revision 2 with `reason=live-cell-mismatch`, saved owner `java` and an empty checkpoint, and retained the revision-2 receipt. The world reached readiness with Java ownership of the action state and Rust ownership of world time. A read-only client saw the same Stone and Gold, and the region decode after clean exit **0** confirmed both cells. The final server log records **339** Rust grants and **339** Java ACKs. The original narrative reports 337. The final log whose hash matches the run report supplies the count above.
+
+The source fixture's manifest and the copy's world identity were preserved. The client performed readback only. Rust action readmission and subsequent Java-owned player writes remain unverified for this path. The distinct [missing-checkpoint case](#m3-full-java-reopen-missing-checkpoint) still lacks a durable ownership transfer.
+
+---
+
 <a id="m3-full-java-reopen-missing-checkpoint"></a>
 ## M3 ordinary Full Java readback after Hybrid rejected a missing checkpoint — 2026-11-27
 

@@ -1,0 +1,51 @@
+{
+  "result": "passed-java-owner-continuation",
+  "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c",
+  "fullJavaSave": {
+    "checkpointPresent": true,
+    "checkpointRevision": 2,
+    "clientReadback": {
+      "100,-60,102": 1,
+      "101,-60,102": 2091
+    },
+    "consoleSetblock": "setblock 100 -60 102 minecraft:stone",
+    "exitCode": 0,
+    "launch": "ordinary --select-launch FULL_JAVA",
+    "participantOwner": "rust",
+    "savedRegion": {
+      "100,-60,102": "minecraft:stone",
+      "101,-60,102": "minecraft:gold_block"
+    }
+  },
+  "serialHybrid": {
+    "authorityReAdmitted": false,
+    "checkpointEmpty": true,
+    "checkpointOutcome": "quarantined",
+    "clientReadback": {
+      "100,-60,102": 1,
+      "101,-60,102": 2091
+    },
+    "committedReceiptRevision": 2,
+    "exitCode": 0,
+    "launch": "--m3-hybrid-server ... --offline-loopback --rust-player-action-repeat-with-fabric-after",
+    "participantOwner": "java",
+    "playerActionSummary": "generation=0 start_packets=0 stop_packets=0 world_change=false action_transaction_committed=false",
+    "quarantineReason": "live-cell-mismatch",
+    "rustCheckpointRestored": false,
+    "savedRegion": {
+      "100,-60,102": "minecraft:stone",
+      "101,-60,102": "minecraft:gold_block"
+    },
+    "rustGrants": 339,
+    "javaAcks": 339,
+    "worldTimeOwner": "rust"
+  },
+  "participantChangedInFullJava": false,
+  "participantChangedInHybrid": true,
+  "unchangedSourceFixture": {
+    "fileCount": 119,
+    "bytes": 136526272,
+    "manifestSha256": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614"
+  },
+  "tickCountEvidence": "The original narrative says 337. The pinned final runtime log records 339 matched grants and ACKs."
+}
