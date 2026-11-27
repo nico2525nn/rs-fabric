@@ -1,3 +1,12 @@
+<a id="m3-full-java-holder-lease"></a>
+## M3 Full Java holder and overlapping Hybrid startup — 2026-11-27
+
+On the reviewed PR #442 runtime, ordinary `FULL_JAVA` opened a disposable copy of the previously handed-off Java world with `online-mode=true`. It reached authenticated-v2 readiness and took the exclusive world-root lease. An overlapping pinned Hybrid repeat startup exited **1** with `RS_FABRIC_WORLD_AUTHORITY_BUSY` for that root before starting Minecraft. Full Java kept running, saved and exited **0**. The lease cleared. A subsequent Hybrid start took the lease on the same world-root inode and UUID, served Stone `1` and Gold `2091` to the Protocol 763 client, and exited **0** with **300** Rust grants and **300** Java ACKs. The source fixture's 123-file manifest matched before and after. [Reverse overlap report](evidence/m3-full-java-holder-lease/reverse-overlap.json) · [Artifact manifest](evidence/m3-full-java-holder-lease/manifest.json)
+
+The end-to-end test remains **incomplete**. The offline Protocol 763 client received the status response from the active online-mode Full Java server and hit EOF during login. On a separate copy with `online-mode=false`, direct Full Java readback passed. A separate overlap check with that property stopped the pinned Hybrid contender at its online-mode preflight. Direct authenticated readback from the active Full Java holder remains unverified.
+
+---
+
 <a id="m3-checkpoint-rejection-process-result"></a>
 ## M3 rejected checkpoint startup reports process failure — 2026-11-27
 
