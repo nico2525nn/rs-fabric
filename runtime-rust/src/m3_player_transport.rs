@@ -1158,8 +1158,13 @@ fn run_on_app_profile(
     let mut last_observed_world_snapshot_sequence = 0;
     let mut stop_requested = false;
     let mut stop_requested_at = None;
+    let mut stop_callback_completed_at = None;
 
     loop {
+        let server_stopped = runtime.phase4_server_stopped();
+        // Sample pending finalization before reading the callback failure.
+        // Finalization publishes the failure before clearing this pending state.
+        let stop_finalization_pending = server_stopped && runtime.phase4_server_stop_pending();
         if let Some(failure) = runtime.phase4_failure() {
             if !expected_playerdata_receipt_rejection
                 || failure != EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE
@@ -1199,7 +1204,20 @@ fn run_on_app_profile(
             }
             return Err(failure);
         }
-        if runtime.phase4_server_stopped() {
+        if stop_finalization_pending {
+            let completed_at = *stop_callback_completed_at.get_or_insert_with(Instant::now);
+            if completed_at.elapsed() >= M3_SERVER_STOP_TIMEOUT
+                || runtime_deadline.is_some_and(|deadline| started_at.elapsed() >= deadline)
+            {
+                return Err(
+                    "M3 Java server did not finalize its startup rejection before the deadline"
+                        .into(),
+                );
+            }
+            thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+        if server_stopped {
             if session_limit.is_none() {
                 close_persistent_sessions_after_java_stop(app, runtime)?;
             }
