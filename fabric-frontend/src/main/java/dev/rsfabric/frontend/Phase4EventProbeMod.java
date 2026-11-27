@@ -13,7 +13,6 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -122,7 +121,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         }
 
         if (Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY)) {
-            PlayerBlockBreakEvents.AFTER.register(M3PlayerSessionBridge::afterFabricModBlockBreak);
+            M3PlayerSessionBridge.registerFabricModBlockBreakCallback();
             System.out.println("RS_FABRIC_M3_FABRIC_MOD_EVENT_REGISTERED event=PlayerBlockBreakEvents.AFTER");
         }
 

@@ -12,9 +12,9 @@ public final class FrontendProbeMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        if (FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+        if (FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()) {
             ServerLifecycleEvents.SERVER_STARTING.register(
-                    server -> FrontendMixinConfigPlugin.sealRepeatAirStartupWindow());
+                    server -> FrontendMixinConfigPlugin.sealRepeatBreakStartupWindow());
         }
         try {
             Class<?> serverClass = Class.forName("net.minecraft.server.MinecraftServer", false,
