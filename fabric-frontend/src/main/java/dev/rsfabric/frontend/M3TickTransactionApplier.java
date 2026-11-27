@@ -668,6 +668,9 @@ public final class M3TickTransactionApplier {
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
+        if (M3PlayerSessionBridge.usesJavaOwnedRepeatActions()) {
+            return;
+        }
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             BlockState resultState = Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")
                     ? Blocks.GOLD_BLOCK.getDefaultState()
