@@ -2,6 +2,12 @@
 
 This file records decisions made for the ultra-long Goal. `PLAN.md` remains the architectural source of truth. Decisions here may refine execution or document a justified deviation, but do not silently replace that architecture.
 
+## ADR-0018 — Bound repeat gameplay by live operation and checkpoint capacity
+
+- **Decision:** In the pinned offline repeat profile, admit one active empty-hand Survival Glass break at a time and retain the existing 512-cell and 45,056-byte checkpoint ceilings. Keep the one-shot smoke receipt count specific to the one-shot profile.
+- **Callback boundary:** Allow the pinned stock default-phase CANCELED registration before `SERVER_STARTING` seals registration. Refuse extra CANCELED and BEFORE/AFTER registrations before publication, and close further repeat action admission after a refusal. Matching ABORT releases the exact operation without loading its target chunk.
+- **Reversal:** Revert PR #432 as a unit to restore the previous implementation and artifact pins. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
+
 ## ADR-0017 — Scope the durable player-action packet gate to the world
 
 - **Status:** accepted for the bounded M3 mailbox path; PR #349 remains Draft until the exact current head has a zero-finding independent review.
