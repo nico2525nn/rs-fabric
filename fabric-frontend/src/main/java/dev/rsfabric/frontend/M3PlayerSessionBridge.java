@@ -618,8 +618,10 @@ public final class M3PlayerSessionBridge {
             for (long activeGeneration : generations) {
                 generation = activeGeneration;
                 activateBoundSession(server, generation);
-                if (boundPlayer == null || boundConnection == null || boundChannel == null) {
-                    bind(server, generation);
+                if ((boundPlayer == null || boundConnection == null || boundChannel == null)
+                        && !bind(server, generation)) {
+                    clearCurrentBoundSessionContext();
+                    continue;
                 }
 
                 if (Boolean.getBoolean(INJECT_BIND_FAILURE_PROPERTY) && !injectedBindFailure) {
@@ -635,6 +637,7 @@ public final class M3PlayerSessionBridge {
                     throw new IllegalStateException(failure);
                 }
                 if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
+                    cancelUncommittedPlayerActionOnClose(server, generation);
                     Throwable cleanupFailure = close(server, "Rust transport closed", false);
                     if (cleanupFailure != null) {
                         throw new IllegalStateException("Rust player-session close failed", cleanupFailure);
@@ -2026,12 +2029,16 @@ public final class M3PlayerSessionBridge {
             if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
                 boolean distinctSessionAction = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
                         || "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT));
-                if (!distinctSessionAction
-                        || generation != observedPlayerActionGeneration + 1) {
+                boolean repeatAfterRetirement = repeatAction
+                        && generation > observedPlayerActionGeneration
+                        && !BOUND_SESSIONS.containsKey(observedPlayerActionGeneration)
+                        && pendingActionStart == null && pendingActionCommit == null;
+                if (!repeatAfterRetirement && (!distinctSessionAction
+                        || generation != observedPlayerActionGeneration + 1)) {
                     throw new IllegalStateException("M3 player actions crossed Rust session generations");
                 }
                 // Rust serializes owners; retain only the last committed action's summary before admitting its peer.
-                if (shouldResetCompletedPlayerActionPacketsForNextGeneration(
+                if (repeatAfterRetirement || shouldResetCompletedPlayerActionPacketsForNextGeneration(
                         distinctSessionAction,
                         observedPlayerActionGeneration,
                         generation,
@@ -3762,6 +3769,29 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    private static void cancelUncommittedPlayerActionOnClose(MinecraftServer server, long generation) {
+        M3PlayerActionTransaction start = pendingActionStart;
+        if (start == null || start.sessionGeneration() != generation) {
+            return;
+        }
+        if (actionReceiptPendingServer != server || pendingActionCommit != null
+                || pendingRustPlayerActionMutationActive || pendingActionWriteIntent != null
+                || pendingDurableOutboundTransaction != null || pendingDurableOutboundCandidate != null) {
+            throw new IllegalStateException("M3 player close found an inconsistent uncommitted START");
+        }
+        if (pendingRustPlayerActionMutationBaseline) {
+            cancelRustPlayerActionStart(server, start);
+            pendingRustPlayerActionMutationBaseline = false;
+        }
+        // The closing generation has no write to acknowledge. Release its carried save fence so
+        // the normal post-ACK replay can remove the old Vanilla player and persist player data.
+        actionReceiptPendingServer = null;
+        System.out.printf(
+                "RS_FABRIC_M3_UNCOMMITTED_PLAYER_ACTION_CANCELED_ON_CLOSE generation=%d "
+                        + "operation_sequence=%d idempotency_key=%s%n",
+                generation, start.operationSequence(), start.idempotencyKey());
+    }
+
     private static long beginRustPlayerActionWorldCommit(
             MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
@@ -4408,14 +4438,21 @@ public final class M3PlayerSessionBridge {
                 M3WorldTimeSaveFence.isQuarantined(server));
     }
 
-    private static void bind(MinecraftServer server, long generation) throws Exception {
+    private static boolean bind(MinecraftServer server, long generation) throws Exception {
         INVENTORY_CALLBACK_ADMISSION.bindServer(server);
         String[] descriptor = (String[]) invoke(SESSION_DESCRIPTOR, generation);
         if (descriptor == null || descriptor.length != 4) {
             throw new IllegalStateException("Rust player-session descriptor is missing or malformed");
         }
         UUID uuid = UUID.fromString(descriptor[0]);
-        if (server.getPlayerManager().getPlayer(uuid) != null) {
+        ServerPlayerEntity existingPlayer = server.getPlayerManager().getPlayer(uuid);
+        if (existingPlayer != null) {
+            // The previous generation closed its bridge channel before the save fence could
+            // replay this exact Vanilla player removal. Retry the bind after that replay.
+            if (FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()
+                    && M3WorldTimeSaveFence.isPlayerRemovalDeferred(server, existingPlayer)) {
+                return false;
+            }
             throw new IllegalStateException("the authenticated UUID already has a Java ServerPlayerEntity");
         }
 
@@ -4495,6 +4532,7 @@ public final class M3PlayerSessionBridge {
                 connection.getAddress(),
                 player.networkHandler.getClass().getName());
         rememberBoundSession();
+        return true;
     }
 
     private static void applyProfileProperties(GameProfile profile, String propertiesJson) {
