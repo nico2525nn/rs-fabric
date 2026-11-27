@@ -1,3 +1,13 @@
+## Latest status — PR #434 merged — 2026-11-27
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains active. PR #434 squash-merged as `c5dcb71333694bced7aa20a667df4d2202431923`. Its tree `0152c69be182e2e9c10fcb35f5d2b67db78e2574` matches reviewed and tested head `9c9bba49493b4b22f0e257de80d2b861721eaefe`. [PR #434](https://github.com/nico2525nn/rs-fabric/pull/434)
+
+One pinned offline Hybrid connection exercised two real Fabric `AFTER` callbacks in the same world. Each callback produced Gold under its Rust action, and each client update agreed with the Rust snapshot and same-world restart readback. ABORT suppressed the canceled write and callback, and only the retry committed. [Verification](VERIFICATION.md#m3-hybrid-fabric-after-repeat-pr434)
+
+The next open case is retirement of an old player generation with an in-flight action, followed by same-server reconnect and a current-generation callback and commit. [M3 blocker](BLOCKERS.md#m3-hybrid-fabric-after-repeat-blocker)
+
+---
+
 ## Latest status — PR #432 merged — 2026-11-27
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains active. PR #432 squash-merged as `6fa955e482d63c08335260abb2a2c7af21a2cc81`. Its tree `04fb11bbd2832eccb681fc91fe43ec372eff9793` matches reviewed and tested head `8de33c2f11b51f33b4478a17cde33988a6b5ea44`. [PR #432](https://github.com/nico2525nn/rs-fabric/pull/432)

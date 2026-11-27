@@ -1,0 +1,54 @@
+{
+  "abortRetry": {
+    "canceledIdempotencyKey": "6b398ea1-6a21-42fa-883a-7a4112bde758",
+    "canceledOperation": 1,
+    "canceledStartStop": [
+      2,
+      3
+    ],
+    "clientLog": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry-client.log",
+    "clientLogSha256": "aa8b65271f86df720ef2d783ecc0db711730a496ef00f30790b998145e78942b",
+    "clientReport": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry.json",
+    "clientReportSha256": "193ac87e378a2ee55fa9c14c25b34ac5077da726da1366b87d511671a3d481da",
+    "command": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/abort_retry_client_adapter.py",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "46681",
+      "--timeout",
+      "90",
+      "--username",
+      "M3AbortRetry1",
+      "--target",
+      "100",
+      "-60",
+      "102",
+      "--report",
+      "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry.json"
+    ],
+    "generation": 1,
+    "javaAcks": 376,
+    "leadingUnmatchedAbort": 1,
+    "noCanceledDurability": true,
+    "retryDurableRevision": 1,
+    "retryGlassBefore": 519,
+    "retryGoldAfter": 2091,
+    "retryIdempotencyKey": "21ecc6df-6e05-423b-bdc4-5ddb95d9d36c",
+    "retryOperation": 2,
+    "retryStartStop": [
+      4,
+      5
+    ],
+    "rustGrants": 376,
+    "serverLog": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/logs/abort-retry-server.log",
+    "serverLogSha256": "16952383175d0b8f1b43bfcb4a4d18e47726e772e83bb7298a5b3ca35266512f",
+    "staleGeneration": "NOT PROVEN; see STALE_GENERATION_PLAN.md",
+    "worldId": "5faf174b-1443-4fcb-a355-b97c59c84cda"
+  },
+  "frozenSource": "9c9bba49493b4b22f0e257de80d2b861721eaefe",
+  "frozenTree": "0152c69be182e2e9c10fcb35f5d2b67db78e2574",
+  "result": "passed"
+}
