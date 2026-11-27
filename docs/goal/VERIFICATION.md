@@ -1,3 +1,15 @@
+<a id="m3-hybrid-java-handoff-and-region-recovery"></a>
+## M3 Java ownership handoff and region-durable recovery before receipt — 2026-11-27
+
+Both runs used the pinned offline Hybrid profile in separate disposable Minecraft 1.20.1 / Fabric worlds. Source `5a5251261562a825329679fab418c6d8b1b5fa1b`, tree `b41e7c2accf0b1d1e76da5cd440845e4cff5b56f`, merge `43e2a6480fc8018d41364f94557aadb4c9094eb7`, release runtime SHA-256 `f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd`. [PR #437](https://github.com/nico2525nn/rs-fabric/pull/437) · [Evidence manifest](evidence/m3-java-handoff-region-recovery/manifest.json)
+
+- **Write outside the Rust action profile.** Two real Fabric actions first committed both Gold cells. Vanilla console `setblock` then requested Stone at the first Rust-tracked cell. The participant readback and Rust map invalidation preceded the setter's success. Protocol 763 Chunk Data returned Stone at that cell and Gold at the other. Independent Anvil readback matched. The same-profile restart restored Java ownership at revision 2, read Stone and Gold and stopped cleanly. Saved participant NBT records owner `java`, an empty Rust checkpoint and an empty pending receipt. Grants/Java ACKs were 882/882 and 336/336. The original verifier expected the literal `checkpoint_empty=true` in the restart log. Its failed report is preserved, and the assessment uses the actual Java-owner marker, saved NBT and client packets. [Original verifier report](evidence/m3-java-handoff-region-recovery/java-handoff-original.json) · [Corrected verification](evidence/m3-java-handoff-region-recovery/java-handoff-verified.json)
+- **Halt after the region was durable.** The controlled process received `SIGKILL` after the region candidate marker reported `region_file_force=true` and `participant_file_force_pending=true`. The prior process released no durable receipt and the client received no Gold update. The region already contained Gold at the target. Same-profile startup promoted revision 1 from the pending intent, forced and read back the reconciled artifacts, and restored the one-cell Rust checkpoint. The new client returned Gold at the target and Glass at the untouched cell. The restart exited 0. [Region-durable halt report](evidence/m3-java-handoff-region-recovery/region-durable-halt.json)
+
+The handoff covers an ordinary console write to one idle tracked cell. The fault cut covers an observed software process halt after the region became durable. Broader callback inputs and other failure timing remain open. [M3 blocker](BLOCKERS.md#m3-hybrid-java-handoff-and-region-recovery-blocker)
+
+---
+
 <a id="m3-hybrid-pre-receipt-and-retired-generation"></a>
 ## M3 pre-receipt process halt and retired-frame rejection — 2026-11-27
 
