@@ -2045,13 +2045,16 @@ impl<'world> M3TickGate<'world> {
     }
 
     #[cfg(feature = "jvm-callback")]
-    pub(crate) fn begin_repeat_action_java_transfer(&self) -> bool {
+    pub(crate) fn begin_repeat_action_java_transfer(&self) -> Option<bool> {
         let state = lock_state(&self.state);
-        self.require_rust_player_action_world_mutation
-            && state.coordinator.is_admitted()
-            && state.registered_player_action.is_none()
-            && state.active_player_action.is_none()
-            && lock_state(&self.repeat_action_route).begin_java_transfer()
+        if !self.require_rust_player_action_world_mutation || !state.coordinator.is_admitted() {
+            return None;
+        }
+        Some(
+            state.registered_player_action.is_none()
+                && state.active_player_action.is_none()
+                && lock_state(&self.repeat_action_route).begin_java_transfer(),
+        )
     }
 
     fn restore_world_commit_baseline_with_owner(
@@ -4599,11 +4602,11 @@ mod tests {
         let route = gate.repeat_action_route();
 
         assert!(lock_state(&route).reserve_rust_action());
-        assert!(!gate.begin_repeat_action_java_transfer());
+        assert_eq!(gate.begin_repeat_action_java_transfer(), Some(false));
         assert_eq!(*lock_state(&route), M3RepeatActionRoute::RustAction);
 
         lock_state(&route).release_rust_action();
-        assert!(gate.begin_repeat_action_java_transfer());
+        assert_eq!(gate.begin_repeat_action_java_transfer(), Some(true));
         assert!(!lock_state(&route).reserve_rust_action());
         assert_eq!(*lock_state(&route), M3RepeatActionRoute::TransferringToJava);
 

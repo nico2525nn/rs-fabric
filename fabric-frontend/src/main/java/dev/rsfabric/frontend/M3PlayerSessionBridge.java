@@ -11,6 +11,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import dev.rsfabric.frontend.M3WorldCommitPersistentState.JavaOwnedWriteAdmission;
 import dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin;
 import dev.rsfabric.frontend.mixin.M3ServerPlayNetworkHandlerKeepAliveAccessor;
 import net.minecraft.block.Block;
@@ -2488,11 +2489,7 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "durable-player-action-disabled-during-active-write");
                 return false;
             }
-            if (!prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
-                rejectPlayerActionWriteIntent(server, "java-world-cell-write-could-not-be-admitted");
-                return false;
-            }
-            return true;
+            return admitJavaOwnedWorldCellWrite(server, candidateWorld, position, nextState);
         }
         if (!writeGuardInstalled) {
             rejectPlayerActionWriteIntent(boundServer, "durable-player-action-enabled-without-startup-world-write-guard");
@@ -2535,7 +2532,8 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "block-write-does-not-match-exact-java-fallback-intent");
                 return false;
             }
-            if (!prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
+            if (prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)
+                    != JavaOwnedWriteAdmission.ADMITTED) {
                 rejectPlayerActionWriteIntent(server, "java-fallback-world-cell-write-could-not-be-admitted");
                 return false;
             }
@@ -2558,11 +2556,7 @@ public final class M3PlayerSessionBridge {
                 || writeIntent == null
                 || server == null
                 || writeRoute == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED) {
-            if (!prepareWorldCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
-                rejectPlayerActionWriteIntent(server, "java-world-cell-write-could-not-be-admitted");
-                return false;
-            }
-            return true;
+            return admitJavaOwnedWorldCellWrite(server, candidateWorld, position, nextState);
         }
         if (!server.isOnThread()) {
             rejectPlayerActionWriteIntent(server, "block-write-arrived-off-server-thread");
@@ -2772,26 +2766,38 @@ public final class M3PlayerSessionBridge {
         return true;
     }
 
-    private static boolean prepareWorldCellForJavaOwnedWrite(
+    private static boolean admitJavaOwnedWorldCellWrite(
+            MinecraftServer server, World candidateWorld, BlockPos position, BlockState nextState) {
+        JavaOwnedWriteAdmission admission = prepareWorldCellForJavaOwnedWrite(
+                server, candidateWorld, position, nextState);
+        if (admission == JavaOwnedWriteAdmission.REJECTED) {
+            rejectPlayerActionWriteIntent(server, "java-world-cell-write-could-not-be-admitted");
+        }
+        return admission == JavaOwnedWriteAdmission.ADMITTED;
+    }
+
+    private static JavaOwnedWriteAdmission prepareWorldCellForJavaOwnedWrite(
             MinecraftServer server, World candidateWorld, BlockPos position, BlockState nextState) {
         if (server == null) {
-            return !(candidateWorld instanceof ServerWorld)
-                    || !FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled();
+            return candidateWorld instanceof ServerWorld
+                    && FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled()
+                            ? JavaOwnedWriteAdmission.REJECTED
+                            : JavaOwnedWriteAdmission.ADMITTED;
         }
         if (!(candidateWorld instanceof ServerWorld world)
                 || world.getServer() != server
                 || !M3WorldDimension.isSupported(M3WorldDimension.id(world))
                 || position == null
                 || nextState == null) {
-            return true;
+            return JavaOwnedWriteAdmission.ADMITTED;
         }
         if (!server.isOnThread()) {
-            return false;
+            return JavaOwnedWriteAdmission.REJECTED;
         }
         try {
             if (!M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)
                     && !pendingRustWorldMutation(server)) {
-                return true;
+                return JavaOwnedWriteAdmission.ADMITTED;
             }
             return M3WorldCommitPersistentState.prepareWorldCellForJavaOwnedWrite(
                     server, M3WorldDimension.id(world), position, nextState);
@@ -2802,7 +2808,7 @@ public final class M3PlayerSessionBridge {
                     position.getY(),
                     position.getZ(),
                     error.getClass().getName());
-            return false;
+            return JavaOwnedWriteAdmission.REJECTED;
         }
     }
 

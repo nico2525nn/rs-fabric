@@ -253,7 +253,7 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeInvalidateM3WorldAuthorityCheckpoint(Object server);
 
-    private static native boolean nativeBeginM3RepeatJavaTransfer(Object server);
+    private static native int nativeBeginM3RepeatJavaTransfer(Object server);
 
     private static native void nativeFailM3RepeatJavaTransfer(Object server);
 
@@ -1378,9 +1378,14 @@ public final class Phase4NativeEventBridge {
     }
 
     public static boolean beginM3RepeatJavaTransfer(Object server) {
-        return m3StartupAuthorityEnabled()
-                && requireLiveServerThread() == server
-                && nativeBeginM3RepeatJavaTransfer(server);
+        if (!m3StartupAuthorityEnabled() || requireLiveServerThread() != server) {
+            throw new IllegalStateException("M3 Java ownership transfer requires live startup authority");
+        }
+        int reservation = nativeBeginM3RepeatJavaTransfer(server);
+        if (reservation != 0 && reservation != 1) {
+            throw new IllegalStateException("M3 repeat action gate cannot reserve the Java ownership transfer");
+        }
+        return reservation == 1;
     }
 
     public static void failM3RepeatJavaTransfer(Object server) {
