@@ -1,4 +1,10 @@
-## Latest status — World lease with Full Java started first — 2026-11-27
+## Latest status — Full Java readback from a rejected Hybrid copy — 2026-11-27
+
+M3 remains **Critical/Open**. Ordinary Full Java opened a copy of the world that Hybrid rejected for a missing revision-2 checkpoint. Both Gold cells were read by the client and preserved through the Java save. The participant still records Rust ownership and an empty checkpoint. [Full Java readback verification](VERIFICATION.md#m3-full-java-reopen-missing-checkpoint)
+
+---
+
+## Previous status — World lease with Full Java started first — 2026-11-27
 
 M3 remains **Critical/Open**. A Full Java holder blocked the overlapping Hybrid startup. After Full Java released its lease, Hybrid took over the same copied world, read back Stone and Gold, and stopped with 300 matched Rust grants and Java ACKs. Direct client readback on the active online-mode Full Java holder remains unverified. [Reverse overlap verification](VERIFICATION.md#m3-full-java-holder-lease)
 

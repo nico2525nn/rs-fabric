@@ -1,0 +1,74 @@
+{
+  "productHead": "76ef5365a14870dc20651cb59c34793083e35a6b",
+  "productTree": "5b6c68125e92ad87d5fdeb3272a98115aafed592",
+  "productMerge": "40fb3526e3d0185ce0a8230c62d6d69764d46c94",
+  "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+  "reports": {
+    "readback.json": {
+      "bytes": 2690,
+      "sha256": "6680749d79ed9447ff825b4572f381132db14faaa1d186d31655038982d796bb"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/full-java-reopen/RESULT.md": {
+      "bytes": 7314,
+      "sha256": "fc29578e9b71a55788418a7d89768bdd0dcb74cc8d96142c47f4993ce8270614"
+    },
+    "private-artifacts/full-java-reopen/result.json": {
+      "bytes": 28817,
+      "sha256": "6eefcb386b54904945f16b52a0a9d8e5da9ed7a899cff342802a8d77720603e6"
+    },
+    "private-artifacts/full-java-reopen/run_reopen_diag.py": {
+      "bytes": 44918,
+      "sha256": "b03b4e2052e7cdd6240c1b746bc9658b7436fd2b291fd9b80dda3cb05ca60cb4"
+    },
+    "private-artifacts/full-java-reopen/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/full-java-reopen/logs/full-java-reopen.log": {
+      "bytes": 8697,
+      "sha256": "2529608ec045e0a7ff46eb88584163bb668c5881705a21c3a78a71b73a25b1d2"
+    },
+    "private-artifacts/full-java-reopen/clients/client.log": {
+      "bytes": 558,
+      "sha256": "66976262b1ad98a68ee368dc26954c980de8025b61e5040aa6b19f6408c6dc11"
+    },
+    "private-artifacts/full-java-reopen/clients/protocol.json": {
+      "bytes": 15578,
+      "sha256": "249b49af5131d1f12df34bcc5cc01e9ddfc14668e753818fb0a02993aa3e22b4"
+    },
+    "private-artifacts/full-java-reopen/manifests/copy-after-run.json": {
+      "bytes": 21622,
+      "sha256": "0bb68811015e0511f296b714ee1cdd7874cdcdcfda856168f6fce099a32a875d"
+    },
+    "private-artifacts/full-java-reopen/manifests/copy-before-run.json": {
+      "bytes": 21487,
+      "sha256": "934c169a4adf73ec3e0175be43f5f649c7a3315a5630034678b873530d262407"
+    },
+    "private-artifacts/full-java-reopen/manifests/original-source-after.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/full-java-reopen/manifests/original-source-before.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/full-java-reopen/manifests/rejected-source-after.json": {
+      "bytes": 21487,
+      "sha256": "934c169a4adf73ec3e0175be43f5f649c7a3315a5630034678b873530d262407"
+    },
+    "private-artifacts/full-java-reopen/manifests/rejected-source-before.json": {
+      "bytes": 21487,
+      "sha256": "934c169a4adf73ec3e0175be43f5f649c7a3315a5630034678b873530d262407"
+    },
+    "private-artifacts/prior-hybrid-rejection/result.json": {
+      "bytes": 13402,
+      "sha256": "01eab0269f6e6905071b46202111bb110bbaa4305222608afe1eccb6706f313c"
+    },
+    "private-artifacts/prior-hybrid-rejection/logs/startup-exit-server.log": {
+      "bytes": 10902,
+      "sha256": "6f8252a1e53dcc8d9a97c5df1091f00126973937d178d827fa40892fbf9a2e21"
+    }
+  }
+}
