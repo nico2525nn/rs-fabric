@@ -252,7 +252,7 @@ final class M3WorldTimeSaveFenceTest {
     @Test
     void defersTheWholePlayerRemovalUntilAcknowledgementAndDeduplicatesRequests() {
         Object server = new Object();
-        Object mountedPlayer = new Object();
+        Object mountedPlayer = new String("mounted player");
 
         assertTrue(M3WorldTimeSaveFence.begin(server, 15));
         assertEquals(
@@ -262,6 +262,8 @@ final class M3WorldTimeSaveFenceTest {
                 M3WorldTimeSaveFence.SaveDecision.DEFER,
                 M3WorldTimeSaveFence.beforePlayerRemoval(server, mountedPlayer));
         assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertTrue(M3WorldTimeSaveFence.isPlayerRemovalDeferred(server, mountedPlayer));
+        assertFalse(M3WorldTimeSaveFence.isPlayerRemovalDeferred(server, new String("mounted player")));
 
         assertEquals(
                 M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
@@ -270,6 +272,7 @@ final class M3WorldTimeSaveFenceTest {
 
         M3WorldTimeSaveFence.completeDeferredSave(server);
         assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertFalse(M3WorldTimeSaveFence.isPlayerRemovalDeferred(server, mountedPlayer));
         assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
     }
 
@@ -285,6 +288,7 @@ final class M3WorldTimeSaveFenceTest {
         M3WorldTimeSaveFence.reject(server, 16, "injected-finish-failure");
 
         assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertFalse(M3WorldTimeSaveFence.isPlayerRemovalDeferred(server, mountedPlayer));
         assertEquals(List.of(mountedPlayer), M3WorldTimeSaveFence.takeQuarantinedPlayerRemovals(server));
         assertTrue(M3WorldTimeSaveFence.takeQuarantinedPlayerRemovals(server).isEmpty());
         assertEquals(
