@@ -3215,6 +3215,14 @@ public final class M3PlayerSessionBridge {
                 : 0;
     }
 
+    static boolean isOutsidePendingRustMutationCell(
+            MinecraftServer server, String dimension, BlockPos position) {
+        M3PlayerActionTransaction transaction = pendingActionCommit;
+        return pendingRustWorldMutation(server)
+                && transaction != null
+                && (!transaction.dimension().equals(dimension) || !transaction.position().equals(position));
+    }
+
     public static void enterPlayerBlockBreak(World candidateWorld) {
         if (!(candidateWorld instanceof ServerWorld serverWorld)
                 || !serverWorld.getServer().isOnThread()) {
