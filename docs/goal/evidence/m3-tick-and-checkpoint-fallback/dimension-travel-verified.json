@@ -1,0 +1,94 @@
+{
+  "status": "passed",
+  "worldId": "bb2a9aef-4f62-42d3-864f-10e9961e42ca",
+  "testSources": {
+    "phase1-smoke.py": "5c18f220a12fb83c49734e1962199c9f569762e3505712d871d5871ba3af908a",
+    "verify_console_dimension_read.py": "2c510d449b80ef52a0d18126544a61678de560e18f24b7d03cff8caf8e01600c",
+    "run_two_action_parameterized.py": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9"
+  },
+  "runtimeCommand": [
+    "private-artifacts/clean-checkpoint/rs-fabric-runtime",
+    "--m3-hybrid-server",
+    "private-artifacts/dimension-verified/fixture",
+    "1",
+    "--offline-loopback",
+    "--rust-player-action-repeat-with-fabric-after"
+  ],
+  "serverLog": "private-artifacts/dimension-verified/logs/dimension-travel-server.log",
+  "clientLog": "private-artifacts/dimension-verified/clients/dimension-travel.log",
+  "clientCommand": [
+    "python3",
+    "-uB",
+    "private-artifacts/dimension-verified/phase1-smoke.py",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "36185",
+    "--timeout",
+    "90",
+    "--username",
+    "M3Fixture7e086cb",
+    "--allow-variable-spawn",
+    "--allow-uncompressed",
+    "--fabric-server-budget",
+    "--expect-respawn-dimensions",
+    "minecraft:the_nether",
+    "minecraft:the_end",
+    "--m3-player-action-dimension",
+    "minecraft:the_end",
+    "--expect-block-in-chunk",
+    "0,84,0:2091",
+    "--report",
+    "private-artifacts/dimension-verified/clients/dimension-travel.json"
+  ],
+  "generation": 1,
+  "respawnDimensions": [
+    "minecraft:the_nether",
+    "minecraft:the_end"
+  ],
+  "endChunkStates": [
+    {
+      "position": [
+        0,
+        84,
+        0
+      ],
+      "chunk": [
+        0,
+        0
+      ],
+      "stateId": 2091,
+      "packetBodySha256": "c8867321a10613a6a68186e0d944d22606925d99a6874134834d461b160ddfde"
+    }
+  ],
+  "runtimeExit": 0,
+  "clientExit": 0,
+  "rustGrants": 256,
+  "javaAcks": 256,
+  "serverLogSha256": "3ac5952981327d8d849aa5a68b99f1c1e6d37c67e1d4ae2261a307d93374a2a4",
+  "clientReportSha256": "f8f262da51e97879a156ec0112f9a04f88d177b2b1a37ff28eb4a660a06e9e8d",
+  "clientLogSha256": "7ea74e79ca52443512ae0e3f0a37b4a1a971827b1e92cd6131dc611b0fdc84c7",
+  "consoleCommands": [
+    "execute in minecraft:the_end run forceload add 0 0",
+    "execute in minecraft:the_end run setblock 0 84 0 minecraft:gold_block",
+    "gamemode spectator M3Fixture7e086cb",
+    "execute in minecraft:the_nether run tp M3Fixture7e086cb 0.5 86 0.5",
+    "execute in minecraft:the_end run tp M3Fixture7e086cb 0.5 86 0.5"
+  ],
+  "baselineProductReference": {
+    "adapterSha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "94bad37d4a070b7e8e3f3a92e33342a5ffcf1f5106f362f874bd246dd9fb15b9",
+    "runtime": "private-artifacts/clean-checkpoint/rs-fabric-runtime",
+    "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
+  },
+  "baselineProductReferenceNote": "Copied from the earlier clean-checkpoint run. Its client and runner hashes describe that run."
+}

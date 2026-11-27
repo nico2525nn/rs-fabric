@@ -1,0 +1,254 @@
+{
+  "checks": {
+    "boundedIncompleteCheckpointQuarantineReached": false,
+    "consoleStopExitZero": false,
+    "copiedParticipantIsJavaNbtRustOwnedRevision2": true,
+    "goldCellsReadFromProtocol763ChunkData": false,
+    "javaOwnershipRecoveryObserved": false,
+    "noPendingReceiptBefore": true,
+    "passClaim": false,
+    "regionAndCommittedReceiptUnchangedBySurgery": true,
+    "surgeryOnlyEmptiedCheckpoint": true
+  },
+  "claim": "no pass claimed: runtime failed closed during pre-world-load authority validation before the bounded quarantine path could run",
+  "copiedFixture": {
+    "freshPrivateRoot": "private-artifacts/checkpoint-rejection",
+    "level": "rs-fabric-two-cell-7e086cb96ff3",
+    "region": "private-artifacts/checkpoint-rejection/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca",
+    "root": "private-artifacts/checkpoint-rejection/fixture"
+  },
+  "evidence": {
+    "consoleTranscript": {
+      "bytes": 1126,
+      "path": "private-artifacts/checkpoint-rejection/run-console.log",
+      "sha256": "8eda312ebca159b428daf43e8c2016b21f4e8a6799e1dc710b6ab43b86de4e3a"
+    },
+    "runner": {
+      "path": "private-artifacts/checkpoint-rejection/run_incomplete_checkpoint.py",
+      "sha256": "82071a028865107d23182d0789be74a406463991bcf184bf09b2242b534b1748"
+    },
+    "runtimeStdoutLog": {
+      "bytes": 11051,
+      "path": "private-artifacts/checkpoint-rejection/logs/incomplete-checkpoint-server.log",
+      "sha256": "719fe7596e28d09b49733e095e4f707b0b666bc7bda8b64cd64d460804843327"
+    },
+    "sourceManifestAfter": {
+      "entries": 149,
+      "path": "private-artifacts/checkpoint-rejection/source-manifest-after.sha256",
+      "sha256": "91a4d61cc510b4748fab0d44138b4ac602a5674dc455b443bfa14fc091f597b2"
+    },
+    "sourceManifestBefore": {
+      "entries": 149,
+      "path": "private-artifacts/checkpoint-rejection/source-manifest-before.sha256",
+      "sha256": "91a4d61cc510b4748fab0d44138b4ac602a5674dc455b443bfa14fc091f597b2"
+    }
+  },
+  "fixtureDiffFromSource": {
+    "changedByHarnessSetup": [
+      "server.properties (loopback port only)"
+    ],
+    "changedByRejectedRuntimeLifecycle": [
+      "rs-fabric-two-cell-7e086cb96ff3/level.dat (rewritten by vanilla LevelStorage)",
+      "rs-fabric-two-cell-7e086cb96ff3/level.dat_old (previous level.dat preserved)",
+      "logs/latest.log",
+      "crash-reports/crash-2026-11-27_16.17.52-server.txt"
+    ],
+    "changedBySurgery": [
+      "rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat"
+    ],
+    "unchanged": [
+      "rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca",
+      "rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat beyond the exact checkpoint surgery"
+    ]
+  },
+  "kind": "m3-bounded-incomplete-checkpoint-recovery-test",
+  "limitations": [
+    "This attempt did not reach the quarantine branch; it proves only the pre-world-load fail-closed rejection for this exact corruption and profile.",
+    "No client connected, so no Protocol 763 chunk readback was attempted.",
+    "No external target, JVM attach, synthesized network fault, source change, push, PR, or hosted CI was used."
+  ],
+  "observedOutcome": {
+    "classification": "fail-closed-pre-world-load",
+    "consoleStopSent": false,
+    "doneMarkerObserved": false,
+    "exceptionLines": [
+      "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED before_world_load=true runtime_rejection_recorded=true failure=IllegalStateException",
+      "java.lang.IllegalStateException: M3 persisted startup identity or authority checkpoint failed pre-world-load validation",
+      "Caused by: java.lang.IllegalStateException: M3 Rust-owned startup WAL has no committed authority checkpoint to validate"
+    ],
+    "exitObservation": "wait_marker observed process.returncode=0 before any 'Done (' marker; the runtime self-terminated after startup rejection and no console stop was sent",
+    "goldChunkReadbackAttempted": false,
+    "incompleteCheckpointQuarantineMarkerPresent": false,
+    "javaOwnerRestoredMarkerPresent": false,
+    "preflightRejectionExact": [
+      "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED before_world_load=true runtime_rejection_recorded=true failure=IllegalStateException",
+      "java.lang.IllegalStateException: M3 persisted startup identity or authority checkpoint failed pre-world-load validation",
+      "Caused by: java.lang.IllegalStateException: M3 Rust-owned startup WAL has no committed authority checkpoint to validate",
+      "RS_FABRIC_M3_STARTUP_REJECTION_FINALIZED after_shutdown_callbacks_complete=true"
+    ],
+    "quarantineBranchReachability": "In this profile startupAuthority=true, so preflightStartupWorldIdentity runs before world load. startupAuthorityCheckpointMatchesReceipt accepts an empty checkpoint only when committedAuthorityOwner != rust or the committed receipt revision is 1. With owner=rust and revision=2 it returns false, so the later reason=incomplete-checkpoint branch at line 2010 is never reached for this exact corruption.",
+    "reason": "preflightStartupAuthorityCheckpoint rejected a Rust-owned revision-2 WAL with an empty checkpoint: startupAuthorityCheckpointMatchesReceipt allows an empty checkpoint only for committed revision 1; the quarantine branch for reason=incomplete-checkpoint is unreachable in this profile.",
+    "runtimeExitCode": 0,
+    "rustCheckpointRestoredMarkerPresent": false,
+    "sourceReferences": [
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java:2266 (preflightStartupWorldIdentity invokes the checkpoint preflight before world load)",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java:4405-4433 (preflightStartupAuthorityCheckpoint; empty-checkpoint path)",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java:4435-4463 (startupAuthorityCheckpointMatchesReceipt; an empty checkpoint is accepted only with a revision-1 committed receipt)",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java:2010 (later reason=incomplete-checkpoint quarantine branch)"
+    ],
+    "startupRejectionMarkers": [
+      "RS_FABRIC_M3_STARTUP_REJECTION_DEFERRED until_shutdown_callbacks_complete=true stop_requested=true",
+      "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED before_world_load=true runtime_rejection_recorded=true failure=IllegalStateException",
+      "[16:17:52] [Server thread/INFO]: [STDERR]: RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED unloaded_world=true world_loaded=false",
+      "[16:17:52] [Server thread/INFO]: [STDERR]: RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED unloaded_world=true world_loaded=false",
+      "[16:17:52] [Server thread/INFO]: [STDERR]: RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true vanilla_cleanup_completed=true session_closed=true stop_callback_complete=true",
+      "RS_FABRIC_M3_STARTUP_REJECTION_FINALIZED after_shutdown_callbacks_complete=true",
+      "RS_FABRIC_M3_STARTUP_FAILURE_REPORTED_AFTER_SHUTDOWN normal_shutdown_completed=true world_saves_skipped=true stop_callback_complete=true runtime_failure_reported=true"
+    ],
+    "termination": "runtime self-terminated after startup rejection; no accept/play session was admitted",
+    "tickAccounting": [
+      "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=0 java_acks=0 failure=None rust_clock_opportunities=0 clock_matched_grants=0 minimum_grant_interval_micros=not-observed target_interval_micros=50000 driver=rust-tick-permit-scheduler",
+      "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=0 session_limit=unbounded generations= rust_grants=0 java_acks=0 failure=None"
+    ]
+  },
+  "participantBeforeSurgery": {
+    "checkpointCells": 2,
+    "checkpointComplete": true,
+    "checkpointRevision": 2,
+    "committedAuthorityOwner": "rust",
+    "committedReceiptFields": "RSFCP|1|97b11433-d5d1-47be-b805-eac7ec236a0c|2ee40dda-e550-4fab-a0a9-649055eb4b1a|66fb5453-ddff-4bd2-b6e4-c618096bed04|375|2|minecraft:overworld|101|-60|102|minecraft:glass|519|minecraft:gold_block|2091|d57d9e7b9e8d1dfad36e0973713fef7f319d178e4b098dd92500bde7c7289646",
+    "committedReceiptSha256": "6ea2a0a4cd8e1f4dd90800e501f3c41e885ff6bb0016a47a18c2e119957f6e12",
+    "levelDatSha256": "86febc38446ee9e90103b7ebbf4f9d7260b5bc6409298dfb24c88c3524e7eb0c",
+    "nbtCodec": "gzip-compressed Java NBT (NbtIo.readCompressed), schema 6",
+    "path": "private-artifacts/checkpoint-rejection/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat",
+    "pendingAuthorityOwner": "unknown",
+    "pendingReceipt": "",
+    "regionSha256": "3310e0f64d61d0ba5977cc3582a54b9e07b9a0d5e7760150f57b7829b031309a",
+    "rollbackReceipt": "",
+    "schema": 6,
+    "sha256": "a9e403cef9b4d53afa3ff80b9dbb5c584a089b7b19c07f6daa1fdb07a2c705bf",
+    "worldAuthorityCheckpoint": "RSFWA|1|97b11433-d5d1-47be-b805-eac7ec236a0c|2|1|2|minecraft:overworld,100,-60,102,minecraft:gold_block,2091,1;minecraft:overworld,101,-60,102,minecraft:gold_block,2091,2|fe00a49ac4429ec5c398e1d353c0ec0dd223e63eab1cb40525ef3b2674f9fbdd"
+  },
+  "postRunState": {
+    "crashReport": {
+      "path": "private-artifacts/checkpoint-rejection/fixture/crash-reports/crash-2026-11-27_16.17.52-server.txt",
+      "sha256": "649357ba1ed0d623717e992ab9622b1b29c095a5b944521c649e099ac221ab06"
+    },
+    "fixtureLatestLog": {
+      "path": "private-artifacts/checkpoint-rejection/fixture/logs/latest.log",
+      "sha256": "f896a329a0d02ff82f2a59f9e997b9163349d4c6d5b3847e30eac01f1165ac31"
+    },
+    "levelDat": {
+      "bytes": 1481,
+      "changedByRuntime": true,
+      "note": "vanilla LevelStorage renamed level.dat to level.dat_old and wrote a new level.dat during the rejected startup shutdown; region and participant were not written",
+      "path": "private-artifacts/checkpoint-rejection/fixture/rs-fabric-two-cell-7e086cb96ff3/level.dat",
+      "previousBytesPreservedAs": "private-artifacts/checkpoint-rejection/fixture/rs-fabric-two-cell-7e086cb96ff3/level.dat_old",
+      "previousBytesSha256": "86febc38446ee9e90103b7ebbf4f9d7260b5bc6409298dfb24c88c3524e7eb0c",
+      "sha256": "7598163c4ec5758e70834b4cee37775e3337574d36fc43b60b6ae97e39ade1ba"
+    },
+    "participant": {
+      "checkpointEmpty": true,
+      "committedAuthorityOwner": "rust",
+      "committedReceiptUnchanged": true,
+      "path": "private-artifacts/checkpoint-rejection/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat",
+      "pendingReceiptEmpty": true,
+      "sha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a",
+      "unchangedFromExactSurgery": true
+    },
+    "region": {
+      "path": "private-artifacts/checkpoint-rejection/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca",
+      "sha256": "3310e0f64d61d0ba5977cc3582a54b9e07b9a0d5e7760150f57b7829b031309a",
+      "unchangedFromSource": true
+    }
+  },
+  "productIdentity": {
+    "artifacts": {
+      "librs-fabric-world-authority.so": {
+        "path": "private-artifacts/checkpoint-rejection/candidate/librs-fabric-world-authority.so",
+        "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+      },
+      "rs-fabric-bridge.jar": {
+        "path": "private-artifacts/checkpoint-rejection/candidate/rs-fabric-bridge.jar",
+        "sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e"
+      },
+      "rs-fabric-frontend-0.1.0.jar": {
+        "path": "private-artifacts/checkpoint-rejection/candidate/rs-fabric-frontend-0.1.0.jar",
+        "sha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320"
+      },
+      "rs-fabric-frontend-agent.jar": {
+        "path": "private-artifacts/checkpoint-rejection/candidate/rs-fabric-frontend-agent.jar",
+        "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+      }
+    },
+    "client": {
+      "path": "private-artifacts/checkpoint-rejection/phase1-smoke.py",
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "fabricApiSha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e",
+    "frontendModSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "jdk": "private-artifacts/toolchains/jdk-17 (Temurin 17.0.20.1)",
+    "mergedAs": "43e2a6480fc8018d41364f94557aadb4c9094eb7",
+    "productHead": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+    "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "testedTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
+  },
+  "repository": {
+    "mergeTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f",
+    "note": "The shared worktree shows concurrent parent edits and a newer docs commit; this test ran no git/write operation on the repository.",
+    "productHeadTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f",
+    "productHeadTreeMatches": true,
+    "sourceCodeDiffBytesProductTreeToCurrentHead": 0,
+    "sourceScope": [
+      "fabric-frontend/src",
+      "runtime-rust/src",
+      "scripts"
+    ],
+    "testMadeNoRepositoryChanges": true,
+    "testedProductTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
+  },
+  "result": "failed-closed-observable",
+  "schemaVersion": 1,
+  "sourceFixture": {
+    "candidateDir": "private-artifacts/clean-checkpoint/candidate",
+    "manifestAfterSha256": "91a4d61cc510b4748fab0d44138b4ac602a5674dc455b443bfa14fc091f597b2",
+    "manifestBeforeSha256": "91a4d61cc510b4748fab0d44138b4ac602a5674dc455b443bfa14fc091f597b2",
+    "resultJson": {
+      "path": "private-artifacts/clean-checkpoint/result.json",
+      "sha256": "50bbe28a9fda82d678b8f73a350d47bf49fee7e04d137ae15bd0f9b100228c74"
+    },
+    "root": "private-artifacts/clean-checkpoint",
+    "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+    "unchanged": true,
+    "world": "rs-fabric-two-cell-7e086cb96ff3",
+    "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c"
+  },
+  "surgery": {
+    "actualCopyParticipantAfterRunSha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a",
+    "bytesAfter": 341,
+    "bytesBefore": 425,
+    "checkpointAfterSurgery": "",
+    "committedAuthorityOwnerAfterSurgery": "rust",
+    "committedReceiptUnchanged": true,
+    "exactSurgeryConfirmed": true,
+    "expectedSurgicalSha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a",
+    "levelDatUnchangedAtSurgeryTime": true,
+    "operation": "replaced only the TAG_String payload of data.world_authority_checkpoint with a zero-length string in the copied participant",
+    "regionUnchanged": true,
+    "scope": "copy only; region and committed receipt untouched"
+  },
+  "testedProfile": {
+    "command": [
+      "private-artifacts/checkpoint-rejection/rs-fabric-runtime",
+      "--m3-hybrid-server",
+      "private-artifacts/checkpoint-rejection/fixture",
+      "1",
+      "--offline-loopback",
+      "--rust-player-action-repeat-with-fabric-after"
+    ],
+    "maxActiveSessions": 1,
+    "mode": "glass-break-repeat-known-fabric-after",
+    "offlineLoopback": true
+  }
+}
