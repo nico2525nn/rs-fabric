@@ -4,6 +4,8 @@ M3 remains **Critical/Open**. PR #442 fixed the process result for a rejected st
 
 The ordinary selector also reopened a separate copy after Java ownership handoff. The Full Java client and saved region both returned Stone and Gold under the same world identity. [Full Java verification](VERIFICATION.md#m3-full-java-selector-after-handoff)
 
+A separate Linux test held the copied world open in Hybrid. The ordinary selector rejected the overlapping startup before starting a Minecraft server JVM. After Hybrid stopped normally, Full Java acquired the same world. [WorldAuthority verification](VERIFICATION.md#m3-hybrid-full-java-lease-overlap)
+
 ---
 
 ## Previous status — Hybrid tick audit, dimension travel and checkpoint preflight — 2026-11-27

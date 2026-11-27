@@ -7,6 +7,10 @@
     "full-java-handoff-readback.json": {
       "bytes": 6114,
       "sha256": "97850710ede853df1bb6fcd1105762f01e323607774a4b3acc224912e863c218"
+    },
+    "world-authority-lease.json": {
+      "sha256": "bfe9daa60f5dc3503ad2038ff6f28d7ff2ee86c0817973f87ec6c2942790bb4b",
+      "bytes": 1567
     }
   },
   "privateArchive": {
@@ -53,6 +57,42 @@
     "private-artifacts/verified-full-java/phase1-smoke.py": {
       "bytes": 212935,
       "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/world-authority-lease/result.json": {
+      "sha256": "48cf2fda6d6379db0bb700ea038fac92a072f5b54a35bf5afad895642d1457af",
+      "bytes": 119466
+    },
+    "private-artifacts/world-authority-lease/run_lease_check.py": {
+      "sha256": "3d369c3c5c00e6221e1ffa46c17ab7952fdf2e365377b59ba624db9d2abcf3db",
+      "bytes": 34413
+    },
+    "private-artifacts/world-authority-lease/phase1-smoke.py": {
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+      "bytes": 212935
+    },
+    "private-artifacts/world-authority-lease/logs/first-server.log": {
+      "sha256": "8f5c01d0fb7455306af0aa7680cd57d05a33dc2f38ffea6f82d5a8818a073977",
+      "bytes": 25770
+    },
+    "private-artifacts/world-authority-lease/logs/lock-probe.stderr.log": {
+      "sha256": "500f8ed1cb6b70b2b03ad2bca685d0550c43fd6feadc5e60cfdc9274ec32091e",
+      "bytes": 214
+    },
+    "private-artifacts/world-authority-lease/logs/lock-probe.stdout.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "private-artifacts/world-authority-lease/logs/relaunch-full-java.log": {
+      "sha256": "97a1e4fd4795868fe41654bf936dba08379bb6b7dddbaaf8109799254eee7d25",
+      "bytes": 7918
+    },
+    "private-artifacts/world-authority-lease/clients/read-report.json": {
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f",
+      "bytes": 15220
+    },
+    "private-artifacts/world-authority-lease/clients/read-client.log": {
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a",
+      "bytes": 378
     }
   }
 }

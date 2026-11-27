@@ -16,6 +16,11 @@ On the pinned product tree from PR #437, a separate process opened a disposable 
 
 The clean stop rewrote the copy's region, and an independent palette read of the saved region returned Stone and Gold at the same positions. The participant bytes, world identity and source fixture were preserved. The initial client failed its status query because the copied Hybrid properties disabled Java status. Enabling status on a fresh loopback copy allowed the direct Java client to proceed. This evidence covers an operator-started Full Java reopen after a completed handoff. Automatic fallback and the remaining M3 gates stay open.
 
+<a id="m3-hybrid-full-java-lease-overlap"></a>
+### Same-world lease across Hybrid and Full Java
+
+A separate Linux run used the same pinned #437 runtime and another disposable copy of the Java-owned world. The running Hybrid server held an exclusive lock on the world-root inode. An overlapping ordinary `--select-launch` returned exit **1** with `RS_FABRIC_WORLD_AUTHORITY_BUSY` for that world root. The contender ran its JDK version check and exited before starting a Minecraft server JVM. The already-running Hybrid server continued serving Stone and Gold to a Protocol 763 client and stopped normally with **305** Rust grants and **305** Java ACKs. After release, ordinary Full Java claimed the same persisted UUID and took the lock on the same world-root inode. It reached readiness and stopped normally. The source fixture's 123-file manifest was unchanged. This covers a Hybrid holder and a Full Java contender on one copied world. [Lease evidence](evidence/m3-full-java-shared-world/world-authority-lease.json) · [Artifact manifest](evidence/m3-full-java-shared-world/manifest.json)
+
 ---
 
 <a id="m3-pinned-repeat-tick-callback-audit"></a>

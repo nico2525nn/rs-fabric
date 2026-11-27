@@ -1,0 +1,63 @@
+{
+  "result": "passed",
+  "scope": "Linux loopback Minecraft 1.20.1 with a pinned Hybrid holder and an ordinary Full Java contender",
+  "worldId": "f1a33bb4-1b9c-4013-a560-d8123496d117",
+  "sourceFixture": {
+    "fileCount": 123,
+    "bytes": 136528241,
+    "manifestSha256": "c86a3e27c07344adaf29298163adc5782a1d87e801fc1d40570b0c183b933b13"
+  },
+  "sourceFixtureUnchanged": true,
+  "hybrid": {
+    "exitCode": 0,
+    "rustGrants": 305,
+    "javaAcks": 305,
+    "worldRootLockObserved": true,
+    "normalShutdownReleasedLease": true
+  },
+  "overlappingSelector": {
+    "exitCode": 1,
+    "reason": "RS_FABRIC_WORLD_AUTHORITY_BUSY",
+    "busyRootMatchesCopiedWorld": true,
+    "jdkVersionProcessObserved": true,
+    "serverJvmStarted": false
+  },
+  "hybridReadback": {
+    "exitCode": 0,
+    "protocol": 763,
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 1
+      },
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      }
+    ]
+  },
+  "fullJavaAfterRelease": {
+    "exitCode": 0,
+    "worldId": "f1a33bb4-1b9c-4013-a560-d8123496d117",
+    "sameWorldRootLockObserved": true,
+    "normalShutdownReleasedLease": true
+  }
+}
