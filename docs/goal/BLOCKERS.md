@@ -1,3 +1,10 @@
+<a id="m3-repeat-checkpoint-rejection-blocker"></a>
+## Latest B-M3 update — missing checkpoint and startup result — 2026-11-27
+
+B-M3 remains **Critical/Open**. With a missing Rust checkpoint at committed revision 2, the pinned runtime rejected startup before any session or tick. The region and participant bytes were preserved during the run. The explicit startup failure reached the logs but the process exited 0. The process result must convey the startup failure, and any Java recovery path for that persisted state requires separate durable ownership and client readback evidence. Broader input, callback and single-authority acceptance remain open. [Rejection evidence](VERIFICATION.md#m3-pinned-repeat-checkpoint-preflight-rejection)
+
+---
+
 <a id="m3-hybrid-java-handoff-and-region-recovery-blocker"></a>
 ## Latest B-M3 update — bounded Java handoff and pre-receipt promotion — 2026-11-27
 

@@ -1,3 +1,22 @@
+<a id="m3-pinned-repeat-tick-callback-audit"></a>
+## M3 tick ownership and Fabric callbacks in one pinned Hybrid process — 2026-11-27
+
+The audit uses the original clean checkpoint run on product head `5a5251261562a825329679fab418c6d8b1b5fa1b` with tree `b41e7c2accf0b1d1e76da5cd440845e4cff5b56f`. Rust issued **573** grants, Java acknowledged **573**, and the Fabric tick observer recorded **573** start and end phases. The three vanilla dimensions each dispatched **573** world ticks. The owner masks partition all 11 tick domains. Rust owns Overworld time and Java owns the remaining Overworld domains and all End and Nether domains. [Exact-run audit](evidence/m3-tick-and-checkpoint-fallback/world-tick-callback-audit.json) · [Original live and restart result](evidence/m3-pr436-pr437/checkpoint-restart.json)
+
+Both actions used one generation and one world/epoch. Each real Fabric callback preceded the matching Rust snapshot and accepted durable receipt at the same logical tick sequence. Both actions had one Vanilla break write and one Fabric projection by the Java world writer. The same-profile restart restored Rust revision 2 and returned both Gold states. This audit covers the pinned action and tick domains with the wider authority contract still open. [M3 authority](M3_AUTHORITY.md#mode-ownership)
+
+<a id="m3-pinned-repeat-dimension-travel"></a>
+### Same-session dimension travel and End Chunk Data
+
+A separate real Minecraft server on the same pinned product tree used vanilla console teleportation with one connected Protocol 763 client. Java placed End Gold at `(0,84,0)`. The client observed Nether and End respawns in order, then received End Chunk Data with state `2091` at that position. The server logged one bound generation and one completed session with no player actions or durable receipts. The client and runtime exited 0 with **256** Rust grants and **256** Java ACKs. The initial verifier compared that position against an earlier dimension's Chunk Data and observed Air. The successful rerun checks the End block after the End respawn. [Initial result](evidence/m3-tick-and-checkpoint-fallback/dimension-travel-initial.json) · [Verified rerun](evidence/m3-tick-and-checkpoint-fallback/dimension-travel-verified.json)
+
+<a id="m3-pinned-repeat-checkpoint-preflight-rejection"></a>
+### Missing committed checkpoint rejected before world load
+
+On a detached copy of the successful revision-2 world, the fixture emptied only the committed Rust checkpoint string. The receipt and both saved Gold cells' region file were preserved. The same pinned profile rejected the Rust-owned revision-2 participant before world load and issued **0** Rust grants and **0** Java ACKs. No client was admitted. Neither the checkpoint quarantine nor Java ownership restoration was reached. The rejected runtime exited **0** even though it recorded and finalized a startup failure. The copy's participant and region remained byte-identical to their prelaunch state. Vanilla rewrote `level.dat` and retained the previous bytes as `level.dat_old`. [Rejection report](evidence/m3-tick-and-checkpoint-fallback/checkpoint-preflight-rejection.json) · [Evidence manifest](evidence/m3-tick-and-checkpoint-fallback/manifest.json)
+
+---
+
 <a id="m3-hybrid-java-handoff-and-region-recovery"></a>
 ## M3 Java ownership handoff and region-durable recovery before receipt — 2026-11-27
 

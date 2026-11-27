@@ -1,4 +1,12 @@
-## Latest status — Hybrid Java ownership handoff and durable-region recovery — 2026-11-27
+## Latest status — Hybrid tick audit, dimension travel and checkpoint preflight — 2026-11-27
+
+M3 remains **Critical/Open**. The pinned repeat profile correlated two Fabric callbacks with one session, one tick stream and the durable writes. A separate same-profile client stayed in one generation through vanilla teleportation to the Nether and End and read Java-placed Gold from End Chunk Data. [Tick audit](VERIFICATION.md#m3-pinned-repeat-tick-callback-audit) · [Dimension travel](VERIFICATION.md#m3-pinned-repeat-dimension-travel)
+
+A missing revision-2 Rust checkpoint stopped the pinned profile before world load. The saved region was unchanged and the runtime reported its failure in logs while returning exit 0. Java recovery for that rejected copy remains open. [M3 blocker](BLOCKERS.md#m3-repeat-checkpoint-rejection-blocker)
+
+---
+
+## Previous status — Hybrid Java ownership handoff and durable-region recovery — 2026-11-27
 
 M3 remains **Critical/Open**. On the pinned product tree from PR #437, a Java console write to a Rust-tracked cell durably transferred ownership and invalidated the Rust checkpoint before changing Gold to Stone. The live client, saved region and same-profile restart all agreed on Stone at that cell and Gold at the other cell. [Verification](VERIFICATION.md#m3-hybrid-java-handoff-and-region-recovery)
 
