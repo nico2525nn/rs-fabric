@@ -4263,7 +4263,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!trackedCell) {
             return true;
         }
-        participant.clearAuthorityCheckpointBeforeJavaWrite(server, "tracked-cell-java-write");
+        boolean repeat = FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
+        if (repeat && !Boolean.TRUE.equals(invokeBridge(
+                "beginM3RepeatJavaTransfer", new Class<?>[] {Object.class}, server))) {
+            return false;
+        }
+        try {
+            participant.clearAuthorityCheckpointBeforeJavaWrite(server, "tracked-cell-java-write");
+        } catch (RuntimeException | LinkageError failure) {
+            if (repeat) {
+                try {
+                    invokeBridge("failM3RepeatJavaTransfer", new Class<?>[] {Object.class}, server);
+                } catch (RuntimeException | LinkageError reportingFailure) {
+                    failure.addSuppressed(reportingFailure);
+                }
+            }
+            throw failure;
+        }
+        if (repeat) {
+            M3PlayerSessionBridge.useJavaOwnedRepeatActionsAfterHandoff();
+        }
         return true;
     }
 

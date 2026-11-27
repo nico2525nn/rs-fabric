@@ -1,3 +1,5 @@
+#[cfg(feature = "jvm-callback")]
+use std::sync::Arc;
 use std::{
     collections::HashMap,
     sync::{Condvar, Mutex, MutexGuard},
@@ -116,6 +118,51 @@ pub struct M3TickGate<'world> {
     allow_startup_world_authority_restore: bool,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
+    #[cfg(feature = "jvm-callback")]
+    repeat_action_route: Arc<Mutex<M3RepeatActionRoute>>,
+}
+
+#[cfg(feature = "jvm-callback")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum M3RepeatActionRoute {
+    #[default]
+    RustIdle,
+    RustAction,
+    TransferringToJava,
+    Java,
+}
+
+#[cfg(feature = "jvm-callback")]
+impl M3RepeatActionRoute {
+    pub(crate) fn reserve_rust_action(&mut self) -> bool {
+        match self {
+            Self::RustIdle | Self::RustAction => {
+                *self = Self::RustAction;
+                true
+            }
+            Self::TransferringToJava | Self::Java => false,
+        }
+    }
+
+    pub(crate) fn release_rust_action(&mut self) {
+        if *self == Self::RustAction {
+            *self = Self::RustIdle;
+        }
+    }
+
+    pub(crate) fn begin_java_transfer(&mut self) -> bool {
+        if *self != Self::RustIdle {
+            return false;
+        }
+        *self = Self::TransferringToJava;
+        true
+    }
+
+    fn complete_java_transfer(&mut self) {
+        if *self == Self::TransferringToJava {
+            *self = Self::Java;
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -262,6 +309,8 @@ impl<'world> M3TickGate<'world> {
                 active_player_action: None,
             }),
             wake: Condvar::new(),
+            #[cfg(feature = "jvm-callback")]
+            repeat_action_route: Arc::default(),
         })
     }
 
@@ -1990,6 +2039,21 @@ impl<'world> M3TickGate<'world> {
         lock_state(&self.state).startup_java_owned_world_baseline
     }
 
+    #[cfg(feature = "jvm-callback")]
+    pub(crate) fn repeat_action_route(&self) -> Arc<Mutex<M3RepeatActionRoute>> {
+        Arc::clone(&self.repeat_action_route)
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    pub(crate) fn begin_repeat_action_java_transfer(&self) -> bool {
+        let state = lock_state(&self.state);
+        self.require_rust_player_action_world_mutation
+            && state.coordinator.is_admitted()
+            && state.registered_player_action.is_none()
+            && state.active_player_action.is_none()
+            && lock_state(&self.repeat_action_route).begin_java_transfer()
+    }
+
     fn restore_world_commit_baseline_with_owner(
         &self,
         receipt: M3WorldCommitReceipt,
@@ -2179,6 +2243,8 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldCommitReceipt);
         }
+        #[cfg(feature = "jvm-callback")]
+        lock_state(&self.repeat_action_route).complete_java_transfer();
         Ok(())
     }
 
@@ -2674,9 +2740,7 @@ fn coordinator_fault(error: TickCoordinatorError) -> TickGateFault {
     }
 }
 
-fn lock_state<'state, 'world>(
-    state: &'state Mutex<GateState<'world>>,
-) -> MutexGuard<'state, GateState<'world>> {
+fn lock_state<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
     state
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -4521,6 +4585,32 @@ mod tests {
             .world_block_authority
             .encode_checkpoint()
             .is_err());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn live_java_handoff_excludes_reserved_rust_actions_until_checkpoint_invalidation() {
+        use super::{lock_state, M3RepeatActionRoute};
+
+        let directory = TestDirectory::new("m3-live-java-handoff");
+        let prepared = prepare_world_root(&directory, "m3-live-java-handoff").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let route = gate.repeat_action_route();
+
+        assert!(lock_state(&route).reserve_rust_action());
+        assert!(!gate.begin_repeat_action_java_transfer());
+        assert_eq!(*lock_state(&route), M3RepeatActionRoute::RustAction);
+
+        lock_state(&route).release_rust_action();
+        assert!(gate.begin_repeat_action_java_transfer());
+        assert!(!lock_state(&route).reserve_rust_action());
+        assert_eq!(*lock_state(&route), M3RepeatActionRoute::TransferringToJava);
+
+        assert_eq!(gate.invalidate_world_authority_before_java_write(), Ok(()));
+        assert_eq!(*lock_state(&route), M3RepeatActionRoute::Java);
+        assert!(!lock_state(&route).reserve_rust_action());
+        assert_eq!(gate.failure(), None);
     }
 
     #[test]
