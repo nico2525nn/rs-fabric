@@ -6,9 +6,10 @@ mod legacy_ping;
 mod packet_io;
 
 use std::borrow::Cow;
+use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -77,6 +78,8 @@ fn build_plugin(app: &mut App) -> anyhow::Result<()> {
     let shared = SharedNetworkState(Arc::new(SharedNetworkStateInner {
         callbacks: settings.callbacks.clone(),
         address: settings.address,
+        listener_start: Once::new(),
+        listener_bind_result: OnceLock::new(),
         incoming_byte_limit: settings.incoming_byte_limit,
         outgoing_byte_limit: settings.outgoing_byte_limit,
         connection_sema: Arc::new(Semaphore::new(
@@ -97,12 +100,8 @@ fn build_plugin(app: &mut App) -> anyhow::Result<()> {
 
     app.insert_resource(shared.clone());
 
-    // System for starting the accept loop.
-    let start_accept_loop = move |shared: Res<SharedNetworkState>| {
-        let _guard = shared.0.tokio_handle.enter();
-
-        // Start accepting new connections.
-        tokio::spawn(do_accept_loop(shared.clone()));
+    let start_accept_loop = |shared: Res<SharedNetworkState>| {
+        shared.start_listener();
     };
 
     let start_broadcast_to_lan_loop = move |shared: Res<SharedNetworkState>| {
@@ -138,6 +137,18 @@ fn build_plugin(app: &mut App) -> anyhow::Result<()> {
 pub struct SharedNetworkState(Arc<SharedNetworkStateInner>);
 
 impl SharedNetworkState {
+    /// Starts the TCP listener once, independently of client spawning in the app.
+    pub fn start_listener(&self) {
+        self.0.listener_start.call_once(|| {
+            self.0.tokio_handle.spawn(do_accept_loop(self.clone()));
+        });
+    }
+
+    /// Returns the bound address or bind error once the listener has started.
+    pub fn listener_bind_result(&self) -> Option<&io::Result<SocketAddr>> {
+        self.0.listener_bind_result.get()
+    }
+
     pub fn connection_mode(&self) -> &ConnectionMode {
         &self.0.connection_mode
     }
@@ -153,6 +164,8 @@ impl SharedNetworkState {
 struct SharedNetworkStateInner {
     callbacks: ErasedNetworkCallbacks,
     address: SocketAddr,
+    listener_start: Once,
+    listener_bind_result: OnceLock<io::Result<SocketAddr>>,
     incoming_byte_limit: usize,
     outgoing_byte_limit: usize,
     /// Limits the number of simultaneous connections to the server before the

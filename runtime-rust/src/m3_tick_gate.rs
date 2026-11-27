@@ -59,6 +59,7 @@ struct GateState<'world> {
     last_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_world_revision: u64,
     initial_world_revision: u64,
+    startup_java_owned_world_baseline: bool,
     last_durable_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_durable_world_revision: u64,
     world_block_authority: M3WorldBlockAuthority,
@@ -252,6 +253,7 @@ impl<'world> M3TickGate<'world> {
                 last_world_commit_receipt: None,
                 last_world_revision: 0,
                 initial_world_revision: 0,
+                startup_java_owned_world_baseline: false,
                 last_durable_world_commit_receipt: None,
                 last_durable_world_revision: 0,
                 world_block_authority: M3WorldBlockAuthority::default(),
@@ -1983,6 +1985,11 @@ impl<'world> M3TickGate<'world> {
         self.restore_world_commit_baseline_with_owner(receipt, true)
     }
 
+    #[cfg(any(feature = "jvm-callback", test))]
+    pub(crate) fn startup_java_owned_world_baseline(&self) -> bool {
+        lock_state(&self.state).startup_java_owned_world_baseline
+    }
+
     fn restore_world_commit_baseline_with_owner(
         &self,
         receipt: M3WorldCommitReceipt,
@@ -2023,6 +2030,7 @@ impl<'world> M3TickGate<'world> {
         }
         state.last_world_revision = receipt.revision();
         state.initial_world_revision = receipt.revision();
+        state.startup_java_owned_world_baseline = java_owned;
         state.last_durable_world_revision = receipt.revision();
         state.last_world_commit_receipt = Some(receipt.clone());
         state.last_durable_world_commit_receipt = Some(receipt);
@@ -3708,6 +3716,7 @@ mod tests {
         let world_id = authority.world_id();
         let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
         assert!(!gate.require_rust_player_action_world_mutation);
+        assert!(!gate.startup_java_owned_world_baseline());
 
         let baseline = M3WorldCommitReceipt::new(
             world_id,
@@ -3727,6 +3736,7 @@ mod tests {
         .unwrap();
         gate.restore_java_owned_world_commit_baseline(baseline)
             .unwrap();
+        assert!(gate.startup_java_owned_world_baseline());
         assert_eq!(gate.initial_world_revision(), 1);
         assert!(super::lock_state(&gate.state)
             .world_block_authority

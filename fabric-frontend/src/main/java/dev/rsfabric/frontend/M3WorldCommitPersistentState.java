@@ -2120,6 +2120,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!restored) {
             throw new IllegalStateException("Rust rejected the revision-only Java-owned M3 baseline");
         }
+        M3PlayerSessionBridge.useJavaOwnedRepeatActionsAtStartup();
     }
 
     private static void restoreRustWorldCommitBaseline(MinecraftServer server, Snapshot snapshot) {

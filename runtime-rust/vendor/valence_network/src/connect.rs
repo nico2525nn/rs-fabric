@@ -42,13 +42,18 @@ use crate::{CleanupOnDrop, ConnectionMode, NewClientInfo, ServerListPing, Shared
 
 /// Accepts new connections to the server as they occur.
 pub(super) async fn do_accept_loop(shared: SharedNetworkState) {
-    let listener = match TcpListener::bind(shared.0.address).await {
-        Ok(listener) => listener,
+    let (address, listener) = match TcpListener::bind(shared.0.address)
+        .await
+        .and_then(|listener| Ok((listener.local_addr()?, listener)))
+    {
+        Ok(bound) => bound,
         Err(e) => {
             error!("failed to start TCP listener: {e}");
+            let _ = shared.0.listener_bind_result.set(Err(e));
             return;
         }
     };
+    let _ = shared.0.listener_bind_result.set(Ok(address));
 
     let timeout = Duration::from_secs(5);
 
