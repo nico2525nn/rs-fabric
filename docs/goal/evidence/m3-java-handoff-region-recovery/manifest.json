@@ -1,0 +1,32 @@
+{
+  "testedHead": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+  "productMerge": "43e2a6480fc8018d41364f94557aadb4c9094eb7",
+  "testedAndMergedTree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f",
+  "releaseRuntimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+  "reports": {
+    "java-handoff-original.json": {
+      "bytes": 16296,
+      "sha256": "c3a9bc2a51188db29d1d46b5c786fcb654828fe6845a37dc13a154eb31d24d78"
+    },
+    "java-handoff-verified.json": {
+      "bytes": 4680,
+      "sha256": "924dd15fd9aaae862110e744fbff7046fdfc9f8aab736e7cae50f1d009a67d9e"
+    },
+    "region-durable-halt.json": {
+      "bytes": 4025,
+      "sha256": "d2017366b7dc9590576b95fc213ec44c6f69f21b3521b9f0ab0cbfac003e1838"
+    }
+  },
+  "testSources": {
+    "javaHandoffRunner": {
+      "path": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/run_two_action_parameterized.py",
+      "bytes": 48159,
+      "sha256": "b2bee628945fec4783e33ce33e57c226e180ada227a0c2f910d364da2c5b4123"
+    },
+    "regionDurableHaltRunner": {
+      "path": "/home/nico/.cache/rs-fabric-m3-region-durable-before-receipt.uauJaq/verify_pre_receipt_halt.py",
+      "bytes": 7474,
+      "sha256": "ad6d9f21a5b7ec7b2df2310b2180047165f66d6a292e0bd8ce50bb5e38b0e472"
+    }
+  }
+}

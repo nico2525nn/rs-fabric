@@ -1,4 +1,12 @@
-## Latest status — Hybrid interrupted-action recovery and retired generation rejection — 2026-11-27
+## Latest status — Hybrid Java ownership handoff and durable-region recovery — 2026-11-27
+
+M3 remains **Critical/Open**. On the pinned product tree from PR #437, a Java console write to a Rust-tracked cell durably transferred ownership and invalidated the Rust checkpoint before changing Gold to Stone. The live client, saved region and same-profile restart all agreed on Stone at that cell and Gold at the other cell. [Verification](VERIFICATION.md#m3-hybrid-java-handoff-and-region-recovery)
+
+A separate process halt after the region was forced and before receipt release recovered by promoting the saved Gold. The original client received no Gold update before the halt. A restart reconstructed and restored the one-cell Rust checkpoint and returned the promoted Gold to a new client. [M3 blocker](BLOCKERS.md#m3-hybrid-java-handoff-and-region-recovery-blocker)
+
+---
+
+## Previous status — Hybrid interrupted-action recovery and retired generation rejection — 2026-11-27
 
 M3 remains **Critical/Open**. On the product tree merged in PR #437, a retired generation's captured `STOP` frame was rejected by the live Java mailbox while its successor was connected. The successor completed a real Fabric `AFTER` action. Both durable Gold cells survived same-world restart. [Verification](VERIFICATION.md#m3-hybrid-pre-receipt-and-retired-generation)
 
