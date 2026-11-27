@@ -91,6 +91,8 @@ public final class M3PlayerSessionBridge {
             "rsfabric.m3.rustPlayerActionMutation";
     private static final String PLAYER_BLOCK_BREAK_CALLBACK_ID =
             "rsfabric:player-block-break-after";
+    private static final PlayerBlockBreakEvents.After FABRIC_BLOCK_BREAK_LISTENER =
+            M3PlayerSessionBridge::afterFabricModBlockBreak;
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
     private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
@@ -735,7 +737,7 @@ public final class M3PlayerSessionBridge {
                     summaryStopPackets,
                     interactionWorldChangeObserved,
                     actionTransactionCommitObserved);
-            if (FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+            if (FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()) {
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY_SCOPE scope=%s repeat=true world_change_scope=cumulative%n",
                         actionTransactionCommitObserved ? "last-committed-operation" : "uncommitted-observation");
@@ -855,6 +857,10 @@ public final class M3PlayerSessionBridge {
         actionTransactionCommitObserved = false;
     }
 
+    static void registerFabricModBlockBreakCallback() {
+        PlayerBlockBreakEvents.AFTER.register(FABRIC_BLOCK_BREAK_LISTENER);
+    }
+
     /** Applies a real Fabric AFTER callback mutation to the exact Rust-bound Java player world. */
     public static void afterFabricModBlockBreak(
             World callbackWorld,
@@ -874,9 +880,17 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("M3 Fabric Mod callback is not on the captured Minecraft server thread");
         }
         M3PlayerActionTransaction actionTransaction = pendingActionCommit;
-        BlockPos target = M3TickTransactionApplier.interactionPosition();
+        boolean repeatAction = FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
+        if (repeatAction && (!FrontendMixinConfigPlugin.m3RepeatBreakFabricAfterLatched()
+                || !FrontendMixinConfigPlugin.repeatBreakRegistrationsReady()
+                || !pendingRustPlayerActionMutationActive)) {
+            throw new IllegalStateException("M3 repeated Fabric callback has no active Rust mutation");
+        }
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
-        boolean exactActionPackets = crossTargetProbe
+        BlockPos target = repeatAction
+                ? activeCrossTargetActionPosition
+                : M3TickTransactionApplier.interactionPosition();
+        boolean exactActionPackets = (crossTargetProbe || repeatAction)
                 ? activeCrossTargetActionPosition != null
                         && activeCrossTargetActionPosition.equals(position)
                         && activeCrossTargetActionStarted
@@ -1848,7 +1862,7 @@ public final class M3PlayerSessionBridge {
             }
             if (abort && encoded == null) {
                 if (repeatAbortWithoutPermitRequiresActiveOperation(
-                        FrontendMixinConfigPlugin.m3RepeatAirProfileLatched(),
+                        FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched(),
                         pendingActionStart != null,
                         pendingActionCommit != null,
                         activeCrossTargetActionStarted,
@@ -1882,7 +1896,7 @@ public final class M3PlayerSessionBridge {
             }
         }
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
-        boolean repeatAction = FrontendMixinConfigPlugin.m3RepeatAirProfileLatched();
+        boolean repeatAction = FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
         boolean repeatAbort = repeatAbortSkipsWorldTargetChecks(repeatAction, abort);
         boolean operationScopedAction = crossTargetProbe || repeatAction;
         boolean sameCellJavaFallbackProbe =
@@ -1903,14 +1917,16 @@ public final class M3PlayerSessionBridge {
         }
         BlockPos target;
         if (repeatAction) {
+            boolean fabricAfter = FrontendMixinConfigPlugin.m3RepeatBreakFabricAfterLatched();
+            String result = fabricAfter ? "minecraft:gold_block" : "minecraft:air";
             if (crossTargetProbe || !transactionProbe || transaction == null
                     || !"minecraft:glass".equals(transaction.expectedBlock())
-                    || !"minecraft:air".equals(transaction.resultBlock())
+                    || !result.equals(transaction.resultBlock())
                     || (!abort && (!isEligibleRustPlayerActionMutation(player, transaction)
                             || !M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server)
-                            || hasPlayerBlockBreakCallbackInterest()
-                            || !repeatAirActionAdmissionAllowed(false)))) {
-                throw new IllegalStateException("M3 repeated action is outside the admitted Glass-to-Air profile");
+                            || hasPlayerBlockBreakCallbackInterest() != fabricAfter
+                            || !repeatBreakActionAdmissionAllowed(false)))) {
+                throw new IllegalStateException("M3 repeated action is outside its admitted Glass break profile");
             }
             // START/STOP require a loaded real position. ABORT only releases its already-admitted
             // operation and must not read or load the target block/chunk.
@@ -3249,14 +3265,14 @@ public final class M3PlayerSessionBridge {
      * Refuses publication explicitly at the named ArrayBackedEvent registration HEAD. This is a
      * fail-closed exception, not a successful registration and not a Mixin cancellation.
      */
-    public static void rejectRepeatAirBlockBreakCallbackRegistrationIfNeeded(
-            Object event, Identifier phaseIdentifier) {
-        if (!FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+    public static void rejectRepeatBreakBlockBreakCallbackRegistrationIfNeeded(
+            Object event, Identifier phaseIdentifier, Object listener) {
+        if (!FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()) {
             return;
         }
         if (event == PlayerBlockBreakEvents.CANCELED) {
             if (!Event.DEFAULT_PHASE.equals(phaseIdentifier)) {
-                FrontendMixinConfigPlugin.markRepeatAirCallbackRegistrationRefused();
+                FrontendMixinConfigPlugin.markRepeatBreakCallbackRegistrationRefused();
                 System.out.printf(
                         "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CALLBACK_REGISTRATION_REJECTED "
                                 + "scope=repeat-air-startup-window event=CANCELED phase=%s "
@@ -3266,7 +3282,7 @@ public final class M3PlayerSessionBridge {
                         "M3 repeat Air profile rejected non-default-phase CANCELED "
                                 + "player-break callback registration: phase=" + phaseIdentifier);
             }
-            boolean accepted = FrontendMixinConfigPlugin.claimRepeatAirCanceledRegistration();
+            boolean accepted = FrontendMixinConfigPlugin.claimRepeatBreakCanceledRegistration();
             if (accepted) {
                 System.out.printf(
                         "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CANCELED_REGISTRATION "
@@ -3283,10 +3299,17 @@ public final class M3PlayerSessionBridge {
                             + "player-break callback registration before publication: phase="
                             + phaseIdentifier);
         }
+        if (event == PlayerBlockBreakEvents.AFTER
+                && listener == FABRIC_BLOCK_BREAK_LISTENER
+                && Event.DEFAULT_PHASE.equals(phaseIdentifier)
+                && FrontendMixinConfigPlugin.claimRepeatBreakFabricAfterRegistration()) {
+            System.out.println("RS_FABRIC_M3_REPEAT_PLAYER_BREAK_FABRIC_AFTER_REGISTRATION phase=fabric:default");
+            return;
+        }
         if (!repeatProfileForbidsBlockBreakCallbackRegistration(true, event)) {
             return;
         }
-        FrontendMixinConfigPlugin.markRepeatAirCallbackRegistrationRefused();
+        FrontendMixinConfigPlugin.markRepeatBreakCallbackRegistrationRefused();
         System.out.printf(
                 "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CALLBACK_REGISTRATION_REJECTED "
                         + "scope=repeat-air-startup-latched event=%s phase=%s%n",
@@ -3297,11 +3320,8 @@ public final class M3PlayerSessionBridge {
                         + repeatBlockedBlockBreakCallbackName(event) + " phase=" + phaseIdentifier);
     }
 
-    static boolean repeatAirActionAdmissionAllowed(boolean abort) {
-        return abort
-                || (!FrontendMixinConfigPlugin.m3RepeatAirCallbackRegistrationRefused()
-                        && FrontendMixinConfigPlugin.m3RepeatAirStartupWindowSealed()
-                        && FrontendMixinConfigPlugin.m3RepeatAirCanceledRegistrations() == 1);
+    static boolean repeatBreakActionAdmissionAllowed(boolean abort) {
+        return abort || FrontendMixinConfigPlugin.repeatBreakRegistrationsReady();
     }
 
     static boolean allowsPlayerBreakCallbackFallbackReplan(
@@ -3314,12 +3334,12 @@ public final class M3PlayerSessionBridge {
     }
 
     static boolean repeatAbortWithoutPermitRequiresActiveOperation(
-            boolean repeatAir,
+            boolean repeatBreak,
             boolean pendingStart,
             boolean pendingCommit,
             boolean activeStarted,
             boolean activePosition) {
-        return repeatAir
+        return repeatBreak
                 && (pendingStart || pendingCommit || activeStarted || activePosition);
     }
 
@@ -3910,7 +3930,7 @@ public final class M3PlayerSessionBridge {
             return;
         }
         boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE_PROPERTY);
-        boolean operationScopedAction = crossTargetProbe || FrontendMixinConfigPlugin.m3RepeatAirProfileLatched();
+        boolean operationScopedAction = crossTargetProbe || FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
         boolean placementProbe = Boolean.getBoolean(PLAYER_BLOCK_PLACEMENT_PROPERTY);
         M3PlayerActionTransaction pendingTransaction = pendingActionCommit;
         boolean javaFallbackAction = pendingJavaFallbackAction;
@@ -4438,7 +4458,7 @@ public final class M3PlayerSessionBridge {
         rememberBoundSession();
 
         server.getPlayerManager().onPlayerConnect(connection, player);
-        if (!FrontendMixinConfigPlugin.m3RepeatAirProfileLatched()) {
+        if (!FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()) {
             M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
         }
         M3TickTransactionApplier.publishPlayerPersistenceProbe(server, player);
