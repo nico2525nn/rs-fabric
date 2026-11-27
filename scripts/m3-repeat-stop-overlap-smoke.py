@@ -169,7 +169,13 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
 
 
 def prove_cross_cell(log, first, restart_log, restart):
-    denied, retained, durable = (log.find(marker) for marker in (DENIED, RETAINED, SECOND_RECEIPT))
+    receipt = re.search(
+        rf"^{SECOND_RECEIPT}idempotency_key=[0-9a-f-]+ world_sequence=[1-9]\d* "
+        r"durable_revision=2 durable_receipt=true packet_gate_released=true$",
+        log, re.MULTILINE,
+    )
+    denied, retained = (log.find(marker) for marker in (DENIED, RETAINED))
+    durable = receipt.start() if receipt is not None else -1
     if not 0 <= denied < retained < durable or QUARANTINED in log or "WORLD_AUTHORITY_JAVA_FALLBACK" in log:
         raise ValueError("cross-cell test did not deny the write before the second durable receipt")
     actions = first["client"]["playerActions"]
@@ -178,7 +184,10 @@ def prove_cross_cell(log, first, restart_log, restart):
         != [(list(FIRST), GOLD), (list(SECOND), GOLD)]
     ):
         raise ValueError("the client did not finish both fixture actions on one connection")
-    if "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=2 cells=2" not in restart_log:
+    if not re.search(
+        r"^RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision=2 cells=2 bytes=[1-9]\d* complete=true$",
+        restart_log, re.MULTILINE,
+    ):
         raise ValueError("restart did not restore the two-cell revision-2 checkpoint")
     if {(tuple(cell["position"]), cell["stateId"]) for cell in restart["client"]["chunkBlockStates"]} != {
         (FIRST, GOLD), (SECOND, GOLD)
@@ -193,14 +202,25 @@ def prove_same_cell(log, run):
         run["exit"] != 1 or run["client"] is not None
         or SECOND_RECEIPT in log or RETAINED not in log
         or not re.search(
-            r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_REJECTED generation=1 operation_sequence=2 "
-            r"position=\S+\{x=101, y=-60, z=102\} current_state_id=2091 next_state_id=1", log
+            r"^RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_REJECTED generation=1 operation_sequence=2 "
+            r"position=\S+\{x=101, y=-60, z=102\} current_state_id=2091 next_state_id=1$",
+            log, re.MULTILINE,
         )
         or not re.search(
-            rf"{QUARANTINED} sequence=\d+ reason=block-write-does-not-match-exact-player-action-intent", log
+            rf"^{QUARANTINED} sequence=[1-9]\d+ reason=block-write-does-not-match-exact-player-action-intent$",
+            log, re.MULTILINE,
         )
     ):
         raise ValueError("same-cell STOP did not fail closed at the exact Rust write guard")
+
+
+def capture_provenance(repository, runtime):
+    if time_smoke.uncommitted_source_status(repository):
+        raise ValueError("runtime and smoke sources must remain clean for this test")
+    source = subprocess.check_output(
+        ["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True, cwd=repository,
+    ).splitlines()
+    return {"source": source, "runtimeSha256": time_smoke.sha256(runtime)}
 
 
 def main():
@@ -225,8 +245,7 @@ def main():
         parser.error("server template must declare one local level-name")
     world_name = world_names[0]
     repository = Path(__file__).resolve().parents[1]
-    if time_smoke.uncommitted_source_status(repository):
-        parser.error("commit runtime and smoke sources before running the test")
+    provenance = capture_provenance(repository, args.runtime)
 
     evidence.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="m3-stop-overlap-", dir=evidence))
@@ -241,10 +260,10 @@ def main():
     prove_cross_cell(cross_log, cross, restart_log, restart)
     same_log, same = run_server(args, negative, directory, "same-cell", expect_rejection=True)
     prove_same_cell(same_log, same)
+    if capture_provenance(repository, args.runtime) != provenance:
+        raise ValueError("source revision, source tree, or runtime digest changed during the test")
     report = {
-        "result": "passed", "source": subprocess.check_output(
-            ["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True, cwd=repository).splitlines(),
-        "runtimeSha256": time_smoke.sha256(args.runtime), "datapackSha256": pack_hashes,
+        "result": "passed", **provenance, "datapackSha256": pack_hashes,
         "crossCell": cross, "restart": restart, "sameCell": same,
     }
     (directory / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
