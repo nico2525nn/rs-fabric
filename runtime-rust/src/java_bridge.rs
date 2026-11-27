@@ -5928,7 +5928,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeBeginM3RepeatJavaTransfer"),
-                            jni_str!("(Ljava/lang/Object;)Z"),
+                            jni_str!("(Ljava/lang/Object;)I"),
                             m3_begin_repeat_java_transfer as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -8134,20 +8134,24 @@ extern "system" fn m3_begin_repeat_java_transfer<'local>(
     mut unowned_env: EnvUnowned<'local>,
     _bridge: JClass<'local>,
     server: JObject<'local>,
-) -> jboolean {
+) -> jint {
     unowned_env
-        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+        .with_env(|_environment| -> jni::errors::Result<jint> {
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
-                return Ok(false);
+                return Ok(-1);
             };
-            Ok(!server.is_null()
-                && EMBEDDED_WORLD_AUTHORITY.get().is_some()
-                && callbacks.server_started.load(Ordering::Acquire)
-                && !callbacks.server_stopped.load(Ordering::Acquire)
-                && callbacks
-                    .m3_tick_gate
-                    .as_ref()
-                    .is_some_and(M3TickGate::begin_repeat_action_java_transfer))
+            if server.is_null()
+                || EMBEDDED_WORLD_AUTHORITY.get().is_none()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return Ok(-1);
+            }
+            Ok(callbacks
+                .m3_tick_gate
+                .as_ref()
+                .and_then(M3TickGate::begin_repeat_action_java_transfer)
+                .map_or(-1, i32::from))
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
