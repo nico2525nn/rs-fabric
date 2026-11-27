@@ -311,6 +311,7 @@ pub enum M3WorldSnapshotExpectation {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct M3PlayerActionObservation {
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+    allow_startup_java_actions: bool,
     require_live_snapshot_at_shutdown: bool,
     require_world_receipt: bool,
     require_abort_consumption_acknowledgement: bool,
@@ -386,6 +387,7 @@ impl M3PlayerActionObservation {
     pub const fn disabled() -> Self {
         Self {
             expected_world_snapshot: None,
+            allow_startup_java_actions: false,
             require_live_snapshot_at_shutdown: false,
             require_world_receipt: false,
             require_abort_consumption_acknowledgement: false,
@@ -403,6 +405,7 @@ impl M3PlayerActionObservation {
     pub const fn repeated_glass_break_receipts() -> Self {
         Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::Air),
+            allow_startup_java_actions: true,
             require_live_snapshot_at_shutdown: false,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
@@ -418,6 +421,7 @@ impl M3PlayerActionObservation {
     pub const fn repeated_known_fabric_after_receipts() -> Self {
         Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::GoldBlock),
+            allow_startup_java_actions: true,
             require_live_snapshot_at_shutdown: false,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
@@ -438,6 +442,7 @@ impl M3PlayerActionObservation {
         }
         Ok(Self {
             expected_world_snapshot,
+            allow_startup_java_actions: false,
             require_live_snapshot_at_shutdown: expected_world_snapshot.is_some(),
             require_world_receipt,
             require_abort_consumption_acknowledgement: require_world_receipt,
@@ -456,6 +461,7 @@ impl M3PlayerActionObservation {
         }
         Ok(Self {
             expected_world_snapshot: Some(expected_world_snapshot),
+            allow_startup_java_actions: false,
             require_live_snapshot_at_shutdown: true,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
@@ -503,6 +509,7 @@ impl M3PlayerActionObservation {
         }
         Ok(Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::Stone),
+            allow_startup_java_actions: false,
             require_live_snapshot_at_shutdown: true,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
@@ -1046,7 +1053,7 @@ fn run_on_app_profile(
     let maximum_action_operations = action_observation.maximum_operation_count();
     let require_inventory_callback_receipt =
         action_observation.requires_inventory_callback_receipt();
-    let require_world_snapshot = expected_world_snapshot.is_some();
+    let mut require_world_snapshot = expected_world_snapshot.is_some();
     let player_action_tracker = expected_world_snapshot
         .map(|expected| {
             let (world_id, epoch) = runtime.m3_tick_gate_identity()?;
@@ -1159,6 +1166,7 @@ fn run_on_app_profile(
     let mut stop_requested = false;
     let mut stop_requested_at = None;
     let mut stop_callback_completed_at = None;
+    let mut startup_action_owner_pending = action_observation.allow_startup_java_actions;
 
     loop {
         let server_stopped = runtime.phase4_server_stopped();
@@ -1340,6 +1348,21 @@ fn run_on_app_profile(
         if runtime.phase4_server_started() {
             let has_pending_request = runtime.m3_tick_gate_has_pending_request()?;
             if has_pending_request {
+                if startup_action_owner_pending {
+                    // Java has reconciled the saved owner before requesting its first tick.
+                    // Resolve the action route before admitting any client into the world.
+                    startup_action_owner_pending = false;
+                    if runtime.m3_startup_java_owned_world_baseline()? {
+                        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                        state.player_action_tracker = None;
+                        state.require_player_action_world_receipt = false;
+                        state.require_abort_consumption_acknowledgement = false;
+                        require_world_snapshot = false;
+                        println!(
+                            "RS_FABRIC_M3_RUST_PLAYER_ACTION_STARTUP_ROUTE owner=java rust_permits=false"
+                        );
+                    }
+                }
                 if let Some(opportunity) = rust_tick_clock.poll(started_at.elapsed()) {
                     if runtime.m3_tick_gate_service_pending()? {
                         let granted_at = Instant::now();
@@ -1370,6 +1393,10 @@ fn run_on_app_profile(
             }
         }
 
+        if startup_action_owner_pending {
+            thread::sleep(Duration::from_millis(1));
+            continue;
+        }
         app.update();
 
         let (world_snapshot, action_deadline_failure) = poll_world_snapshot_before_action_deadline(
@@ -5927,6 +5954,7 @@ mod tests {
     #[test]
     fn repeated_glass_break_policy_has_no_terminal_receipt_or_operation_count() {
         let repeated = M3PlayerActionObservation::repeated_glass_break_receipts();
+        assert!(repeated.allow_startup_java_actions);
         assert_eq!(
             repeated.expected_world_snapshot(),
             Some(M3WorldSnapshotExpectation::Air)
@@ -5943,6 +5971,7 @@ mod tests {
             1,
         )
         .unwrap();
+        assert!(!once.allow_startup_java_actions);
         assert_eq!(once.exact_world_receipt_count(), Some(1));
         assert_eq!(once.maximum_operation_count(), Some(1));
         assert_ne!(repeated, once);
@@ -5952,6 +5981,7 @@ mod tests {
     #[test]
     fn known_fabric_after_policy_requires_gold_world_receipt_without_a_total_count() {
         let known = M3PlayerActionObservation::repeated_known_fabric_after_receipts();
+        assert!(known.allow_startup_java_actions);
         assert_eq!(
             known.expected_world_snapshot(),
             Some(M3WorldSnapshotExpectation::GoldBlock)

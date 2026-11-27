@@ -4863,6 +4863,14 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub(crate) fn m3_startup_java_owned_world_baseline(&self) -> Result<bool, String> {
+        self.phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.m3_tick_gate.as_ref())
+            .map(M3TickGate::startup_java_owned_world_baseline)
+            .ok_or_else(|| "M3 startup ownership decision needs the Fabric tick gate".to_string())
+    }
+
     pub fn m3_tick_gate_failure(&self) -> Result<Option<TickGateFault>, String> {
         let callbacks = self
             .phase4_callbacks
