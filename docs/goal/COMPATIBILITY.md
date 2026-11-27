@@ -1,6 +1,6 @@
 # Compatibility Evidence Ledger
 
-PR #432 verifies Minecraft 1.20.1 / Protocol 763 repeated Glass → Air actions and same-world Java save readback in the opt-in pinned offline Hybrid profile. A separate live Fabric fixture verified that the repeat profile refuses additional callback registration before publication. Gameplay Fabric callbacks, Create, and ordinary Hybrid selection remain outside this profile's verified scope. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
+PR #432 verifies Minecraft 1.20.1 / Protocol 763 repeated Glass → Air actions and same-world Java save readback in the opt-in pinned offline Hybrid profile. A transformed test-only Fabric registration fixture verified that the repeat profile refuses additional callback registration before publication. Gameplay Fabric callbacks, Create, and ordinary Hybrid selection remain outside this profile's verified scope. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
 
 This table separates implemented fixtures from ordinary production selection. Historical Phase 1–12 results are described in the canonical `PLAN.md`; this ledger records their scope and limits. `UNPROVEN` means no release claim is allowed. M1 follow-up PR #56 passed its post-merge fixture. M2's three-cycle seed-0 Java/Rust Protocol 763 comparison is proven for the listed Linux fixture. The earlier direct-client result is excluded because the offline client reached Mojang's authentication API; the latest PID-correlated client evidence is recorded below and in the verification ledger.
 
