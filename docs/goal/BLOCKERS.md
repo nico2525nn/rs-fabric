@@ -1,5 +1,12 @@
+<a id="m3-repeat-startup-action-route-blocker"></a>
+## Latest B-M3 update — repeat mode after Java ownership — 2026-11-28
+
+B-M3 remains **Critical/Open**. The repeat profile now chooses Java actions before player admission on an existing Java-owned save and after quarantining a complete stale checkpoint during startup. The test verifies normal Glass breaks and saved state on disposable offline worlds. Durable recovery with a missing checkpoint, mid-run Rust action readmission, ordinary selector fallback and broader M3 acceptance remain open. [Verification](VERIFICATION.md#m3-repeat-startup-action-route)
+
+---
+
 <a id="m3-java-owned-gameplay-after-quarantine-blocker"></a>
-## Latest B-M3 update — Java-owned gameplay after transfer — 2026-11-27
+## Previous B-M3 update — Java-owned gameplay after transfer — 2026-11-27
 
 B-M3 remains **Critical/Open**. One Java-owned survival break and restart have live evidence on the opt-in persistent Hybrid command after checkpoint quarantine. The run used the profile with Rust action admission disabled. Durable handling of the separate missing-checkpoint state, Rust action readmission and ordinary automatic fallback remain open. [Gameplay verification](VERIFICATION.md#m3-java-owned-gameplay-after-quarantine)
 

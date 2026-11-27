@@ -1,0 +1,382 @@
+{
+  "scope": "Ordinary survival gameplay over the known-AFTER repeat transport on disposable loopback Minecraft 1.20.1 Fabric worlds.",
+  "pins": {
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendBytes": 537501,
+    "frontendSha256": "de8424682551b3df0ab055c675cb8b91d6428e74a04e4834173dbb3e57282a24",
+    "gameplayAdapterSha256": "10794439b3b93f9acfff47a1ae4754eb4e218ac9658a4f941cb2d528ce607bb4",
+    "helperSha256": "f6156977f62ae20fd42bb311173333fae9da6b8fe43b8a7e844bc19b29c56f9f",
+    "installedFingerprint": "02089373df32416787a07643ae99531110e0249cb581c10d6406549e9aea0fe1",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "pristineFixtureManifest": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614",
+    "pristineParticipantSha256": "a9e403cef9b4d53afa3ff80b9dbb5c584a089b7b19c07f6daa1fdb07a2c705bf",
+    "pristineRegionSha256": "3310e0f64d61d0ba5977cc3582a54b9e07b9a0d5e7760150f57b7829b031309a",
+    "productHead": "ee9987424aadff9aa8c6d6baa990ed754ed29736",
+    "productTree": "d08e7d8f8c5202c37d81cb9d9be9bfba1efaf65f",
+    "quarantinedParticipantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+    "quarantinedRegionSha256": "9fc46fe726dd52fa5c5cf21ceefa8acb25cf193400788da2323ea2873471f004",
+    "runtimeSha256": "d304b17af536ae456d62c13937a0091ba8c0ba71ed973136d4c0899eba610fe3",
+    "sourceFixtureManifest": "2b4f7aedb092a1fe3e6598bbc76767c6954a014fd5dd159f6b6fa3eb3a9e2bb9"
+  },
+  "originalReport": {
+    "bytes": 86030,
+    "sha256": "df888b14a5b791526bed9ef75009e6837f4b5af462f4b036a50e7314071da6e1"
+  },
+  "sourceUnchangedAfter": true,
+  "originalFixtureDigests": {
+    "pristineFixtureManifestAfter": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614",
+    "pristineFixtureManifestBefore": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614",
+    "pristineParticipantSha256": "a9e403cef9b4d53afa3ff80b9dbb5c584a089b7b19c07f6daa1fdb07a2c705bf",
+    "pristineRegionSha256": "3310e0f64d61d0ba5977cc3582a54b9e07b9a0d5e7760150f57b7829b031309a",
+    "sourceFixtureManifestAfter": "2b4f7aedb092a1fe3e6598bbc76767c6954a014fd5dd159f6b6fa3eb3a9e2bb9",
+    "sourceFixtureManifestBefore": "2b4f7aedb092a1fe3e6598bbc76767c6954a014fd5dd159f6b6fa3eb3a9e2bb9",
+    "sourceParticipantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+    "sourceRegionSha256": "9fc46fe726dd52fa5c5cf21ceefa8acb25cf193400788da2323ea2873471f004"
+  },
+  "checks": {
+    "artifactsPinned": true,
+    "consoleGlassPlaced": true,
+    "consoleLiveAirConfirmed": true,
+    "copyIsQuarantinedState": true,
+    "copyMatchesQuarantinedSource": true,
+    "installedFrontendFingerprintPinned": true,
+    "noLingeringOwnedProcesses": true,
+    "onlyCandidateFrontendReplaced": true,
+    "onlyLoopback": true,
+    "originalFixturesUnchanged": true,
+    "phase1ActionProfileEnabled": true,
+    "phase1CleanStop": true,
+    "phase1ClientExitZero": true,
+    "phase1ClientLookedAtTarget": true,
+    "phase1CommandExact": true,
+    "phase1DisabledProbeRecordsAbsent": true,
+    "phase1InstalledFingerprint": true,
+    "phase1JavaAndRustChoseJavaBeforeBind": true,
+    "phase1JavaOwnerRestored": true,
+    "phase1LiveAirUpdate": true,
+    "phase1NoProbeMutation": true,
+    "phase1NoResidualOwnedProcess": true,
+    "phase1NoRustActionIntentOrReceipt": true,
+    "phase1ObservedGlassInitial": true,
+    "phase1OrdinaryActionSequence": true,
+    "phase1ParticipantUnchanged": true,
+    "phase1PersistedJavaOwnerEmptyCheckpoint": true,
+    "phase1Ready": true,
+    "phase1RouteLinesPresent": true,
+    "phase1SavedRegionAirGold": true,
+    "phase1StartStopAcknowledged": true,
+    "phase1TickGrantsAcks": true,
+    "phase1WorldIdentityStable": true,
+    "phase2CleanStop": true,
+    "phase2ClientExitZero": true,
+    "phase2CommandExact": true,
+    "phase2DisabledProbeRecordsAbsent": true,
+    "phase2InstalledFingerprint": true,
+    "phase2JavaAndRustChoseJavaBeforeBind": true,
+    "phase2NoResidualOwnedProcess": true,
+    "phase2NoRustActionIntentOrReceiptOrProbe": true,
+    "phase2ParticipantUnchanged": true,
+    "phase2PersistedJavaOwnerEmptyCheckpoint": true,
+    "phase2ReadbackAirGold": true,
+    "phase2Ready": true,
+    "phase2RouteLinesPresent": true,
+    "phase2SavedRegionAirGold": true,
+    "phase2TickGrantsAcks": true,
+    "pristineFixturePinned": true,
+    "quarantineCasePassed": true,
+    "receiptCellStillGold": true,
+    "releaseUnchangedAfter": true,
+    "rootIsPrivate": true,
+    "runtimePinned": true,
+    "scriptsPinned": true,
+    "sourceFixturePinned": true,
+    "sourceHeadTreePinned": true,
+    "sourceUnchangedAfter": true
+  },
+  "existingJavaOwner": {
+    "gameplay": {
+      "runtimeExit": 0,
+      "clientExit": 0,
+      "tickGate": {
+        "rustGrants": 352,
+        "javaAcks": 352,
+        "failure": "None"
+      },
+      "routeBeforePlayerBind": true,
+      "routeLogLineNumbers": {
+        "javaLine": 96,
+        "rustLine": 102,
+        "playerBindLine": 194
+      },
+      "noNewRustActionIntentOrReceipt": true,
+      "noFixtureCallbackMutation": true,
+      "disabledProbeRecordsAbsent": true,
+      "savedCells": [
+        {
+          "block": "minecraft:air",
+          "chunk": [
+            6,
+            6
+          ],
+          "paletteIndex": 3,
+          "position": [
+            100,
+            -60,
+            102
+          ],
+          "sectionY": -4
+        },
+        {
+          "block": "minecraft:gold_block",
+          "chunk": [
+            6,
+            6
+          ],
+          "paletteIndex": 4,
+          "position": [
+            101,
+            -60,
+            102
+          ],
+          "sectionY": -4
+        }
+      ],
+      "participant": {
+        "sha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+        "committedAuthorityOwner": "java",
+        "checkpointEmpty": true,
+        "pendingEmpty": true
+      }
+    },
+    "sameProfileRestart": {
+      "runtimeExit": 0,
+      "clientExit": 0,
+      "tickGate": {
+        "rustGrants": 301,
+        "javaAcks": 301,
+        "failure": "None"
+      },
+      "routeBeforePlayerBind": true,
+      "routeLogLineNumbers": {
+        "javaLine": 95,
+        "rustLine": 101,
+        "playerBindLine": 190
+      },
+      "noNewRustActionIntentOrReceipt": true,
+      "noFixtureCallbackMutation": true,
+      "disabledProbeRecordsAbsent": true,
+      "chunkReadbackStateIds": {
+        "100,-60,102": 0,
+        "101,-60,102": 2091
+      },
+      "savedCells": [
+        {
+          "block": "minecraft:air",
+          "chunk": [
+            6,
+            6
+          ],
+          "paletteIndex": 3,
+          "position": [
+            100,
+            -60,
+            102
+          ],
+          "sectionY": -4
+        },
+        {
+          "block": "minecraft:gold_block",
+          "chunk": [
+            6,
+            6
+          ],
+          "paletteIndex": 4,
+          "position": [
+            101,
+            -60,
+            102
+          ],
+          "sectionY": -4
+        }
+      ],
+      "participant": {
+        "sha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+        "committedAuthorityOwner": "java",
+        "checkpointEmpty": true,
+        "pendingEmpty": true
+      }
+    }
+  },
+  "sameStartupQuarantine": {
+    "checks": {
+      "copyIsPristineRustOwned": true,
+      "fullJavaCleanStop": true,
+      "fullJavaConsoleStoneGold": true,
+      "fullJavaReady": true,
+      "fullJavaSavedStoneGoldKeptRustCheckpoint": true,
+      "hybridCleanStop": true,
+      "hybridClientLiveAir": true,
+      "hybridConsoleGlassGold": true,
+      "hybridConsoleLiveAirGold": true,
+      "hybridDisabledProbeRecordsAbsent": true,
+      "hybridDurableReceiptPreserved": true,
+      "hybridInstalledFingerprint": true,
+      "hybridJavaAndRustChoseJavaBeforeBind": true,
+      "hybridNoRustActionIntentOrReceiptOrProbe": true,
+      "hybridReady": true,
+      "hybridRouteLinesPresent": true,
+      "hybridSavedAirGoldJavaOwnerEmptyCheckpoint": true,
+      "hybridTickGrantsAcks": true,
+      "onlyCandidateFrontendReplaced": true,
+      "originalPristineUnchanged": true,
+      "sameProcessStartupQuarantine": true
+    },
+    "fullJavaExit": 0,
+    "fullJavaSavedCells": [
+      {
+        "block": "minecraft:stone",
+        "chunk": [
+          6,
+          6
+        ],
+        "paletteIndex": 4,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "sectionY": -4
+      },
+      {
+        "block": "minecraft:gold_block",
+        "chunk": [
+          6,
+          6
+        ],
+        "paletteIndex": 5,
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "sectionY": -4
+      }
+    ],
+    "checkpointQuarantined": {
+      "revision": 2,
+      "reason": "live-cell-mismatch"
+    },
+    "hybrid": {
+      "runtimeExit": 0,
+      "clientExit": 0,
+      "tickGate": {
+        "rustGrants": 350,
+        "javaAcks": 350,
+        "failure": "None"
+      },
+      "routeBeforePlayerBind": true,
+      "routeLogLineNumbers": {
+        "javaLine": 96,
+        "rustLine": 101,
+        "playerBindLine": 193
+      },
+      "noNewRustActionIntentOrReceipt": true,
+      "noFixtureCallbackMutation": true,
+      "disabledProbeRecordsAbsent": true
+    },
+    "durableReceipts": {
+      "afterFullJava": {
+        "afterBlock": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": 519,
+        "checksumMatches": true,
+        "dimension": "minecraft:overworld",
+        "epoch": "2ee40dda-e550-4fab-a0a9-649055eb4b1a",
+        "idempotencyKey": "66fb5453-ddff-4bd2-b6e4-c618096bed04",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "revision": 2,
+        "sequence": 375,
+        "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c"
+      },
+      "afterHybrid": {
+        "afterBlock": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": 519,
+        "checksumMatches": true,
+        "dimension": "minecraft:overworld",
+        "epoch": "2ee40dda-e550-4fab-a0a9-649055eb4b1a",
+        "idempotencyKey": "66fb5453-ddff-4bd2-b6e4-c618096bed04",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "revision": 2,
+        "sequence": 375,
+        "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c"
+      },
+      "pristine": {
+        "afterBlock": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": 519,
+        "checksumMatches": true,
+        "dimension": "minecraft:overworld",
+        "epoch": "2ee40dda-e550-4fab-a0a9-649055eb4b1a",
+        "idempotencyKey": "66fb5453-ddff-4bd2-b6e4-c618096bed04",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "revision": 2,
+        "sequence": 375,
+        "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c"
+      }
+    },
+    "savedCells": [
+      {
+        "block": "minecraft:air",
+        "chunk": [
+          6,
+          6
+        ],
+        "paletteIndex": 3,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "sectionY": -4
+      },
+      {
+        "block": "minecraft:gold_block",
+        "chunk": [
+          6,
+          6
+        ],
+        "paletteIndex": 4,
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "sectionY": -4
+      }
+    ],
+    "participant": {
+      "sha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+      "committedAuthorityOwner": "java",
+      "checkpointEmpty": true,
+      "pendingEmpty": true
+    }
+  }
+}

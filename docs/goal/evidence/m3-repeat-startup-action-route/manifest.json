@@ -1,0 +1,230 @@
+{
+  "productHead": "ee9987424aadff9aa8c6d6baa990ed754ed29736",
+  "productTree": "d08e7d8f8c5202c37d81cb9d9be9bfba1efaf65f",
+  "productMerge": "a03f4e89f96ee8ceda4a91c8ba1b1a758357c4ed",
+  "runtimeSha256": "d304b17af536ae456d62c13937a0091ba8c0ba71ed973136d4c0899eba610fe3",
+  "frontendBytes": 537501,
+  "frontendSha256": "de8424682551b3df0ab055c675cb8b91d6428e74a04e4834173dbb3e57282a24",
+  "installedFingerprint": "02089373df32416787a07643ae99531110e0249cb581c10d6406549e9aea0fe1",
+  "exactHeadReview": {
+    "score": 10,
+    "actionableFindings": 0
+  },
+  "hostedCheckCount": 0,
+  "reports": {
+    "java-owner-gameplay.json": {
+      "bytes": 11980,
+      "sha256": "2123a3e0c191635661a2f023d81d5e1b60cdf2a704704bd849ac3999e913fb2d"
+    },
+    "rust-owner-startup-restart.json": {
+      "bytes": 4574,
+      "sha256": "089241b53c6be27962171daff5e2133b41670e1bccf012bc7806bb817b10a301"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/java/result.json": {
+      "bytes": 86030,
+      "sha256": "df888b14a5b791526bed9ef75009e6837f4b5af462f4b036a50e7314071da6e1"
+    },
+    "private-artifacts/java/run_candidate_java_route_gameplay.py": {
+      "bytes": 76779,
+      "sha256": "535b78326468b3d758331da426036b6753bd3c0cd85c3e0ef4f3e9fa9f8fe3cd"
+    },
+    "private-artifacts/java/single_target_look_break_adapter.py": {
+      "bytes": 5316,
+      "sha256": "10794439b3b93f9acfff47a1ae4754eb4e218ac9658a4f941cb2d528ce607bb4"
+    },
+    "private-artifacts/java/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/java/pinned_prior_runner.py": {
+      "bytes": 55486,
+      "sha256": "f6156977f62ae20fd42bb311173333fae9da6b8fe43b8a7e844bc19b29c56f9f"
+    },
+    "private-artifacts/java/source.txt": {
+      "bytes": 137,
+      "sha256": "2c53c0ab247d4ec484583a39554ed4528f68e7bd3755dd5a6d11c949178c1d34"
+    },
+    "private-artifacts/java/release-SHA256SUMS.txt": {
+      "bytes": 499,
+      "sha256": "dce4041ada7f2fad29476d87e2654b7131b368ae2039b167bf2bb04e65107aff"
+    },
+    "private-artifacts/java/logs/phase1-candidate-java-route.log": {
+      "bytes": 25968,
+      "sha256": "d35ede7331e9bcbfe989bc59f49693e1f0ee87c4e641a8635b762f8e6454aab1"
+    },
+    "private-artifacts/java/logs/phase2-same-profile-restart.log": {
+      "bytes": 25537,
+      "sha256": "3981c3d45fb9ecd8fa7de687cf19a479392c7e539ada4bb78d4f60f75837e574"
+    },
+    "private-artifacts/java/clients/phase1-aimed-glass-break.json": {
+      "bytes": 17901,
+      "sha256": "5c2896032f71d48a3b5e3316de9d1474027bfbe494ddb6ad70d7d9d08c5f36b1"
+    },
+    "private-artifacts/java/clients/phase1-aimed-glass-break.log": {
+      "bytes": 762,
+      "sha256": "f428efc4cba3df35373484f064067cbb0befb19c79531d6f02809f0c4a075d3e"
+    },
+    "private-artifacts/java/clients/phase2-same-profile-readback.json": {
+      "bytes": 15220,
+      "sha256": "4545b80933295d25b269593ec411842a80d88bbe45ef80ee4fab8a22920663b3"
+    },
+    "private-artifacts/java/clients/phase2-same-profile-readback.log": {
+      "bytes": 378,
+      "sha256": "2d9a90eb5ba9a4dfcc8e5dc80806868c5d1e13a511fcc62ed4863d205a7d5170"
+    },
+    "private-artifacts/java/manifests/copy-after-frontend-replacement.json": {
+      "bytes": 21577,
+      "sha256": "45c08b4c000961322fb8ceac139c20a94300b01f894cb85a6620865f05df861e"
+    },
+    "private-artifacts/java/manifests/copy-after-phase1.json": {
+      "bytes": 21698,
+      "sha256": "97e40d93554ce2048f5d399cf4f3506688d270f2370cae6cadde6d23a871dbd8"
+    },
+    "private-artifacts/java/manifests/copy-after-phase2.json": {
+      "bytes": 21833,
+      "sha256": "df0e4f99f029a5b751f0f9e8b7a2897e7c5cd89c9c38ca409eea4dca05f78b5e"
+    },
+    "private-artifacts/java/manifests/copy-before-frontend-replacement.json": {
+      "bytes": 21578,
+      "sha256": "71eef11ecffb3f5e1afab6bbf80d28248825e6716bd446a5b3a95461ed347069"
+    },
+    "private-artifacts/java/artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "private-artifacts/java/artifacts/rs-fabric-bridge.jar": {
+      "bytes": 116823,
+      "sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e"
+    },
+    "private-artifacts/java/artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 537501,
+      "sha256": "de8424682551b3df0ab055c675cb8b91d6428e74a04e4834173dbb3e57282a24"
+    },
+    "private-artifacts/java/artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "private-artifacts/java/quarantine-case/logs/phaseA-full-java-save.log": {
+      "bytes": 8501,
+      "sha256": "039be18ece3b99179637f86517551af57a662cc92fab62341c470335b8bec52e"
+    },
+    "private-artifacts/java/quarantine-case/logs/phaseB-hybrid-quarantine-gameplay.log": {
+      "bytes": 25674,
+      "sha256": "10b136bb368ef3bea05d3d3060177334688538dd1425d024660052082be21864"
+    },
+    "private-artifacts/java/quarantine-case/clients/aimed-glass-break.json": {
+      "bytes": 17901,
+      "sha256": "5c2896032f71d48a3b5e3316de9d1474027bfbe494ddb6ad70d7d9d08c5f36b1"
+    },
+    "private-artifacts/java/quarantine-case/clients/aimed-glass-break.log": {
+      "bytes": 762,
+      "sha256": "f428efc4cba3df35373484f064067cbb0befb19c79531d6f02809f0c4a075d3e"
+    },
+    "private-artifacts/java/quarantine-case/manifests/copy-after-frontend-replacement.json": {
+      "bytes": 21458,
+      "sha256": "da1ee9feeee6abc05c225b60e9db6e5eedc5ddfd0ed6ee197cb3dea8628366aa"
+    },
+    "private-artifacts/java/quarantine-case/manifests/copy-after-full-java.json": {
+      "bytes": 21447,
+      "sha256": "5d5c33953600bc8333de1cb351be69df823dd7f2874b68d37a70de305e4deb99"
+    },
+    "private-artifacts/java/quarantine-case/manifests/copy-after-hybrid.json": {
+      "bytes": 21579,
+      "sha256": "f8dd1e306585842937a79c86401a2bb6e01706bd261f25fc9105958ac350b0c9"
+    },
+    "private-artifacts/java/quarantine-case/manifests/copy-before-frontend-replacement.json": {
+      "bytes": 21459,
+      "sha256": "cd99728c3b21ddce3df8f4eeb23f9ea35342b81c194ec54a0410e1c6cf450a7b"
+    },
+    "private-artifacts/java/quarantine-case/manifests/copy-before-full-java.json": {
+      "bytes": 21313,
+      "sha256": "a4418adc0b9cacca335918841b41dafc932ea3cce18f8e04d089f32e697a5a96"
+    },
+    "private-artifacts/rust/result.json": {
+      "bytes": 17453,
+      "sha256": "d24d440383b4780b1145e347170fd617039f2a7ea457af3cddbda7bdbcc7f372"
+    },
+    "private-artifacts/rust/logs/first-server.log": {
+      "bytes": 70783,
+      "sha256": "c69d7cdc2308bce6523c5f348d37751cf41be80d192f113a37c810dbe2bde671"
+    },
+    "private-artifacts/rust/clients/first-client.log": {
+      "bytes": 1542,
+      "sha256": "84715d2f51a786a35af1e2b26d7ec4219c2263bd7717e78edfb26447eb71eda2"
+    },
+    "private-artifacts/rust/clients/first-report.json": {
+      "bytes": 20103,
+      "sha256": "63bec5f416f6894c428f29d224f324c27f73733565c43404f16a5359bf77585e"
+    },
+    "private-artifacts/rust/logs/restart-server.log": {
+      "bytes": 25671,
+      "sha256": "48705604943140fd517e2a94705053871c66a1871d0218321334fa79937ee303"
+    },
+    "private-artifacts/rust/clients/restart-client.log": {
+      "bytes": 381,
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f"
+    },
+    "private-artifacts/rust/clients/restart-report.json": {
+      "bytes": 15223,
+      "sha256": "44cf2616bd732ee70cc9fb32b920cee6c1d2628882faf9b0c51f0e6c91a73bbb"
+    },
+    "private-artifacts/rust/run_two_action_parameterized.py": {
+      "bytes": 46739,
+      "sha256": "34d9533a72dd218cffb72ac0328791945be76fb65699c3fa6eff622861a5c65c"
+    },
+    "private-artifacts/rust/two_target_client_adapter.py": {
+      "bytes": 6702,
+      "sha256": "2215ace26be0773325d626cb14a8ab99b92d1de968c28a9f7ffa49674e12bca2"
+    },
+    "private-artifacts/rust/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/java/REPORT.md": {
+      "bytes": 5618,
+      "sha256": "976a3e2ac8cbbd9c23665267b9ce84b7e50ea4364447a03c34fdcf8214f08f7c"
+    },
+    "private-artifacts/java/SHA256SUMS": {
+      "bytes": 3327,
+      "sha256": "a02758fa18d27cd192442010292915a0e1ededc0c9c025a8fcab130b4d616105"
+    },
+    "private-artifacts/baseline/result.json": {
+      "bytes": 91393,
+      "sha256": "02e9bcec05b4e9b2c2a0ed1a86ac4c055acda551632b698a8ff3aee8838192db"
+    },
+    "private-artifacts/release/source.txt": {
+      "bytes": 82,
+      "sha256": "145c113a090898af93ea922f1bac4ca6372a59a4f8bb88037bd8521205635acd"
+    },
+    "private-artifacts/release/SHA256SUMS": {
+      "bytes": 499,
+      "sha256": "dce4041ada7f2fad29476d87e2654b7131b368ae2039b167bf2bb04e65107aff"
+    },
+    "private-artifacts/release/release.log": {
+      "bytes": 660,
+      "sha256": "f9bbe73a130f0bc9b2824368cc754d92eeef79bbf47513afa2362ddf55afba4a"
+    },
+    "private-artifacts/tests/default.log": {
+      "bytes": 56373,
+      "sha256": "4ed1c9c85173f50bdfa90f1a5c7adc3248ea0d3f96cc5433af2cf18e2520b35f"
+    },
+    "private-artifacts/tests/jvm-callback.log": {
+      "bytes": 58201,
+      "sha256": "b3b65498580e2f91ec1810869af057725e3132b131341343d2af32c1c57a5450"
+    },
+    "private-artifacts/tests/clippy.log": {
+      "bytes": 25273,
+      "sha256": "1eb99830263946a58ad31d1c5db94110ca40ab68ee0284cf86094a6badec0fe2"
+    },
+    "private-artifacts/tests/python.log": {
+      "bytes": 98,
+      "sha256": "15be9e29acfb9af509f76be546e214ba2e874086568562b11118d8a499c56aad"
+    },
+    "private-artifacts/gradle/gradle.log": {
+      "bytes": 7318,
+      "sha256": "ac35355cd71970902bfbea4e8be440b8ae047600ac7c3cc715a158bf7954d691"
+    }
+  }
+}
