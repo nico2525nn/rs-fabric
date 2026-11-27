@@ -1,3 +1,10 @@
+<a id="m3-missing-checkpoint-full-java-readback-blocker"></a>
+## Latest B-M3 update — Full Java readback and persisted ownership — 2026-11-27
+
+B-M3 remains **Critical/Open**. The ordinary selector can start Full Java on the copied save from the rejected Hybrid run. Both committed Gold cells survived the Java save. The participant still records Rust ownership at revision 2 with an empty checkpoint. Durable ownership recovery, Hybrid readmission and automatic fallback remain open. [Full Java readback](VERIFICATION.md#m3-full-java-reopen-missing-checkpoint)
+
+---
+
 <a id="m3-checkpoint-rejection-result-blocker"></a>
 ## Latest B-M3 update — rejection exit and recovery scope — 2026-11-27
 
