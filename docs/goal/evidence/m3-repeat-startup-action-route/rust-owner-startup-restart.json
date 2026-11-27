@@ -1,0 +1,165 @@
+{
+  "source": {
+    "adapterSha256": "2215ace26be0773325d626cb14a8ab99b92d1de968c28a9f7ffa49674e12bca2",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "de8424682551b3df0ab055c675cb8b91d6428e74a04e4834173dbb3e57282a24",
+    "head": "ee9987424aadff9aa8c6d6baa990ed754ed29736",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "34d9533a72dd218cffb72ac0328791945be76fb65699c3fa6eff622861a5c65c",
+    "runtimeSha256": "d304b17af536ae456d62c13937a0091ba8c0ba71ed973136d4c0899eba610fe3",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "d08e7d8f8c5202c37d81cb9d9be9bfba1efaf65f"
+  },
+  "originalReport": {
+    "bytes": 17453,
+    "sha256": "d24d440383b4780b1145e347170fd617039f2a7ea457af3cddbda7bdbcc7f372"
+  },
+  "scope": "Exact offline loopback Minecraft 1.20.1 Fabric known-AFTER opt-in repeat profile, with an early client and a same-profile read-only restart.",
+  "worldId": "c5efba45-edd8-474f-a09f-761ffc1d47d8",
+  "startup": {
+    "statusProtocol": 763,
+    "clientStatusAndLoginBeforeRoute": {
+      "login-success": true,
+      "status": true
+    },
+    "gameJoinConfirmed": true,
+    "serverLogLineNumbers": {
+      "listening": 9,
+      "rustActionRoute": 99,
+      "javaPlayerOpened": 101
+    }
+  },
+  "first": {
+    "runtimeExit": 0,
+    "rustGrants": 560,
+    "javaAcks": 560,
+    "positions": [
+      [
+        100,
+        -60,
+        102
+      ],
+      [
+        101,
+        -60,
+        102
+      ]
+    ],
+    "durableRevisions": [
+      1,
+      2
+    ],
+    "fabricAfterMutationCount": 2,
+    "physicalWrites": [
+      {
+        "after": "minecraft:air",
+        "afterStateId": 0,
+        "before": "minecraft:glass",
+        "beforeStateId": 519,
+        "dimension": "minecraft:overworld",
+        "generation": 1,
+        "idempotencyKey": "c7dd3b34-fa46-451c-9eef-5871c2505abc",
+        "operationSequence": 1,
+        "phase": "vanilla_break",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          100,
+          -60,
+          102
+        ]
+      },
+      {
+        "after": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "before": "minecraft:air",
+        "beforeStateId": 0,
+        "dimension": "minecraft:overworld",
+        "generation": 1,
+        "idempotencyKey": "c7dd3b34-fa46-451c-9eef-5871c2505abc",
+        "operationSequence": 1,
+        "phase": "fabric_callback",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          100,
+          -60,
+          102
+        ]
+      },
+      {
+        "after": "minecraft:air",
+        "afterStateId": 0,
+        "before": "minecraft:glass",
+        "beforeStateId": 519,
+        "dimension": "minecraft:overworld",
+        "generation": 1,
+        "idempotencyKey": "35e8b9f8-654e-4cdc-a90c-7a839c037421",
+        "operationSequence": 2,
+        "phase": "vanilla_break",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          101,
+          -60,
+          102
+        ]
+      },
+      {
+        "after": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "before": "minecraft:air",
+        "beforeStateId": 0,
+        "dimension": "minecraft:overworld",
+        "generation": 1,
+        "idempotencyKey": "35e8b9f8-654e-4cdc-a90c-7a839c037421",
+        "operationSequence": 2,
+        "phase": "fabric_callback",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          101,
+          -60,
+          102
+        ]
+      }
+    ]
+  },
+  "restart": {
+    "runtimeExit": 0,
+    "rustGrants": 337,
+    "javaAcks": 337,
+    "rustCheckpoint": {
+      "bytes": 235,
+      "cells": 2,
+      "revision": 2
+    },
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      },
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      }
+    ]
+  }
+}
