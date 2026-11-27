@@ -409,6 +409,20 @@ impl M3PlayerActionObservation {
         }
     }
 
+    /// Admits repeated sequential empty-hand Survival Glass-to-Gold actions
+    /// through the exact known Fabric AFTER projection. Every action still
+    /// requires its durable world receipt; no terminal receipt count is admitted.
+    pub const fn repeated_known_fabric_after_receipts() -> Self {
+        Self {
+            expected_world_snapshot: Some(M3WorldSnapshotExpectation::GoldBlock),
+            require_world_receipt: true,
+            require_abort_consumption_acknowledgement: true,
+            require_inventory_callback_receipt: false,
+            exact_world_receipt_count: None,
+            maximum_operation_count: None,
+        }
+    }
+
     pub fn from_snapshot_probe(
         expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
         require_world_receipt: bool,
@@ -5895,6 +5909,30 @@ mod tests {
         assert_eq!(once.maximum_operation_count(), Some(1));
         assert_ne!(repeated, once);
         assert_ne!(repeated, M3PlayerActionObservation::disabled());
+    }
+
+    #[test]
+    fn known_fabric_after_policy_requires_gold_world_receipt_without_a_total_count() {
+        let known = M3PlayerActionObservation::repeated_known_fabric_after_receipts();
+        assert_eq!(
+            known.expected_world_snapshot(),
+            Some(M3WorldSnapshotExpectation::GoldBlock)
+        );
+        assert!(known.requires_world_receipt());
+        assert!(known.requires_abort_consumption_acknowledgement());
+        assert!(!known.requires_inventory_callback_receipt());
+        assert_eq!(known.exact_world_receipt_count(), None);
+        assert_eq!(known.maximum_operation_count(), None);
+
+        let air = M3PlayerActionObservation::repeated_glass_break_receipts();
+        let once = M3PlayerActionObservation::with_exact_world_receipt_count(
+            M3WorldSnapshotExpectation::Air,
+            1,
+        )
+        .unwrap();
+        assert_ne!(known, air);
+        assert_ne!(known, once);
+        assert_ne!(known, M3PlayerActionObservation::disabled());
     }
 
     #[test]
