@@ -307,6 +307,7 @@ public final class M3PlayerSessionBridge {
             World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {}
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
+    private static volatile boolean startupJavaOwnedRepeatActions;
     private static boolean pendingAirTargetAbortOnly;
     private static boolean pendingJavaFallbackAction;
     private static M3PlayerActionTransaction.JavaFallbackReason pendingJavaFallbackReason;
@@ -722,7 +723,7 @@ public final class M3PlayerSessionBridge {
             M3WorldTimeSaveFence.reject(server, "server-stopped-with-unresolved-player-action-receipt");
             actionReceiptPendingServer = null;
         }
-        if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+        if (!startupJavaOwnedRepeatActions && Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
             long summaryGeneration = actionTransactionCommitObserved
                     ? actionTransactionCommitGeneration
                     : observedPlayerActionGeneration;
@@ -746,7 +747,7 @@ public final class M3PlayerSessionBridge {
                         actionTransactionCommitObserved ? "last-committed-operation" : "uncommitted-observation");
             }
         }
-        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+        if (!startupJavaOwnedRepeatActions && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             System.out.printf(
                     "RS_FABRIC_M3_FABRIC_MOD_MUTATION_SUMMARY count=%d world_change=%s%n",
                     observedFabricModMutations,
@@ -806,6 +807,7 @@ public final class M3PlayerSessionBridge {
     }
 
     public static void resetPlayerActionProbe() {
+        startupJavaOwnedRepeatActions = false;
         M3DimensionTravelProbe.reset();
         if (pendingInventoryCallbackPlayerDataIo != null) {
             throw new IllegalStateException("M3 player-action probe reset cannot discard pending playerdata I/O");
@@ -860,6 +862,17 @@ public final class M3PlayerSessionBridge {
         actionTransactionCommitObserved = false;
     }
 
+    static void useJavaOwnedRepeatActionsAtStartup() {
+        if (FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()) {
+            startupJavaOwnedRepeatActions = true;
+            System.out.println("RS_FABRIC_M3_PLAYER_ACTION_STARTUP_ROUTE owner=java rust_permits=false");
+        }
+    }
+
+    static boolean usesJavaOwnedRepeatActions() {
+        return startupJavaOwnedRepeatActions;
+    }
+
     static void registerFabricModBlockBreakCallback() {
         PlayerBlockBreakEvents.AFTER.register(FABRIC_BLOCK_BREAK_LISTENER);
     }
@@ -871,6 +884,9 @@ public final class M3PlayerSessionBridge {
             BlockPos position,
             BlockState previousState,
             BlockEntity blockEntity) {
+        if (startupJavaOwnedRepeatActions) {
+            return;
+        }
         if (!Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             throw new IllegalStateException("M3 Fabric Mod block mutation callback is not admitted");
         }
@@ -1322,7 +1338,7 @@ public final class M3PlayerSessionBridge {
     }
 
     static boolean playerActionTransactionProbeEnabled() {
-        return Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
+        return !startupJavaOwnedRepeatActions && Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
     }
 
     public static boolean playerActionWorldReceiptPending(MinecraftServer server) {
@@ -1817,6 +1833,9 @@ public final class M3PlayerSessionBridge {
     public static boolean observePlayerAction(
             ServerPlayNetworkHandler handler, PlayerActionC2SPacket packet) {
         ACTION_ABORT_ACK_AFTER_HANDLER.remove();
+        if (startupJavaOwnedRepeatActions) {
+            return true;
+        }
         boolean playerActionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
         boolean transactionProbe = Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
         if (Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
@@ -3934,6 +3953,9 @@ public final class M3PlayerSessionBridge {
 
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */
     public static void afterServerTick(MinecraftServer server, long tickSequence) {
+        if (startupJavaOwnedRepeatActions) {
+            return;
+        }
         M3PlayerActionTransaction sessionTransaction = pendingActionCommit != null
                 ? pendingActionCommit
                 : pendingActionStart;
