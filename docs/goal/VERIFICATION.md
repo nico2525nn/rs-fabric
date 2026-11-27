@@ -1,3 +1,18 @@
+<a id="m3-hybrid-pre-receipt-and-retired-generation"></a>
+## M3 pre-receipt process halt and retired-frame rejection — 2026-11-27
+
+All three runs used the release runtime for source `5a5251261562a825329679fab418c6d8b1b5fa1b`, tree `b41e7c2accf0b1d1e76da5cd440845e4cff5b56f`, which matches merge `43e2a6480fc8018d41364f94557aadb4c9094eb7`. The executable SHA-256 is `f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd`. The runs used the pinned offline Protocol 763 Hybrid profile and separate disposable worlds. [PR #437](https://github.com/nico2525nn/rs-fabric/pull/437) · [Evidence manifest](evidence/m3-pre-receipt-retired-generation/manifest.json)
+
+| Case | Observed result |
+|---|---|
+| [Interrupt the first action](evidence/m3-pre-receipt-retired-generation/first-pre-receipt-halt.json) | The Fabric callback produced live Gold and Rust accepted the snapshot for operation 1. The runner then sent `SIGKILL`. No durable receipt, release or client Gold update occurred for the interrupted action. The Anvil region still held Glass. Same-profile startup discarded the pending intent, forced the selected region and participant artifacts, and returned Glass at both cells. Restart exit 0, grants/ACKs 337/337. |
+| [Interrupt a later action](evidence/m3-pre-receipt-retired-generation/later-pre-receipt-halt.json) | Operation 1 durably committed, and the client received its Gold update. Operation 2 produced a distinct live Gold snapshot and was interrupted before durable receipt. Only operation 1 released packets. On restart, the pending revision 2 intent was discarded. The Rust checkpoint restored revision 1 with one cell. Independent region and client Chunk Data agreed on Gold at the committed cell and Glass at the interrupted cell. Restart exit 0, grants/ACKs 337/337. |
+| [Replay a retired `STOP` while the successor is connected](evidence/m3-pre-receipt-retired-generation/retired-frame-replay.json) | Generation 1 committed Gold and disconnected. A test-only local JVM agent offered its captured Protocol 763 STOP frame with a reconstructed permit matching the logged generation 1 identity to the live Java mailbox. The mailbox returned `false` and the active generation stayed `[2]`. The agent did not transform product classes. Generation 2 committed its own action, and both cells read Gold after a same-world restart. Runtime exits 0 and grants/ACKs 720/720, then 338/338. |
+
+The fault cuts exercise software process death and the observed rollback outcomes. The retired-frame injection exercises the Java mailbox with the retired generation in the envelope. Other pending-write outcomes, mismatched current-generation envelopes and the broader M3 acceptance remain open. [M3 blocker](BLOCKERS.md#m3-hybrid-pre-receipt-and-retired-generation-blocker)
+
+---
+
 <a id="m3-hybrid-reconnect-checkpoint-pr436-pr437"></a>
 ## M3 same-UUID Hybrid reconnect and Rust checkpoint restart — 2026-11-27
 

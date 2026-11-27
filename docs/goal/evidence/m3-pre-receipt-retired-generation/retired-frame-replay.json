@@ -1,0 +1,575 @@
+{
+  "commands": {
+    "firstClient": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/two_target_client_adapter.py",
+      "--first",
+      "100",
+      "-60",
+      "102",
+      "--second",
+      "101",
+      "-60",
+      "102",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "48095",
+      "--username",
+      "M3Fixture7e086cb",
+      "--timeout",
+      "90",
+      "--report",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/first-report.json"
+    ],
+    "firstServer": [
+      "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+      "--m3-hybrid-server",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/fixture",
+      "1",
+      "--offline-loopback",
+      "--rust-player-action-repeat-with-fabric-after"
+    ],
+    "restartClient": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/phase1-smoke.py",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "37877",
+      "--timeout",
+      "90",
+      "--username",
+      "M3Fixture7e086cb",
+      "--allow-variable-spawn",
+      "--allow-uncompressed",
+      "--fabric-server-budget",
+      "--expect-block-in-chunk",
+      "100,-60,102:2091",
+      "--expect-second-block-in-chunk",
+      "101,-60,102:2091",
+      "--report",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/restart-report.json"
+    ],
+    "restartServer": [
+      "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+      "--m3-hybrid-server",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/fixture",
+      "1",
+      "--offline-loopback"
+    ],
+    "secondClient": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/two_target_client_adapter.py",
+      "--first",
+      "101",
+      "-60",
+      "102",
+      "--second",
+      "100",
+      "-60",
+      "102",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "48095",
+      "--username",
+      "M3Fixture7e086cb",
+      "--timeout",
+      "90",
+      "--report",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/second-report.json",
+      "--pause-before-start",
+      "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/next-generation.ready"
+    ]
+  },
+  "correction": {
+    "correctedAssertion": "Java last-operation summary == (1,1); two committed/durable/client actions remain required",
+    "oldAssertion": "Java summary == (2,2)",
+    "whyWrong": "repeat mode reports last-operation counts, not cumulative"
+  },
+  "first": {
+    "actions": [
+      {
+        "acknowledgedAbortHandoff": false,
+        "acknowledgedSequences": [
+          2,
+          3
+        ],
+        "additionalBlockUpdates": [],
+        "blockUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              100,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "canceledAbortSequence": null,
+        "canceledStartSequence": null,
+        "expectedFinalStateId": 2091,
+        "expectedInitialStateId": 519,
+        "finalStateId": 2091,
+        "glassUpdateObserved": true,
+        "initialBlockId": "minecraft:glass",
+        "initialBlockUpdates": [
+          {
+            "packetId": 36,
+            "position": [
+              100,
+              -60,
+              102
+            ],
+            "source": "chunk-data",
+            "stateId": 519
+          }
+        ],
+        "inventoryUpdates": [],
+        "keepAliveResponseMonotonicNs": [],
+        "keepAliveResponses": [],
+        "packetsObserved": 5,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "postStopBlockUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              100,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "postStopObservedBlockUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              100,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "startSequence": 2,
+        "stopSequence": 3,
+        "unmatchedAbortSequence": 1,
+        "unpairedAbortSent": true
+      },
+      {
+        "acknowledgedAbortHandoff": false,
+        "acknowledgedSequences": [
+          2,
+          3
+        ],
+        "additionalBlockUpdates": [],
+        "blockUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              101,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "canceledAbortSequence": null,
+        "canceledStartSequence": null,
+        "expectedFinalStateId": 2091,
+        "expectedInitialStateId": 519,
+        "finalStateId": 2091,
+        "glassUpdateObserved": true,
+        "initialBlockId": "minecraft:glass",
+        "initialBlockUpdates": [
+          {
+            "packetId": 36,
+            "position": [
+              101,
+              -60,
+              102
+            ],
+            "source": "chunk-data",
+            "stateId": 519
+          }
+        ],
+        "inventoryUpdates": [],
+        "keepAliveResponseMonotonicNs": [],
+        "keepAliveResponses": [],
+        "packetsObserved": 4,
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "postStopBlockUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              101,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "postStopObservedBlockUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              101,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "startSequence": 2,
+        "stopSequence": 3,
+        "unmatchedAbortSequence": 1,
+        "unpairedAbortSent": true
+      }
+    ],
+    "clientActionCount": 2,
+    "clientLog": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/first-client.log",
+    "clientLogSha256": "299a74a9e218344839bebbb9c3e43d3784b86e297aa420eb47a975317bfe376e",
+    "clientReport": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/first-report.json",
+    "clientReportSha256": "d5d73b9e11fa8853950ae0afe0ccca32e92d307459897ce4c45b79d6c0da8617",
+    "committed": [
+      {
+        "dimension": "minecraft:overworld",
+        "epoch": "bce39f27-5303-49f8-a96c-40889fed5dff",
+        "expected": "minecraft:glass",
+        "generation": 1,
+        "idempotencyKey": "02f26201-a540-4d2a-aaab-7ee51fa2a46c",
+        "operationSequence": 1,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "result": "minecraft:gold_block",
+        "stateId": 2091,
+        "uuid": "0ca8dbb9-0728-34a8-b84f-742bd184c23a",
+        "vanillaHandler": true,
+        "worldId": "61f5d648-83c5-4721-bc71-bea43ccfa488"
+      },
+      {
+        "dimension": "minecraft:overworld",
+        "epoch": "bce39f27-5303-49f8-a96c-40889fed5dff",
+        "expected": "minecraft:glass",
+        "generation": 2,
+        "idempotencyKey": "5d7f34f2-1100-4c93-a5d8-1034ee4765c7",
+        "operationSequence": 2,
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "result": "minecraft:gold_block",
+        "stateId": 2091,
+        "uuid": "0ca8dbb9-0728-34a8-b84f-742bd184c23a",
+        "vanillaHandler": true,
+        "worldId": "61f5d648-83c5-4721-bc71-bea43ccfa488"
+      }
+    ],
+    "durableReceipts": [
+      {
+        "durableReceipt": true,
+        "durableRevision": 1,
+        "generation": 1,
+        "idempotencyKey": "02f26201-a540-4d2a-aaab-7ee51fa2a46c",
+        "operationSequence": 1,
+        "packetGateReleased": true,
+        "worldSequence": 335
+      },
+      {
+        "durableReceipt": true,
+        "durableRevision": 2,
+        "generation": 2,
+        "idempotencyKey": "5d7f34f2-1100-4c93-a5d8-1034ee4765c7",
+        "operationSequence": 2,
+        "packetGateReleased": true,
+        "worldSequence": 679
+      }
+    ],
+    "durableRevisions": [
+      1,
+      2
+    ],
+    "fabricAfter": {
+      "callbacks": [
+        "RS_FABRIC_M3_FABRIC_MOD_MUTATION event=PlayerBlockBreakEvents.AFTER generation=1 uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a dimension=minecraft:overworld position=class_2338{x=100, y=-60, z=102} from=minecraft:glass from_state_id=519 to=minecraft:gold_block to_state_id=2091 exact_player=true exact_world=true server_thread=true callback_block_entity=none",
+        "RS_FABRIC_M3_FABRIC_MOD_MUTATION event=PlayerBlockBreakEvents.AFTER generation=2 uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a dimension=minecraft:overworld position=class_2338{x=101, y=-60, z=102} from=minecraft:glass from_state_id=519 to=minecraft:gold_block to_state_id=2091 exact_player=true exact_world=true server_thread=true callback_block_entity=none"
+      ],
+      "registrations": [
+        "[15:58:44] [rs-fabric-embedded-server/INFO]: [STDOUT]: RS_FABRIC_M3_REPEAT_PLAYER_BREAK_FABRIC_AFTER_REGISTRATION phase=fabric:default"
+      ],
+      "seals": [
+        "RS_FABRIC_M3_REPEAT_PLAYER_BREAK_CANCELED_REGISTRATION_SEALED scope=repeat-fabric-after-server-starting canceled_registrations=1 admission=ready fabric_after=true"
+      ]
+    },
+    "generation": 1,
+    "idempotencyKeys": [
+      "02f26201-a540-4d2a-aaab-7ee51fa2a46c",
+      "5d7f34f2-1100-4c93-a5d8-1034ee4765c7"
+    ],
+    "javaAcks": 720,
+    "javaLastOperationSummary": [
+      1,
+      1
+    ],
+    "liveReceipts": [
+      {
+        "durableReceipt": false,
+        "durableRevision": null,
+        "generation": 1,
+        "idempotencyKey": "02f26201-a540-4d2a-aaab-7ee51fa2a46c",
+        "operationSequence": 1,
+        "packetGateReleased": false,
+        "worldSequence": 335
+      },
+      {
+        "durableReceipt": false,
+        "durableRevision": null,
+        "generation": 2,
+        "idempotencyKey": "5d7f34f2-1100-4c93-a5d8-1034ee4765c7",
+        "operationSequence": 2,
+        "packetGateReleased": false,
+        "worldSequence": 679
+      }
+    ],
+    "operationSequences": [
+      1,
+      2
+    ],
+    "physicalWrites": [
+      {
+        "after": "minecraft:air",
+        "afterStateId": 0,
+        "before": "minecraft:glass",
+        "beforeStateId": 519,
+        "dimension": "minecraft:overworld",
+        "generation": 1,
+        "idempotencyKey": "02f26201-a540-4d2a-aaab-7ee51fa2a46c",
+        "operationSequence": 1,
+        "phase": "vanilla_break",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          100,
+          -60,
+          102
+        ]
+      },
+      {
+        "after": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "before": "minecraft:air",
+        "beforeStateId": 0,
+        "dimension": "minecraft:overworld",
+        "generation": 1,
+        "idempotencyKey": "02f26201-a540-4d2a-aaab-7ee51fa2a46c",
+        "operationSequence": 1,
+        "phase": "fabric_callback",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          100,
+          -60,
+          102
+        ]
+      },
+      {
+        "after": "minecraft:air",
+        "afterStateId": 0,
+        "before": "minecraft:glass",
+        "beforeStateId": 519,
+        "dimension": "minecraft:overworld",
+        "generation": 2,
+        "idempotencyKey": "5d7f34f2-1100-4c93-a5d8-1034ee4765c7",
+        "operationSequence": 2,
+        "phase": "vanilla_break",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          101,
+          -60,
+          102
+        ]
+      },
+      {
+        "after": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "before": "minecraft:air",
+        "beforeStateId": 0,
+        "dimension": "minecraft:overworld",
+        "generation": 2,
+        "idempotencyKey": "5d7f34f2-1100-4c93-a5d8-1034ee4765c7",
+        "operationSequence": 2,
+        "phase": "fabric_callback",
+        "physicalWriter": "vanilla-server-world",
+        "position": [
+          101,
+          -60,
+          102
+        ]
+      }
+    ],
+    "positions": [
+      [
+        100,
+        -60,
+        102
+      ],
+      [
+        101,
+        -60,
+        102
+      ]
+    ],
+    "runtimeExit": 0,
+    "rustGrants": 720,
+    "secondClientLog": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/second-client.log",
+    "secondClientLogSha256": "57ce7f1b352f47ae9dde0c346c2d0839d6599643242507d34410b29653ef2b51",
+    "secondClientReport": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/second-report.json",
+    "secondClientReportSha256": "73a2a84ef7c0c71704584c2317d6780dc23b4991a90499cb4b800a3a2bb3f4ee",
+    "serverLog": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/logs/first-server.log",
+    "serverLogSha256": "013ed45eb41bf5154961744c282522b1a02f513f2017dd8ce1a107aca6c84294",
+    "sessionOpened": {
+      "generation": 1,
+      "username": "M3Fixture7e086cb"
+    },
+    "worldId": "61f5d648-83c5-4721-bc71-bea43ccfa488"
+  },
+  "negativeGuards": {
+    "missingAfterWriteRejected": true,
+    "oneOperationRejected": true,
+    "reusedActionTargetRejected": true,
+    "reusedIdempotencyRejected": true
+  },
+  "oldRootManifestAfter": {
+    "fileCount": 147,
+    "manifestSha256": "71f14f4821d1a85642f45674c3a74568cd99a6a0575f9ddb2a0df0fe1287e2c2",
+    "path": "/home/nico/.cache/rs-fabric-m3-repeat-integrated.E79Uxo",
+    "unchanged": true
+  },
+  "oldRootManifestBefore": {
+    "fileCount": 147,
+    "manifestSha256": "71f14f4821d1a85642f45674c3a74568cd99a6a0575f9ddb2a0df0fe1287e2c2",
+    "path": "/home/nico/.cache/rs-fabric-m3-repeat-integrated.E79Uxo"
+  },
+  "restart": {
+    "authorityMarkers": [
+      "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=61f5d648-83c5-4721-bc71-bea43ccfa488 level=rs-fabric-two-cell-7e086cb96ff3 marker_prepared=false marker_registered=false owner=java world_time_owner=rust",
+      "[15:59:55] [Server thread/INFO]: [STDOUT]: RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 assignments=minecraft:overworld,4,2043|minecraft:the_end,0,2047|minecraft:the_nether,0,2047"
+    ],
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      },
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      }
+    ],
+    "clientLog": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/restart-client.log",
+    "clientLogSha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f",
+    "clientReport": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/clients/restart-report.json",
+    "clientReportSha256": "44cf2616bd732ee70cc9fb32b920cee6c1d2628882faf9b0c51f0e6c91a73bbb",
+    "javaAcks": 338,
+    "level": "rs-fabric-two-cell-7e086cb96ff3",
+    "runtimeExit": 0,
+    "rustGrants": 338,
+    "serverLog": "/home/nico/.cache/rs-fabric-m3-retired-generation-replay.C46aLN/logs/restart-server.log",
+    "serverLogSha256": "6d8404e0d3e9bf04b5d251c10969c6c1fe57288b663299cbdb6b1bffe4bf9415",
+    "worldId": "61f5d648-83c5-4721-bc71-bea43ccfa488"
+  },
+  "result": "passed",
+  "retiredFrameReplay": {
+    "accepted": false,
+    "activeAfter": [
+      2
+    ],
+    "activeBefore": [
+      2
+    ],
+    "agentSha256": "b7730c236e0353a4ec44f468ba12af97c46ebfc381f6671d8fb47a9df2b6e855",
+    "frameHex": "0c1d020000190000066fc40103",
+    "frameSha256": "bffe8d9300d7d4b4bf53dfd5509979d9f63e69f4462f3413b23355244c377807",
+    "mechanism": "test-only local JVM attach; calls the actual live Java mailbox without transforming product code",
+    "permitSha256": "7d9538ae14d3a9a23075cf42d661a8291ddb2629b53ba545cfdb64714dbe6356",
+    "retiredGeneration": 1,
+    "worldId": "61f5d648-83c5-4721-bc71-bea43ccfa488"
+  },
+  "schemaVersion": 1,
+  "scope": "one durable Fabric AFTER write on each of two same-UUID generations, then two Gold reads after same-world restart",
+  "seed": {
+    "glassReadback": [
+      {
+        "name": "minecraft:glass",
+        "paletteIndex": 4,
+        "position": [
+          100,
+          -60,
+          102
+        ]
+      },
+      {
+        "name": "minecraft:glass",
+        "paletteIndex": 4,
+        "position": [
+          101,
+          -60,
+          102
+        ]
+      }
+    ],
+    "levelDatSha256": "a6fe011896437118148afd4fdebba3873c68e421b82b8429c7e52eb36fd07cd1",
+    "levelName": "rs-fabric-two-cell-7e086cb96ff3",
+    "path": "/home/nico/.cache/rs-fabric-m3-fixture-prep.niw09W/prep-7e086cb96ff3/server/rs-fabric-two-cell-7e086cb96ff3",
+    "regionSha256": "4200f07ff1a60808f6c97c5aa9e7a649b745552f22cd2736178a7b6c3970edd3",
+    "worldId": "61f5d648-83c5-4721-bc71-bea43ccfa488"
+  },
+  "source": {
+    "adapterSha256": "9d8d4303b17d71cf50bbd7cf3f2e365de8f0838ca8a0ad92aaf13539126c737b",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "8af650824fa9d52a15c540cfc6d7ea7288fe5c6560d841247bf3fb1c87a28ea3",
+    "runtime": "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+    "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
+  }
+}

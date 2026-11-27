@@ -1,4 +1,12 @@
-## Latest status — Hybrid reconnect and Rust checkpoint restart — 2026-11-27
+## Latest status — Hybrid interrupted-action recovery and retired generation rejection — 2026-11-27
+
+M3 remains **Critical/Open**. On the product tree merged in PR #437, a retired generation's captured `STOP` frame was rejected by the live Java mailbox while its successor was connected. The successor completed a real Fabric `AFTER` action. Both durable Gold cells survived same-world restart. [Verification](VERIFICATION.md#m3-hybrid-pre-receipt-and-retired-generation)
+
+Two real server processes were killed after their Fabric writes and live Rust snapshots and before durable receipt. The restart discarded the pending intent in each case. When the world already held an earlier durable Gold cell, the restart preserved that cell and restored its Rust revision while returning Glass for the interrupted cell. The remaining M3 acceptance includes further failure boundaries and safe Java ownership for inputs outside the pinned Rust action profile. [M3 blocker](BLOCKERS.md#m3-hybrid-pre-receipt-and-retired-generation-blocker)
+
+---
+
+## Previous status — Hybrid reconnect and Rust checkpoint restart — 2026-11-27
 
 M3 remains **Critical/Open** and the M0–M12 Goal remains active. PR #436 merged as `426eb74a9170aff58f9c79b809ef45c9c4719be6`. PR #437 merged as `43e2a6480fc8018d41364f94557aadb4c9094eb7`. Each merge matches its tested and independently reviewed tree. [Verification](VERIFICATION.md#m3-hybrid-reconnect-checkpoint-pr436-pr437)
 
