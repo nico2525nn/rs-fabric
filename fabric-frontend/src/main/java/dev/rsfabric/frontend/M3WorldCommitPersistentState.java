@@ -4243,8 +4243,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         boolean trackedCell = participant.hasWorldAuthorityCell(server, dimension, position);
         boolean playerBlockBreak = M3PlayerSessionBridge.isInPlayerBlockBreak(server);
+        boolean repeat = FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
         if (M3PlayerSessionBridge.pendingRustWorldMutation(server)
                 && (trackedCell || playerBlockBreak)) {
+            boolean retry = repeat && trackedCell && !playerBlockBreak
+                    && M3PlayerSessionBridge.isOutsidePendingRustMutationCell(server, dimension, position);
             long operationSequence = M3PlayerSessionBridge.pendingRustWorldMutationOperationSequence(server);
             Long lastLoggedOperation = PENDING_MUTATION_WRITE_DENIAL_LOGGED_OPERATIONS.put(
                     server, operationSequence);
@@ -4264,12 +4267,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         trackedCell,
                         playerBlockBreak);
             }
-            return JavaOwnedWriteAdmission.REJECTED;
+            return retry ? JavaOwnedWriteAdmission.RETRY_WHEN_IDLE : JavaOwnedWriteAdmission.REJECTED;
         }
         if (!trackedCell) {
             return JavaOwnedWriteAdmission.ADMITTED;
         }
-        boolean repeat = FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
         if (repeat && !Boolean.TRUE.equals(invokeBridge(
                 "beginM3RepeatJavaTransfer", new Class<?>[] {Object.class}, server))) {
             System.out.printf(
