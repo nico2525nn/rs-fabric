@@ -1,3 +1,12 @@
+<a id="m3-java-owned-gameplay-after-quarantine"></a>
+## M3 Java-owned player break and restart after checkpoint quarantine — 2026-11-27
+
+The reviewed PR #442 runtime started the opt-in persistent Hybrid server on a disposable copy of [the quarantined world](#m3-full-java-save-hybrid-quarantine) with no Rust action profile. The saved owner was Java and the checkpoint was empty. The console placed Glass at `(100,-60,102)`. A survival Protocol 763 client connected through the Rust transport, looked at the Glass and sent the normal block-break actions. It observed acknowledgements for START sequence 2 and STOP sequence 3, and a live Block Update reported Air `0` at the target. The client's leading unpaired ABORT at sequence 1 produced one vanilla destroy-position mismatch warning. [Run report](evidence/m3-java-owned-gameplay/gameplay.json) · [Artifact manifest](evidence/m3-java-owned-gameplay/manifest.json)
+
+The first server saved and exited **0** with **352** grants and **352** ACKs. A same-world restart returned Air `0` and the neighboring Gold `2091` in Chunk Data and exited **0** with **298** grants and **298** ACKs. Both saved-region decodes matched Air and Gold. The copied participant remained byte-identical throughout, including Java ownership, an empty checkpoint and the revision-2 receipt for the Gold cell. Both source fixtures' manifest hashes matched before and after. This verifies one ordinary Java-owned player break after the durable transfer and an explicit restart through the opt-in command.
+
+---
+
 <a id="m3-full-java-save-hybrid-quarantine"></a>
 ## M3 Hybrid restart after an ordinary Full Java save — 2026-11-27
 

@@ -1,0 +1,155 @@
+{
+  "result": "passed",
+  "scope": "local opt-in persistent Hybrid without a Rust action profile, after durable Java ownership transfer",
+  "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c",
+  "runs": {
+    "break": {
+      "rustTickGrants": 352,
+      "javaTickAcks": 352,
+      "runtimeExit": 0,
+      "clientExit": 0
+    },
+    "restart": {
+      "rustTickGrants": 298,
+      "javaTickAcks": 298,
+      "runtimeExit": 0,
+      "clientExit": 0
+    }
+  },
+  "vanillaBreak": {
+    "position": [
+      100,
+      -60,
+      102
+    ],
+    "initialStateId": 519,
+    "leadingUnpairedAbortSequence": 1,
+    "mismatchWarnings": 1,
+    "startSequence": 2,
+    "stopSequence": 3,
+    "observedAckValues": [
+      2,
+      3
+    ],
+    "liveUpdatesAfterStop": [
+      {
+        "packetId": 10,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 0
+      }
+    ]
+  },
+  "restartChunkStates": [
+    {
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "chunk": [
+        6,
+        6
+      ],
+      "stateId": 0,
+      "packetBodySha256": "82461cc7e440165195c3a94452754db916d263f0faf161d0446e44fbb9ac658c"
+    },
+    {
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "chunk": [
+        6,
+        6
+      ],
+      "stateId": 2091,
+      "packetBodySha256": "82461cc7e440165195c3a94452754db916d263f0faf161d0446e44fbb9ac658c"
+    }
+  ],
+  "savedRegionStates": [
+    {
+      "block": "minecraft:air",
+      "chunk": [
+        6,
+        6
+      ],
+      "paletteIndex": 3,
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "sectionY": -4
+    },
+    {
+      "block": "minecraft:gold_block",
+      "chunk": [
+        6,
+        6
+      ],
+      "paletteIndex": 4,
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "sectionY": -4
+    }
+  ],
+  "participant": {
+    "owner": "java",
+    "checkpointEmpty": true,
+    "sha256BeforeAndAfter": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71"
+  },
+  "sourcePreservation": {
+    "pristineFixtureManifestAfter": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614",
+    "pristineFixtureManifestBefore": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614",
+    "sourceFixtureManifestAfter": "2b4f7aedb092a1fe3e6598bbc76767c6954a014fd5dd159f6b6fa3eb3a9e2bb9",
+    "sourceFixtureManifestBefore": "2b4f7aedb092a1fe3e6598bbc76767c6954a014fd5dd159f6b6fa3eb3a9e2bb9",
+    "sourceParticipantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+    "sourceRegionSha256": "9fc46fe726dd52fa5c5cf21ceefa8acb25cf193400788da2323ea2873471f004"
+  },
+  "checks": {
+    "artifactsPinned": true,
+    "clientPinned": true,
+    "consoleAirConfirmed": true,
+    "consoleGlassPlaced": true,
+    "copyIsQuarantinedState": true,
+    "copyMatchesQuarantinedSource": true,
+    "onlyLoopback": true,
+    "originalFixtureUnchanged": true,
+    "phase1CleanStop": true,
+    "phase1ClientExitZero": true,
+    "phase1ClientLookedAtTarget": true,
+    "phase1JavaOwner": true,
+    "phase1LiveAirUpdate": true,
+    "phase1NoResidualOwnedProcess": true,
+    "phase1NoRustActionProfile": true,
+    "phase1ObservedGlassInitial": true,
+    "phase1OrdinaryActionSequence": true,
+    "phase1ParticipantUnchanged": true,
+    "phase1PersistedJavaOwnerEmptyCheckpoint": true,
+    "phase1Ready": true,
+    "phase1RustTransportSessionCompleted": true,
+    "phase1SavedRegionAirGold": true,
+    "phase1StartStopAcknowledged": true,
+    "phase1WorldIdentityStable": true,
+    "phase2CleanStop": true,
+    "phase2ClientExitZero": true,
+    "phase2NoResidualOwnedProcess": true,
+    "phase2PersistedJavaOwnerEmptyCheckpoint": true,
+    "phase2ReadbackAirGold": true,
+    "phase2Ready": true,
+    "phase2SavedRegionAirGold": true,
+    "pristineFixtureManifestPinned": true,
+    "receiptCellStillGold": true,
+    "rootIsPrivate": true,
+    "runtimePinned": true,
+    "sourceFixtureManifestPinned": true
+  }
+}

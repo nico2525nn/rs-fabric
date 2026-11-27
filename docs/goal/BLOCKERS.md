@@ -1,3 +1,10 @@
+<a id="m3-java-owned-gameplay-after-quarantine-blocker"></a>
+## Latest B-M3 update — Java-owned gameplay after transfer — 2026-11-27
+
+B-M3 remains **Critical/Open**. One Java-owned survival break and restart have live evidence on the opt-in persistent Hybrid command after checkpoint quarantine. The run used the profile with Rust action admission disabled. Durable handling of the separate missing-checkpoint state, Rust action readmission and ordinary automatic fallback remain open. [Gameplay verification](VERIFICATION.md#m3-java-owned-gameplay-after-quarantine)
+
+---
+
 <a id="m3-java-save-hybrid-quarantine-blocker"></a>
 ## Latest B-M3 update — stale complete checkpoint after a Java save — 2026-11-27
 
