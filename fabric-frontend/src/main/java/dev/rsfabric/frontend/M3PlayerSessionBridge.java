@@ -723,7 +723,7 @@ public final class M3PlayerSessionBridge {
             M3WorldTimeSaveFence.reject(server, "server-stopped-with-unresolved-player-action-receipt");
             actionReceiptPendingServer = null;
         }
-        if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+        if (!startupJavaOwnedRepeatActions && Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
             long summaryGeneration = actionTransactionCommitObserved
                     ? actionTransactionCommitGeneration
                     : observedPlayerActionGeneration;
@@ -747,7 +747,7 @@ public final class M3PlayerSessionBridge {
                         actionTransactionCommitObserved ? "last-committed-operation" : "uncommitted-observation");
             }
         }
-        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+        if (!startupJavaOwnedRepeatActions && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             System.out.printf(
                     "RS_FABRIC_M3_FABRIC_MOD_MUTATION_SUMMARY count=%d world_change=%s%n",
                     observedFabricModMutations,
@@ -867,6 +867,10 @@ public final class M3PlayerSessionBridge {
             startupJavaOwnedRepeatActions = true;
             System.out.println("RS_FABRIC_M3_PLAYER_ACTION_STARTUP_ROUTE owner=java rust_permits=false");
         }
+    }
+
+    static boolean usesJavaOwnedRepeatActions() {
+        return startupJavaOwnedRepeatActions;
     }
 
     static void registerFabricModBlockBreakCallback() {

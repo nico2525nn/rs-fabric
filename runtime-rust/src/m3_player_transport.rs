@@ -16,7 +16,7 @@ use uuid::Uuid;
 use valence::{
     client::{Client, ClientMarker, DisconnectClient, Ip, Properties, SpawnClientsSet, Username},
     event_loop::{EventLoopPlugin, EventLoopPostUpdate, PacketEvent},
-    network::{NetworkPlugin, NetworkSettings},
+    network::{NetworkPlugin, NetworkSettings, SharedNetworkState},
     prelude::IntoSystemConfigs,
     protocol::{
         encode::WritePacket,
@@ -1122,7 +1122,7 @@ fn run_on_app_profile(
     }
     ensure_transport_profile_can_be_added(app)?;
 
-    let bind_address = network.address;
+    let requested_address = network.address;
     app.insert_resource(ServerSettings {
         compression_threshold: CompressionThreshold(-1),
         ..ServerSettings::default()
@@ -1147,11 +1147,14 @@ fn run_on_app_profile(
 
     app.finish();
     app.cleanup();
-    println!(
-        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_player_limit={max_active_sessions} authenticated_client_limit={network_capacity} session_limit={} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
-        session_limit.map_or_else(|| "unbounded".to_owned(), |limit| limit.to_string()),
-        BookUpdateC2s::ID,
-    );
+    let network_state = app
+        .world()
+        .get_resource::<SharedNetworkState>()
+        .ok_or("M3 Rust player transport could not initialize Valence networking")?
+        .clone();
+    // The socket can answer status and queue authenticated clients while the
+    // repeat profile waits for Java to reconcile the saved world owner.
+    network_state.start_listener();
 
     let protocol_gate = session_limit
         .and_then(|_| env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE"))
@@ -1167,6 +1170,7 @@ fn run_on_app_profile(
     let mut stop_requested_at = None;
     let mut stop_callback_completed_at = None;
     let mut startup_action_owner_pending = action_observation.allow_startup_java_actions;
+    let mut listening_address = None;
 
     loop {
         let server_stopped = runtime.phase4_server_stopped();
@@ -1345,6 +1349,25 @@ fn run_on_app_profile(
             ));
         }
 
+        let bind_address = if let Some(address) = listening_address {
+            address
+        } else {
+            let Some(result) = network_state.listener_bind_result() else {
+                thread::sleep(Duration::from_millis(1));
+                continue;
+            };
+            let address = *result.as_ref().map_err(|error| {
+                format!("M3 Rust player transport could not listen on {requested_address}: {error}")
+            })?;
+            println!(
+                "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={address} protocol=763 authentication=valence active_java_player_limit={max_active_sessions} authenticated_client_limit={network_capacity} session_limit={} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
+                session_limit.map_or_else(|| "unbounded".to_owned(), |limit| limit.to_string()),
+                BookUpdateC2s::ID,
+            );
+            listening_address = Some(address);
+            address
+        };
+
         if runtime.phase4_server_started() {
             let has_pending_request = runtime.m3_tick_gate_has_pending_request()?;
             if has_pending_request {
@@ -1360,6 +1383,10 @@ fn run_on_app_profile(
                         require_world_snapshot = false;
                         println!(
                             "RS_FABRIC_M3_RUST_PLAYER_ACTION_STARTUP_ROUTE owner=java rust_permits=false"
+                        );
+                    } else {
+                        println!(
+                            "RS_FABRIC_M3_RUST_PLAYER_ACTION_STARTUP_ROUTE owner=rust rust_permits=true"
                         );
                     }
                 }
