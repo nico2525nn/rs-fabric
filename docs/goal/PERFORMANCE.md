@@ -1,5 +1,7 @@
 # Performance Evidence Ledger
 
+PR #434 verifies action, callback, persistence and tick-grant agreement. No representative latency, throughput or speedup measurement was taken for this profile. [Verification](VERIFICATION.md#m3-hybrid-fabric-after-repeat-pr434)
+
 PR #432 counts tick grants and acknowledgements as execution evidence. Representative workload latency and throughput remain unmeasured for this path. [Verification](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
 
 ## Claims allowed at baseline

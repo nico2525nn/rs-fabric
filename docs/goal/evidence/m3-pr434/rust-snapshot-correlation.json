@@ -1,0 +1,27 @@
+{
+  "result": "passed",
+  "source": {
+    "adapterSha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "ed454f5964837ace5b89e2a17e0d174cd294bcbe41009f5a5403058f93c021eb",
+    "head": "9c9bba49493b4b22f0e257de80d2b861721eaefe",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "879e16938f4c677908c22aea6b83dc98ecfc368e4fa48399f89004a2ebb36e7a",
+    "runtime": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
+    "runtimeSha256": "2f79dbf689c610bc6939ecf76f9f58ded3660f9f652007de3a4d6148b7e67244",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "0152c69be182e2e9c10fcb35f5d2b67db78e2574"
+  },
+  "sourceReportSha256": "d7c29e9fdbdb3a5f0334a546433a114ee8b07659202e9e2eb2c76a987e433055",
+  "rustSnapshotLines": [
+    "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id=2ddb64fd-a786-4908-958f-f144e1c0e62d epoch=ad64ff93-b9e3-46d0-9eae-7228abad460e idempotency_key=b5164c4d-df1f-40ba-8dcd-bfc40d391a74 sequence=335 generation=1 player_uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a dimension=minecraft:overworld position=100,-60,102 block=minecraft:gold_block state_id=2091 action_receipt=v1:1:674022a9-e539-4f43-81b6-804235fc1c99:2:3:minecraft:glass:519 inventory_callback_receipt=none",
+    "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id=2ddb64fd-a786-4908-958f-f144e1c0e62d epoch=ad64ff93-b9e3-46d0-9eae-7228abad460e idempotency_key=3f012061-f294-4ecb-8a46-53aab400f678 sequence=375 generation=1 player_uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a dimension=minecraft:overworld position=101,-60,102 block=minecraft:gold_block state_id=2091 action_receipt=v1:2:7a61bc46-c3d2-4124-b77c-ba6a0904fb51:5:6:minecraft:glass:519 inventory_callback_receipt=none"
+  ],
+  "sameWorldRestartStateIds": [
+    2091,
+    2091
+  ]
+}

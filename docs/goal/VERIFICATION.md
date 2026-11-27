@@ -1,3 +1,22 @@
+<a id="m3-hybrid-fabric-after-repeat-pr434"></a>
+## M3 repeated Fabric AFTER writes in pinned Hybrid — PR #434 — 2026-11-27
+
+Base `509ef5b5e27d7b5a868a520f810161fdcba64992`, tested and independently reviewed head `9c9bba49493b4b22f0e257de80d2b861721eaefe`, squash merge `c5dcb71333694bced7aa20a667df4d2202431923`. The tested and merged trees both resolve to `0152c69be182e2e9c10fcb35f5d2b67db78e2574`. Strict independent review scored **9/10** with zero actionable P0–P3 findings. GitHub listed zero check runs before merge. [PR #434](https://github.com/nico2525nn/rs-fabric/pull/434)
+
+The clean Gradle build passed **536/536** Java tests across 70 reports. Both locked Rust test profiles, focused Python **22/22**, the release JVM-callback build, formatting and patch checks passed. The exact frontend rebuilt to SHA-256 `ed454f5964837ace5b89e2a17e0d174cd294bcbe41009f5a5403058f93c021eb` and the release runtime to `2f79dbf689c610bc6939ecf76f9f58ded3660f9f652007de3a4d6148b7e67244`. [Verification manifest](evidence/m3-pr434/verification-manifest.json)
+
+| Evidence | Result |
+|---|---|
+| [Two live actions and restart](evidence/m3-pr434/two-callbacks-restart.json) | One offline Protocol 763 connection to Minecraft 1.20.1 with Fabric Loader 0.19.5. The real `AFTER` listener ran twice on the server thread. Each Rust action admitted one Glass → Air Vanilla write and one Air → Gold Fabric write. Revisions 1 and 2 committed durably and the client saw Gold at both positions. Both Gold cells read back from Chunk Data after reopening the same Java-saved world without an action profile flag. Tick grants/Java ACKs were 574/574 and 337/337. Both runtime processes exited 0. |
+| [Accepted Rust snapshots](evidence/m3-pr434/rust-snapshot-correlation.json) | Both Gold snapshots matched the active world, epoch, dimension, generation, player UUID, coordinates, operation and idempotency key before the corresponding durable receipts. The post-restart Chunk Data returned the same state IDs. |
+| [Gold ABORT and retry](evidence/m3-pr434/abort-retry.json) | Operation 1 was canceled with zero writes, callbacks or receipts. Operation 2 ran the sole Fabric callback, durably committed revision 1 and returned Gold. Tick grants/Java ACKs were 376/376. |
+| [Air repeat regression](evidence/m3-pr434/two-air-restart.json) | The same artifacts committed two Air operations under the existing repeat profile and returned Air for both cells after a same-world restart. Tick grants/Java ACKs were 572/572 and 330/330. |
+| [Transformed test-only registration fixture](evidence/m3-pr434/fabric-registration.json) | Unrelated `AFTER` registration threw before publication. The test invoked the frontend's known registration method and verified that it was admitted while the refusal kept the profile sealed against further actions. The unrelated lifecycle registration worked. Console stop exited 0. The raw rejection text retains the legacy Air label. |
+
+The verified scope is the exact-pinned loopback profile. The Java projection remains the physical writer. Clean restart proves the Java-saved world state, and Rust action-checkpoint recovery is still open. [M3 blocker](BLOCKERS.md#m3-hybrid-fabric-after-repeat-blocker)
+
+---
+
 <a id="m3-persistent-hybrid-repeat-pr432"></a>
 ## M3 repeat actions in the pinned offline Hybrid profile — PR #432 — 2026-11-27
 
