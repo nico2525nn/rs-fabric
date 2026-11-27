@@ -1,0 +1,134 @@
+{
+  "overallResult": "failed",
+  "worldId": "f1a33bb4-1b9c-4013-a560-d8123496d117",
+  "failureBoundary": "direct FULL_JAVA readback blocked while the same copy was configured for the Hybrid repeat contender: full-java-readback client exited 1",
+  "testedProduct": {
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "76ef5365a14870dc20651cb59c34793083e35a6b",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourceBytes": 136528241,
+    "sourceCommitDatSha256": "ae9a8d0465415a4b6c44ab15e2597aa43cf8450fe71ede25a9d889a99dc3efd0",
+    "sourceFileCount": 123,
+    "sourceIdentitySha256": "1eb240916d3655f73483f3055e9ee7d74d33f4b0c7fe128d86a0940fce92b960",
+    "sourceManifestSha256": "c86a3e27c07344adaf29298163adc5782a1d87e801fc1d40570b0c183b933b13",
+    "sourcePropertiesSha256": "f5e642967097a0143b1c41a488177f659924502aed939c84a302d81789281fde",
+    "sourceRegionSha256": "28a5f531eed36b9a5d7254e911666a0cd93987069e94f58af879e9fd4f96381d",
+    "tree": "5b6c68125e92ad87d5fdeb3272a98115aafed592"
+  },
+  "checks": {
+    "authorityLeaseReleasedAfterFullJava": true,
+    "authorityLeaseReleasedAfterHybrid": true,
+    "copyWorldIdentityStable": true,
+    "fullJavaClaimedPersistedWorldUuid": true,
+    "fullJavaHeldWorldRootLease": true,
+    "fullJavaReachedAuthenticatedV2Readiness": true,
+    "fullJavaSavedAllDimensions": true,
+    "fullJavaSelected": true,
+    "fullJavaStoppedNormally": true,
+    "holderServesPersistedStoneAndGoldDirectly": false,
+    "holderStillRunningAfterProbe": true,
+    "holderStillRunningAfterReadback": true,
+    "hybridMatchedTickGrantsAndAcks": true,
+    "hybridProbeBusyRootIsTheCopiedWorld": true,
+    "hybridProbeRejectedBeforeMinecraftServerInitialization": true,
+    "hybridProbeRejectedByWorldAuthorityLease": true,
+    "hybridSavedAllDimensions": true,
+    "hybridSerialClaimedSameWorldUuid": true,
+    "hybridSerialHeldWorldRootLease": true,
+    "hybridServesPersistedStoneAndGold": true,
+    "hybridStillRunningAfterReadback": true,
+    "hybridStoppedNormally": true,
+    "propertiesNotEditedWhileHolderRan": true,
+    "sourceFixtureUnchanged": true
+  },
+  "holderAuthentication": {
+    "onlineMode": true,
+    "authenticatedV2Ready": true,
+    "statusQueryPassed": true,
+    "clientExit": 1,
+    "clientFailure": "EOF during login"
+  },
+  "overlappingHybrid": {
+    "exitCode": 1,
+    "reason": "RS_FABRIC_WORLD_AUTHORITY_BUSY",
+    "serverJvmStarted": false
+  },
+  "fullJavaShutdown": {
+    "exitCode": 0,
+    "releasedLease": true
+  },
+  "serialHybrid": {
+    "exitCode": 0,
+    "grants": 300,
+    "acks": 300,
+    "sameWorldRootInode": true,
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 1
+      },
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      }
+    ]
+  },
+  "separateOfflineOverlap": {
+    "exitCode": 1,
+    "reason": "--m3-player-session requires server.properties online-mode=true"
+  },
+  "separateOfflineFullJavaControl": {
+    "exitCode": 0,
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 1
+      },
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      }
+    ]
+  }
+}
