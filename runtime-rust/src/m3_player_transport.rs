@@ -311,6 +311,7 @@ pub enum M3WorldSnapshotExpectation {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct M3PlayerActionObservation {
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+    require_live_snapshot_at_shutdown: bool,
     require_world_receipt: bool,
     require_abort_consumption_acknowledgement: bool,
     require_inventory_callback_receipt: bool,
@@ -385,6 +386,7 @@ impl M3PlayerActionObservation {
     pub const fn disabled() -> Self {
         Self {
             expected_world_snapshot: None,
+            require_live_snapshot_at_shutdown: false,
             require_world_receipt: false,
             require_abort_consumption_acknowledgement: false,
             require_inventory_callback_receipt: false,
@@ -401,6 +403,7 @@ impl M3PlayerActionObservation {
     pub const fn repeated_glass_break_receipts() -> Self {
         Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::Air),
+            require_live_snapshot_at_shutdown: false,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: false,
@@ -415,6 +418,7 @@ impl M3PlayerActionObservation {
     pub const fn repeated_known_fabric_after_receipts() -> Self {
         Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::GoldBlock),
+            require_live_snapshot_at_shutdown: false,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: false,
@@ -434,6 +438,7 @@ impl M3PlayerActionObservation {
         }
         Ok(Self {
             expected_world_snapshot,
+            require_live_snapshot_at_shutdown: expected_world_snapshot.is_some(),
             require_world_receipt,
             require_abort_consumption_acknowledgement: require_world_receipt,
             require_inventory_callback_receipt: false,
@@ -451,6 +456,7 @@ impl M3PlayerActionObservation {
         }
         Ok(Self {
             expected_world_snapshot: Some(expected_world_snapshot),
+            require_live_snapshot_at_shutdown: true,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: false,
@@ -497,6 +503,7 @@ impl M3PlayerActionObservation {
         }
         Ok(Self {
             expected_world_snapshot: Some(M3WorldSnapshotExpectation::Stone),
+            require_live_snapshot_at_shutdown: true,
             require_world_receipt: true,
             require_abort_consumption_acknowledgement: true,
             require_inventory_callback_receipt: true,
@@ -507,6 +514,10 @@ impl M3PlayerActionObservation {
 
     fn expected_world_snapshot(self) -> Option<M3WorldSnapshotExpectation> {
         self.expected_world_snapshot
+    }
+
+    fn shutdown_snapshot_requirement_met(self, last_observed_world_snapshot_sequence: u64) -> bool {
+        !self.require_live_snapshot_at_shutdown || last_observed_world_snapshot_sequence > 0
     }
 
     fn requires_world_receipt(self) -> bool {
@@ -1621,6 +1632,9 @@ fn run_on_app_profile(
         stop_requested
     } else {
         runtime.phase4_server_stopped()
+            && state.action_owner_generation.is_none()
+            && state.pending_durable_action_snapshot.is_none()
+            && state.pending_action_abort_acknowledgement.is_none()
     };
     let session_count_matches =
         session_limit.is_none_or(|limit| state.completed_session_count == limit);
@@ -1640,16 +1654,18 @@ fn run_on_app_profile(
             acknowledged_ticks,
             minimum_grant_interval_micros,
         )
-        || (require_world_snapshot && last_observed_world_snapshot_sequence == 0)
+        || !action_observation
+            .shutdown_snapshot_requirement_met(last_observed_world_snapshot_sequence)
         || !action_receipt_count_matches
     {
         return Err(format!(
-            "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} session_limit={} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} tick_failure={failure:?}",
+            "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} session_limit={} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} world_snapshot_sequence={last_observed_world_snapshot_sequence} action_owner_generation={:?} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} tick_failure={failure:?}",
             !state.active.is_empty(),
             state.completed_session_count,
             session_limit.map_or_else(|| "unbounded".to_owned(), |limit| limit.to_string()),
             rust_tick_clock.issued_opportunities(),
             RUST_TICK_INTERVAL.as_micros(),
+            state.action_owner_generation,
         ));
     }
     if session_limit.is_some() && state.completed_session_count == 0 {
@@ -5823,6 +5839,8 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Air)
         );
         assert!(receipt_required.requires_world_receipt());
+        assert!(!receipt_required.shutdown_snapshot_requirement_met(0));
+        assert!(receipt_required.shutdown_snapshot_requirement_met(1));
         assert!(receipt_required.requires_abort_consumption_acknowledgement());
         assert_eq!(receipt_required.exact_world_receipt_count(), None);
 
@@ -5836,6 +5854,7 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Air)
         );
         assert!(exact_receipt_count.requires_world_receipt());
+        assert!(!exact_receipt_count.shutdown_snapshot_requirement_met(0));
         assert!(exact_receipt_count.requires_abort_consumption_acknowledgement());
         assert!(!exact_receipt_count.requires_inventory_callback_receipt());
         assert_eq!(exact_receipt_count.exact_world_receipt_count(), Some(1));
@@ -5895,6 +5914,7 @@ mod tests {
             Some(M3WorldSnapshotExpectation::Air)
         );
         assert!(repeated.requires_world_receipt());
+        assert!(repeated.shutdown_snapshot_requirement_met(0));
         assert!(repeated.requires_abort_consumption_acknowledgement());
         assert!(!repeated.requires_inventory_callback_receipt());
         assert_eq!(repeated.exact_world_receipt_count(), None);
@@ -5919,6 +5939,7 @@ mod tests {
             Some(M3WorldSnapshotExpectation::GoldBlock)
         );
         assert!(known.requires_world_receipt());
+        assert!(known.shutdown_snapshot_requirement_met(0));
         assert!(known.requires_abort_consumption_acknowledgement());
         assert!(!known.requires_inventory_callback_receipt());
         assert_eq!(known.exact_world_receipt_count(), None);
