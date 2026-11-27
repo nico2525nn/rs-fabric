@@ -1,0 +1,82 @@
+{
+  "productHead": "76ef5365a14870dc20651cb59c34793083e35a6b",
+  "productTree": "5b6c68125e92ad87d5fdeb3272a98115aafed592",
+  "productMerge": "40fb3526e3d0185ce0a8230c62d6d69764d46c94",
+  "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+  "reports": {
+    "gameplay.json": {
+      "bytes": 3991,
+      "sha256": "1f4245f2d869da70893cbe5520ffc4bf7e67b324aa1b5b303e409c2b810216d0"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/gameplay/REPORT.md": {
+      "bytes": 8132,
+      "sha256": "c8a63fbde7bdd337ed9526f317b6cfd792dbcab93f7236e969904fcac028eb18"
+    },
+    "private-artifacts/gameplay/result.json": {
+      "bytes": 29324,
+      "sha256": "35528f02869e4a4824cf7e5da249b039218b1d3de8d116e7b22f8f339acf5c0b"
+    },
+    "private-artifacts/gameplay/run_live_gameplay.py": {
+      "bytes": 38181,
+      "sha256": "dadbcdff84819b85b227008ead7d6752ac210f0039370c0b827c708e1fa14516"
+    },
+    "private-artifacts/gameplay/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/gameplay/pinned_prior_runner.py": {
+      "bytes": 55486,
+      "sha256": "f6156977f62ae20fd42bb311173333fae9da6b8fe43b8a7e844bc19b29c56f9f"
+    },
+    "private-artifacts/gameplay/single_target_look_break_adapter.py": {
+      "bytes": 5316,
+      "sha256": "10794439b3b93f9acfff47a1ae4754eb4e218ac9658a4f941cb2d528ce607bb4"
+    },
+    "private-artifacts/gameplay/two_target_client_adapter.py": {
+      "bytes": 5542,
+      "sha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86"
+    },
+    "private-artifacts/gameplay/logs/phase1-live-hybrid.log": {
+      "bytes": 24322,
+      "sha256": "bf4c0fd33cbfa663c5617ed7df84d93b056a2cd9b8930af6cdc443e10f586089"
+    },
+    "private-artifacts/gameplay/logs/phase2-restart-readback.log": {
+      "bytes": 23491,
+      "sha256": "9e645176aaa437da45b5843a1c45deab4d216c59972c39817494234ecef1bae4"
+    },
+    "private-artifacts/gameplay/clients/phase1-look-break.json": {
+      "bytes": 17901,
+      "sha256": "5c2896032f71d48a3b5e3316de9d1474027bfbe494ddb6ad70d7d9d08c5f36b1"
+    },
+    "private-artifacts/gameplay/clients/phase1-look-break.log": {
+      "bytes": 762,
+      "sha256": "f428efc4cba3df35373484f064067cbb0befb19c79531d6f02809f0c4a075d3e"
+    },
+    "private-artifacts/gameplay/clients/phase2-restart-readback.json": {
+      "bytes": 15220,
+      "sha256": "4545b80933295d25b269593ec411842a80d88bbe45ef80ee4fab8a22920663b3"
+    },
+    "private-artifacts/gameplay/clients/phase2-restart-readback.log": {
+      "bytes": 378,
+      "sha256": "2d9a90eb5ba9a4dfcc8e5dc80806868c5d1e13a511fcc62ed4863d205a7d5170"
+    },
+    "private-artifacts/gameplay/manifests/copy-after-phase1.json": {
+      "bytes": 21695,
+      "sha256": "955c3194c3a63b5d43c57ef0bf90f79e9dfd83a7c8667692d72c172f8d72a5e2"
+    },
+    "private-artifacts/gameplay/manifests/copy-after-phase2.json": {
+      "bytes": 21830,
+      "sha256": "29f9cbc85dec87ccbe1b2398c9bbbb96e79ce8e50539d9d5a67f0d42b5847e9d"
+    },
+    "private-artifacts/gameplay/manifests/copy-before-run.json": {
+      "bytes": 21558,
+      "sha256": "6548c82a53c110a566cc0800fa8e92ece87d593d3a8d1bc3e96e0b6c6a71dc66"
+    },
+    "private-artifacts/quarantine/result.json": {
+      "bytes": 41378,
+      "sha256": "0769d06922a5ca8aa6080ad5a1720317e87e2f945fb5bda052c91950079b4cb7"
+    }
+  }
+}
