@@ -1,3 +1,10 @@
+<a id="m3-hybrid-java-handoff-and-region-recovery-blocker"></a>
+## Latest B-M3 update — bounded Java handoff and pre-receipt promotion — 2026-11-27
+
+B-M3 remains **Critical/Open**. The pinned callback profile passed persisted Java takeover for one tracked-cell console write and promotion of one region-durable Fabric result after process death before receipt. These complete named authority and recovery cases. Remaining work includes broader input and callback coverage, other failed or ambiguous persistence conditions, and the full single-authority exit. Ordinary mode selection, general Fabric/Mixin/Create compatibility, performance, soak and release acceptance remain open. [Verification](VERIFICATION.md#m3-hybrid-java-handoff-and-region-recovery)
+
+---
+
 <a id="m3-hybrid-pre-receipt-and-retired-generation-blocker"></a>
 ## Latest B-M3 update — bounded pre-receipt cuts and retired generation mailbox — 2026-11-27
 

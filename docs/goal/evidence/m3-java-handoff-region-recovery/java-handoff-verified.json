@@ -1,0 +1,129 @@
+{
+  "result": "passed",
+  "scope": "re-evaluation of original runtime observations against the emitted marker and saved participant tags",
+  "source": {
+    "adapterSha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86",
+    "agentSha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "authoritySha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+    "bridgeSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
+    "frontendSha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320",
+    "head": "5a5251261562a825329679fab418c6d8b1b5fa1b",
+    "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
+    "runnerSha256": "b2bee628945fec4783e33ce33e57c226e180ada227a0c2f910d364da2c5b4123",
+    "runtime": "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+    "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
+    "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
+    "sourcePathsClean": true,
+    "tree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
+  },
+  "worldId": "f1a33bb4-1b9c-4013-a560-d8123496d117",
+  "handoff": {
+    "authorityMarker": "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 reason=tracked-cell-java-write participant_readback=true rust_map_invalidated=true before_write=true",
+    "consoleCommand": "setblock 100 -60 102 minecraft:stone",
+    "liveClientReportSha256": "cac0143b53c8c1e4fce865cfc2265d14551733222d9b808e2e60063bd3fb8eb3",
+    "liveClientStates": [
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "b2b9a6a8aa7ff30a00162133f279044390eea8e3e9b27c1e809f1da3f4558d97",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 1
+      },
+      {
+        "chunk": [
+          6,
+          6
+        ],
+        "packetBodySha256": "b2b9a6a8aa7ff30a00162133f279044390eea8e3e9b27c1e809f1da3f4558d97",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "stateId": 2091
+      }
+    ],
+    "regionAfterConsoleStop": [
+      {
+        "name": "minecraft:stone",
+        "paletteIndex": 4,
+        "position": [
+          100,
+          -60,
+          102
+        ]
+      },
+      {
+        "name": "minecraft:gold_block",
+        "paletteIndex": 5,
+        "position": [
+          101,
+          -60,
+          102
+        ]
+      }
+    ]
+  },
+  "originalVerifierFailure": {
+    "report": {
+      "path": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/result.json",
+      "sha256": "c3a9bc2a51188db29d1d46b5c786fcb654828fe6845a37dc13a154eb31d24d78"
+    },
+    "finding": "ValueError: expected restart with Java authority and an empty Rust checkpoint: ['RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 revision_baseline_restored=true rust_cells_restored=false rust_map_invalidated=true live_receipt_match_required=false']"
+  },
+  "restart": {
+    "runtimeExit": 0,
+    "javaOwnerMarker": "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 revision_baseline_restored=true rust_cells_restored=false rust_map_invalidated=true live_receipt_match_required=false",
+    "rustGrants": 336,
+    "javaAcks": 336,
+    "chunkStates": [
+      {
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 1,
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d"
+      },
+      {
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 2091,
+        "packetBodySha256": "d6ae13c6fa0577a95ea19e446d207dcb5e6464b1f0cc7211fe1d6b1cb47bde8d"
+      }
+    ],
+    "rawServerLog": {
+      "path": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/logs/restart-server.log",
+      "sha256": "7dc866ca8cc325ea54cbdbbd09db0ef6bc2313480524a12a212bebfa2b5e1ecb"
+    },
+    "rawClientReport": {
+      "path": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/restart-report.json",
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "participant": {
+      "path": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat",
+      "sha256": "ae9a8d0465415a4b6c44ab15e2597aa43cf8450fe71ede25a9d889a99dc3efd0",
+      "committedAuthorityOwner": "java",
+      "worldAuthorityCheckpoint": "",
+      "pendingReceipt": ""
+    }
+  }
+}
