@@ -1015,6 +1015,15 @@ fn m3_java_fallback_after_write_crash_jvm_options(
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 static EMBEDDED_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
 
+/// Best-effort cleanup of M3 receipt journal backing files before early smoke failure exits.
+pub fn cleanup_m3_receipt_journal_global() {
+    if let Some(callbacks) = PHASE4_CALLBACK_STATE.get() {
+        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+            gate.cleanup_receipt_journal_files();
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Phase8PromotionSavedState {
     pub rust_event_sequence: u64,
@@ -2531,6 +2540,12 @@ pub struct JavaCallbackRuntime {
     // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
     jni_owner_thread: thread::ThreadId,
     _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
+}
+
+impl Drop for JavaCallbackRuntime {
+    fn drop(&mut self) {
+        self.cleanup_m3_receipt_journal();
+    }
 }
 
 /// Persisted block state required by an installed-player-session reload profile.
@@ -4573,48 +4588,57 @@ impl JavaCallbackRuntime {
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
-        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
-            let world_id = gate.world_id().to_string();
-            let epoch = gate
-                .epoch()
-                .expect("new M3 tick gate is admitted until the first tick")
-                .to_string();
-            java_vm
-                .attach_current_thread(|environment| -> jni::errors::Result<()> {
-                    let system = environment.find_class(jni_str!("java/lang/System"))?;
-                    let world_key = environment.new_string("rsfabric.m3.worldId")?;
-                    let world_value = environment.new_string(world_id)?;
-                    let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
-                    let epoch_value = environment.new_string(&epoch)?;
-                    let world_key = JObject::from(world_key);
-                    let world_value = JObject::from(world_value);
-                    let epoch_key = JObject::from(epoch_key);
-                    let epoch_value = JObject::from(epoch_value);
-                    environment.call_static_method(
-                        &system,
-                        jni_str!("setProperty"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&world_key), JValue::Object(&world_value)],
-                    )?;
-                    environment.call_static_method(
-                        &system,
-                        jni_str!("setProperty"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
-                    )?;
-                    Ok(())
-                })
-                .map_err(|error| {
-                    format!("cannot bind M3 Java transaction decoder to the leased world epoch: {error}")
-                })?;
+        let startup_result = (|| -> Result<(), String> {
+            if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                let world_id = gate.world_id().to_string();
+                let epoch = gate
+                    .epoch()
+                    .expect("new M3 tick gate is admitted until the first tick")
+                    .to_string();
+                java_vm
+                    .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                        let system = environment.find_class(jni_str!("java/lang/System"))?;
+                        let world_key = environment.new_string("rsfabric.m3.worldId")?;
+                        let world_value = environment.new_string(world_id)?;
+                        let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
+                        let epoch_value = environment.new_string(&epoch)?;
+                        let world_key = JObject::from(world_key);
+                        let world_value = JObject::from(world_value);
+                        let epoch_key = JObject::from(epoch_key);
+                        let epoch_value = JObject::from(epoch_value);
+                        environment.call_static_method(
+                            &system,
+                            jni_str!("setProperty"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&world_key), JValue::Object(&world_value)],
+                        )?;
+                        environment.call_static_method(
+                            &system,
+                            jni_str!("setProperty"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
+                        )?;
+                        Ok(())
+                    })
+                    .map_err(|error| {
+                        format!(
+                            "cannot bind M3 Java transaction decoder to the leased world epoch: {error}"
+                        )
+                    })?;
+            }
+            if let Some(authorization) = m3_player_session_authorization.as_ref() {
+                crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                    &game_directory,
+                    &authorization.server_properties_sha256,
+                )?;
+            }
+            start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
+            Ok(())
+        })();
+        if let Err(error) = startup_result {
+            cleanup_m3_receipt_journal_global();
+            return Err(error);
         }
-        if let Some(authorization) = m3_player_session_authorization.as_ref() {
-            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
-                &game_directory,
-                &authorization.server_properties_sha256,
-            )?;
-        }
-        start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
             java_vm,
@@ -5144,6 +5168,15 @@ impl JavaCallbackRuntime {
             .map_err(|error| format!("cannot inspect M3 Java player count after close: {error}"))
     }
 
+    /// Best-effort cleanup of M3 receipt journal backing files before early failure exits.
+    pub fn cleanup_m3_receipt_journal(&self) {
+        if let Some(callbacks) = self.phase4_callbacks.as_ref() {
+            if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                gate.cleanup_receipt_journal_files();
+            }
+        }
+    }
+
     /// Flushes the post-Mixin snapshot after the isolated M3 server-stop evidence is emitted.
     pub fn flush_m3_tick_gate_observation(&self) -> Result<(), String> {
         self.require_jni_owner_thread("flush the M3 tick-gate observation")?;
@@ -5165,7 +5198,27 @@ impl JavaCallbackRuntime {
                 )?;
                 Ok(())
             })
-            .map_err(|error| format!("cannot flush the M3 tick-gate observation: {error}"))
+            .map_err(|error| format!("cannot flush the M3 tick-gate observation: {error}"))?;
+        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+            let summary = gate.receipt_journal_summary();
+            println!(
+                "RS_FABRIC_M3_RECEIPT_JOURNAL_SUMMARY world_id={} epoch={} committed_high_water={} current_revision={} retained_records={} physical_bytes={} dedup_index_bytes={} evicted_records={} compactions={} backpressure_events={} admission_open={} quarantined={}",
+                summary.world_id,
+                summary.epoch,
+                summary.committed_high_water,
+                summary.current_revision,
+                summary.retained_records,
+                summary.physical_bytes,
+                summary.dedup_index_bytes,
+                summary.evicted_records,
+                summary.compactions,
+                summary.backpressure_events,
+                summary.admission_open,
+                summary.quarantined,
+            );
+            gate.cleanup_receipt_journal_files();
+        }
+        Ok(())
     }
 
     /// Flushes the post-Mixin snapshot after the ungated M3 startup server stopped normally.

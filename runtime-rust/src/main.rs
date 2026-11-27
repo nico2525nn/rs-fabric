@@ -130,6 +130,7 @@ fn main() {
     #[cfg(feature = "jvm-callback")]
     let (java_callback, phase4_harness) =
         start_optional_java_runtime(&command).unwrap_or_else(|error| {
+            rs_fabric_runtime::java_bridge::cleanup_m3_receipt_journal_global();
             eprintln!("JVM callback startup failed: {error}");
             std::process::exit(1);
         });
@@ -3643,6 +3644,7 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
 
 #[cfg(feature = "jvm-callback")]
 fn phase4_smoke_failure(message: String) -> ! {
+    rs_fabric_runtime::java_bridge::cleanup_m3_receipt_journal_global();
     eprintln!("PHASE4_SMOKE_FAILED {message}");
     std::process::exit(1)
 }
@@ -3734,6 +3736,7 @@ fn phase4_m3_player_session_failure(
         shutdown_detail,
         observation_flush,
     );
+    runtime.cleanup_m3_receipt_journal();
     phase4_smoke_failure(format!(
         "{message}; M3 server shutdown={shutdown}, acknowledged_ticks={acknowledged_ticks:?}, stop_error={shutdown_detail:?}, observation_error={observation_flush:?}"
     ));
