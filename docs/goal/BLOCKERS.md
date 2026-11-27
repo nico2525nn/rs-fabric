@@ -1,3 +1,10 @@
+<a id="m3-checkpoint-rejection-result-blocker"></a>
+## Latest B-M3 update — rejection exit and recovery scope — 2026-11-27
+
+B-M3 remains **Critical/Open**. PR #442 closes the incorrect success exit for a missing revision-2 checkpoint. The fixture still rejects before world load. Verified Java recovery from that persisted state, automatic fallback for unsupported runtime requirements and broader single-authority acceptance remain open. The ordinary Full Java reopen is supported by evidence from a previously completed Java handoff. [Rejection result](VERIFICATION.md#m3-checkpoint-rejection-process-result) · [Full Java reopen](VERIFICATION.md#m3-full-java-selector-after-handoff)
+
+---
+
 <a id="m3-repeat-checkpoint-rejection-blocker"></a>
 ## Latest B-M3 update — missing checkpoint and startup result — 2026-11-27
 
