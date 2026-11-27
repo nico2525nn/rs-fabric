@@ -1,3 +1,12 @@
+<a id="m3-full-java-reopen-missing-checkpoint"></a>
+## M3 ordinary Full Java readback after Hybrid rejected a missing checkpoint — 2026-11-27
+
+On the reviewed PR #442 runtime, ordinary `--select-launch` selected `FULL_JAVA` on an offline loopback copy of [the rejected revision-2 world](#m3-checkpoint-rejection-process-result). The Java process acquired the persisted world UUID, completed authenticated-v2 readiness, and served Gold state `2091` at `(100,-60,102)` and `(101,-60,102)` to a direct Protocol 763 client. The client and runtime exited **0**. Full Java rewrote the copied region on clean stop, and the saved palette still contained Gold at both positions. Both source fixtures' manifests matched before and after. [Readback report](evidence/m3-full-java-missing-checkpoint/readback.json) · [Artifact manifest](evidence/m3-full-java-missing-checkpoint/manifest.json)
+
+The participant remained byte-identical with persisted owner `rust`, committed revision 2, an empty checkpoint and no pending receipt. World identity stayed the same. This establishes readback and save in an explicit Full Java run. Durable transfer of the saved ownership record, subsequent Hybrid admission and automatic fallback remain unverified.
+
+---
+
 <a id="m3-full-java-holder-lease"></a>
 ## M3 Full Java holder and overlapping Hybrid startup — 2026-11-27
 

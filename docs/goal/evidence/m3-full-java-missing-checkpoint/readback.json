@@ -1,0 +1,114 @@
+{
+  "result": "passed-full-java-readback",
+  "scope": "ordinary Linux Full Java launch on an offline loopback copy of a previously rejected Hybrid world",
+  "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c",
+  "runtimeExit": 0,
+  "clientExit": 0,
+  "startupReadinessRecords": [
+    "HOOK",
+    "REDIRECT",
+    "PROPERTIES",
+    "BIND",
+    "SERVER_SETUP"
+  ],
+  "protocol": 763,
+  "clientChunkStates": [
+    {
+      "chunk": [
+        6,
+        6
+      ],
+      "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "stateId": 2091
+    },
+    {
+      "chunk": [
+        6,
+        6
+      ],
+      "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008",
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "stateId": 2091
+    }
+  ],
+  "savedRegionStates": [
+    {
+      "block": "minecraft:gold_block",
+      "chunk": [
+        6,
+        6
+      ],
+      "paletteIndex": 4,
+      "position": [
+        100,
+        -60,
+        102
+      ],
+      "sectionY": -4
+    },
+    {
+      "block": "minecraft:gold_block",
+      "chunk": [
+        6,
+        6
+      ],
+      "paletteIndex": 4,
+      "position": [
+        101,
+        -60,
+        102
+      ],
+      "sectionY": -4
+    }
+  ],
+  "savedRegionBytesChanged": true,
+  "participantOwnershipAfter": {
+    "owner": "rust",
+    "committedRevision": 2,
+    "checkpointEmpty": true,
+    "pendingReceiptEmpty": true
+  },
+  "participantBytesChanged": false,
+  "unchangedSourceFixtures": {
+    "rejectedCopy": {
+      "fileCount": 121,
+      "bytes": 136532597,
+      "manifestSha256": "d3b6a2be4089edb87cf28cef5c1b40b246e0d387f9a63198d3e67805c316bcd4"
+    },
+    "trueOriginal": {
+      "fileCount": 119,
+      "bytes": 136526272,
+      "manifestSha256": "f61ce320a2d9d75a93fe7d0b5167a258bf10b78b26f58d3e1fcc311d19541614"
+    }
+  },
+  "checks": {
+    "allDimensionsSaved": true,
+    "bothGoldCellsReadBack": true,
+    "cleanStopExitZero": true,
+    "fullJavaClaimedPersistedWorldUuid": true,
+    "fullJavaReachedAuthenticatedV2Readiness": true,
+    "fullJavaSelectedBySelectLaunch": true,
+    "levelNameAndSpawnStable": true,
+    "noResidualOwnedProcess": true,
+    "ownershipMetadataUnchanged": true,
+    "participantByteUnchanged": true,
+    "participantMissingCheckpointRustRev2": true,
+    "protocol763DirectReadbackPassed": true,
+    "rejectedSourceFixturesUnchanged": true,
+    "runtimeExact": true,
+    "runtimeUnchanged": true,
+    "savedRegionBothCellsGold": true,
+    "sourceVerified": true,
+    "trueOriginalFixtureUnchanged": true,
+    "worldIdentityStable": true
+  }
+}
