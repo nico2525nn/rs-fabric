@@ -1,3 +1,10 @@
+<a id="m3-hybrid-pre-receipt-and-retired-generation-blocker"></a>
+## Latest B-M3 update — bounded pre-receipt cuts and retired generation mailbox — 2026-11-27
+
+B-M3 remains **Critical/Open**. The live pinned offline Hybrid profile passed through the exact retired-generation mailbox rejection and two process-halt cuts before durable receipt, with and without an earlier committed cell. The remaining scope includes pending artifact and region-write outcomes beyond these discard cases, broader stale-handle and event coverage, and safe Java takeover outside the pinned Rust action. Normal selection, general compatibility, performance, soak and release acceptance remain open. [Verification](VERIFICATION.md#m3-hybrid-pre-receipt-and-retired-generation)
+
+---
+
 <a id="m3-hybrid-reconnect-checkpoint-blocker"></a>
 ## Latest B-M3 update — reconnect and Rust checkpoint readback — 2026-11-27
 
