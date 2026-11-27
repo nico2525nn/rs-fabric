@@ -1,4 +1,10 @@
-## Latest status — Full Java readback from a rejected Hybrid copy — 2026-11-27
+## Latest status — Hybrid startup after an ordinary Full Java save — 2026-11-27
+
+M3 remains **Critical/Open**. Ordinary Full Java saved a changed cell while its old, complete Rust checkpoint remained on disk. The next pinned Hybrid start detected the live mismatch, persisted Java ownership and preserved both saved cells. The pinned client exercised readback only after the transfer. [Restart verification](VERIFICATION.md#m3-full-java-save-hybrid-quarantine)
+
+---
+
+## Previous status — Full Java readback from a rejected Hybrid copy — 2026-11-27
 
 M3 remains **Critical/Open**. Ordinary Full Java opened a copy of the world that Hybrid rejected for a missing revision-2 checkpoint. Both Gold cells were read by the client and preserved through the Java save. The participant still records Rust ownership and an empty checkpoint. [Full Java readback verification](VERIFICATION.md#m3-full-java-reopen-missing-checkpoint)
 

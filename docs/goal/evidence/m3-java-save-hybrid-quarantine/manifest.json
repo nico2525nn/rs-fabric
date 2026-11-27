@@ -1,0 +1,74 @@
+{
+  "productHead": "76ef5365a14870dc20651cb59c34793083e35a6b",
+  "productTree": "5b6c68125e92ad87d5fdeb3272a98115aafed592",
+  "productMerge": "40fb3526e3d0185ce0a8230c62d6d69764d46c94",
+  "runtimeSha256": "49d27b21a5e3c68341955722874565db0905aca2a15fd0d63196d8de53d0186c",
+  "reports": {
+    "java-owner-continuation.json": {
+      "bytes": 1715,
+      "sha256": "113991a615578977bf268b791f4cea56c413095ac4f94b8f3d1fdef04edbce99"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/authoritative-run/REPORT.md": {
+      "bytes": 6725,
+      "sha256": "a501e13ce7f5e18740da96afc04600e219d439dae9eed394a13f8b8e2b4b2ab2"
+    },
+    "private-artifacts/authoritative-run/clients/phaseA-readback.json": {
+      "bytes": 15575,
+      "sha256": "ba3b5eb08101ab6d2853bd95dfd487a4f1f6a5fe113bb5958ea75690fb625180"
+    },
+    "private-artifacts/authoritative-run/clients/phaseA-readback.log": {
+      "bytes": 555,
+      "sha256": "9a82994dcee81010b032fabb7c011bd769c349109957d02b1165669dfa2f1e1c"
+    },
+    "private-artifacts/authoritative-run/clients/phaseB-readback.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/authoritative-run/clients/phaseB-readback.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/authoritative-run/logs/phaseA-full-java.log": {
+      "bytes": 8786,
+      "sha256": "844482166fc1e109e3d8f08fa388bf3075feeaf52c184a7de0184b15ac9a7e00"
+    },
+    "private-artifacts/authoritative-run/logs/phaseB-hybrid-repeat.log": {
+      "bytes": 25564,
+      "sha256": "d8a4c6dc6273d6dc8f6d49b062784daec641f04262e90ce527bfff7a8cabf34e"
+    },
+    "private-artifacts/authoritative-run/manifests/copy-after-run.json": {
+      "bytes": 21461,
+      "sha256": "5b438f241f99c16163139b38c08f9a3a530f347599071567863bff335b35b727"
+    },
+    "private-artifacts/authoritative-run/manifests/copy-before-run.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/authoritative-run/manifests/source-fixture-after.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/authoritative-run/manifests/source-fixture-before.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/authoritative-run/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/authoritative-run/result.json": {
+      "bytes": 41378,
+      "sha256": "0769d06922a5ca8aa6080ad5a1720317e87e2f945fb5bda052c91950079b4cb7"
+    },
+    "private-artifacts/authoritative-run/run_persistent_hybrid_check.py": {
+      "bytes": 55486,
+      "sha256": "f6156977f62ae20fd42bb311173333fae9da6b8fe43b8a7e844bc19b29c56f9f"
+    },
+    "private-artifacts/authoritative-run/two_target_client_adapter.py": {
+      "bytes": 5542,
+      "sha256": "eefd9b9b2ba8e01f49223d625c9d3f1ab6885408d568b27228ec9396227b2a86"
+    }
+  }
+}
