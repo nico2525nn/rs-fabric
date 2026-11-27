@@ -1,3 +1,13 @@
+## Latest status — PR #432 merged — 2026-11-27
+
+M3 remains **Critical/Open** and the M0–M12 Goal remains active. PR #432 squash-merged as `6fa955e482d63c08335260abb2a2c7af21a2cc81`. Its tree `04fb11bbd2832eccb681fc91fe43ec372eff9793` matches reviewed and tested head `8de33c2f11b51f33b4478a17cde33988a6b5ea44`. [PR #432](https://github.com/nico2525nn/rs-fabric/pull/432)
+
+The pinned offline Hybrid profile durably committed two Glass → Air actions on one connection. Both cells read Air after reopening the same Java-saved world. ABORT released the matching operation without a write or durable receipt, and the retry committed. A separate transformed Fabric fixture exercised the registration fence. [Verification and raw reports](VERIFICATION.md#m3-persistent-hybrid-repeat-pr432)
+
+The next acceptance case is a real Fabric `AFTER` callback during Hybrid gameplay, with its write traced through the active Rust action to the client and same-world restart. [M3 blocker](BLOCKERS.md#m3-persistent-hybrid-repeat-blocker)
+
+---
+
 ## Latest status — PR #429 merged after exact-head review — 2026-11-18
 
 The M0–M12 Goal remains **active** and M3 remains **Critical/Open**. Private [PR #429](https://github.com/nico2525nn/rs-fabric/pull/429) was squash-merged at `2026-11-18T04:56:26Z` as `5991876c3e87f502b9416e6a3276f931921ea2c8`. Its merge tree `616174fdc113b86f48205af4577861241d5b602b` exactly matches the final reviewed PR head `aaf38ecb95ec0a373aa0f96d161ffccab5079aed`; independent strict review scored **10/10 with zero actionable P0–P3 findings**. The implementation source tested for this slice is `0cadf13e2125df0db3e755d07abed441d69e9944` / tree `43ec4f8c2f0e28cfa15914e2843c038141bf62b1`. Full code, local verification, and earlier review history remain in [the verification record](VERIFICATION.md#m3-partial-player-session-retention-2026-11-18); exact merge, review, Actions, and cleanup details are in [the merge evidence](evidence/m3-pr429-merge-2026-11-18.json).
