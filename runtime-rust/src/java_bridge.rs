@@ -24,7 +24,7 @@ use crate::{
         JavaContaminationMap, JavaContaminationSnapshot, CREATE_BLOCK_ENTITY_MASK,
         JAVA_BLOCK_ENTITY_MASK,
     },
-    m3_tick_gate::M3TickGate,
+    m3_tick_gate::{M3RepeatActionRoute, M3TickGate},
     m3_world_time::{M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase},
     runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
     tick_authority::TickGateFault,
@@ -4871,6 +4871,14 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 startup ownership decision needs the Fabric tick gate".to_string())
     }
 
+    pub(crate) fn m3_repeat_action_route(&self) -> Result<Arc<Mutex<M3RepeatActionRoute>>, String> {
+        self.phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.m3_tick_gate.as_ref())
+            .map(M3TickGate::repeat_action_route)
+            .ok_or_else(|| "M3 repeat action routing needs the Fabric tick gate".to_string())
+    }
+
     pub fn m3_tick_gate_failure(&self) -> Result<Option<TickGateFault>, String> {
         let callbacks = self
             .phase4_callbacks
@@ -5917,6 +5925,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"),
                             m3_describe_world_authority_checkpoint_cells
                                 as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3RepeatJavaTransfer"),
+                            jni_str!("(Ljava/lang/Object;)I"),
+                            m3_begin_repeat_java_transfer as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeFailM3RepeatJavaTransfer"),
+                            jni_str!("(Ljava/lang/Object;)V"),
+                            m3_fail_repeat_java_transfer as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeInvalidateM3WorldAuthorityCheckpoint"),
@@ -8108,6 +8126,49 @@ extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
                     environment.new_string("")
                 }
             }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_repeat_java_transfer<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> jint {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jint> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(-1);
+            };
+            if server.is_null()
+                || EMBEDDED_WORLD_AUTHORITY.get().is_none()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return Ok(-1);
+            }
+            Ok(callbacks
+                .m3_tick_gate
+                .as_ref()
+                .and_then(M3TickGate::begin_repeat_action_java_transfer)
+                .map_or(-1, i32::from))
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_fail_repeat_java_transfer<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<()> {
+            if let Some(callbacks) = PHASE4_CALLBACK_STATE.get() {
+                if !server.is_null() {
+                    callbacks.fail("M3 in-process Java ownership transfer failed".into());
+                }
+            }
+            Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

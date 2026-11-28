@@ -4220,25 +4220,34 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    static boolean prepareWorldCellForJavaOwnedWrite(
+    enum JavaOwnedWriteAdmission {
+        ADMITTED,
+        RETRY_WHEN_IDLE,
+        REJECTED
+    }
+
+    static JavaOwnedWriteAdmission prepareWorldCellForJavaOwnedWrite(
             MinecraftServer server, String dimension, BlockPos position, BlockState nextState) {
         requireServerThread(server, "prepare a Java-owned M3 world-cell write");
         M3WorldCommitPersistentState participant = state(server);
         ServerWorld world = M3WorldDimension.resolve(server, dimension);
         if (position == null || nextState == null || world == null) {
-            return false;
+            return JavaOwnedWriteAdmission.REJECTED;
         }
         if (participant.authorityHandoffBlocked) {
-            return false;
+            return JavaOwnedWriteAdmission.REJECTED;
         }
         BlockState currentState = world.getBlockState(position);
         if (currentState.equals(nextState)) {
-            return true;
+            return JavaOwnedWriteAdmission.ADMITTED;
         }
         boolean trackedCell = participant.hasWorldAuthorityCell(server, dimension, position);
         boolean playerBlockBreak = M3PlayerSessionBridge.isInPlayerBlockBreak(server);
+        boolean repeat = FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched();
         if (M3PlayerSessionBridge.pendingRustWorldMutation(server)
                 && (trackedCell || playerBlockBreak)) {
+            boolean retry = repeat && trackedCell && !playerBlockBreak
+                    && M3PlayerSessionBridge.isOutsidePendingRustMutationCell(server, dimension, position);
             long operationSequence = M3PlayerSessionBridge.pendingRustWorldMutationOperationSequence(server);
             Long lastLoggedOperation = PENDING_MUTATION_WRITE_DENIAL_LOGGED_OPERATIONS.put(
                     server, operationSequence);
@@ -4258,13 +4267,34 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         trackedCell,
                         playerBlockBreak);
             }
-            return false;
+            return retry ? JavaOwnedWriteAdmission.RETRY_WHEN_IDLE : JavaOwnedWriteAdmission.REJECTED;
         }
         if (!trackedCell) {
-            return true;
+            return JavaOwnedWriteAdmission.ADMITTED;
         }
-        participant.clearAuthorityCheckpointBeforeJavaWrite(server, "tracked-cell-java-write");
-        return true;
+        if (repeat && !Boolean.TRUE.equals(invokeBridge(
+                "beginM3RepeatJavaTransfer", new Class<?>[] {Object.class}, server))) {
+            System.out.printf(
+                    "RS_FABRIC_M3_REPEAT_JAVA_TRANSFER_DEFERRED position=%d,%d,%d reason=rust-action-active%n",
+                    position.getX(), position.getY(), position.getZ());
+            return JavaOwnedWriteAdmission.RETRY_WHEN_IDLE;
+        }
+        try {
+            participant.clearAuthorityCheckpointBeforeJavaWrite(server, "tracked-cell-java-write");
+        } catch (RuntimeException | LinkageError failure) {
+            if (repeat) {
+                try {
+                    invokeBridge("failM3RepeatJavaTransfer", new Class<?>[] {Object.class}, server);
+                } catch (RuntimeException | LinkageError reportingFailure) {
+                    failure.addSuppressed(reportingFailure);
+                }
+            }
+            throw failure;
+        }
+        if (repeat) {
+            M3PlayerSessionBridge.useJavaOwnedRepeatActionsAfterHandoff();
+        }
+        return JavaOwnedWriteAdmission.ADMITTED;
     }
 
     static void clearAuthorityCheckpointBeforeJavaOwnedPlayerAction(
