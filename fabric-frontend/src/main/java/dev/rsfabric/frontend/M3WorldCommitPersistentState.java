@@ -73,6 +73,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final int MAX_HORIZONTAL_COORDINATE = 29_999_984;
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
+    private static final String RECOVER_MISSING_CHECKPOINT_AS_JAVA_PROPERTY =
+            "rsfabric.m3.recoverMissingCheckpointAsJava";
     private static final Map<MinecraftServer, Boolean> PREFLIGHTED_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SERVERS =
@@ -1729,6 +1731,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException(
                     "M3 Rust-world-time startup gate is not pristine before participant reconciliation");
         }
+        Snapshot committedBeforeRecovery = state.committedSnapshot();
+        if (state.hasLaterRustReceiptWithoutCheckpoint(committedBeforeRecovery)) {
+            if (!missingCheckpointRecoveryRequested()
+                    || !state.canRecoverMissingCheckpointAsJava(committedBeforeRecovery)
+                    || !M3RuntimeProfileAdmission.isRustWorldTimeEnabled()) {
+                throw new IllegalStateException("M3 missing Rust checkpoint cannot be transferred to Java");
+            }
+            verifyMissingCheckpointRecoveryBaseline(server, expectedMarkerPosition, committedBeforeRecovery);
+            state.quarantineCheckpointAndRestoreJavaOwner(server, committedBeforeRecovery, "incomplete-checkpoint");
+            return;
+        }
         Snapshot pendingBeforeRecovery = state.pendingSnapshot();
         Snapshot snapshot = state.reconcileStartupChunk(server, expectedMarkerPosition);
         if (pendingBeforeRecovery != null) {
@@ -1973,6 +1986,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     durablePlayerActionAuthority,
                     Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY));
             if (javaOwnedRevisionBaseline) {
+                // An earlier startup may have published the Java owner and stopped before its
+                // canonical directory force. Make that publication durable before admitting ticks.
+                try {
+                    M3ParticipantDurabilityIo.forceCanonicalAndVerify(
+                            participantPath(server), state.participantReadback());
+                } catch (IOException failure) {
+                    throw new IllegalStateException("M3 Java-owned startup participant could not be forced", failure);
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_JAVA_OWNER_PARTICIPANT_VERIFIED revision=%d "
+                                + "participant_file_force=true participant_directory_force=true "
+                                + "canonical_path_readback=true%n",
+                        snapshot.revision());
                 restoreJavaOwnedWorldCommitBaseline(server, snapshot);
             } else {
                 restoreRustWorldCommitBaseline(server, snapshot);
@@ -2007,7 +2033,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             if (state.encodedWorldAuthorityCheckpoint.isEmpty()) {
                 if (snapshot.revision() != 1) {
-                    quarantineReason = "incomplete-checkpoint";
+                    throw new IllegalStateException("M3 later Rust checkpoint is missing after WAL reconciliation");
                 }
                 // A Rust-owned revision-one receipt can be reconstructed only after the exact
                 // durable receipt has been restored into the fresh Rust gate below.
@@ -2019,25 +2045,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
         }
         if (quarantineReason != null) {
-            state.setWorldAuthorityCheckpoint(server, "");
-            state.committedAuthorityOwner = AuthorityOwner.JAVA;
-            persistAndVerify(
-                    server,
-                    state,
-                    state.encodedCommittedReceipt,
-                    state.encodedPendingReceipt,
-                    "M3 Rust authority checkpoint quarantine");
-            System.err.printf(
-                    "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=%d "
-                            + "reason=%s future_owner=java%n",
-                    snapshot.revision(),
-                    quarantineReason);
-            restoreJavaOwnedWorldCommitBaseline(server, snapshot);
-            System.out.printf(
-                    "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=%d "
-                            + "revision_baseline_restored=true rust_cells_restored=false "
-                            + "rust_map_invalidated=true live_receipt_match_required=false%n",
-                    snapshot.revision());
+            state.quarantineCheckpointAndRestoreJavaOwner(server, snapshot, quarantineReason);
             return;
         }
 
@@ -2109,6 +2117,64 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 snapshot.afterBlockStateId(),
                 !state.encodedWorldAuthorityCheckpoint.isEmpty(),
                 snapshot.digest());
+    }
+
+    private void quarantineCheckpointAndRestoreJavaOwner(
+            MinecraftServer server, Snapshot snapshot, String reason) {
+        if (!encodedPendingReceipt.isEmpty() || !encodedRollbackReceipt.isEmpty()
+                || pendingAuthorityOwner != AuthorityOwner.UNKNOWN || !encodedCommittedReceipt.equals(snapshot.encode())) {
+            throw new IllegalStateException("M3 cannot quarantine a checkpoint with an unresolved participant");
+        }
+        M3WorldCommitPersistentState candidate = new M3WorldCommitPersistentState(encodedCommittedReceipt, "", "");
+        candidate.committedAuthorityOwner = AuthorityOwner.JAVA;
+        // Vanilla must not rewrite the previous cached state during a failed startup's final save.
+        setDirty(false);
+        try {
+            M3ParticipantDurabilityIo.publishCandidateAndReadBackNow(
+                    participantPath(server), encodeParticipantCandidate(candidate), candidate.participantReadback(), null);
+        } catch (IOException failure) {
+            throw new IllegalStateException("M3 Java ownership could not be durably published", failure);
+        }
+        setWorldAuthorityCheckpoint(server, "");
+        committedAuthorityOwner = AuthorityOwner.JAVA;
+        System.err.printf(
+                "RS_FABRIC_M3_JAVA_OWNER_PARTICIPANT_PUBLISHED revision=%d participant_atomic_publish=true "
+                        + "participant_file_force=true participant_directory_force=true participant_readback=true%n",
+                snapshot.revision());
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=%d reason=%s future_owner=java%n",
+                snapshot.revision(),
+                reason);
+        restoreJavaOwnedWorldCommitBaseline(server, snapshot);
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=%d "
+                        + "revision_baseline_restored=true rust_cells_restored=false "
+                        + "rust_map_invalidated=true live_receipt_match_required=%s%n",
+                snapshot.revision(),
+                "incomplete-checkpoint".equals(reason));
+    }
+
+    private static void verifyMissingCheckpointRecoveryBaseline(
+            MinecraftServer server, BlockPos position, Snapshot snapshot) {
+        requireLiveWorldMatches(server, position, snapshot);
+        ServerWorld world = M3WorldDimension.resolve(server, snapshot.dimension());
+        Path region = M3WorldDimension.regionFile(server, world, new ChunkPos(position));
+        try {
+            forceCompletedRegionArtifact(region);
+            BlockState saved = M3SavedChunkReadback.readBlock(region, position, Registries.BLOCK::containsId);
+            if (!snapshot.afterBlockId().equals(Registries.BLOCK.getId(saved.getBlock()).toString())
+                    || snapshot.afterBlockStateId() != Block.STATE_IDS.getRawId(saved)) {
+                throw new IllegalStateException("M3 missing-checkpoint recovery requires an exact saved receipt cell");
+            }
+        } catch (IOException failure) {
+            throw new IllegalStateException("M3 could not read the saved receipt cell for Java recovery", failure);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_MISSING_CHECKPOINT_SAVED_RECEIPT_VERIFIED revision=%d dimension=%s "
+                        + "position=%d,%d,%d block=%s state_id=%d region_file_force=true "
+                        + "region_directory_force=true internal_chunk=true exact_chunk_entry=true%n",
+                snapshot.revision(), snapshot.dimension(), snapshot.x(), snapshot.y(), snapshot.z(),
+                snapshot.afterBlockId(), snapshot.afterBlockStateId());
     }
 
     private static void restoreJavaOwnedWorldCommitBaseline(MinecraftServer server, Snapshot snapshot) {
@@ -4039,13 +4105,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (persisted == null) {
             throw new IllegalStateException("M3 participant file has no persisted state");
         }
+        return persisted.participantReadback();
+    }
+
+    private ParticipantReadback participantReadback() {
         return new ParticipantReadback(
-                persisted.encodedCommittedReceipt,
-                persisted.encodedPendingReceipt,
-                persisted.encodedRollbackReceipt,
-                persisted.encodedWorldAuthorityCheckpoint,
-                persisted.committedAuthorityOwner.persistedValue,
-                persisted.pendingAuthorityOwner.persistedValue,
+                encodedCommittedReceipt,
+                encodedPendingReceipt,
+                encodedRollbackReceipt,
+                encodedWorldAuthorityCheckpoint,
+                committedAuthorityOwner.persistedValue,
+                pendingAuthorityOwner.persistedValue,
                 Thread.currentThread().getName());
     }
 
@@ -4438,6 +4508,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         String checkpoint = participant.encodedWorldAuthorityCheckpoint;
         String pendingReceipt = participant.encodedPendingReceipt;
         if (checkpoint.isEmpty()) {
+            if (missingCheckpointRecoveryRequested()
+                    && participant.canRecoverMissingCheckpointAsJava(participant.committedSnapshot())) {
+                System.out.println("RS_FABRIC_M3_MISSING_CHECKPOINT_RECOVERY_CANDIDATE "
+                        + "requested_owner=java saved_receipt_match=pending");
+                return;
+            }
             if (!startupAuthorityCheckpointMatchesReceipt(
                     activeWorldId,
                     participant.committedAuthorityOwner.persistedValue,
@@ -4461,6 +4537,29 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException(
                     "M3 persisted Rust authority checkpoint is incomplete or inconsistent with its receipts");
         }
+    }
+
+    private static boolean missingCheckpointRecoveryRequested() {
+        return Boolean.getBoolean(RECOVER_MISSING_CHECKPOINT_AS_JAVA_PROPERTY)
+                && Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                && Boolean.getBoolean("rsfabric.m3.playerActionRepeat")
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit");
+    }
+
+    private boolean hasLaterRustReceiptWithoutCheckpoint(Snapshot committed) {
+        return committedAuthorityOwner == AuthorityOwner.RUST
+                && encodedWorldAuthorityCheckpoint.isEmpty()
+                && committed != null
+                && committed.revision() > 1;
+    }
+
+    boolean canRecoverMissingCheckpointAsJava(Snapshot committed) {
+        return hasLaterRustReceiptWithoutCheckpoint(committed)
+                && pendingAuthorityOwner == AuthorityOwner.UNKNOWN
+                && encodedPendingReceipt.isEmpty()
+                && encodedRollbackReceipt.isEmpty()
+                && committed.playerInventoryTransition() == null
+                && M3WorldDimension.isSupported(committed.dimension());
     }
 
     static boolean startupAuthorityCheckpointMatchesReceipt(

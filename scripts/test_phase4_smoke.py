@@ -2021,6 +2021,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=2 "
             "reason=checkpoint-revision-mismatch future_owner=java"
         )
+        participant_published = (
+            "RS_FABRIC_M3_JAVA_OWNER_PARTICIPANT_PUBLISHED revision=2 participant_atomic_publish=true "
+            "participant_file_force=true participant_directory_force=true participant_readback=true"
+        )
         java_owner_restored = (
             "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
             "revision_baseline_restored=true rust_cells_restored=false "
@@ -2040,16 +2044,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "rust_authority_available=false loaded=true exact_player=true"
         )
         java_owner_reloaded = java_owner_restored
+        startup_lines = [participant_published, quarantine, java_owner_restored, applied]
         self.assertEqual(
             (2, position, 1),
-            m3_initial_crash_java_fallback_evidence(
-                [quarantine, java_owner_restored, applied], position
-            ),
+            m3_initial_crash_java_fallback_evidence(startup_lines, position),
         )
         self.assertEqual(
             (2, 2, fields[-1], 1),
             m3_player_action_initial_java_fallback_durable_state(
-                [quarantine, java_owner_restored, applied],
+                startup_lines,
                 participant,
                 world_id=world_id,
                 receipt_position=position,
