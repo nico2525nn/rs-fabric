@@ -21,6 +21,8 @@ On the missing-checkpoint copy, the Full Java launcher held the world lease whil
 
 The pinned repeat recovery option verifies the exact live and internal Anvil receipt cell under that lease. It atomically persists Java ownership with the retained revision before it restores the Java action route. A later repeat startup forces and verifies the canonical Java-owned participant before restoring that route. The ordinary missing-checkpoint launch and the explicit recovery with a mismatched receipt rejected startup. [Recovery verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
 
+The recovered Java route accepted a normal Survival break through the existing Rust session. Java saved the new Air cell, and restart read it alongside the prior Gold receipt cell. The previous committed receipt remained the same. [Gameplay verification](VERIFICATION.md#m3-java-recovery-survival)
+
 The pinned repeat profile's same-cell STOP restart resolved the pending write against the saved Glass cell before restoring the existing Rust-owned Gold checkpoint and selecting the Rust action route. Java forced and read back the cleared participant. A second restart retained the same checkpoint and receipt without resolving the intent again. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
 
 ## Exact Rust-owned block transaction

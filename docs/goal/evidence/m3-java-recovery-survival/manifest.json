@@ -1,0 +1,166 @@
+{
+  "testedHead": "5575817ec6392cced16713f12075636cbb17fc4e",
+  "testedAndMergedTree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+  "productMerge": "7d3a2d87e79e0eacdfcac160f88f9424c416128d",
+  "recoveryLedgerMerge": "eaef704e308e5d1043110233d0ecb0eb86e387bf",
+  "reports": {
+    "gameplay.json": {
+      "bytes": 5298,
+      "sha256": "db3eb6efcdffda30f76be71b02b7a8a7056fa7e8c8c76e9582c840fc227a9cb8"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/gameplay/REPORT.md": {
+      "bytes": 5329,
+      "sha256": "c353e7219fe2637278e113ac60eabd17b9d4e545bdf35974d7b73f4fc4929fc7"
+    },
+    "private-artifacts/gameplay/adapter/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/gameplay/adapter/single_target_look_break_adapter.py": {
+      "bytes": 5316,
+      "sha256": "10794439b3b93f9acfff47a1ae4754eb4e218ac9658a4f941cb2d528ce607bb4"
+    },
+    "private-artifacts/gameplay/clients/client-1.json": {
+      "bytes": 15220,
+      "sha256": "4545b80933295d25b269593ec411842a80d88bbe45ef80ee4fab8a22920663b3"
+    },
+    "private-artifacts/gameplay/clients/client-1.log": {
+      "bytes": 378,
+      "sha256": "2d9a90eb5ba9a4dfcc8e5dc80806868c5d1e13a511fcc62ed4863d205a7d5170"
+    },
+    "private-artifacts/gameplay/clients/phaseG-gameplay-break.json": {
+      "bytes": 17901,
+      "sha256": "5c2896032f71d48a3b5e3316de9d1474027bfbe494ddb6ad70d7d9d08c5f36b1"
+    },
+    "private-artifacts/gameplay/clients/phaseG-gameplay-break.log": {
+      "bytes": 762,
+      "sha256": "f428efc4cba3df35373484f064067cbb0befb19c79531d6f02809f0c4a075d3e"
+    },
+    "private-artifacts/gameplay/finalize_evidence.py": {
+      "bytes": 19196,
+      "sha256": "4c99875d50a858b3ca0eec5a49aca09e464bd62e4d15666953ffe659be6eb4d9"
+    },
+    "private-artifacts/gameplay/logs/phaseG-recovery-break.log": {
+      "bytes": 26711,
+      "sha256": "859e8a8b100811e184fb5f85f2927ba4093dc782cb5669b5e0ebe56d014e1cc3"
+    },
+    "private-artifacts/gameplay/logs/phaseH-restart.log": {
+      "bytes": 25719,
+      "sha256": "14a01e714d4143d936d5a0a5a56da5bd89374575e1890d06d8f4bfbb54d50648"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/.allocation-lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-05e95a56-a24b-44d1-bcc5-4dcc17f9ccc1.json": {
+      "bytes": 1339660,
+      "sha256": "84b2a09488ce89995bd9ec18116af642cf028edb9027d8abb34a85de1b50d5ea"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-05e95a56-a24b-44d1-bcc5-4dcc17f9ccc1.json.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-80afc1f2-c159-42cb-b3de-b4ff52c45692.json": {
+      "bytes": 1339660,
+      "sha256": "3b4fcf27fd68d18448ca8dabb3029c3b679a7bde3d4cd0d71d3b1f096d2d2a5e"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-80afc1f2-c159-42cb-b3de-b4ff52c45692.json.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-f0d99967-43c6-45ec-a3b0-0233c089c97a.json": {
+      "bytes": 1343493,
+      "sha256": "f70a33da14fac0adb8b83df968cf0f5a65ec3bd6c5fd7667d982d607a392ef3d"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseG-recovery-break/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-f0d99967-43c6-45ec-a3b0-0233c089c97a.json.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseH-restart/rs-fabric-observer-reports/.allocation-lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseH-restart/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-28ec6538-b476-4dcf-ac37-10edcd23ad05.json": {
+      "bytes": 1238306,
+      "sha256": "19c8386e4e024f498f447aff6c1cbd1954b5155f016884d3e7ff0b308e2b9e2d"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseH-restart/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-28ec6538-b476-4dcf-ac37-10edcd23ad05.json.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseH-restart/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-d9f682a2-33fe-439a-8eaa-97a3a3e71189.json": {
+      "bytes": 1333994,
+      "sha256": "686f6e22d6a230361f731628cad08a5d7262521523832de646c2b84870762f18"
+    },
+    "private-artifacts/gameplay/logs/xdg-phaseH-restart/rs-fabric-observer-reports/installed-observer-dc09edc9b5b51b5f7db02ea1dddd22d3ce0af71e573cc3f879042fe0ce1eba11-d9f682a2-33fe-439a-8eaa-97a3a3e71189.json.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "private-artifacts/gameplay/manifests/copy-after.json": {
+      "bytes": 21148,
+      "sha256": "95c592ab030fe5f2702c6f6a2bf8bee2abc45f94916eaa2842ea7a65fa0aece8"
+    },
+    "private-artifacts/gameplay/manifests/copy-before.json": {
+      "bytes": 30377,
+      "sha256": "e1a82bf422e30d0a237a02700ef8fd1ec82ceb9347217192d04ffc5e528f8367"
+    },
+    "private-artifacts/gameplay/manifests/final-participant.dat": {
+      "bytes": 341,
+      "sha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71"
+    },
+    "private-artifacts/gameplay/manifests/final-region-r.0.0.mca": {
+      "bytes": 3457024,
+      "sha256": "e60f9d673177f03e850eede0036367c126353278d925872b32d92fd902197151"
+    },
+    "private-artifacts/gameplay/manifests/final-state.json": {
+      "bytes": 2667,
+      "sha256": "f0cbed14952aed6ec27c7f7afeefe057170e4a1007aa96667cd847eb383236c6"
+    },
+    "private-artifacts/gameplay/manifests/phaseG-state.json": {
+      "bytes": 11352,
+      "sha256": "ae566c082f03b0ebc77ff47aca28473587111e73d3e55db209da16caf7ee47c9"
+    },
+    "private-artifacts/gameplay/manifests/phaseH-state.json": {
+      "bytes": 4502,
+      "sha256": "535d02029757fef4005d62a13f1a76bc85e443fc31aaa0c3e8e7398b140f5a1a"
+    },
+    "private-artifacts/gameplay/manifests/source-after.json": {
+      "bytes": 20906,
+      "sha256": "e95d3a761425822dfe94c256d4550571f40abb9c047358454435932bad10ebd5"
+    },
+    "private-artifacts/gameplay/manifests/source-before.json": {
+      "bytes": 67975,
+      "sha256": "dc9021e1354f623ce9ca8ee11d7cb0b1b601db1d321179c825cdae49ffd58a02"
+    },
+    "private-artifacts/gameplay/report.json": {
+      "bytes": 182550,
+      "sha256": "2febd0fc55c74cff4432546c97d5f15f06c0684aa18891db686d7cd7cfcee515"
+    },
+    "private-artifacts/gameplay/run_optional_gap.py": {
+      "bytes": 43366,
+      "sha256": "0981d26f5a093662a10546bbc732e9a461df14f2a96989d53c22bd3e866a1426"
+    },
+    "private-artifacts/gameplay/SHA256SUMS": {
+      "bytes": 4714,
+      "sha256": "64cdaaa9394affc2daa45442e258bb903484fe37620fe461ea7e0983d2af0f80"
+    },
+    "private-artifacts/build/source.txt": {
+      "bytes": 82,
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898"
+    },
+    "private-artifacts/build/SHA256SUMS": {
+      "bytes": 499,
+      "sha256": "f3a34e9483ee1baa46df39090b1a13ffb5a44ada8965f80992da0d15c6b52af5"
+    },
+    "private-artifacts/baseline/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "bytes": 341,
+      "sha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a"
+    },
+    "private-artifacts/baseline/result.json": {
+      "bytes": 63156,
+      "sha256": "798dddf8060ad3119bb0330f6c8a050cc2b7521f16a7913f3911cce31a7a5271"
+    }
+  }
+}

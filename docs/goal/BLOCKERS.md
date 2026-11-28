@@ -1,7 +1,14 @@
-<a id="m3-java-recovery-missing-checkpoint-blocker"></a>
-## Latest B-M3 update — explicit Java recovery with a missing Rust checkpoint — 2026-11-28
+<a id="m3-java-recovery-survival-blocker"></a>
+## Latest B-M3 update — Survival after Java ownership recovery — 2026-11-28
 
-B-M3 remains **Critical/Open**. The pinned repeat profile verified explicit Java ownership recovery from the missing checkpoint when the latest committed receipt matched the live cell and saved region. The next launch restored the persisted Java route. Controls verified ordinary rejection, receipt mismatch rejection, and continued Rust routing with an intact matching checkpoint. Post-recovery Survival gameplay, broader Hybrid coverage, Rust readmission and ordinary selector fallback remain open. [Verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
+B-M3 remains **Critical/Open**. After explicit recovery, the pinned repeat profile verified one Java-owned Survival break and subsequent restart without the recovery flag. The stored revision-2 receipt, Java ownership and the neighboring Gold survived. Broader Hybrid coverage, Rust readmission and ordinary selector fallback remain open. [Verification](VERIFICATION.md#m3-java-recovery-survival)
+
+---
+
+<a id="m3-java-recovery-missing-checkpoint-blocker"></a>
+## Previous B-M3 update — explicit Java recovery with a missing Rust checkpoint — 2026-11-28
+
+B-M3 remains **Critical/Open**. The pinned repeat profile verified explicit Java ownership recovery from the missing checkpoint when the latest committed receipt matched the live cell and saved region. The next launch restored the persisted Java route. Controls verified ordinary rejection, receipt mismatch rejection, and continued Rust routing with an intact matching checkpoint. The subsequent single-client break has its own verification entry. [Verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint) · [Survival follow-up](VERIFICATION.md#m3-java-recovery-survival)
 
 ---
 
