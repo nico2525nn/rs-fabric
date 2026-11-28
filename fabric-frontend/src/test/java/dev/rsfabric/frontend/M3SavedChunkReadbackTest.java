@@ -61,11 +61,26 @@ final class M3SavedChunkReadbackTest {
         assertTrue(failure.getMessage().contains("internal Anvil chunk"));
     }
 
+    @Test
+    void rejectsAnUnregisteredPaletteIdBeforeItCanDecodeAsAir() throws Exception {
+        NbtCompound saved = chunk(CHUNK, "rsfabric:unregistered_fixture");
+        Path region = writeRegionWithChunk(saved, ChunkStreamVersion.DEFLATE.getId());
+        byte[] prior = Files.readAllBytes(region);
+        IOException failure = assertThrows(IOException.class, () -> M3SavedChunkReadback.readBlock(
+                region, RECEIPT_CELL, id -> "minecraft:air".equals(id.toString())));
+        assertTrue(failure.getMessage().contains("unregistered block"));
+        assertArrayEquals(prior, Files.readAllBytes(region));
+    }
+
     private static NbtCompound chunk(ChunkPos coordinates) {
+        return chunk(coordinates, "minecraft:gold_block");
+    }
+
+    private static NbtCompound chunk(ChunkPos coordinates, String blockId) {
         NbtList palette = new NbtList();
-        NbtCompound gold = new NbtCompound();
-        gold.putString("Name", "minecraft:gold_block");
-        palette.add(gold);
+        NbtCompound block = new NbtCompound();
+        block.putString("Name", blockId);
+        palette.add(block);
         NbtCompound blockStates = new NbtCompound();
         blockStates.put("palette", palette);
         NbtCompound section = new NbtCompound();

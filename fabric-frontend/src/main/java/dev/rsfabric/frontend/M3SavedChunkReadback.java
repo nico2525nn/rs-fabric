@@ -8,6 +8,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.function.Predicate;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -17,6 +18,7 @@ import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtTagSizeTracker;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.PalettedContainer;
@@ -32,7 +34,8 @@ final class M3SavedChunkReadback {
 
     private M3SavedChunkReadback() {}
 
-    static BlockState readBlock(Path regionFile, BlockPos position) throws IOException {
+    static BlockState readBlock(
+            Path regionFile, BlockPos position, Predicate<Identifier> isRegisteredBlock) throws IOException {
         NbtCompound chunk = readInternalChunk(regionFile, new ChunkPos(position));
         NbtCompound blockStates = null;
         for (NbtElement entry : chunk.getList("sections", NbtElement.COMPOUND_TYPE)) {
@@ -50,6 +53,19 @@ final class M3SavedChunkReadback {
         }
         if (blockStates == null) {
             throw new IOException("M3 saved chunk has no exact receipt section");
+        }
+        var savedPalette = blockStates.getList("palette", NbtElement.COMPOUND_TYPE);
+        if (savedPalette.isEmpty()) {
+            throw new IOException("M3 saved receipt section has no block state palette");
+        }
+        // The vanilla codec resolves unknown block IDs to the registry's default Air.
+        for (NbtElement entry : savedPalette) {
+            NbtCompound state = (NbtCompound) entry;
+            Identifier id = state.contains("Name", NbtElement.STRING_TYPE)
+                    ? Identifier.tryParse(state.getString("Name")) : null;
+            if (id == null || !isRegisteredBlock.test(id)) {
+                throw new IOException("M3 saved block state palette contains an invalid or unregistered block");
+            }
         }
         PalettedContainer<BlockState> palette = PalettedContainer.createPalettedContainerCodec(
                         Block.STATE_IDS, BlockState.CODEC,

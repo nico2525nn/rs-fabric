@@ -2138,9 +2138,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         setWorldAuthorityCheckpoint(server, "");
         committedAuthorityOwner = AuthorityOwner.JAVA;
         System.err.printf(
-                "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=%d "
-                        + "reason=%s future_owner=java participant_atomic_publish=true "
+                "RS_FABRIC_M3_JAVA_OWNER_PARTICIPANT_PUBLISHED revision=%d participant_atomic_publish=true "
                         + "participant_file_force=true participant_directory_force=true participant_readback=true%n",
+                snapshot.revision());
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=%d reason=%s future_owner=java%n",
                 snapshot.revision(),
                 reason);
         restoreJavaOwnedWorldCommitBaseline(server, snapshot);
@@ -2159,7 +2161,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         Path region = M3WorldDimension.regionFile(server, world, new ChunkPos(position));
         try {
             forceCompletedRegionArtifact(region);
-            BlockState saved = M3SavedChunkReadback.readBlock(region, position);
+            BlockState saved = M3SavedChunkReadback.readBlock(region, position, Registries.BLOCK::containsId);
             if (!snapshot.afterBlockId().equals(Registries.BLOCK.getId(saved.getBlock()).toString())
                     || snapshot.afterBlockStateId() != Block.STATE_IDS.getRawId(saved)) {
                 throw new IllegalStateException("M3 missing-checkpoint recovery requires an exact saved receipt cell");
