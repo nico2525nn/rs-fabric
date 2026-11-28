@@ -1,3 +1,23 @@
+<a id="m3-current-product-integration"></a>
+## M3 repeat actions, concurrent client observation and restart recovery on the current product — 2026-11-28
+
+The five release artifacts for tested head `5575817ec6392cced16713f12075636cbb17fc4e` matched the retained build manifest before and after the runs. PR #454 merged the same product tree, `ee6b4452e4bcd1f36e315597608e022819e76c22`. The product and runner paths match the ledger base through PR #456. Each run used Minecraft 1.20.1, Fabric and offline loopback Protocol 763 on a private world copy. The template copy received the matching frontend JAR. All source fixture files matched their original hashes after the runs. [Integration report](evidence/m3-current-product-integration/integration.json) · [Artifact manifest](evidence/m3-current-product-integration/manifest.json) · [Product verification](#m3-java-recovery-missing-checkpoint)
+
+| Run | Verified result | Rust grants / Java ACKs | Exit |
+|---|---|---:|---:|
+| Repeat actions and distinct-cell STOP overlap | One client observed Gold at both cells after its two Survival breaks. A concurrent Vanilla datapack write to the first cell was refused during the second operation. The second action reached durable revision 2. | 518 / 518 | 0 |
+| Same-profile restart | The same world restored the complete 235-byte, two-cell Rust checkpoint at revision 2. Protocol 763 Chunk Data and an independent Anvil decode agreed on Gold at both cells. | 296 / 296 | 0 |
+| Concurrent observation | The first client loaded Glass at both cells. The second client broke both on the same server. Each client received live Gold updates for both cells. Both player generations were bound through the second durable receipt, then closed and replayed their deferred Java removals. The saved region contained both Gold cells. | 583 / 583 | 0 |
+| Same-cell STOP overlap | The exact-intent guard quarantined the tick. Only revision 1 reached durable acceptance. Saved NBT contained a checksum-valid committed revision 1 and pending and rollback revision 2. The saved cells were Gold and Glass. | — | 1 |
+| First restart after the quarantined STOP | The restart discarded revision 2 once against saved Glass and restored the revision-1 Rust checkpoint before admitting a client. Chunk Data and the saved region returned Gold and Glass. | 292 / 292 | 0 |
+| Second restart after the quarantined STOP | No recovery record. The participant was byte-identical to the prior stop, and the same two cells were read back. | 298 / 298 | 0 |
+
+The five clean launches each matched the grant count to the Fabric start and end counts and to one world dispatch per loaded dimension per grant. The owner map assigned Overworld time to Rust and the other observed domains to Java. Both gameplay logs correlate the exact player generation, UUID, cell, operation key and sequence from commit start to the Rust snapshot and packet release. A real Fabric `PlayerBlockBreakEvents.AFTER` callback precedes each matching snapshot. Java records force and readback before the Rust durable ACK and the transport receipt. The overlap run uses one acting client and one read-only observer. [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+The initial overlap harness passed a four-element tuple to a helper that compares three-coordinate positions. The actor completed both breaks, and the observer's verifier rejected its live-update expectation. A fresh copy passed with the corrected position argument and an explicit comparison to Gold state `2091`. The first reconciliation harness invocation stopped on a Python import before launch. Its corrected run removed the one-shot fixture datapack from the stopped copy and left the failing source save intact.
+
+---
+
 <a id="m3-java-recovery-survival"></a>
 ## M3 Survival gameplay after explicit Java ownership recovery — 2026-11-28
 
