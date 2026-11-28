@@ -51,6 +51,10 @@ DENIED = (
 )
 QUARANTINED = "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED"
 WORLD_COMMIT = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
+COMMIT_BEGUN = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN "
+ARTIFACTS_FORCED = "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ARTIFACTS_FORCED "
+UUID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+NIL_UUID = "00000000-0000-0000-0000-000000000000"
 
 
 def install_datapack(fixture, world_name, target):
@@ -182,10 +186,49 @@ def durable_world_commits(log):
     return commits
 
 
+def forced_artifact_revisions(log):
+    revisions = []
+    for line in log.splitlines():
+        if not line.startswith(ARTIFACTS_FORCED):
+            continue
+        match = re.fullmatch(
+            rf"{ARTIFACTS_FORCED}revision=([1-9]\d*) participant_file_force=true "
+            r"participant_directory_force=true region_file_force=true region_directory_force=true "
+            r"region_force_worker_completed=true exact_region_chunk_readback=true digest=[0-9a-f]{64}",
+            line,
+        )
+        if match is None:
+            raise ValueError("malformed final force and readback record")
+        revisions.append(int(match[1]))
+    return revisions
+
+
+def fixture_commit_starts(log):
+    rows = [line for line in log.splitlines() if line.startswith(COMMIT_BEGUN)]
+    if len(rows) != 2:
+        raise ValueError("expected two world commit starts in the same fixture session")
+    starts = []
+    for operation, (position, line) in enumerate(zip((FIRST, SECOND), rows), 1):
+        cell = ",".join(map(str, position))
+        match = re.fullmatch(
+            rf"{COMMIT_BEGUN}tick_sequence=(?P<sequence>[1-9]\d*) revision={operation} "
+            rf"operation_sequence={operation} idempotency_key=(?P<key>{UUID}) generation=1 "
+            rf"player_uuid=(?P<player>{UUID}) position={cell} start_packet_sequence=[1-9]\d* "
+            r"completion_packet_sequence=[1-9]\d*",
+            line,
+        )
+        if match is None or match["key"] == NIL_UUID:
+            raise ValueError("unexpected world commit start for fixture action")
+        starts.append(match)
+    if starts[0]["key"] == starts[1]["key"] or starts[0]["player"] != starts[1]["player"]:
+        raise ValueError("the fixture starts must use fresh action keys for the same player")
+    return starts
+
+
 def prove_cross_cell(log, first, restart_log, restart):
     receipt = re.search(
         rf"^{SECOND_RECEIPT}"
-        r"idempotency_key=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12} world_sequence=([1-9]\d*) "
+        rf"idempotency_key=(?P<key>{UUID}) world_sequence=(?P<sequence>[1-9]\d*) "
         r"durable_revision=2 durable_receipt=true packet_gate_released=true$",
         log, re.MULTILINE,
     )
@@ -196,10 +239,17 @@ def prove_cross_cell(log, first, restart_log, restart):
         or QUARANTINED in log or "WORLD_AUTHORITY_JAVA_FALLBACK" in log
     ):
         raise ValueError("cross-cell test did not deny the write before the second durable receipt")
+    starts = fixture_commit_starts(log)
     commits = durable_world_commits(log)
-    if [record["revision"] for record in commits] != [1, 2] or commits[-1]["sequence"] != int(receipt[1]):
+    forced = forced_artifact_revisions(log)
+    if (
+        [record["revision"] for record in commits] != [1, 2] or forced != [1, 2]
+        or [record["sequence"] for record in commits] != [int(start["sequence"]) for start in starts]
+        or receipt.groupdict() != {"key": starts[1]["key"], "sequence": starts[1]["sequence"]}
+    ):
         raise ValueError("cross-cell packet release did not match the second durable world commit")
     first["durableWorldCommits"] = commits
+    first["receiptArtifactsForcedRevisions"] = forced
     actions = first["client"]["playerActions"]
     if (
         [(action["position"], action["finalStateId"]) for action in actions]
@@ -220,10 +270,13 @@ def prove_cross_cell(log, first, restart_log, restart):
 
 
 def prove_same_cell(log, run):
+    starts = fixture_commit_starts(log)
     commits = durable_world_commits(log)
+    forced = forced_artifact_revisions(log)
     if (
         run["exit"] != 1 or run["client"] is not None
-        or [record["revision"] for record in commits] != [1]
+        or commits != [{"sequence": int(starts[0]["sequence"]), "revision": 1}]
+        or forced != [1]
         or SECOND_RECEIPT in log or RETAINED not in log
         or not re.search(
             r"^RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_REJECTED generation=1 operation_sequence=2 "
@@ -237,6 +290,7 @@ def prove_same_cell(log, run):
     ):
         raise ValueError("same-cell STOP did not fail closed at the exact Rust write guard")
     run["durableWorldCommits"] = commits
+    run["receiptArtifactsForcedRevisions"] = forced
 
 
 def capture_provenance(repository, runtime):
