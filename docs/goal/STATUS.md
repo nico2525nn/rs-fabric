@@ -1,4 +1,10 @@
-## Latest status — Survival after Java ownership recovery — 2026-11-28
+## Latest status — current-product Hybrid action, observation and recovery — 2026-11-28
+
+M3 remains **Critical/Open**. On the PR #454 product, two clients observed both Fabric changes while connected to one Hybrid server. The exact release also repeated the distinct-cell STOP and saved-before recovery cases. Both restored checkpoints matched their expected revisions, and every clean run matched Rust grants, Java acknowledgements, Fabric phases and per-dimension world dispatch. [Verification](VERIFICATION.md#m3-current-product-integration) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
+## Previous status — Survival after Java ownership recovery — 2026-11-28
 
 M3 remains **Critical/Open**. After explicit recovery on the pinned repeat profile, a Survival client broke Glass through the Java action route and saw a live Air update. A restart without the option read saved Air and Gold and restored the same Java-owned participant and revision-2 receipt. [Verification](VERIFICATION.md#m3-java-recovery-survival)
 

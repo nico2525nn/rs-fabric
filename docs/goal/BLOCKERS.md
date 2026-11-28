@@ -1,5 +1,12 @@
+<a id="m3-current-product-integration-blocker"></a>
+## Latest B-M3 update — current-product Hybrid action, observation and recovery — 2026-11-28
+
+B-M3 remains **Critical/Open**. The current pinned release verified simultaneous shared view with one actor and one observer, ordered durable Fabric actions, a clean restart and convergence after the exact-cell guard. Related actions from two acting sessions and retired-generation handling have earlier bounded evidence. The combined current repeat path still needs verification of competing action ownership and generation retirement across a subsequent admission. The authority contract and evidence matrix record the scope of the current proof. [Verification](VERIFICATION.md#m3-current-product-integration) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
 <a id="m3-java-recovery-survival-blocker"></a>
-## Latest B-M3 update — Survival after Java ownership recovery — 2026-11-28
+## Previous B-M3 update — Survival after Java ownership recovery — 2026-11-28
 
 B-M3 remains **Critical/Open**. After explicit recovery, the pinned repeat profile verified one Java-owned Survival break and subsequent restart without the recovery flag. The stored revision-2 receipt, Java ownership and the neighboring Gold survived. Broader Hybrid coverage, Rust readmission and ordinary selector fallback remain open. [Verification](VERIFICATION.md#m3-java-recovery-survival)
 
