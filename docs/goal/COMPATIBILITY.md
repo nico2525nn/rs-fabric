@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+The pinned Minecraft 1.20.1 repeat profile recovered the Java action route from a missing checkpoint on an explicit request and verified it on restart without the option. Both Protocol 763 clients read the same Stone and Gold. The receipt mismatch control stopped before gameplay, and a matching complete checkpoint kept its Rust action route. [Recovery verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
+
 Ordinary Minecraft 1.20.1 Full Java saved and reopened a console-placed Stone block on a disposable copy with a missing Rust checkpoint. Both direct clients read Stone and the neighboring Gold. The subsequent pinned Hybrid launch rejected that participant before world load. [Save and restart verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
 
 A disposable save from the same-cell STOP rejection reopened twice under the pinned Minecraft 1.20.1 offline repeat profile. Both read-only clients saw the retained Gold and Glass after the runtime resolved the pending action and restored the prior one-cell Rust checkpoint. This evidence covers restart with that intact checkpoint and the observed saved-before state. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
