@@ -1,0 +1,165 @@
+{
+  "testedHead": "5eec2a8025e71bc84d16ff1b922a93c01af8a14d",
+  "productMerge": "da19129322a3b848eb07ee9353cd4c28fb2d1502",
+  "testedAndMergedTree": "cc038106c60dec5ea591c0f7fcbe32052c9eed38",
+  "reports": {
+    "baseline.json": {
+      "bytes": 5113,
+      "sha256": "5427c1709407b260b96174440d818845c5e999ec8a9eed5c2a6cd298f2c9ee56"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/baseline/SHA256SUMS": {
+      "bytes": 2301,
+      "sha256": "993dda7f32823831379fc77ed266891c2b9507c886568bfade437e1397c70574"
+    },
+    "private-artifacts/baseline/REPORT.md": {
+      "bytes": 15244,
+      "sha256": "4d297f4ef79f23aedb12f7c046e998e3fe450dc1a707903fafb9f10f647a2d3b"
+    },
+    "private-artifacts/baseline/phase1-smoke.py": {
+      "bytes": 212935,
+      "sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525"
+    },
+    "private-artifacts/baseline/result.json": {
+      "bytes": 63156,
+      "sha256": "798dddf8060ad3119bb0330f6c8a050cc2b7521f16a7913f3911cce31a7a5271"
+    },
+    "private-artifacts/baseline/rs-fabric-runtime": {
+      "bytes": 27821592,
+      "sha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612"
+    },
+    "private-artifacts/baseline/run_phase_abc.py": {
+      "bytes": 72788,
+      "sha256": "003eb119ef7fd670ee4fbcbe62f529f45572e7b93c43aca2bc318bcd2a087be9"
+    },
+    "private-artifacts/baseline/logs/phaseA-full-java.log": {
+      "bytes": 8791,
+      "sha256": "2e49af8458b478af475a0171c0b1c23506d7d06e3017ff1163fafce515db857f"
+    },
+    "private-artifacts/baseline/logs/phaseB-full-java-restart.log": {
+      "bytes": 8722,
+      "sha256": "d0b41374bf66a8262870c22b8413417768a3e2506e90786a6072ba03c5d6a3f0"
+    },
+    "private-artifacts/baseline/logs/phaseC-hybrid-repeat.log": {
+      "bytes": 10897,
+      "sha256": "c9a143a4ba8b5f312cfaa395b1a0f079e8a8c424c0dcc8544e838bcae0ec4884"
+    },
+    "private-artifacts/baseline/clients/phaseA-readback.json": {
+      "bytes": 15575,
+      "sha256": "ba3b5eb08101ab6d2853bd95dfd487a4f1f6a5fe113bb5958ea75690fb625180"
+    },
+    "private-artifacts/baseline/clients/phaseA-readback.log": {
+      "bytes": 555,
+      "sha256": "9a82994dcee81010b032fabb7c011bd769c349109957d02b1165669dfa2f1e1c"
+    },
+    "private-artifacts/baseline/clients/phaseB-readback.json": {
+      "bytes": 15575,
+      "sha256": "1969c706aa2a6cfdd8c3410a172e0421398f820954658f956434c902cae8c945"
+    },
+    "private-artifacts/baseline/clients/phaseB-readback.log": {
+      "bytes": 555,
+      "sha256": "9a82994dcee81010b032fabb7c011bd769c349109957d02b1165669dfa2f1e1c"
+    },
+    "private-artifacts/baseline/manifests/copy-after-run.json": {
+      "bytes": 22053,
+      "sha256": "fc903665214d12ce66a596127e1f64e11e67be5f1437115074cdbf48da89926e"
+    },
+    "private-artifacts/baseline/manifests/copy-before-run.json": {
+      "bytes": 21487,
+      "sha256": "5108d14211315115f58d91ef6a54c96f8de1a8138ca73497b1dec654025752c1"
+    },
+    "private-artifacts/baseline/manifests/source-original-fixture-after.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/baseline/manifests/source-original-fixture-before.json": {
+      "bytes": 21191,
+      "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+    },
+    "private-artifacts/baseline/manifests/source-rejected-fixture-after.json": {
+      "bytes": 21487,
+      "sha256": "934c169a4adf73ec3e0175be43f5f649c7a3315a5630034678b873530d262407"
+    },
+    "private-artifacts/baseline/manifests/source-rejected-fixture-before.json": {
+      "bytes": 21487,
+      "sha256": "934c169a4adf73ec3e0175be43f5f649c7a3315a5630034678b873530d262407"
+    },
+    "private-artifacts/baseline/artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "private-artifacts/baseline/artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "private-artifacts/baseline/artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 539317,
+      "sha256": "25076d889eda74525b5f4ce5a1c10d76577392aa6365e8d8b097cdbf2ef1c084"
+    },
+    "private-artifacts/baseline/artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "private-artifacts/baseline/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "bytes": 341,
+      "sha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a"
+    },
+    "private-artifacts/baseline/fixture/rs-fabric-two-cell-7e086cb96ff3/.rs-fabric-world-identity.json": {
+      "bytes": 71,
+      "sha256": "4a73716ee480c55bbeab1fb7124f8b28642362fa066020d11c871824e7cfc7a2"
+    },
+    "private-artifacts/baseline/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "bytes": 3457024,
+      "sha256": "9e722bcf689a72652391a8be86334345dc36bdee3cb9abdceb1b26c03cc20121"
+    },
+    "private-artifacts/baseline/fixture/rs-fabric-two-cell-7e086cb96ff3/level.dat": {
+      "bytes": 1486,
+      "sha256": "1607e2a0d2e764e1a9eede3c55fffada4d1622cce8fd4b9b58863006ca393bfe"
+    },
+    "private-artifacts/baseline/fixture/rs-fabric-two-cell-7e086cb96ff3/level.dat_old": {
+      "bytes": 1483,
+      "sha256": "9f3b7db742c49a12323539f7cbfecafb0d0a0fa2b35496bbe0582b0b0d3289bb"
+    },
+    "private-artifacts/baseline/fixture/crash-reports/crash-2026-11-28_10.09.06-server.txt": {
+      "bytes": 5972,
+      "sha256": "2c11c1304c3b8f4d6d0801eaa92ea9dafe92d775714c4c21b0aa034ff67216bd"
+    },
+    "private-artifacts/release/source.txt": {
+      "bytes": 82,
+      "sha256": "6740b551798a55074a5b5e2bc35179a8b52dc5eefddc2b43e59bddcd20cc5e92"
+    },
+    "private-artifacts/release/SHA256SUMS": {
+      "bytes": 499,
+      "sha256": "9ff7618b2e3b40571c2d6395260916442a8525c01adfaa2b09d041dbaf2cd25c"
+    },
+    "private-artifacts/prior-attempt-1/result.json": {
+      "bytes": 5379,
+      "sha256": "d48b72967cd39c3fa917e3b02a85e66b89edd9c86ea3bf4f94f868086b0d4f91"
+    },
+    "private-artifacts/prior-attempt-2/result.json": {
+      "bytes": 21597,
+      "sha256": "60e2dc9e08012dde18e5fd6bcfa7963e1b60f6ad3cd0892add4ad1bf43e8720d"
+    },
+    "private-artifacts/prior-attempt-2/logs/phaseA-full-java.log": {
+      "bytes": 8732,
+      "sha256": "a0488d8bfa93992c20078f02e4c5b24f9eb2b8f316a3fc5581942ef214a758ed"
+    },
+    "private-artifacts/prior-attempt-3/result.json": {
+      "bytes": 58659,
+      "sha256": "913e4dd56de77f971745831f90c141790e785ba4c02f45560938ec753f0f79ae"
+    },
+    "private-artifacts/prior-attempt-3/logs/phaseA-full-java.log": {
+      "bytes": 8735,
+      "sha256": "3d9ce49965586086fc1bc9fc7dd820a6522820b9284591b5adfda77e28213af3"
+    },
+    "private-artifacts/prior-attempt-3/logs/phaseB-full-java-restart.log": {
+      "bytes": 8667,
+      "sha256": "d63babebb69e2e61014c5d158a92f4c5aee1c62e8b8eed9b509214f9779a25ce"
+    },
+    "private-artifacts/prior-attempt-3/logs/phaseC-hybrid-repeat.log": {
+      "bytes": 10896,
+      "sha256": "2e31955ce56e3c360918a70e621f4a3de676d3e5ca9951e9225f883b1b087dc0"
+    }
+  }
+}
