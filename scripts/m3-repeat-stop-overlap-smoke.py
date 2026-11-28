@@ -174,33 +174,37 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
     }
 
 
-def durable_world_commits(log):
+def durable_world_commits(log, expected_revisions):
     commits = []
-    for line in log.splitlines():
-        if not line.startswith(WORLD_COMMIT):
-            continue
-        match = re.fullmatch(rf"{WORLD_COMMIT}sequence=([1-9]\d*) revision=([1-9]\d*) durable_revision=\2", line)
-        if match is None:
-            raise ValueError("malformed durable world commit record")
-        commits.append({"sequence": int(match[1]), "revision": int(match[2])})
+    forced = []
+    for number, line in enumerate(log.splitlines(), 1):
+        if line.startswith(ARTIFACTS_FORCED):
+            match = re.fullmatch(
+                rf"{ARTIFACTS_FORCED}revision=([1-9]\d*) participant_file_force=true "
+                r"participant_directory_force=true region_file_force=true region_directory_force=true "
+                r"region_force_worker_completed=true exact_region_chunk_readback=true digest=[0-9a-f]{64}",
+                line,
+            )
+            if match is None:
+                raise ValueError("malformed final force and readback record")
+            forced.append((int(match[1]), number))
+        elif line.startswith(WORLD_COMMIT):
+            match = re.fullmatch(
+                rf"{WORLD_COMMIT}sequence=([1-9]\d*) revision=([1-9]\d*) durable_revision=\2", line,
+            )
+            if match is None:
+                raise ValueError("malformed durable world commit record")
+            commits.append({"sequence": int(match[1]), "revision": int(match[2]), "rustAckLogLine": number})
+    if (
+        [record["revision"] for record in commits] != expected_revisions
+        or [revision for revision, _ in forced] != expected_revisions
+    ):
+        raise ValueError("Java force/readback and Rust ACK did not cover the expected revisions")
+    for commit, (revision, force_line) in zip(commits, forced):
+        if force_line >= commit["rustAckLogLine"]:
+            raise ValueError(f"Rust acknowledged revision {revision} before Java force/readback")
+        commit["javaForceLogLine"] = force_line
     return commits
-
-
-def forced_artifact_revisions(log):
-    revisions = []
-    for line in log.splitlines():
-        if not line.startswith(ARTIFACTS_FORCED):
-            continue
-        match = re.fullmatch(
-            rf"{ARTIFACTS_FORCED}revision=([1-9]\d*) participant_file_force=true "
-            r"participant_directory_force=true region_file_force=true region_directory_force=true "
-            r"region_force_worker_completed=true exact_region_chunk_readback=true digest=[0-9a-f]{64}",
-            line,
-        )
-        if match is None:
-            raise ValueError("malformed final force and readback record")
-        revisions.append(int(match[1]))
-    return revisions
 
 
 def fixture_commit_starts(log):
@@ -240,16 +244,14 @@ def prove_cross_cell(log, first, restart_log, restart):
     ):
         raise ValueError("cross-cell test did not deny the write before the second durable receipt")
     starts = fixture_commit_starts(log)
-    commits = durable_world_commits(log)
-    forced = forced_artifact_revisions(log)
+    commits = durable_world_commits(log, [1, 2])
     if (
-        [record["revision"] for record in commits] != [1, 2] or forced != [1, 2]
-        or [record["sequence"] for record in commits] != [int(start["sequence"]) for start in starts]
+        [record["sequence"] for record in commits] != [int(start["sequence"]) for start in starts]
         or receipt.groupdict() != {"key": starts[1]["key"], "sequence": starts[1]["sequence"]}
     ):
         raise ValueError("cross-cell packet release did not match the second durable world commit")
     first["durableWorldCommits"] = commits
-    first["receiptArtifactsForcedRevisions"] = forced
+    first["receiptArtifactsForcedRevisions"] = [record["revision"] for record in commits]
     actions = first["client"]["playerActions"]
     if (
         [(action["position"], action["finalStateId"]) for action in actions]
@@ -271,12 +273,10 @@ def prove_cross_cell(log, first, restart_log, restart):
 
 def prove_same_cell(log, run):
     starts = fixture_commit_starts(log)
-    commits = durable_world_commits(log)
-    forced = forced_artifact_revisions(log)
+    commits = durable_world_commits(log, [1])
     if (
         run["exit"] != 1 or run["client"] is not None
-        or commits != [{"sequence": int(starts[0]["sequence"]), "revision": 1}]
-        or forced != [1]
+        or commits[0]["sequence"] != int(starts[0]["sequence"])
         or SECOND_RECEIPT in log or RETAINED not in log
         or not re.search(
             r"^RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_REJECTED generation=1 operation_sequence=2 "
@@ -290,7 +290,7 @@ def prove_same_cell(log, run):
     ):
         raise ValueError("same-cell STOP did not fail closed at the exact Rust write guard")
     run["durableWorldCommits"] = commits
-    run["receiptArtifactsForcedRevisions"] = forced
+    run["receiptArtifactsForcedRevisions"] = [record["revision"] for record in commits]
 
 
 def capture_provenance(repository, runtime):
