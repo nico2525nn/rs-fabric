@@ -1,4 +1,10 @@
-## Latest status — repeat-mode ownership transfer during play — 2026-11-28
+## Latest status — restart after a quarantined STOP — 2026-11-28
+
+M3 remains **Critical/Open**. Two same-profile Minecraft restarts verified that the saved pending revision 2 was discarded once. The one-cell Rust checkpoint, committed revision-1 receipt and the two saved block states survived both runs. [Verification](VERIFICATION.md#m3-stop-quarantine-restart)
+
+---
+
+## Previous status — repeat-mode ownership transfer during play — 2026-11-28
 
 M3 remains **Critical/Open**. PR #450 allows the pinned repeat profile to route actions through Java after a completed live ownership handoff. One normal break and restart passed on that route. Tests also verified that a conflicting write to another tracked cell leaves the Rust action intact during START and STOP. A separate same-cell control verifies the intent guard and failed tick isolation. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff)
 

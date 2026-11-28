@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "purpose": "Restart after the guarded same-cell STOP fixture quarantined its tick",
+  "source": {
+    "productHead": "5eec2a8025e71bc84d16ff1b922a93c01af8a14d",
+    "productMerge": "da19129322a3b848eb07ee9353cd4c28fb2d1502",
+    "testedAndMergedTree": "cc038106c60dec5ea591c0f7fcbe32052c9eed38",
+    "fixtureResultSha256": "a7ad397edc10893d9a829d10924c1d365a6f860f19366012f27eff35ad5a6178",
+    "runtimeSha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612",
+    "installedModpackFingerprint": "bd0d631b2fe3fa256404240c90a8cbd9f5f356be7aa967caf4014fc3e62b2cc1",
+    "sourceManifest": {
+      "bytes": 31142,
+      "sha256": "5332c8f52976c094aa234901e35d263dbdc5a9e580d52e80dc57ab000df5c2d0",
+      "entries": 253,
+      "beforeAndAfterEqual": true
+    }
+  },
+  "profileArguments": [
+    "--m3-hybrid-server",
+    "./fixture",
+    "1",
+    "--offline-loopback",
+    "--rust-player-action-repeat-with-fabric-after"
+  ],
+  "setup": {
+    "world": "rs-fabric-two-cell-7e086cb96ff3",
+    "worldId": "98d5b267-fd1a-473d-97db-a22539935388",
+    "datapackMovedOutsideCopiedWorldWhileStopped": "datapacks/stop-overlap",
+    "datapackHashes": {
+      "data/minecraft/tags/functions/tick.json": "04623c3f49279ab42ddd69eab3497a8839ad19daaa34314fb32c6594754f3e18",
+      "data/rsfabtest/functions/try_tracked_write.mcfunction": "7b3fb20ef9766cf7dcb647f9732f4ba8c4038ba9734a482e7007890ea3b3fc86",
+      "data/rsfabtest/functions/when_second_gold.mcfunction": "a0588c3d0cbbf75cef3e792857e07274cabae0c343eaa4a71e8ac160d5386f47",
+      "pack.mcmeta": "deb48fe402d349e8237530357a7ecb70ff8ff9d02b13020be12ccc46b0c37c51"
+    },
+    "onlyServerPropertiesKeyChanged": "server-port",
+    "bind": "loopback",
+    "client": "read-only login and chunk readback"
+  },
+  "cellOrder": [
+    [
+      100,
+      -60,
+      102
+    ],
+    [
+      101,
+      -60,
+      102
+    ]
+  ],
+  "before": {
+    "participant": {
+      "bytes": 489,
+      "sha256": "6ae10f20388eccdf4c4a3d4a83da33489232fd5441b046093fb1f2c975d91a0c",
+      "schema": 6,
+      "owner": "rust",
+      "pendingOwner": "rust"
+    },
+    "committed": {
+      "revision": 1,
+      "sequence": 333,
+      "position": [
+        100,
+        -60,
+        102
+      ]
+    },
+    "pending": {
+      "revision": 2,
+      "sequence": 373,
+      "position": [
+        101,
+        -60,
+        102
+      ]
+    },
+    "rollbackMatchesPending": true,
+    "checkpoint": {
+      "revision": 1,
+      "cells": 1,
+      "bytes": 175
+    },
+    "savedRegionBlocks": [
+      "minecraft:gold_block",
+      "minecraft:glass"
+    ],
+    "targetRegionSha256": "6fc7ac4dd6ad858c7631a98f1d9b69e70ea821e14264e87b522532bd2ba1bd3d"
+  },
+  "firstRecovery": {
+    "outcome": "discarded",
+    "revision": 2,
+    "sequence": 373,
+    "liveMatches": "saved-before",
+    "regionFileAndDirectoryForced": true,
+    "participantFileAndDirectoryForced": true,
+    "participantReadback": true,
+    "committedReceiptAndCheckpointConserved": true
+  },
+  "runs": [
+    {
+      "name": "run1",
+      "exit": 0,
+      "consoleStop": true,
+      "rustGrants": 323,
+      "javaAcks": 323,
+      "startupActionOwner": "rust",
+      "recovery": {
+        "intentRecovered": 1,
+        "recoveryResolved": 1
+      },
+      "restoredCheckpoint": {
+        "revision": 1,
+        "cells": 1,
+        "bytes": 175,
+        "complete": true
+      },
+      "protocol763ChunkStateIds": [
+        2091,
+        519
+      ],
+      "savedRegionBlocks": [
+        "minecraft:gold_block",
+        "minecraft:glass"
+      ],
+      "participantAfter": {
+        "bytes": 420,
+        "sha256": "c6896ccea2739f6a125792df61a510f73380173a3dffcd2ea8017f209e301fd7",
+        "owner": "rust",
+        "committedRevision": 1,
+        "pending": false,
+        "rollback": false
+      },
+      "newDurableCommits": 0,
+      "fabricProbeWrites": 0,
+      "targetRegionSha256AfterSave": "1c9d505c9372000e347ca8f247fdf438a4af38bc59ad33895984ce082ef7cf3d",
+      "serverLogLines": {
+        "transportListening": 9,
+        "identity": 77,
+        "done": 92,
+        "intentRecovered": 96,
+        "recoveryResolved": 97,
+        "checkpointRestored": 99,
+        "baselineRestored": 100,
+        "startupRoute": 105,
+        "allDimensionsSaved": 226,
+        "summary": 230,
+        "tickComplete": 242
+      }
+    },
+    {
+      "name": "run2",
+      "exit": 0,
+      "consoleStop": true,
+      "rustGrants": 321,
+      "javaAcks": 321,
+      "startupActionOwner": "rust",
+      "recovery": {
+        "intentRecovered": 0,
+        "recoveryResolved": 0
+      },
+      "restoredCheckpoint": {
+        "revision": 1,
+        "cells": 1,
+        "bytes": 175,
+        "complete": true
+      },
+      "protocol763ChunkStateIds": [
+        2091,
+        519
+      ],
+      "savedRegionBlocks": [
+        "minecraft:gold_block",
+        "minecraft:glass"
+      ],
+      "participantAfter": {
+        "bytes": 420,
+        "sha256": "c6896ccea2739f6a125792df61a510f73380173a3dffcd2ea8017f209e301fd7",
+        "owner": "rust",
+        "committedRevision": 1,
+        "pending": false,
+        "rollback": false
+      },
+      "newDurableCommits": 0,
+      "fabricProbeWrites": 0,
+      "targetRegionSha256AfterSave": "ba60d02d6d5af8d9e5307bed0c07ed0bdecf933821f14860adca57a2865a2af6",
+      "serverLogLines": {
+        "transportListening": 9,
+        "identity": 76,
+        "done": 90,
+        "checkpointRestored": 95,
+        "baselineRestored": 96,
+        "startupRoute": 101,
+        "allDimensionsSaved": 222,
+        "summary": 226,
+        "tickComplete": 238
+      }
+    }
+  ],
+  "secondRestart": {
+    "participantByteIdentical": true,
+    "recoveryRepeated": false
+  },
+  "earlierHarnessAttempts": [
+    "startup lifecycle order assertion placed final summaries before the save boundary",
+    "harness read first['participantAfter']['cells'] instead of first['cells']",
+    "run2 lifecycle parser required recovery markers that correctly do not exist"
+  ],
+  "limits": "Recovery of this saved-before pending intent under the pinned repeat profile with an intact prior checkpoint. Readback covers the two exercised cells. The normal region, level and player save files were rewritten."
+}
