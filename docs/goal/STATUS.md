@@ -1,4 +1,10 @@
-## Latest status — explicit Java ownership recovery — 2026-11-28
+## Latest status — Survival after Java ownership recovery — 2026-11-28
+
+M3 remains **Critical/Open**. After explicit recovery on the pinned repeat profile, a Survival client broke Glass through the Java action route and saw a live Air update. A restart without the option read saved Air and Gold and restored the same Java-owned participant and revision-2 receipt. [Verification](VERIFICATION.md#m3-java-recovery-survival)
+
+---
+
+## Previous status — explicit Java ownership recovery — 2026-11-28
 
 M3 remains **Critical/Open**. PR #454 verified opt-in recovery to Java ownership for the pinned repeat profile when an absent checkpoint still has a valid committed block receipt matching the loaded and saved cell. The same-profile restart without the flag restored the Java route and returned the same saved cells. [Verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
 
