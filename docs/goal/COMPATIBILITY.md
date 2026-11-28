@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+Ordinary Minecraft 1.20.1 Full Java saved and reopened a console-placed Stone block on a disposable copy with a missing Rust checkpoint. Both direct clients read Stone and the neighboring Gold. The subsequent pinned Hybrid launch rejected that participant before world load. [Save and restart verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
+
 A disposable save from the same-cell STOP rejection reopened twice under the pinned Minecraft 1.20.1 offline repeat profile. Both read-only clients saw the retained Gold and Glass after the runtime resolved the pending action and restored the prior one-cell Rust checkpoint. This evidence covers restart with that intact checkpoint and the observed saved-before state. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
 
 The pinned offline Minecraft 1.20.1 repeat-with-Fabric-AFTER profile transferred ownership to Java during play, accepted a normal Survival break through Rust transport, and returned the saved Air and Gold on restart. Separate real tests cover a blocked distinct-cell write during START and STOP, plus an exact-cell guard rejection. Broader Modpack, Create, and ordinary launch compatibility remain open. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff)
