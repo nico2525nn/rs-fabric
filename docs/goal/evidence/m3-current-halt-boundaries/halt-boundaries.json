@@ -14,7 +14,9 @@
     "faultClientExit": 1,
     "faultTrigger": "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=1 chunk_x=6 chunk_z=6 region_worker_complete=true region_file_force=true region_directory_force=true candidate_serialized=true candidate_wal_cleared=true canonical_wal_preserved=true participant_file_force_pending=true digest=a44676521bf0cfc6bca3232e4df35d62d9f0f0f8ac2ec325209056c9cc50382c",
     "faultTriggerLine": 246,
-    "interruptedReceiptAccepted": false,
+    "interruptedLiveReceiptAccepted": true,
+    "interruptedLiveReceiptLine": 231,
+    "interruptedDurableReceiptAccepted": false,
     "interruptedPacketGateReleased": false,
     "savedBeforeRestart": [
       "minecraft:gold_block",
@@ -91,7 +93,9 @@
     "faultClientExit": 1,
     "faultTrigger": "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id=98d5b267-fd1a-473d-97db-a22539935388 epoch=9a63efa8-8b36-4185-8424-fcf488c65db6 idempotency_key=c4f0ff73-8410-49aa-9107-a82503ffb1ee sequence=379 generation=1 player_uuid=fdeccd67-4315-391c-9cc4-3c0f31037e04 dimension=minecraft:overworld position=101,-60,102 block=minecraft:gold_block state_id=2091 action_receipt=v1:2:25e77889-50c1-4c3c-9b6e-8df8f95be40f:5:6:minecraft:glass:519 inventory_callback_receipt=none",
     "faultTriggerLine": 288,
-    "interruptedReceiptAccepted": false,
+    "interruptedLiveReceiptAccepted": true,
+    "interruptedLiveReceiptLine": 287,
+    "interruptedDurableReceiptAccepted": false,
     "interruptedPacketGateReleased": false,
     "savedBeforeRestart": [
       "minecraft:gold_block",
