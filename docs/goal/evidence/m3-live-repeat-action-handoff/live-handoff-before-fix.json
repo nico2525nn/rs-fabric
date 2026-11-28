@@ -1,0 +1,44 @@
+{
+  "scope": "Baseline diagnosis on PR #448; the gameplay break was refused after verified live ownership transfer.",
+  "originalReport": {
+    "sha256": "4f823656423d76c4b8d3a6d5b178383851fa41fb5f458ede77fb993e9bf12830",
+    "bytes": 58771
+  },
+  "source": {
+    "productTestedHead": "ee9987424aadff9aa8c6d6baa990ed754ed29736",
+    "productTree": "d08e7d8f8c5202c37d81cb9d9be9bfba1efaf65f",
+    "runtimeSha256": "d304b17af536ae456d62c13937a0091ba8c0ba71ed973136d4c0899eba610fe3"
+  },
+  "checksPassed": 53,
+  "play": {
+    "acknowledgedSequences": [],
+    "classification": "rejected-fail-closed",
+    "exitCode": 1,
+    "fabricProbeMutationCount": 0,
+    "finalStateId": null,
+    "postStopBlockUpdates": null,
+    "repeatAdmissionRejection": true,
+    "rustIntentCount": 1,
+    "rustReceiptCount": 0,
+    "savedRegionBlocks": [
+      "minecraft:glass",
+      "minecraft:gold_block"
+    ],
+    "startSequence": null,
+    "stopSequence": null
+  },
+  "handoffBeforeConsoleWrite": true,
+  "restart": {
+    "exit": 0,
+    "route": "java",
+    "blocks": {
+      "100,-60,102": 519,
+      "101,-60,102": 2091
+    },
+    "ticks": {
+      "failure": "None",
+      "javaAcks": 298,
+      "rustGrants": 298
+    }
+  }
+}

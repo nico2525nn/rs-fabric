@@ -1,0 +1,220 @@
+{
+  "productMerge": "da19129322a3b848eb07ee9353cd4c28fb2d1502",
+  "reviewedHead": "5eec2a8025e71bc84d16ff1b922a93c01af8a14d",
+  "testedAndMergedTree": "cc038106c60dec5ea591c0f7fcbe32052c9eed38",
+  "liveJavaGameplayHead": "b6624d60e5c340d7a91858a5b666f39cea6b56ac",
+  "liveJavaGameplayTree": "e19853a950499ae9c7285a87f862c2fdaedd1f9d",
+  "runtimeSha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612",
+  "frontendSha256": "25076d889eda74525b5f4ce5a1c10d76577392aa6365e8d8b097cdbf2ef1c084",
+  "bridgeSha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f",
+  "hostedChecks": 0,
+  "actionableExactHeadReviewFindings": 0,
+  "reports": {
+    "live-handoff-before-fix.json": {
+      "bytes": 1210,
+      "sha256": "79e90249b9cca26e5a1ef9d1a0463f663b6805eeca083552aa573154fe3850a9"
+    },
+    "live-java-handoff.json": {
+      "bytes": 1989,
+      "sha256": "e5e267865035d1612603f25f06f11a7e19c509aaacf15b5cedad60dcc04faf51"
+    },
+    "stop-overlap-regression.json": {
+      "bytes": 6674,
+      "sha256": "1c54ba3adc728cc7fb9091d214fd426c0a00f7f8358808a69fa81feccef2b4c3"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/live-java/result.json": {
+      "bytes": 61630,
+      "sha256": "6c06e22e4efffa212f26de22f2328fd1fc0812288e1acdaa6d242242b6b26af4"
+    },
+    "private-artifacts/live-java/REPORT.md": {
+      "bytes": 16600,
+      "sha256": "d55ded120e25b2e0055585f335cd93ed9a50aa9498626dbd475a75985af5accd"
+    },
+    "private-artifacts/live-java/SHA256SUMS": {
+      "bytes": 152252,
+      "sha256": "1f4a45f8e525e80081ca59c04a601a67f1024c724e2ca2aea18a67c046c51892"
+    },
+    "private-artifacts/live-java/run_live_route_acceptance.py": {
+      "bytes": 78536,
+      "sha256": "f76cdb71886491948bd9e3e7bb035fc033fe00abadf8e99b6b0637d2e85ec294"
+    },
+    "private-artifacts/live-java/logs/phase1-live-handoff.log": {
+      "bytes": 38735,
+      "sha256": "aff1a56162c776666b2da2295f5c76205c9969ab9e2630cd9d34f3d4f81dd3eb"
+    },
+    "private-artifacts/live-java/logs/phase2-same-profile-restart.log": {
+      "bytes": 25524,
+      "sha256": "8b7e2259097d163daa55594f5d630a45fea9e75759735ab6f73e222e079edf95"
+    },
+    "private-artifacts/live-java/clients/phase1-aimed-glass-break.log": {
+      "bytes": 762,
+      "sha256": "f428efc4cba3df35373484f064067cbb0befb19c79531d6f02809f0c4a075d3e"
+    },
+    "private-artifacts/live-java/clients/phase2-same-profile-readback.log": {
+      "bytes": 378,
+      "sha256": "2d9a90eb5ba9a4dfcc8e5dc80806868c5d1e13a511fcc62ed4863d205a7d5170"
+    },
+    "private-artifacts/baseline/result.json": {
+      "bytes": 58771,
+      "sha256": "4f823656423d76c4b8d3a6d5b178383851fa41fb5f458ede77fb993e9bf12830"
+    },
+    "private-artifacts/baseline/logs/phase1-live-handoff.log": {
+      "bytes": 26792,
+      "sha256": "826cfc39b46f48155d1979e4483ae99ebcd202b56a3a33bb079db4eb676130c3"
+    },
+    "private-artifacts/baseline/logs/phase2-same-profile-restart.log": {
+      "bytes": 25008,
+      "sha256": "719d8697eaa6364e8b60dccf629a6bd9a1224125f73f0d2cd7f300fa177eb382"
+    },
+    "private-artifacts/stop-overlap/result.json": {
+      "bytes": 41999,
+      "sha256": "a7ad397edc10893d9a829d10924c1d365a6f860f19366012f27eff35ad5a6178"
+    },
+    "private-artifacts/stop-overlap/cross-cell-server.log": {
+      "bytes": 71466,
+      "sha256": "e2bf99277e56cac7a67ed81d2621531af3508cdab5b124f89f8eab7eebd41024"
+    },
+    "private-artifacts/stop-overlap/cross-cell-client.log": {
+      "bytes": 1206,
+      "sha256": "c431d25a95366abacd5cf3cf5a2a281aea0d8989325cb896a0c424a5649c70d8"
+    },
+    "private-artifacts/stop-overlap/cross-cell-restart-server.log": {
+      "bytes": 25382,
+      "sha256": "51a4e7d58c9ad0f03234f287842ebd85c94ae04f1ea198ee3b461ca3ae010243"
+    },
+    "private-artifacts/stop-overlap/cross-cell-restart-client.log": {
+      "bytes": 381,
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f"
+    },
+    "private-artifacts/stop-overlap/same-cell-server.log": {
+      "bytes": 50856,
+      "sha256": "09bfecaff15e75b39eb29f9f4f338e6b82789ac970af4ccbac003178f0541eab"
+    },
+    "private-artifacts/stop-overlap/same-cell-client.log": {
+      "bytes": 574,
+      "sha256": "95190f00960d970986b53e67ca6778a3affb7f41f5de4521604094e454ec59e1"
+    },
+    "private-artifacts/release/SHA256SUMS": {
+      "bytes": 499,
+      "sha256": "9ff7618b2e3b40571c2d6395260916442a8525c01adfaa2b09d041dbaf2cd25c"
+    },
+    "private-artifacts/release/source.txt": {
+      "bytes": 82,
+      "sha256": "6740b551798a55074a5b5e2bc35179a8b52dc5eefddc2b43e59bddcd20cc5e92"
+    },
+    "private-artifacts/release/release.log": {
+      "bytes": 218,
+      "sha256": "4e4a36ff33781fc8488252f4c2b689e53db56fb18884a056f3debfd872b189b4"
+    },
+    "private-artifacts/release/rs-fabric-runtime": {
+      "bytes": 27821592,
+      "sha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612"
+    },
+    "private-artifacts/release/artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 539317,
+      "sha256": "25076d889eda74525b5f4ce5a1c10d76577392aa6365e8d8b097cdbf2ef1c084"
+    },
+    "private-artifacts/release/artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "private-artifacts/release/artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "private-artifacts/release/artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "private-artifacts/tests/default.log": {
+      "bytes": 55776,
+      "sha256": "f980a2a32dd6804d82dd14a98839378014a01a2bd6447fdc002e6b7101ff96e4"
+    },
+    "private-artifacts/tests/jvm-callback.log": {
+      "bytes": 58028,
+      "sha256": "330a9e3c0ff103fa33898e0e9441e1d8dae95aca242ca63871c50e1657c3da8d"
+    },
+    "private-artifacts/tests/python.log": {
+      "bytes": 98,
+      "sha256": "ee09f6debd9f81709cd5af75a47e8b1c6ed9a94b8e82a9b34c00f597199e9c17"
+    },
+    "private-artifacts/tests/clippy.log": {
+      "bytes": 25000,
+      "sha256": "ba17b819c4bc735972ba502ff88cd449a7a17928d75d9ed19605073581e02732"
+    },
+    "private-artifacts/tests/smoke-help.log": {
+      "bytes": 995,
+      "sha256": "f45cb5b484a5bd1f469911a76c8e862245791a9df2922b166b58565a7255f2bb"
+    },
+    "private-artifacts/gradle/gradle.log": {
+      "bytes": 7318,
+      "sha256": "f391d001dd9adb0d51a0c88fc5b220372b4f3d2c835cbb6adf7d89ca23611950"
+    },
+    "private-artifacts/mutation-checks/mutated-log-checks.log": {
+      "bytes": 178,
+      "sha256": "4c07428f0a1af6e342d80a1a333c0022b31c612f5beadb6ac0b82dc621492921"
+    },
+    "private-artifacts/mutation-checks/provenance-mutation-checks.log": {
+      "bytes": 316,
+      "sha256": "1de60093606d73921284cb703f6347f68eaff6c3e4dce59177a17bc9d7a4a2e2"
+    },
+    "private-artifacts/prior-stop-v2/result.json": {
+      "bytes": 3682,
+      "sha256": "6969d7d257b99c5f4158529df741c2207bc9c4d637613f9712d8eef84b990cd0"
+    },
+    "private-artifacts/prior-stop-v2/logs/first-server.log": {
+      "bytes": 50857,
+      "sha256": "2537f339a3b4aa12a5e783023fdad53de2d0aa8544ee88cdd6dc7bb7beda53fa"
+    },
+    "private-artifacts/start-control/result.json": {
+      "bytes": 17635,
+      "sha256": "20c27ba7ced0d96c86453b9c9e0159e3d1104d093bc15f1cf264f2323300a337"
+    },
+    "private-artifacts/start-control/logs/first-server.log": {
+      "bytes": 71095,
+      "sha256": "7059c910f7e74c6ea0e414f7aae7006e86a8973b0e22a407bc072ce77a2c4e8a"
+    },
+    "private-artifacts/start-control/logs/restart-server.log": {
+      "bytes": 25667,
+      "sha256": "5d2738ca1ffe8036ac056c039fa8ae83bfaacb6d26dec0ab4232c1efdd7170e7"
+    },
+    "private-artifacts/final-mutation-checks/mutated-log-checks.log": {
+      "bytes": 571,
+      "sha256": "58bb1442a3f18eb6d0c85ecd67135da8cc3022c76c77a6747b26e5c24817c96e"
+    },
+    "private-artifacts/final-mutation-checks/saved-world-readback.json": {
+      "bytes": 1424,
+      "sha256": "cf8534b5091090c0ad0425a169d80ba95f07efc726077171b15fac28d9bad220"
+    },
+    "private-artifacts/final-mutation-checks/verify_saved_stop.py": {
+      "bytes": 1330,
+      "sha256": "c0a6c825be18d6d526b2477fa5db034d4954266002150a92d86036ed2c596047"
+    },
+    "private-artifacts/stop-overlap/cross-cell/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "bytes": 423,
+      "sha256": "8e25a6f7a57ba7a2127596ac6d9c534c9c59f3f949d9061951171de15c452046"
+    },
+    "private-artifacts/stop-overlap/cross-cell/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "bytes": 3457024,
+      "sha256": "869f1ef20e9e25040f569f344a7eb5accc073a78c0658da06c2dd064f8b58a86"
+    },
+    "private-artifacts/stop-overlap/same-cell/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "bytes": 489,
+      "sha256": "6ae10f20388eccdf4c4a3d4a83da33489232fd5441b046093fb1f2c975d91a0c"
+    },
+    "private-artifacts/stop-overlap/same-cell/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "bytes": 3457024,
+      "sha256": "6fc7ac4dd6ad858c7631a98f1d9b69e70ea821e14264e87b522532bd2ba1bd3d"
+    },
+    "private-artifacts/force-order/force-order-mutations.log": {
+      "bytes": 423,
+      "sha256": "b71f9a7ffa2180d7b75535f4de7d11ac1545f67df8f624c48e4a70555b87faec"
+    },
+    "private-artifacts/force-order/saved-world-readback.json": {
+      "bytes": 1424,
+      "sha256": "e9b37dc8e29c1b8f3198d75599cf66373ebf9aaba64c643478080d132d5d85c1"
+    }
+  }
+}

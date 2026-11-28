@@ -1,5 +1,12 @@
+<a id="m3-live-repeat-action-handoff-blocker"></a>
+## Latest B-M3 update — live repeat handoff and STOP conflicts — 2026-11-28
+
+B-M3 remains **Critical/Open**. The pinned repeat profile verified normal play immediately after a live Rust-to-Java transfer and read back Air and Gold after the same-profile restart. The guarded same-cell STOP stopped with revision 1 durable and a pending intent. Recovery of that pending intent, durable recovery with a missing checkpoint, Rust readmission, ordinary selector fallback and broader M3 acceptance remain open. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff)
+
+---
+
 <a id="m3-repeat-startup-action-route-blocker"></a>
-## Latest B-M3 update — repeat mode after Java ownership — 2026-11-28
+## Previous B-M3 update — repeat mode after Java ownership — 2026-11-28
 
 B-M3 remains **Critical/Open**. The repeat profile now chooses Java actions before player admission on an existing Java-owned save and after quarantining a complete stale checkpoint during startup. The test verifies normal Glass breaks and saved state on disposable offline worlds. Durable recovery with a missing checkpoint, mid-run Rust action readmission, ordinary selector fallback and broader M3 acceptance remain open. [Verification](VERIFICATION.md#m3-repeat-startup-action-route)
 

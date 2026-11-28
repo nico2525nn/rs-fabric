@@ -1,0 +1,258 @@
+{
+  "scope": "Two disposable offline Fabric worlds loaded through the explicit known-AFTER repeat profile.",
+  "source": {
+    "head": "5eec2a8025e71bc84d16ff1b922a93c01af8a14d",
+    "tree": "cc038106c60dec5ea591c0f7fcbe32052c9eed38",
+    "runtimeSha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612"
+  },
+  "originalReport": {
+    "bytes": 41999,
+    "sha256": "a7ad397edc10893d9a829d10924c1d365a6f860f19366012f27eff35ad5a6178"
+  },
+  "datapackSha256": {
+    "crossCell": {
+      "data/minecraft/tags/functions/tick.json": "04623c3f49279ab42ddd69eab3497a8839ad19daaa34314fb32c6594754f3e18",
+      "data/rsfabtest/functions/try_tracked_write.mcfunction": "4f3b68a7d360350a32b64250ef0b0d8c8d447e889b66220f2bafa7ba9f81c356",
+      "data/rsfabtest/functions/when_second_gold.mcfunction": "a0588c3d0cbbf75cef3e792857e07274cabae0c343eaa4a71e8ac160d5386f47",
+      "pack.mcmeta": "deb48fe402d349e8237530357a7ecb70ff8ff9d02b13020be12ccc46b0c37c51"
+    },
+    "sameCell": {
+      "data/minecraft/tags/functions/tick.json": "04623c3f49279ab42ddd69eab3497a8839ad19daaa34314fb32c6594754f3e18",
+      "data/rsfabtest/functions/try_tracked_write.mcfunction": "7b3fb20ef9766cf7dcb647f9732f4ba8c4038ba9734a482e7007890ea3b3fc86",
+      "data/rsfabtest/functions/when_second_gold.mcfunction": "a0588c3d0cbbf75cef3e792857e07274cabae0c343eaa4a71e8ac160d5386f47",
+      "pack.mcmeta": "deb48fe402d349e8237530357a7ecb70ff8ff9d02b13020be12ccc46b0c37c51"
+    }
+  },
+  "crossCell": {
+    "exit": 0,
+    "serverLogSha256": "e2bf99277e56cac7a67ed81d2621531af3508cdab5b124f89f8eab7eebd41024",
+    "ticks": {
+      "rustGrants": 521,
+      "javaAcks": 521,
+      "rustOverworldTimeTicks": 521,
+      "javaWorldDomainTicks": 1563,
+      "javaServerTicks": 521,
+      "owners": {
+        "minecraft:overworld": {
+          "rustMask": 4,
+          "javaMask": 2043
+        },
+        "minecraft:the_end": {
+          "rustMask": 0,
+          "javaMask": 2047
+        },
+        "minecraft:the_nether": {
+          "rustMask": 0,
+          "javaMask": 2047
+        }
+      },
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 521,
+        "minecraft:the_nether": 521
+      },
+      "modpackFingerprintSha256": "bd0d631b2fe3fa256404240c90a8cbd9f5f356be7aa967caf4014fc3e62b2cc1"
+    },
+    "clientActions": [
+      {
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "finalStateId": 2091,
+        "acknowledgedSequences": [
+          2,
+          3
+        ]
+      },
+      {
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "finalStateId": 2091,
+        "acknowledgedSequences": [
+          5,
+          6
+        ]
+      }
+    ],
+    "serverLogLines": {
+      "denied": 282,
+      "goldRetained": 283,
+      "secondDurableReceipt": 469
+    },
+    "durableWorldCommits": [
+      {
+        "sequence": 335,
+        "revision": 1,
+        "rustAckLogLine": 251,
+        "javaForceLogLine": 250
+      },
+      {
+        "sequence": 373,
+        "revision": 2,
+        "rustAckLogLine": 463,
+        "javaForceLogLine": 462
+      }
+    ],
+    "receiptArtifactsForcedRevisions": [
+      1,
+      2
+    ]
+  },
+  "restart": {
+    "exit": 0,
+    "serverLogSha256": "51a4e7d58c9ad0f03234f287842ebd85c94ae04f1ea198ee3b461ca3ae010243",
+    "ticks": {
+      "rustGrants": 295,
+      "javaAcks": 295,
+      "rustOverworldTimeTicks": 295,
+      "javaWorldDomainTicks": 885,
+      "javaServerTicks": 295,
+      "owners": {
+        "minecraft:overworld": {
+          "rustMask": 4,
+          "javaMask": 2043
+        },
+        "minecraft:the_end": {
+          "rustMask": 0,
+          "javaMask": 2047
+        },
+        "minecraft:the_nether": {
+          "rustMask": 0,
+          "javaMask": 2047
+        }
+      },
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 295,
+        "minecraft:the_nether": 295
+      },
+      "modpackFingerprintSha256": "bd0d631b2fe3fa256404240c90a8cbd9f5f356be7aa967caf4014fc3e62b2cc1"
+    },
+    "clientChunkStates": [
+      {
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 2091,
+        "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008"
+      },
+      {
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 2091,
+        "packetBodySha256": "a9d68ce0c90ff0b10d8876e6b2b0cad8d215e419c27d8c5476d133e06fe8c008"
+      }
+    ],
+    "serverCheckpointLogLine": 96
+  },
+  "sameCell": {
+    "exit": 1,
+    "serverLogSha256": "09bfecaff15e75b39eb29f9f4f338e6b82789ac970af4ccbac003178f0541eab",
+    "secondDurableReceipt": false,
+    "serverLogLines": {
+      "exactIntentRejection": 283,
+      "quarantined": 282
+    },
+    "durableWorldCommits": [
+      {
+        "sequence": 333,
+        "revision": 1,
+        "rustAckLogLine": 251,
+        "javaForceLogLine": 250
+      }
+    ],
+    "receiptArtifactsForcedRevisions": [
+      1
+    ]
+  },
+  "afterStopSavedWorld": {
+    "cross-cell": {
+      "participantSha256": "8e25a6f7a57ba7a2127596ac6d9c534c9c59f3f949d9061951171de15c452046",
+      "committedReceiptRevision": 2,
+      "pendingReceiptPresent": false,
+      "owner": "rust",
+      "regionCells": [
+        {
+          "block": "minecraft:gold_block",
+          "paletteIndex": 4,
+          "sectionY": -4,
+          "position": [
+            100,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ]
+        },
+        {
+          "block": "minecraft:gold_block",
+          "paletteIndex": 4,
+          "sectionY": -4,
+          "position": [
+            101,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ]
+        }
+      ]
+    },
+    "same-cell": {
+      "participantSha256": "6ae10f20388eccdf4c4a3d4a83da33489232fd5441b046093fb1f2c975d91a0c",
+      "committedReceiptRevision": 1,
+      "pendingReceiptPresent": true,
+      "owner": "rust",
+      "regionCells": [
+        {
+          "block": "minecraft:gold_block",
+          "paletteIndex": 4,
+          "sectionY": -4,
+          "position": [
+            100,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ]
+        },
+        {
+          "block": "minecraft:glass",
+          "paletteIndex": 5,
+          "sectionY": -4,
+          "position": [
+            101,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ]
+        }
+      ]
+    }
+  }
+}
