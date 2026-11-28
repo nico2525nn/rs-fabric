@@ -1,0 +1,73 @@
+{
+  "originalReport": {
+    "sha256": "6c06e22e4efffa212f26de22f2328fd1fc0812288e1acdaa6d242242b6b26af4",
+    "bytes": 61630
+  },
+  "source": {
+    "productTestedHead": "b6624d60e5c340d7a91858a5b666f39cea6b56ac",
+    "productTree": "e19853a950499ae9c7285a87f862c2fdaedd1f9d",
+    "runtimeSha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612",
+    "frontendSha256": "25076d889eda74525b5f4ce5a1c10d76577392aa6365e8d8b097cdbf2ef1c084",
+    "bridgeSha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f",
+    "modProfileSha256": "bd0d631b2fe3fa256404240c90a8cbd9f5f356be7aa967caf4014fc3e62b2cc1",
+    "classpathProfileSha256": "ace91a45a0dfa603703a0c1fc72a66eb6235a89fdb449964efed12ec306e0483"
+  },
+  "checksPassed": 64,
+  "startupOwner": "rust",
+  "handoffBeforeConsoleWrite": true,
+  "javaRouteBeforeConsoleWrite": true,
+  "play": {
+    "acknowledgedSequences": [
+      2,
+      3
+    ],
+    "classification": "applied-survival-air",
+    "exitCode": 0,
+    "fabricProbeMutationCount": 0,
+    "finalStateId": 0,
+    "postStopBlockUpdates": [
+      {
+        "packetId": 10,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 0
+      }
+    ],
+    "repeatAdmissionRejection": false,
+    "rustIntentCount": 0,
+    "rustReceiptCount": 0,
+    "savedRegionBlocks": [
+      "minecraft:air",
+      "minecraft:gold_block"
+    ],
+    "startSequence": 2,
+    "stopSequence": 3
+  },
+  "playTicks": {
+    "failure": "None",
+    "javaAcks": 2725,
+    "rustGrants": 2725
+  },
+  "javaParticipantAfterHandoff": {
+    "sha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+    "checkpointEmpty": true,
+    "committedAuthorityOwner": "java"
+  },
+  "retainedReceiptRevision": 2,
+  "restart": {
+    "exit": 0,
+    "route": "java",
+    "blocks": {
+      "100,-60,102": 0,
+      "101,-60,102": 2091
+    },
+    "ticks": {
+      "failure": "None",
+      "javaAcks": 300,
+      "rustGrants": 300
+    }
+  }
+}

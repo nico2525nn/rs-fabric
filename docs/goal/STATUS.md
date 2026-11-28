@@ -1,4 +1,10 @@
-## Latest status — repeat startup routes Java-owned gameplay — 2026-11-28
+## Latest status — repeat-mode ownership transfer during play — 2026-11-28
+
+M3 remains **Critical/Open**. PR #450 allows the pinned repeat profile to route actions through Java after a completed live ownership handoff. One normal break and restart passed on that route. Tests also verified that a conflicting write to another tracked cell leaves the Rust action intact during START and STOP. A separate same-cell control verifies the intent guard and failed tick isolation. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff)
+
+---
+
+## Previous status — repeat startup routes Java-owned gameplay — 2026-11-28
 
 M3 remains **Critical/Open**. PR #448 lets the opt-in repeat profile serve Java-owned survival gameplay after it restores the saved owner at startup. Real Minecraft runs confirmed a break and same-profile restart on an existing Java-owned save, plus a break and durable Java ownership after same-startup quarantine. A Rust-owned control answered early status and login, admitted the player after route selection, and restored two Fabric callback writes after restart. [Verification](VERIFICATION.md#m3-repeat-startup-action-route)
 

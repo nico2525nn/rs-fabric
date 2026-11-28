@@ -1,3 +1,18 @@
+<a id="m3-live-repeat-action-handoff"></a>
+## M3 repeat actions after Java takes ownership during play — 2026-11-28
+
+The PR #450 squash merge `da19129322a3b848eb07ee9353cd4c28fb2d1502` has the exact reviewed tree `cc038106c60dec5ea591c0f7fcbe32052c9eed38` from head `5eec2a8025e71bc84d16ff1b922a93c01af8a14d`. The independent review found zero remaining actionable issues. The exact-head release build and Java artifacts are byte-identical to the `b6624d60` release used for the live Java gameplay run. Both Rust configurations, Gradle, selected Clippy checks and the Python verifier tests passed locally. GitHub listed zero check runs. [PR #450](https://github.com/nico2525nn/rs-fabric/pull/450) · [Evidence manifest](evidence/m3-live-repeat-action-handoff/manifest.json)
+
+The PR #448 control restored the Rust-owned revision-2 checkpoint, transferred ownership before a tracked console write, and then issued a Rust intent for an ordinary Glass break. Java rejected the action and the process exited 1. The Java owner and prior revision-2 receipt survived, and the same-profile restart returned Glass and Gold. [Baseline report](evidence/m3-live-repeat-action-handoff/live-handoff-before-fix.json)
+
+PR #450 lets the exact repeat profile reserve the handoff while the Rust action route is idle. The participant readback and Rust map invalidation precede the Java write. On the tested release, Java and Rust switched to the Java action route during the same process. The real client broke Glass into Air and the neighboring Gold stayed intact. The participant recorded Java ownership and an empty checkpoint with the prior durable receipt intact. Both processes exited 0. The same-profile restart read Air and Gold with 300 matched grants and ACKs, after 2725 matched on the gameplay run. [Live Java report](evidence/m3-live-repeat-action-handoff/live-java-handoff.json)
+
+A separate real Minecraft test held a Rust START while attempting a write to another tracked cell. The write was refused and the same client completed both Fabric AFTER actions. The STOP regression uses Vanilla tick datapacks on private copies. During an authorized STOP, another tracked-cell write was refused and the second receipt became durable with its packet gate released. For both completed revisions, the Java force and readback record preceded the matching Rust ACK. Moving the ACK ahead of its Java record made the regression verifier fail. Same-profile restart restored two Gold cells. The two clean launches reported 521/521 and 295/295 grants and ACKs. A separate write to the exact Rust action cell hit the intent guard, quarantined its tick, and produced only the first durable world commit before exit 1. An independent decode after stop returned Gold and Glass with a revision-1 committed receipt and a pending intent. Restart recovery on that negative copy remains unverified. [STOP regression](evidence/m3-live-repeat-action-handoff/stop-overlap-regression.json)
+
+These cases cover the pinned opt-in profiles. Broader callbacks, ordinary automatic fallback, Rust readmission, and handling writes after missing-checkpoint rejection remain open.
+
+---
+
 <a id="m3-repeat-startup-action-route"></a>
 ## M3 action routing and early transport startup — 2026-11-28
 
