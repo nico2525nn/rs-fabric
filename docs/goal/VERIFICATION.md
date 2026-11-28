@@ -1,3 +1,14 @@
+<a id="m3-full-java-save-missing-checkpoint"></a>
+## M3 Full Java save and restart with a missing Rust checkpoint — 2026-11-28
+
+The exact PR #450 release ran against a disposable copy of the previously rejected revision-2 world. Its participant recorded Rust ownership, an empty checkpoint and a committed receipt for Gold at `(101,-60,102)`. The two target cells started as Gold. The copy received the matching #450 frontend. Both source fixture manifests matched before and after. [Earlier readback](#m3-full-java-reopen-missing-checkpoint) · [Artifact manifest](evidence/m3-full-java-save-missing-checkpoint/manifest.json)
+
+Ordinary `--select-launch` selected Full Java. The launcher claimed the world lease for the same UUID and the server reached authenticated-v2 readiness. A console command changed `(100,-60,102)` to Stone. Both the first run and a read-only Full Java restart returned Stone `1` and Gold `2091` through Protocol 763 and saved those states. Both stopped with exit **0**. The participant stayed byte-identical, including Rust ownership, the empty checkpoint and the revision-2 receipt. [Baseline report](evidence/m3-full-java-save-missing-checkpoint/baseline.json)
+
+The subsequent pinned Hybrid repeat launch rejected the missing checkpoint before world load. It admitted no client, granted or acknowledged no ticks and exited **1** after its stop callbacks. The region and participant hashes matched the preceding Full Java stop. Vanilla rotated `level.dat` and retained its prior bytes in `level.dat_old`. This shows ordinary Java persistence on the copied save and preserves the separate question of durable authority recovery. The report records three earlier harness failures separately.
+
+---
+
 <a id="m3-stop-quarantine-restart"></a>
 ## M3 restart after same-cell STOP quarantine — 2026-11-28
 

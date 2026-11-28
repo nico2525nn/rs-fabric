@@ -1,5 +1,12 @@
+<a id="m3-full-java-save-missing-checkpoint-blocker"></a>
+## Latest B-M3 update — Full Java writes after missing-checkpoint rejection — 2026-11-28
+
+B-M3 remains **Critical/Open**. The ordinary Full Java path saved and reopened a changed block on a copy of the rejected world. The participant kept the same Rust owner and empty checkpoint, and the later Hybrid launch rejected it before world load. Durable authority recovery, Rust readmission and ordinary selector fallback remain open. [Verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
+
+---
+
 <a id="m3-stop-quarantine-restart-blocker"></a>
-## Latest B-M3 update — restart after a quarantined STOP — 2026-11-28
+## Previous B-M3 update — restart after a quarantined STOP — 2026-11-28
 
 B-M3 remains **Critical/Open**. The pinned repeat profile discarded the guarded same-cell run's pending revision 2, preserved the exact committed revision 1 and read Gold and Glass on two clean launches. The second launch restored the same checkpoint without another recovery. Durable handling of the missing-checkpoint state, Rust readmission after Java ownership, ordinary selector fallback and broader M3 acceptance remain open. [Verification](VERIFICATION.md#m3-stop-quarantine-restart)
 
@@ -34,9 +41,9 @@ B-M3 remained **Critical/Open** after this readback run. A normal Java save chan
 ---
 
 <a id="m3-missing-checkpoint-full-java-readback-blocker"></a>
-## Latest B-M3 update — Full Java readback and persisted ownership — 2026-11-27
+## Previous B-M3 update — Full Java readback and persisted ownership — 2026-11-27
 
-B-M3 remains **Critical/Open**. The ordinary selector can start Full Java on the copied save from the rejected Hybrid run. Both committed Gold cells survived the Java save. The participant still records Rust ownership at revision 2 with an empty checkpoint. Durable ownership recovery, Hybrid readmission and automatic fallback remain open. [Full Java readback](VERIFICATION.md#m3-full-java-reopen-missing-checkpoint)
+B-M3 remains **Critical/Open**. The ordinary selector started Full Java on the copied save from the rejected Hybrid run. Both Gold cells survived the Java save, and the participant recorded Rust ownership at revision 2 with an empty checkpoint. The later write and restart are covered by a separate run. [Full Java readback](VERIFICATION.md#m3-full-java-reopen-missing-checkpoint) · [Save follow-up](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
 
 ---
 
