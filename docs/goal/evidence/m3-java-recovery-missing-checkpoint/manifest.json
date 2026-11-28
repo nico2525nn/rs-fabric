@@ -1,0 +1,352 @@
+{
+  "productMerge": "7d3a2d87e79e0eacdfcac160f88f9424c416128d",
+  "testedHead": "5575817ec6392cced16713f12075636cbb17fc4e",
+  "testedAndMergedTree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+  "testedBase": "f8e7b6f44c5fbec07fc08a16022ac4b5645d6bf6",
+  "independentActionableFindings": 0,
+  "hostedCheckRuns": 0,
+  "reports": {
+    "recovery.json": {
+      "bytes": 7945,
+      "sha256": "fa076f07020a561385dcb05cc9460f539fec104dd2e2583d6129a6bd05b75614"
+    }
+  },
+  "privateArchive": {
+    "private-artifacts/runtime/attempts/README.json": {
+      "bytes": 1776,
+      "sha256": "baa1cbc58e5c68a24a3a96b65b164d70aa25ea73621061bb92d9a370102b8113"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-a/phase.json": {
+      "bytes": 461,
+      "sha256": "f03f4001ec480072ebe8fbf54fa34e1a1957f4cdda08a061fa0fbe58c9b2fcbc"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-a/server.log": {
+      "bytes": 10857,
+      "sha256": "1fd3b7c31452e50cade7949a727d8b2458d26f53ddae8f2d5649306e05126e3b"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/client-1.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/client-1.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/phase.json": {
+      "bytes": 1914,
+      "sha256": "5c413807913ba0e5b508a806b0de23e2517965bdd3ff9b742f4ef1535dbb5b70"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/restart/client-1.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/restart/client-1.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/restart/server.log": {
+      "bytes": 25197,
+      "sha256": "fb1a4bc52582bd586377545b8dd3a692434ae81c17cdf198d891e1b35eee6569"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-b/server.log": {
+      "bytes": 25408,
+      "sha256": "51e27171c9365857d7c355cbd6128a42e63b9d838d402c066ac1911482732820"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-c/full-java.log": {
+      "bytes": 7897,
+      "sha256": "3625cec6cc61671910fa708cd5c59092dc608e0594e21e34d6e99658cd7bbeac"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-c/phase.json": {
+      "bytes": 1082,
+      "sha256": "4d6316bde0a550011ca185fb803c11910e538da0fa3fe491300821f4150c32bd"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-c/recovery.log": {
+      "bytes": 11690,
+      "sha256": "77f810882ba346a8c7f767084771dcb38e2f467bf4dac44b109363f318072ef3"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-d/client-1.json": {
+      "bytes": 15223,
+      "sha256": "44cf2616bd732ee70cc9fb32b920cee6c1d2628882faf9b0c51f0e6c91a73bbb"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-d/client-1.log": {
+      "bytes": 381,
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-d/phase.json": {
+      "bytes": 518,
+      "sha256": "c1f118aa048351e8c8586318c20ea7b9158f6a0f0f81ac297b81cb01b878274a"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-d/server.log": {
+      "bytes": 25180,
+      "sha256": "09493963e30c5aa516ae545d90df49664dbd3167621e67f56c0d14264e3c514b"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-e/full-java.log": {
+      "bytes": 7898,
+      "sha256": "d7eeff12f5f6ebdde417b2b572ff4870485350e94fe36e9fc74ad99774c02d5c"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-e/phase.json": {
+      "bytes": 805,
+      "sha256": "79aa973445d333bb7d88ef20363df62fcdb25958bb13f70a77354cf016e4c9fe"
+    },
+    "private-artifacts/runtime/attempts/pre-final/phase-e/repeat.log": {
+      "bytes": 22343,
+      "sha256": "0cc3fbddeabe18ddaec8b76937e62c9870a6a0b49dfb8464ed378b749e6880ba"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-a/phase.json": {
+      "bytes": 461,
+      "sha256": "1190cb8d987e4a161f6bb31431db8b84b015011ea28dafe94442e95d6bb01224"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-a/server.log": {
+      "bytes": 10858,
+      "sha256": "90d48b4367f54980c3f4158a5064285123520aef618647079845943fc6eae4bc"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/client-1.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/client-1.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/phase.json": {
+      "bytes": 1914,
+      "sha256": "c8dec2e4186896269e9b9c5e8e0c0a86de19e2553d32e64e8fe4c3ba7956603b"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/restart/client-1.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/restart/client-1.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/restart/server.log": {
+      "bytes": 25198,
+      "sha256": "f96cbe454e5e81dafe2d11091619e3b71417f690756a2b464fcedaf3c03f3ceb"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-b/server.log": {
+      "bytes": 25352,
+      "sha256": "e0020da870cb7b58585dc6c8cd523812859e77942cfd285a412d4c29551a7bba"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-c/full-java.log": {
+      "bytes": 7898,
+      "sha256": "c75132c8339509263efdbc62b3fffa2c2552c18acdb6d7bcd9fe7527e5685895"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-c/phase.json": {
+      "bytes": 1082,
+      "sha256": "00e0cc89fee2e277ee5f3faceb526c29705b1048922a8fca27303d98427b3f79"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-c/recovery.log": {
+      "bytes": 11694,
+      "sha256": "7c9f233e8be874e34c98be74315324f546acc9c9ebc373608ca34e1dd283f4cb"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-d/client-1.json": {
+      "bytes": 15223,
+      "sha256": "44cf2616bd732ee70cc9fb32b920cee6c1d2628882faf9b0c51f0e6c91a73bbb"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-d/client-1.log": {
+      "bytes": 381,
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-d/phase.json": {
+      "bytes": 518,
+      "sha256": "eca49ed3baad63f5d488289b2942994963e53024b4c5ba9f170d1f33dd6b318d"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-d/server.log": {
+      "bytes": 25236,
+      "sha256": "fbe5030673d316b663853a5e9edab1cccdb6f0a36c03c3534d347c21deb1a76b"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-e/full-java.log": {
+      "bytes": 7958,
+      "sha256": "afc1c52cceff9bc93eebf9dbd4fe4a71115cdf39744358da99728b552187e106"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-e/phase.json": {
+      "bytes": 805,
+      "sha256": "17f4058c1909d416ba0d70e24c2edbb0400278dd03eaaab92791c2eacc8d8b76"
+    },
+    "private-artifacts/runtime/attempts/run-1/phase-e/repeat.log": {
+      "bytes": 22405,
+      "sha256": "2ecaaa029df08b87cde25f37fce6d66245862595ba1fb13adbc8908c4e6e18be"
+    },
+    "private-artifacts/runtime/attempts/run-1/report.json": {
+      "bytes": 10095,
+      "sha256": "0dfe56ceef5fd2037ea71445b0ede8d634c09c121fe985d90454b468ecc2198a"
+    },
+    "private-artifacts/runtime/phase-a/phase.json": {
+      "bytes": 461,
+      "sha256": "5acca3bb0b1718321d847a0cf46ab2474bb4fe840a3de46ff1176ae78c665fd0"
+    },
+    "private-artifacts/runtime/phase-a/server.log": {
+      "bytes": 10858,
+      "sha256": "7ee2e6e1c543305c8d933937c652610f7182cc034338d15da8f7df9f83500b4a"
+    },
+    "private-artifacts/runtime/phase-b/client-1.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/phase-b/client-1.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/runtime/phase-b/phase.json": {
+      "bytes": 1914,
+      "sha256": "f4691dbb2b8cd896fa2dd78cb21fdc71de31f711e3e0d9b2f8df84fa69b16160"
+    },
+    "private-artifacts/runtime/phase-b/restart/client-1.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/phase-b/restart/client-1.log": {
+      "bytes": 378,
+      "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+    },
+    "private-artifacts/runtime/phase-b/restart/server.log": {
+      "bytes": 25197,
+      "sha256": "c82cdf950772e8b090b466c5d3701db022c01d559267b516bfe2f6485926da9a"
+    },
+    "private-artifacts/runtime/phase-b/server.log": {
+      "bytes": 25351,
+      "sha256": "956f7e1cd8c59760f76dc1b912b4bb53e86e03b53bc492a31d48c4f048b989b5"
+    },
+    "private-artifacts/runtime/phase-c/full-java.log": {
+      "bytes": 7897,
+      "sha256": "78e65393c08e9d6c1380e820e20446529654685d234f537b05353d8443f1d9c4"
+    },
+    "private-artifacts/runtime/phase-c/phase.json": {
+      "bytes": 1082,
+      "sha256": "2876626e48594e7b6abb239c32bbb27864cc31248f9dc1c4f0821c03060143b7"
+    },
+    "private-artifacts/runtime/phase-c/recovery.log": {
+      "bytes": 11635,
+      "sha256": "8a30154935c447e38e0582a275dd442583872ef5706d8ff7641de9d5c4da3bc7"
+    },
+    "private-artifacts/runtime/phase-d/client-1.json": {
+      "bytes": 15223,
+      "sha256": "44cf2616bd732ee70cc9fb32b920cee6c1d2628882faf9b0c51f0e6c91a73bbb"
+    },
+    "private-artifacts/runtime/phase-d/client-1.log": {
+      "bytes": 381,
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f"
+    },
+    "private-artifacts/runtime/phase-d/phase.json": {
+      "bytes": 518,
+      "sha256": "31d72dc2c316b7efc00ea3fdd17416d4541d0abca4a82afb86cfa1b7f3f71f12"
+    },
+    "private-artifacts/runtime/phase-d/server.log": {
+      "bytes": 25232,
+      "sha256": "9328e0d41411631adba452dbaa9f2c5864af2d43da4bf3da320cb0f38e6d907e"
+    },
+    "private-artifacts/runtime/phase-e/full-java.log": {
+      "bytes": 7900,
+      "sha256": "8e0eb307deacabffaf328af32da3e6265662d94130c5dc7d4425b3ab0a2a48ae"
+    },
+    "private-artifacts/runtime/phase-e/phase.json": {
+      "bytes": 805,
+      "sha256": "d00bf0b1291dbcaef967d63ae517d292d0276f7680b2046b67d47c3785b06036"
+    },
+    "private-artifacts/runtime/phase-e/repeat.log": {
+      "bytes": 22344,
+      "sha256": "e2ccd67d0bc79d82cdb8ca96a5a3f32153662a582ccc28a07acf3ac46522f3ae"
+    },
+    "private-artifacts/runtime/phase-f/attempt.json": {
+      "bytes": 976,
+      "sha256": "12639375e982dfd19cc24bc8d2f006bd6e8449292ee914418d21a7b21fa4fdd7"
+    },
+    "private-artifacts/runtime/phase-f/client-hold.json": {
+      "bytes": 15220,
+      "sha256": "020477b04c03975a7e9a8a59e1af26d665131a98c66b97eefb9264c035e2388f"
+    },
+    "private-artifacts/runtime/phase-f/client-hold.log": {
+      "bytes": 498,
+      "sha256": "da5dbf2c5beeb0fce1f5b0d36ffea6e37574569d8b77733f8b300b59cabf63ff"
+    },
+    "private-artifacts/runtime/phase-f/server.log": {
+      "bytes": 26484,
+      "sha256": "04f20d32d6969dc69f302456a9e84ed3fdd398881ff6a331f528aab56d970bdf"
+    },
+    "private-artifacts/runtime/report.json": {
+      "bytes": 10095,
+      "sha256": "7be52c06ee788e7fbd87ae6b73c5bda85fd308864572582cf73b17d9ed06153a"
+    },
+    "private-artifacts/runtime/run_pr454_v3.py": {
+      "bytes": 53869,
+      "sha256": "4fa6e0d06c6f10a229c13fdab856cdae4fd71595a2532d17d2e2ce9e037c4da5"
+    },
+    "private-artifacts/runtime/run_pr454_v3_gameplay.py": {
+      "bytes": 12140,
+      "sha256": "132f6c70fdc634f82ae34029c66a8f528f75640b59ea3ac859acfccc62979e1b"
+    },
+    "private-artifacts/runtime/evidence-index.json": {
+      "bytes": 16477,
+      "sha256": "cd014f4d3c82788808bf1a67667863ca506cb4a0885703f732bdbc509d07590e"
+    },
+    "private-artifacts/runtime/SHA256SUMS": {
+      "bytes": 6502,
+      "sha256": "87a6dba951530d58007618c32a4cfa13cb9f0e3e3e5ac41e8b75a976b6d5a0e2"
+    },
+    "private-artifacts/build/source.txt": {
+      "bytes": 82,
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898"
+    },
+    "private-artifacts/build/SHA256SUMS": {
+      "bytes": 499,
+      "sha256": "f3a34e9483ee1baa46df39090b1a13ffb5a44ada8965f80992da0d15c6b52af5"
+    },
+    "private-artifacts/build/pins.json": {
+      "bytes": 300,
+      "sha256": "9d4af27e05d94e2877befb96adc95028887794e0c72367bab60c4c4f3c35572b"
+    },
+    "private-artifacts/build/release.log": {
+      "bytes": 348,
+      "sha256": "58b556aecb432ba50c14e516166fff43f7e4557d845cfdc5a5f88e769a6420fe"
+    },
+    "private-artifacts/build/gradle-exact-head.log": {
+      "bytes": 6308,
+      "sha256": "ebd1a60d95b419c2c73a67a5885787439a8a2279a2c8bb1ca97a6c1c7531cb58"
+    },
+    "private-artifacts/build/default.log": {
+      "bytes": 56861,
+      "sha256": "ef92e2d63037c88697e6731721545aaee2451924f6a43b1304c64c66bcb29157"
+    },
+    "private-artifacts/build/jvm-callback.log": {
+      "bytes": 57817,
+      "sha256": "dc19da91da1035df710ffd5fba64008b228cf95d87a8d7cb43cc2d95605c6825"
+    },
+    "private-artifacts/build/phase4-python.log": {
+      "bytes": 800,
+      "sha256": "791d42e5ea75ad5de24c98a4eb6c2cb217d98987cd77baa1ac280097fac2a2e6"
+    },
+    "private-artifacts/build/python.log": {
+      "bytes": 121,
+      "sha256": "faaba4f572410d8d0f100c8165c353b7324fa876be1b7b7005a67c8cf0116a90"
+    },
+    "private-artifacts/build/clippy.log": {
+      "bytes": 22249,
+      "sha256": "b321d82eea2ad68f098297abfe96565ef481a822357ee738048c4b7aee8c493f"
+    },
+    "private-artifacts/build/rs-fabric-runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    },
+    "private-artifacts/build/artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "private-artifacts/build/artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "private-artifacts/build/artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 545406,
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+    },
+    "private-artifacts/build/artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    },
+    "private-artifacts/build/build-evidence.json": {
+      "bytes": 2380,
+      "sha256": "38e836d6ca98ebe1851e3b96fd2bd0eaa2ac1449463b2169f9d8199142e353bd"
+    }
+  }
+}

@@ -19,6 +19,8 @@ The tick-domain map and the player-action cell authority are separate contracts.
 
 On the missing-checkpoint copy, the Full Java launcher held the world lease while Java saved and reopened its Anvil data. The pinned Rust participant still recorded revision 2 and owner `rust` with an empty checkpoint. The subsequent Hybrid preflight rejected that participant. [Save and restart verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
 
+The pinned repeat recovery option verifies the exact live and internal Anvil receipt cell under that lease. It atomically persists Java ownership with the retained revision before it restores the Java action route. A later repeat startup forces and verifies the canonical Java-owned participant before restoring that route. The ordinary missing-checkpoint launch and the explicit recovery with a mismatched receipt rejected startup. [Recovery verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
+
 The pinned repeat profile's same-cell STOP restart resolved the pending write against the saved Glass cell before restoring the existing Rust-owned Gold checkpoint and selecting the Rust action route. Java forced and read back the cleared participant. A second restart retained the same checkpoint and receipt without resolving the intent again. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
 
 ## Exact Rust-owned block transaction

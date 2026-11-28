@@ -1,7 +1,14 @@
-<a id="m3-full-java-save-missing-checkpoint-blocker"></a>
-## Latest B-M3 update — Full Java writes after missing-checkpoint rejection — 2026-11-28
+<a id="m3-java-recovery-missing-checkpoint-blocker"></a>
+## Latest B-M3 update — explicit Java recovery with a missing Rust checkpoint — 2026-11-28
 
-B-M3 remains **Critical/Open**. The ordinary Full Java path saved and reopened a changed block on a copy of the rejected world. The participant kept the same Rust owner and empty checkpoint, and the later Hybrid launch rejected it before world load. Durable authority recovery, Rust readmission and ordinary selector fallback remain open. [Verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
+B-M3 remains **Critical/Open**. The pinned repeat profile verified explicit Java ownership recovery from the missing checkpoint when the latest committed receipt matched the live cell and saved region. The next launch restored the persisted Java route. Controls verified ordinary rejection, receipt mismatch rejection, and continued Rust routing with an intact matching checkpoint. Post-recovery Survival gameplay, broader Hybrid coverage, Rust readmission and ordinary selector fallback remain open. [Verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
+
+---
+
+<a id="m3-full-java-save-missing-checkpoint-blocker"></a>
+## Previous B-M3 update — Full Java writes after missing-checkpoint rejection — 2026-11-28
+
+B-M3 remains **Critical/Open**. The ordinary Full Java path saved and reopened a changed block on a copy of the rejected world. The participant kept the same Rust owner and empty checkpoint, and the later Hybrid launch rejected it before world load. The explicit recovery follow-up took the Java action route on the same saved-state fixture. [Baseline verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint) · [Recovery follow-up](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
 
 ---
 

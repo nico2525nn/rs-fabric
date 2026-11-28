@@ -1,3 +1,18 @@
+<a id="m3-java-recovery-missing-checkpoint"></a>
+## M3 explicit Java ownership recovery with a missing Rust checkpoint — 2026-11-28
+
+PR #454 merged as `7d3a2d87e79e0eacdfcac160f88f9424c416128d` with the same tree `ee6b4452e4bcd1f36e315597608e022819e76c22` as tested and independently reviewed head `5575817ec6392cced16713f12075636cbb17fc4e`. Independent review found zero actionable findings. The release build, 542 Java tests, 389 default Rust tests, 531 JVM callback Rust tests, 230 Python tests and local format and diff checks passed. GitHub reported no check runs. [PR #454](https://github.com/nico2525nn/rs-fabric/pull/454) · [Artifact manifest](evidence/m3-java-recovery-missing-checkpoint/manifest.json)
+
+The fixed offline repeat-with-Fabric-AFTER profile rejected the missing revision-2 checkpoint before loading the world without the recovery option. It exited **1** with zero grants, ACKs or player admissions. The copied region and participant hashes matched their inputs. With `--recover-missing-checkpoint-as-java`, the same build verified and forced the internal Anvil entry for the Gold receipt cell, atomically published the Java owner, and forced and read back the participant. The log orders the two action-route markers before the first staged tick and player bind. The revision-2 receipt survived with Java ownership, an empty checkpoint and a cleared journal. [Runtime summary](evidence/m3-java-recovery-missing-checkpoint/recovery.json)
+
+Restart without the option forced and verified the canonical Java-owned participant before selecting the Java action route, with no second publication or quarantine. Both clean runs returned Stone `1` and Gold `2091` to read-only Protocol 763 clients and saved the same cells. The participant was byte-identical across restart. Both runs exited **0** with **298/298** grants and ACKs.
+
+On another copy, an ordinary Full Java write changed the latest receipt cell to Stone. Explicit recovery rejected the mismatch after world load and before the first tick or player admission. It exited **1** and preserved the participant and revision-2 receipt. A complete matching checkpoint stayed under the Rust action route with recovery requested and returned Gold at both cells with **298/298**. A complete stale checkpoint followed the existing live-cell-mismatch route, recorded the separate atomic publication marker and the original quarantine line, and stopped cleanly at **3/3**. That control used server-side region readback. Both fixture source manifests matched.
+
+These results cover explicit recovery on the pinned repeat profile with an intact, matching block-only receipt. The optional Survival attempt ended when the setup client disconnected before the Glass write or break session started. The Java durability regression covered canonical-directory force failure and retry. M3 remains open.
+
+---
+
 <a id="m3-full-java-save-missing-checkpoint"></a>
 ## M3 Full Java save and restart with a missing Rust checkpoint — 2026-11-28
 
