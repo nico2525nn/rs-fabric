@@ -778,7 +778,7 @@ final class M3WorldCommitPersistentStateTest {
                         epoch,
                         UUID.nameUUIDFromBytes("m3-callback-idempotency".getBytes(StandardCharsets.US_ASCII)),
                         17,
-                        1,
+                        2,
                         "minecraft:overworld",
                         -16,
                         72,
@@ -791,6 +791,8 @@ final class M3WorldCommitPersistentStateTest {
 
         String encoded = snapshot.encode();
         assertTrue(encoded.startsWith("RSFCP|2|"));
+        assertFalse(M3WorldCommitPersistentState.fromNbt(nbtV6(encoded, "", "", "", "rust", "unknown"))
+                .canRecoverMissingCheckpointAsJava(snapshot));
         assertEquals(snapshot, M3WorldCommitPersistentState.decodeSnapshot(encoded));
         assertEquals(transition, M3WorldCommitPersistentState.decodeSnapshot(encoded).playerInventoryTransition());
         M3WorldCommitPersistentState.Snapshot rustReceipt = snapshot.toRustWorldCommitReceipt();

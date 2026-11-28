@@ -115,6 +115,24 @@ final class M3ParticipantDurabilityIoTest {
     }
 
     @Test
+    void javaOwnerRecoveryRetryForcesTheCanonicalPublicationAndVerifiesTheSameReceipt() throws Exception {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(2);
+        Path participantFile = writeParticipant(committed);
+        Files.write(participantFile, encodeCandidate(committed, "rust", "unknown"));
+
+        assertThrows(IOException.class, () -> M3ParticipantDurabilityIo.publishCandidateAndReadBackNow(
+                participantFile, encodeCandidate(committed), expectedReadback(committed),
+                "participant-published-directory"));
+
+        byte[] published = Files.readAllBytes(participantFile);
+        M3ParticipantDurabilityIo.forceCanonicalAndVerify(participantFile, expectedReadback(committed));
+        assertArrayEquals(published, Files.readAllBytes(participantFile));
+        assertThrows(IOException.class,
+                () -> M3ParticipantDurabilityIo.forceCanonicalAndVerify(participantFile, expectedReadback(snapshot(1))));
+        assertNoStagedCandidates();
+    }
+
+    @Test
     void changedCommittedAuthorityOwnerFailsBeforeCanonicalPublication() throws Exception {
         M3WorldCommitPersistentState.Snapshot previous = snapshot(1);
         M3WorldCommitPersistentState.Snapshot candidate = snapshot(2);
