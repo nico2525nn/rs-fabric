@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+A disposable save from the same-cell STOP rejection reopened twice under the pinned Minecraft 1.20.1 offline repeat profile. Both read-only clients saw the retained Gold and Glass after the runtime resolved the pending action and restored the prior one-cell Rust checkpoint. This evidence covers restart with that intact checkpoint and the observed saved-before state. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
+
 The pinned offline Minecraft 1.20.1 repeat-with-Fabric-AFTER profile transferred ownership to Java during play, accepted a normal Survival break through Rust transport, and returned the saved Air and Gold on restart. Separate real tests cover a blocked distinct-cell write during START and STOP, plus an exact-cell guard rejection. Broader Modpack, Create, and ordinary launch compatibility remain open. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff)
 
 The pinned Minecraft 1.20.1 Hybrid repeat profile served a normal Java-owned survival break and same-profile restart through Rust transport. A separate startup quarantined a stale complete checkpoint and admitted the same Java action path. The Rust-owned control retained two real Fabric `AFTER` writes and restored the checkpoint. These loopback fixtures cover the pinned repeat entry. Arbitrary Modpacks, Create and ordinary Hybrid selection remain open. [Verification](VERIFICATION.md#m3-repeat-startup-action-route)

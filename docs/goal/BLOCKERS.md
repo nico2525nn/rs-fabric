@@ -1,7 +1,14 @@
-<a id="m3-live-repeat-action-handoff-blocker"></a>
-## Latest B-M3 update — live repeat handoff and STOP conflicts — 2026-11-28
+<a id="m3-stop-quarantine-restart-blocker"></a>
+## Latest B-M3 update — restart after a quarantined STOP — 2026-11-28
 
-B-M3 remains **Critical/Open**. The pinned repeat profile verified normal play immediately after a live Rust-to-Java transfer and read back Air and Gold after the same-profile restart. The guarded same-cell STOP stopped with revision 1 durable and a pending intent. Recovery of that pending intent, durable recovery with a missing checkpoint, Rust readmission, ordinary selector fallback and broader M3 acceptance remain open. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff)
+B-M3 remains **Critical/Open**. The pinned repeat profile discarded the guarded same-cell run's pending revision 2, preserved the exact committed revision 1 and read Gold and Glass on two clean launches. The second launch restored the same checkpoint without another recovery. Durable handling of the missing-checkpoint state, Rust readmission after Java ownership, ordinary selector fallback and broader M3 acceptance remain open. [Verification](VERIFICATION.md#m3-stop-quarantine-restart)
+
+---
+
+<a id="m3-live-repeat-action-handoff-blocker"></a>
+## Previous B-M3 update — live repeat handoff and STOP conflicts — 2026-11-28
+
+B-M3 remains **Critical/Open**. The pinned repeat profile verified normal play immediately after a live Rust-to-Java transfer and read back Air and Gold after the same-profile restart. The guarded same-cell STOP stopped with revision 1 durable and a pending intent. Its saved-state recovery is recorded in the follow-up. [Verification](VERIFICATION.md#m3-live-repeat-action-handoff) · [Restart follow-up](VERIFICATION.md#m3-stop-quarantine-restart)
 
 ---
 
