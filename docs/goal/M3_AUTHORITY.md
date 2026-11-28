@@ -17,6 +17,8 @@ This document records the implemented ownership boundary for the current M3 fixt
 
 The tick-domain map and the player-action cell authority are separate contracts. A world-time owner map does not silently claim block, entity, inventory, or player-data ownership. Unknown domains and untracked cells remain Java-owned; invalid or stale M3 permits are rejected. The bounded implementation is in [`M3WorldOwnerMap`](../../runtime-rust/src/m3_world_owner.rs), [`M3TickGate`](../../runtime-rust/src/m3_tick_gate.rs), and [`M3WorldBlockAuthority`](../../runtime-rust/src/m3_world_mutation.rs).
 
+The pinned repeat profile's same-cell STOP restart resolved the pending write against the saved Glass cell before restoring the existing Rust-owned Gold checkpoint and selecting the Rust action route. Java forced and read back the cleared participant. A second restart retained the same checkpoint and receipt without resolving the intent again. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
+
 ## Exact Rust-owned block transaction
 
 ```mermaid
