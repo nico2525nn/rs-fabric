@@ -1,8 +1,8 @@
 {
   "publicReport": {
     "halt-boundaries.json": {
-      "sha256": "2f0dfe3ff9086d1fdc23786cb616a9ac9856b092f54326300691a80fd7c48916",
-      "bytes": 5110
+      "sha256": "ba75938c622e0469e5edd266d4ed0c199fd81ae23ecf2096cc560d735d2014ae",
+      "bytes": 5290
     }
   },
   "privateEvidence": {
@@ -19,8 +19,8 @@
       "bytes": 7012
     },
     "m3-current-integration/verify-halt-boundaries.py": {
-      "sha256": "ddcf001dc33c8f31a373e1f978177c87f890ba14b9bb440271a92c83e582d610",
-      "bytes": 8040
+      "sha256": "f9ef67f23d356b814516cd0153a09d09b0388022ebd80bb785d4747d75785283",
+      "bytes": 8407
     },
     "m3-current-integration/region-halt-500qgw7v/region-before.mca": {
       "sha256": "550c244d5d603e61ac57d1f6b9bf19ef26932c626e7f301ce97e0aa451d263e8",

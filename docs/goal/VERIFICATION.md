@@ -1,7 +1,7 @@
 <a id="m3-current-halt-boundaries"></a>
 ## M3 recovery before and after region force on the current product — 2026-11-28
 
-Two disposable Minecraft 1.20.1 worlds ran the same hash-pinned PR #454 release and offline Hybrid repeat-with-Fabric-AFTER profile. Both fault processes exited **−9**. Both clients ended on EOF and the interrupted action had no transport receipt or packet gate release. Independent Anvil and participant NBT decodes confirm which written state survived. [Boundary report](evidence/m3-current-halt-boundaries/halt-boundaries.json) · [Artifact manifest](evidence/m3-current-halt-boundaries/manifest.json) · [Current product verification](#m3-current-product-integration)
+Two disposable Minecraft 1.20.1 worlds ran the same hash-pinned PR #454 release and offline Hybrid repeat-with-Fabric-AFTER profile. Both fault processes exited **−9**. Both clients ended on EOF. Each interrupted action reached live receipt acceptance with `durable_receipt=false` and `packet_gate_released=false`. Neither reached durable transport receipt acceptance or packet gate release. Independent Anvil and participant NBT decodes confirm which written state survived. [Boundary report](evidence/m3-current-halt-boundaries/halt-boundaries.json) · [Artifact manifest](evidence/m3-current-halt-boundaries/manifest.json) · [Current product verification](#m3-current-product-integration)
 
 | Stop point | State at restart | Recovery and readback | Tick grants / ACKs |
 |---|---|---|---:|
