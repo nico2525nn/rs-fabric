@@ -1,3 +1,14 @@
+<a id="m3-java-recovery-survival"></a>
+## M3 Survival gameplay after explicit Java ownership recovery — 2026-11-28
+
+The exact PR #454 build reopened a disposable copy of the missing-checkpoint fixture with the explicit recovery option. Before the first tick, it verified the Gold receipt cell, atomically published Java ownership and selected the Java action route. During the first server tick, the console placed Glass at `(100,-60,102)` before any player login. The first and only client of that launch used Protocol 763 and performed a Survival break at that cell. It read Glass `519`, received START and STOP acknowledgements for sequences `2` and `3`, and observed a live Block Update to Air `0`. The leading unmatched ABORT at sequence `1` coincided with one vanilla destroy-position warning. The server recorded no new Rust action receipt or Fabric probe write. [Gameplay report](evidence/m3-java-recovery-survival/gameplay.json) · [Artifact manifest](evidence/m3-java-recovery-survival/manifest.json)
+
+Both launches saved and stopped with exit **0**. The gameplay run recorded **447/447** grants and ACKs. Restart without the recovery option verified the canonical Java-owned participant before restoring the Java route, with **396/396** grants and ACKs. The restart client and the retained Anvil region showed Air and the neighboring Gold at `(101,-60,102)`. The byte-identical participant preserved the revision-2 receipt for that Gold cell and contained an empty checkpoint and cleared journal. The source fixture manifests matched before and after.
+
+The final run passed 36 checks. Three earlier attempts stopped on harness assertions or termination expectations. The archive retains their outcomes separately. The verification covers one Survival break after explicit recovery on the pinned offline repeat profile. M3 remains open.
+
+---
+
 <a id="m3-java-recovery-missing-checkpoint"></a>
 ## M3 explicit Java ownership recovery with a missing Rust checkpoint — 2026-11-28
 
@@ -9,7 +20,7 @@ Restart without the option forced and verified the canonical Java-owned particip
 
 On another copy, an ordinary Full Java write changed the latest receipt cell to Stone. Explicit recovery rejected the mismatch after world load and before the first tick or player admission. It exited **1** and preserved the participant and revision-2 receipt. A complete matching checkpoint stayed under the Rust action route with recovery requested and returned Gold at both cells with **298/298**. A complete stale checkpoint followed the existing live-cell-mismatch route, recorded the separate atomic publication marker and the original quarantine line, and stopped cleanly at **3/3**. That control used server-side region readback. Both fixture source manifests matched.
 
-These results cover explicit recovery on the pinned repeat profile with an intact, matching block-only receipt. The optional Survival attempt ended when the setup client disconnected before the Glass write or break session started. The Java durability regression covered canonical-directory force failure and retry. M3 remains open.
+These results cover explicit recovery on the pinned repeat profile with an intact, matching block-only receipt. The optional Survival attempt ended when the setup client disconnected before the Glass write or break session started. A later single-client run verified the break and restart. The Java durability regression covered canonical-directory force failure and retry. M3 remains open. [Survival follow-up](#m3-java-recovery-survival)
 
 ---
 
