@@ -5,8 +5,8 @@
   "recoveryLedgerMerge": "eaef704e308e5d1043110233d0ecb0eb86e387bf",
   "reports": {
     "gameplay.json": {
-      "bytes": 5246,
-      "sha256": "fd2427c841f5edf97d327d25b50c508e93c23b11a6c7719eafbdd995fb92bcd2"
+      "bytes": 5298,
+      "sha256": "db3eb6efcdffda30f76be71b02b7a8a7056fa7e8c8c76e9582c840fc227a9cb8"
     }
   },
   "privateArchive": {

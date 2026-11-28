@@ -40,6 +40,7 @@
       "rustRoute": 104,
       "firstTick": 110,
       "consoleGlass": 188,
+      "firstTickEnd": 189,
       "bound": 196,
       "saved": 232,
       "tickGateComplete": 245
@@ -150,7 +151,7 @@
       "attempt": 2,
       "detail": "Full recovery launch, console Glass, normal aimed Survival break and clean stop succeeded. The harness additionally required the older RS_FABRIC_M3_PLAYER_ACTION_LIVE_ROUTE marker, which this merged build does not emit; it also waited 240 s for a natural exit although this profile has an unbounded session limit. Observed ack [2,3], final state 0, live Air Block Update packet, participant 614aac\u2026, saved Air/Gold.",
       "outcome": "phaseG-product-pass-harness-marker-mismatch",
-      "productOutcome": "identical to the final passing run"
+      "productOutcome": "Gameplay through shutdown matched the final gameplay phase."
     },
     {
       "attempt": 3,
