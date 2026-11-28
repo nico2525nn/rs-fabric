@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "testedHead": "5575817ec6392cced16713f12075636cbb17fc4e",
+  "testedTree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+  "testedBase": "f8e7b6f44c5fbec07fc08a16022ac4b5645d6bf6",
+  "runtimeReportSha256": "7be52c06ee788e7fbd87ae6b73c5bda85fd308864572582cf73b17d9ed06153a",
+  "release": {
+    "artifacts": {
+      "artifacts/librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "artifacts/rs-fabric-bridge.jar": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f",
+      "artifacts/rs-fabric-frontend-0.1.0.jar": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d",
+      "artifacts/rs-fabric-frontend-agent.jar": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+      "rs-fabric-runtime": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    },
+    "frontendBytes": 545406
+  },
+  "scope": {
+    "minecraft": "1.20.1",
+    "clientProtocol": 763,
+    "pinnedOfflineRepeat": true,
+    "disposableCopies": true
+  },
+  "sourceFixtures": {
+    "intactCheckpoint": {
+      "entries": 243,
+      "files": 119,
+      "manifestSha256": "e0bb6814624d1a82e6e6ead69ff3cfd95f192e73c9f1b43b3c52033e1b47badb"
+    },
+    "missingCheckpoint": {
+      "entries": 250,
+      "files": 125,
+      "manifestSha256": "5d9aa49e9d7abee188ad65e59a0c50111a7b065781e60b460d59ede318b20174"
+    }
+  },
+  "sourcesConserved": true,
+  "copiesRemoved": true,
+  "phases": {
+    "defaultPreflightRejection": {
+      "clientAdmission": false,
+      "exitCode": 1,
+      "javaAcks": 0,
+      "log": "server.log",
+      "logSha256": "7ee2e6e1c543305c8d933937c652610f7182cc034338d15da8f7df9f83500b4a",
+      "participantUnchanged": true,
+      "regionUnchanged": true,
+      "result": "passed",
+      "rustGrants": 0,
+      "savedCells": {
+        "100,-60,102": "minecraft:stone",
+        "101,-60,102": "minecraft:gold_block"
+      },
+      "terminalMarker": "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED",
+      "worldLoaded": false
+    },
+    "explicitJavaRecovery": {
+      "checkpointEmpty": true,
+      "client1": {
+        "log": "client-1.log",
+        "sha256": "bdbca4a0d5e2bcc1f1dfeb4c6b0273cc509adea256caa9927b9b914ed1b6017a"
+      },
+      "exitCode": 0,
+      "log": "server.log",
+      "logSha256": "956f7e1cd8c59760f76dc1b912b4bb53e86e03b53bc492a31d48c4f048b989b5",
+      "participantBytes": 341,
+      "participantOwner": "java",
+      "participantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+      "quarantineLine": "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=2 reason=incomplete-checkpoint future_owner=java",
+      "receipt": {
+        "afterBlock": "minecraft:gold_block",
+        "afterStateId": 2091,
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": 519,
+        "dimension": "minecraft:overworld",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "raw": "RSFCP|1|97b11433-d5d1-47be-b805-eac7ec236a0c|2ee40dda-e550-4fab-a0a9-649055eb4b1a|66fb5453-ddff-4bd2-b6e4-c618096bed04|375|2|minecraft:overworld|101|-60|102|minecraft:glass|519|minecraft:gold_block|2091|d57d9e7b9e8d1dfad36e0973713fef7f319d178e4b098dd92500bde7c7289646",
+        "revision": 2,
+        "sequence": 375,
+        "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c"
+      },
+      "restart": {
+        "exitCode": 0,
+        "log": "restart/server.log",
+        "logSha256": "c82cdf950772e8b090b466c5d3701db022c01d559267b516bfe2f6485926da9a",
+        "participantBytesSame": true,
+        "participantVerified": true,
+        "quarantineCount": 0,
+        "savedCellsSame": true,
+        "ticks": {
+          "javaAcks": 298,
+          "rustGrants": 298
+        }
+      },
+      "result": "passed",
+      "savedCells": {
+        "100,-60,102": "minecraft:stone",
+        "101,-60,102": "minecraft:gold_block"
+      },
+      "ticks": {
+        "javaAcks": 298,
+        "rustGrants": 298
+      },
+      "readbackStateIds": [
+        1,
+        2091
+      ],
+      "serverLogLines": {
+        "region": 95,
+        "published": 96,
+        "quarantine": 97,
+        "javaActionRoute": 99,
+        "baselineRestored": 100,
+        "rustActionRoute": 104,
+        "firstStagedTick": 105,
+        "playerBind": 193
+      },
+      "restartServerLogLines": {
+        "canonicalVerified": 94,
+        "javaActionRoute": 96,
+        "baselineRestored": 98,
+        "rustActionRoute": 102,
+        "firstStagedTick": 103,
+        "playerBind": 191
+      }
+    },
+    "receiptCellMismatch": {
+      "fullJava": {
+        "consoleWrite": "setblock 101 -60 102 minecraft:stone",
+        "exitCode": 0,
+        "log": "full-java.log",
+        "logSha256": "78e65393c08e9d6c1380e820e20446529654685d234f537b05353d8443f1d9c4",
+        "participantUnchanged": true,
+        "savedCells": {
+          "100,-60,102": "minecraft:stone",
+          "101,-60,102": "minecraft:stone"
+        },
+        "worldLoaded": true
+      },
+      "participantSha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a",
+      "recovery": {
+        "clientAdmission": false,
+        "exitCode": 1,
+        "failure": "live receipt-cell mismatch before region verification",
+        "failureMarker": "RS_FABRIC_M3_STARTUP_AFTER_WORLD_LOAD_REJECTED after_world_load=true before_first_tick=true",
+        "liveRegionBlock": "minecraft:stone",
+        "log": "recovery.log",
+        "logSha256": "8a30154935c447e38e0582a275dd442583872ef5706d8ff7641de9d5c4da3bc7",
+        "participantPreserved": true,
+        "receiptPreserved": true,
+        "receiptRecordedBlock": "minecraft:gold_block",
+        "savedReceiptVerifiedMarkerAbsent": true,
+        "ticks": 0
+      },
+      "result": "passed"
+    },
+    "intactCheckpoint": {
+      "checkpointRetained": true,
+      "clientLog": "client-1.log",
+      "clientLogSha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f",
+      "exitCode": 0,
+      "log": "server.log",
+      "logSha256": "9328e0d41411631adba452dbaa9f2c5864af2d43da4bf3da320cb0f38e6d907e",
+      "participantUnchanged": true,
+      "result": "passed",
+      "route": "rust",
+      "savedCells": {
+        "100,-60,102": "minecraft:gold_block",
+        "101,-60,102": "minecraft:gold_block"
+      },
+      "ticks": {
+        "javaAcks": 298,
+        "rustGrants": 298
+      },
+      "readbackStateIds": [
+        2091,
+        2091
+      ],
+      "serverLogLines": {
+        "checkpointRestored": 96,
+        "rustActionRoute": 102,
+        "firstStagedTick": 103,
+        "playerBind": 191
+      }
+    },
+    "staleCheckpoint": {
+      "fullJava": {
+        "exitCode": 0,
+        "log": "full-java.log",
+        "logSha256": "8e0eb307deacabffaf328af32da3e6265662d94130c5dc7d4425b3ab0a2a48ae",
+        "participantUnchanged": true,
+        "savedCells": {
+          "100,-60,102": "minecraft:stone",
+          "101,-60,102": "minecraft:gold_block"
+        }
+      },
+      "repeat": {
+        "exitCode": 0,
+        "log": "repeat.log",
+        "logSha256": "e2ccd67d0bc79d82cdb8ca96a5a3f32153662a582ccc28a07acf3ac46522f3ae",
+        "participantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+        "quarantineReason": "live-cell-mismatch",
+        "route": "java",
+        "savedCells": {
+          "100,-60,102": "minecraft:stone",
+          "101,-60,102": "minecraft:gold_block"
+        },
+        "ticks": {
+          "javaAcks": 3,
+          "rustGrants": 3
+        }
+      },
+      "result": "passed",
+      "repeatServerLogLines": {
+        "published": 94,
+        "quarantine": 95,
+        "javaActionRoute": 97,
+        "baselineRestored": 98,
+        "rustActionRoute": 102,
+        "firstStagedTick": 103
+      }
+    }
+  },
+  "optionalBreak": {
+    "result": "blocked",
+    "reason": "The first client disconnected and the single-session server stopped before the setup write or breaking client."
+  }
+}
