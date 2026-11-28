@@ -1,4 +1,10 @@
-## Latest status — restart after a quarantined STOP — 2026-11-28
+## Latest status — Full Java save with a missing checkpoint — 2026-11-28
+
+M3 remains **Critical/Open**. Two ordinary Full Java runs confirmed that a changed Stone block survives restart on the copied world. The persisted Rust participant remained byte-identical, and a subsequent opt-in Hybrid launch rejected the missing checkpoint with exit `1` before world load. [Verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
+
+---
+
+## Previous status — restart after a quarantined STOP — 2026-11-28
 
 M3 remains **Critical/Open**. Two same-profile Minecraft restarts verified that the saved pending revision 2 was discarded once. The one-cell Rust checkpoint, committed revision-1 receipt and the two saved block states survived both runs. [Verification](VERIFICATION.md#m3-stop-quarantine-restart)
 

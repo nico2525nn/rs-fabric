@@ -1,0 +1,176 @@
+{
+  "purpose": "Ordinary Full Java writes and restarts on a save with no Rust checkpoint, followed by the pinned Hybrid startup",
+  "product": {
+    "testedHead": "5eec2a8025e71bc84d16ff1b922a93c01af8a14d",
+    "productMerge": "da19129322a3b848eb07ee9353cd4c28fb2d1502",
+    "testedAndMergedTree": "cc038106c60dec5ea591c0f7fcbe32052c9eed38",
+    "runtimeSha256": "075147ba5951b82ec78c0dcf6bb9503a24e609eccc82d5afbaf46bcd6dce9612"
+  },
+  "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c",
+  "setup": {
+    "bind": "loopback",
+    "frontendReplacementOnCopy": {
+      "copy": {
+        "bytes": 539317,
+        "sha256": "25076d889eda74525b5f4ce5a1c10d76577392aa6365e8d8b097cdbf2ef1c084"
+      },
+      "path": "mods/rs-fabric-frontend-0.1.0.jar",
+      "source": {
+        "bytes": 537183,
+        "sha256": "04c85126ea5d6f4f1bd3682f4ca90202c94bd514bc4ab75898ac5f0578b2a320"
+      }
+    },
+    "sourceFixtures": {
+      "originalFixture": {
+        "files": 119,
+        "manifest": {
+          "bytes": 21191,
+          "sha256": "5c47cf418e74e5f34dbfc901e783e3212ca9ab5dde69fd233c2c2eccf4a43d21"
+        },
+        "beforeAndAfterEqual": true
+      },
+      "rejectedFixture": {
+        "files": 121,
+        "manifest": {
+          "bytes": 21487,
+          "sha256": "934c169a4adf73ec3e0175be43f5f649c7a3315a5630034678b873530d262407"
+        },
+        "beforeAndAfterEqual": true
+      }
+    }
+  },
+  "before": {
+    "participant": {
+      "bytes": 341,
+      "sha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a"
+    },
+    "owner": "rust",
+    "schema": 6,
+    "checkpointEmpty": true,
+    "pendingEmpty": true,
+    "rollbackEmpty": true,
+    "committedRevision": 2,
+    "committedSequence": 375,
+    "committedCell": [
+      101,
+      -60,
+      102
+    ],
+    "cells": {
+      "100,-60,102": "minecraft:gold_block",
+      "101,-60,102": "minecraft:gold_block"
+    }
+  },
+  "phaseA": {
+    "authenticatedV2": true,
+    "checkpointEmpty": true,
+    "clientReadback": {
+      "100,-60,102": 1,
+      "101,-60,102": 2091
+    },
+    "consoleSetblock": "setblock 100 -60 102 minecraft:stone",
+    "exitCode": 0,
+    "participantByteChanged": false,
+    "participantOwner": "rust",
+    "readiness": "RS_FABRIC_FULL_JAVA_SERVER_READY",
+    "regionSha256": "5fec77b14830ce6a42902c9758e71817bbf2325da1a4a45ff6273e8f3225ec25",
+    "savedRegion": {
+      "100,-60,102": "minecraft:stone",
+      "101,-60,102": "minecraft:gold_block"
+    },
+    "arguments": [
+      "--select-launch",
+      "./fixture"
+    ],
+    "readinessRecords": [
+      "HOOK",
+      "REDIRECT",
+      "PROPERTIES",
+      "BIND",
+      "SERVER_SETUP"
+    ]
+  },
+  "phaseB": {
+    "authenticatedV2": true,
+    "checkpointEmpty": true,
+    "clientReadback": {
+      "100,-60,102": 1,
+      "101,-60,102": 2091
+    },
+    "exitCode": 0,
+    "participantByteChanged": false,
+    "participantOwner": "rust",
+    "readiness": "RS_FABRIC_FULL_JAVA_SERVER_READY",
+    "regionSha256": "9e722bcf689a72652391a8be86334345dc36bdee3cb9abdceb1b26c03cc20121",
+    "savedRegion": {
+      "100,-60,102": "minecraft:stone",
+      "101,-60,102": "minecraft:gold_block"
+    },
+    "arguments": [
+      "--select-launch",
+      "./fixture"
+    ],
+    "readinessRecords": [
+      "HOOK",
+      "REDIRECT",
+      "PROPERTIES",
+      "BIND",
+      "SERVER_SETUP"
+    ]
+  },
+  "phaseC": {
+    "checkpointEmpty": true,
+    "clientAdmission": false,
+    "exitCode": 1,
+    "levelDat": {
+      "levelDatAfter": {
+        "bytes": 1486,
+        "exists": true,
+        "sha256": "1607e2a0d2e764e1a9eede3c55fffada4d1622cce8fd4b9b58863006ca393bfe"
+      },
+      "levelDatBefore": {
+        "bytes": 1483,
+        "exists": true,
+        "sha256": "9f3b7db742c49a12323539f7cbfecafb0d0a0fa2b35496bbe0582b0b0d3289bb"
+      },
+      "levelDatOldAfter": {
+        "bytes": 1483,
+        "exists": true,
+        "sha256": "9f3b7db742c49a12323539f7cbfecafb0d0a0fa2b35496bbe0582b0b0d3289bb"
+      },
+      "levelDatOldBefore": {
+        "bytes": 1482,
+        "exists": true,
+        "sha256": "0bc792629e11806210ed76dcbf6f2a3a10fe526dd10c559a2618444cdd1dc334"
+      }
+    },
+    "participantByteChanged": false,
+    "participantOwner": "rust",
+    "readback": null,
+    "regionByteChanged": false,
+    "regionSha256": "9e722bcf689a72652391a8be86334345dc36bdee3cb9abdceb1b26c03cc20121",
+    "savedRegion": {
+      "100,-60,102": "minecraft:stone",
+      "101,-60,102": "minecraft:gold_block"
+    },
+    "startupOutcome": "rejected",
+    "terminalMarker": "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED",
+    "worldLoaded": false,
+    "arguments": [
+      "--m3-hybrid-server",
+      "./fixture",
+      "1",
+      "--offline-loopback",
+      "--rust-player-action-repeat-with-fabric-after"
+    ],
+    "rustGrants": 0,
+    "javaAcks": 0,
+    "naturalExit": true
+  },
+  "participantBytesConservedAcrossAllPhases": true,
+  "priorHarnessAttempts": [
+    "Repository pin excluded the docs-only checkout advance.",
+    "Client report comparison rejected the Phase A result.",
+    "The final repository comparison omitted a required report key after all three phases."
+  ]
+}
