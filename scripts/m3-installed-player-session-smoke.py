@@ -17992,7 +17992,9 @@ def main():
                 and not player_break_callback_fallback_any_profile
                 and not fail_closed_action_profile
             ):
-                reload_client_command.extend(("--expect-block-update", "auto"))
+                reload_client_command.extend((
+                    "--expect-block-update", ",".join(map(str, reload_target_position)),
+                ))
             if reload_client_report is not None:
                 reload_client_command.extend((
                     "--report", str(reload_client_report),
