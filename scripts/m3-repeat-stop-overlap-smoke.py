@@ -46,9 +46,11 @@ RETAINED = "M3_STOP_OVERLAP_GOLD_RETAINED"
 DENIED = (
     "RS_FABRIC_M3_PENDING_RUST_WORLD_CELL_WRITE_DENIED operation_sequence=2 "
     "position=100,-60,102 current=minecraft:gold_block requested=minecraft:stone "
-    "pending_rust_mutation=true tracked_cell=true player_break_scope=false"
+    "pending_rust_mutation=true tracked_cell=true player_break_scope=false "
+    "reason=world-write-would-race-rust-commit"
 )
 QUARANTINED = "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED"
+WORLD_COMMIT = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED "
 
 
 def install_datapack(fixture, world_name, target):
@@ -168,16 +170,36 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
     }
 
 
+def durable_world_commits(log):
+    commits = []
+    for line in log.splitlines():
+        if not line.startswith(WORLD_COMMIT):
+            continue
+        match = re.fullmatch(rf"{WORLD_COMMIT}sequence=([1-9]\d*) revision=([1-9]\d*) durable_revision=\2", line)
+        if match is None:
+            raise ValueError("malformed durable world commit record")
+        commits.append({"sequence": int(match[1]), "revision": int(match[2])})
+    return commits
+
+
 def prove_cross_cell(log, first, restart_log, restart):
     receipt = re.search(
-        rf"^{SECOND_RECEIPT}idempotency_key=[0-9a-f-]+ world_sequence=[1-9]\d* "
+        rf"^{SECOND_RECEIPT}"
+        r"idempotency_key=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12} world_sequence=([1-9]\d*) "
         r"durable_revision=2 durable_receipt=true packet_gate_released=true$",
         log, re.MULTILINE,
     )
-    denied, retained = (log.find(marker) for marker in (DENIED, RETAINED))
-    durable = receipt.start() if receipt is not None else -1
-    if not 0 <= denied < retained < durable or QUARANTINED in log or "WORLD_AUTHORITY_JAVA_FALLBACK" in log:
+    denied = re.search(rf"^{re.escape(DENIED)}$", log, re.MULTILINE)
+    retained = log.find(RETAINED)
+    if (
+        denied is None or receipt is None or not denied.start() < retained < receipt.start()
+        or QUARANTINED in log or "WORLD_AUTHORITY_JAVA_FALLBACK" in log
+    ):
         raise ValueError("cross-cell test did not deny the write before the second durable receipt")
+    commits = durable_world_commits(log)
+    if [record["revision"] for record in commits] != [1, 2] or commits[-1]["sequence"] != int(receipt[1]):
+        raise ValueError("cross-cell packet release did not match the second durable world commit")
+    first["durableWorldCommits"] = commits
     actions = first["client"]["playerActions"]
     if (
         [(action["position"], action["finalStateId"]) for action in actions]
@@ -198,8 +220,10 @@ def prove_cross_cell(log, first, restart_log, restart):
 
 
 def prove_same_cell(log, run):
+    commits = durable_world_commits(log)
     if (
         run["exit"] != 1 or run["client"] is not None
+        or [record["revision"] for record in commits] != [1]
         or SECOND_RECEIPT in log or RETAINED not in log
         or not re.search(
             r"^RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_REJECTED generation=1 operation_sequence=2 "
@@ -212,6 +236,7 @@ def prove_same_cell(log, run):
         )
     ):
         raise ValueError("same-cell STOP did not fail closed at the exact Rust write guard")
+    run["durableWorldCommits"] = commits
 
 
 def capture_provenance(repository, runtime):
