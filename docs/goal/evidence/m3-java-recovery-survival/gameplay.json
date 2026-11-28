@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "testedHead": "5575817ec6392cced16713f12075636cbb17fc4e",
+  "testedAndMergedTree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+  "productMerge": "7d3a2d87e79e0eacdfcac160f88f9424c416128d",
+  "runtimeSha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b",
+  "frontendSha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d",
+  "profileFingerprint": "dd83253c8e86d48b1c0de5272ae36f51323c2a9b16a425e67eb6fc2de8bce326",
+  "originalReportSha256": "2febd0fc55c74cff4432546c97d5f15f06c0684aa18891db686d7cd7cfcee515",
+  "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c",
+  "fixture": {
+    "copiedBeforeRecovery": true,
+    "onlyFrontendJarReplacedInInputCopy": true,
+    "sourceManifestsMatched": true,
+    "initialRegionBlocks": [
+      "minecraft:stone",
+      "minecraft:gold_block"
+    ],
+    "initialParticipantSha256": "be7343687c3448195866a97a974f8000084bcf932adde619cb8aa0a7a39c255a"
+  },
+  "phaseG": {
+    "arguments": [
+      "--m3-hybrid-server",
+      "./copy",
+      "1",
+      "--offline-loopback",
+      "--rust-player-action-repeat-with-fabric-after",
+      "--recover-missing-checkpoint-as-java"
+    ],
+    "exitCode": 0,
+    "ticks": {
+      "javaAcks": 447,
+      "rustGrants": 447
+    },
+    "serverLogLines": {
+      "savedReceiptVerified": 95,
+      "javaOwnerPublished": 96,
+      "quarantined": 97,
+      "javaRoute": 99,
+      "rustRoute": 104,
+      "firstTick": 110,
+      "consoleGlass": 188,
+      "bound": 196,
+      "saved": 232,
+      "tickGateComplete": 245
+    },
+    "savedRegionCells": {
+      "100,-60,102": "minecraft:air",
+      "101,-60,102": "minecraft:gold_block"
+    },
+    "participantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+    "client": {
+      "sessions": 1,
+      "protocol": 763,
+      "consolePlacedGlassBeforeLogin": true,
+      "initialBlock": {
+        "packetId": 36,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 519,
+        "source": "chunk-data"
+      },
+      "liveBlockUpdate": {
+        "packetId": 10,
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "stateId": 0
+      },
+      "acknowledgedSequences": [
+        2,
+        3
+      ],
+      "unpairedAbortSequence": 1,
+      "vanillaDestroyPositionWarnings": 1
+    },
+    "newRustActionIntents": 0,
+    "newRustActionReceipts": 0,
+    "fabricProbeWrites": 0
+  },
+  "phaseH": {
+    "arguments": [
+      "--m3-hybrid-server",
+      "./copy",
+      "1",
+      "--offline-loopback",
+      "--rust-player-action-repeat-with-fabric-after"
+    ],
+    "exitCode": 0,
+    "ticks": {
+      "javaAcks": 396,
+      "rustGrants": 396
+    },
+    "serverLogLines": {
+      "canonicalVerified": 94,
+      "javaRoute": 96,
+      "rustRoute": 102,
+      "firstTick": 108,
+      "bound": 191,
+      "saved": 222,
+      "tickGateComplete": 235
+    },
+    "savedRegionCells": {
+      "100,-60,102": "minecraft:air",
+      "101,-60,102": "minecraft:gold_block"
+    },
+    "participantSha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71",
+    "clientChunkStateIds": [
+      0,
+      2091
+    ],
+    "repeatedRecovery": false,
+    "canonicalOwnerVerified": true
+  },
+  "participant": {
+    "owner": "java",
+    "checkpointEmpty": true,
+    "pendingEmpty": true,
+    "rollbackEmpty": true,
+    "committedRevision": 2,
+    "committedSequence": 375,
+    "committedPosition": [
+      101,
+      -60,
+      102
+    ],
+    "firstStopAndRestartBytesEqual": true,
+    "file": {
+      "bytes": 341,
+      "sha256": "614aac594a3c308566c225c7894315d3780a617a25e7b49b47a93a26bd3adf71"
+    }
+  },
+  "retainedFinalRegion": {
+    "bytes": 3457024,
+    "sha256": "e60f9d673177f03e850eede0036367c126353278d925872b32d92fd902197151"
+  },
+  "priorHarnessAttempts": [
+    {
+      "attempt": 1,
+      "detail": "Receipt position is decoded as a tuple; the runner compared it to a list before any server start. No copy/server/client was launched and no world file was written.",
+      "outcome": "harness-preflight-assertion",
+      "productOutcome": "not exercised"
+    },
+    {
+      "attempt": 2,
+      "detail": "Full recovery launch, console Glass, normal aimed Survival break and clean stop succeeded. The harness additionally required the older RS_FABRIC_M3_PLAYER_ACTION_LIVE_ROUTE marker, which this merged build does not emit; it also waited 240 s for a natural exit although this profile has an unbounded session limit. Observed ack [2,3], final state 0, live Air Block Update packet, participant 614aac\u2026, saved Air/Gold.",
+      "outcome": "phaseG-product-pass-harness-marker-mismatch",
+      "productOutcome": "identical to the final passing run"
+    },
+    {
+      "attempt": 3,
+      "detail": "Phase G passed. The restart emitted the normal retained-owner line RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED \u2026 live_receipt_match_required=false; the harness wrongly classified that as a second recovery before running the read-only client. No publication or quarantine was present.",
+      "outcome": "phaseG-pass-phaseH-harness-marker-mismatch",
+      "productOutcome": "restart owner verification already correct"
+    }
+  ],
+  "finalChecksPassed": 36
+}

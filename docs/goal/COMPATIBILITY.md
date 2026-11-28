@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+After explicit Java recovery on the pinned Minecraft 1.20.1 repeat profile, one normal Survival client broke Glass and observed Air through the Rust transport. The restart without the recovery option returned Air and Gold while retaining Java ownership and the revision-2 receipt. [Gameplay verification](VERIFICATION.md#m3-java-recovery-survival)
+
 The pinned Minecraft 1.20.1 repeat profile recovered the Java action route from a missing checkpoint on an explicit request and verified it on restart without the option. Both Protocol 763 clients read the same Stone and Gold. The receipt mismatch control stopped before gameplay, and a matching complete checkpoint kept its Rust action route. [Recovery verification](VERIFICATION.md#m3-java-recovery-missing-checkpoint)
 
 Ordinary Minecraft 1.20.1 Full Java saved and reopened a console-placed Stone block on a disposable copy with a missing Rust checkpoint. Both direct clients read Stone and the neighboring Gold. The subsequent pinned Hybrid launch rejected that participant before world load. [Save and restart verification](VERIFICATION.md#m3-full-java-save-missing-checkpoint)
