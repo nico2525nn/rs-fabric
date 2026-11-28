@@ -1,0 +1,119 @@
+{
+  "product": {
+    "head": "5575817ec6392cced16713f12075636cbb17fc4e",
+    "tree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+    "runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    }
+  },
+  "runner": {
+    "commit": "4172902b7d7a2e90eef4b2a1e4e209eaca5810cd",
+    "tree": "6fc7584221a762ea623f4975a72923dd89203d22",
+    "workingTreeClean": true
+  },
+  "worldId": "2df4510b-e609-4705-bda9-62df02fe0221",
+  "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+  "position": [
+    32,
+    76,
+    -143
+  ],
+  "action": {
+    "ticks": {
+      "rustGrants": 374,
+      "javaAcks": 374,
+      "fabricStarts": 374,
+      "fabricEnds": 374,
+      "exit": 0
+    },
+    "callback": {
+      "callbackId": "rsfabric_m3_inventory_probe:player_block_break_after",
+      "domain": "player_inventory",
+      "slot": 0,
+      "before": {
+        "item": "minecraft:air",
+        "count": 0
+      },
+      "after": {
+        "item": "minecraft:diamond",
+        "count": 1
+      },
+      "sameActionIdentity": true,
+      "clientObservedPacketId": 18,
+      "clientObservedItemId": 764,
+      "playerDataFileReadback": {
+        "normalSaveReadback": true,
+        "playerUuidMatch": true,
+        "inventoryEntries": 1,
+        "fileBytes": 875,
+        "sha256": "624f9c22a8e7fd94c42b0cee44817cb6cf31dd941081fbc88303a5b372d54dc7",
+        "fileForce": true,
+        "directoryForce": true,
+        "rustReceiptAccepted": true
+      },
+      "expectedInventoryPacketId": 18,
+      "expectedInventoryItemId": 764
+    },
+    "durableCommit": {
+      "initialBaselineForcedAndReadBack": true,
+      "durableReceipt": true,
+      "durableRevision": 1,
+      "regionAndParticipantReadback": true,
+      "clientPacketsReleasedAfterDurableReceipt": true,
+      "intentBeforeVanillaMutation": true,
+      "durableIntent": {
+        "sequence": 373,
+        "revision": 1,
+        "operationSequence": 1,
+        "actionIdempotencyKey": "9371cda3-927d-4aa3-a8ce-3fd8aea1e8dd",
+        "tickIdempotencyKey": "2b5eeba5-3eed-446e-9294-f3b26a034220",
+        "dimension": "minecraft:overworld",
+        "position": [
+          32,
+          76,
+          -143
+        ],
+        "beforeBlock": "minecraft:glass",
+        "beforeStateId": 519,
+        "afterBlock": "minecraft:air",
+        "afterStateId": 0,
+        "digest": "052bdbfc38eba613774035344001efc912e670d0c40645d8239193a43ec84029"
+      }
+    }
+  },
+  "restart": {
+    "ticks": {
+      "rustGrants": 340,
+      "javaAcks": 340,
+      "fabricStarts": 340,
+      "fabricEnds": 340,
+      "exit": 0
+    },
+    "recovery": {
+      "recoveryOnlyCapability": true,
+      "sameWorld": true,
+      "samePlayerUuid": true,
+      "baselineSequence": 373,
+      "baselineRevision": 1,
+      "worldReadbackWriteFlagFalse": true,
+      "inventoryReadbackMatchesSavedPlayerdata": true,
+      "newM3ActionWriteMarkersAbsent": true,
+      "normalVanillaShutdownSaveCompletedAfterReadback": true,
+      "clientSawAir": true,
+      "clientSawDiamond": true,
+      "inventoryPacketId": 18,
+      "diamondItemId": 764
+    },
+    "airStateId": 0,
+    "diamondItemId": 764,
+    "savedRegion": {
+      "bytes": 4698112,
+      "sha256": "ae43f398a87baf78e3a339e78b06107d9f9c10777e1fc67a4aa984a311d2c9e6"
+    },
+    "savedPlayerdata": {
+      "bytes": 881,
+      "sha256": "7ec2442db39257d2f32a59b533db863a6e94d5f615625696ac95cad30f121a0f"
+    }
+  }
+}

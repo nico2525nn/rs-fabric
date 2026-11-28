@@ -1,3 +1,16 @@
+<a id="m3-current-inventory-reload"></a>
+## M3 installed Fabric inventory callback and same-player reload on the current product — 2026-11-29
+
+The installed offline inventory profile ran on the same five PR #454 release artifacts as the pinned repeat tests. It also loaded the separate inventory callback fixture Mod. The runner at `4172902b7d7a2e90eef4b2a1e4e209eaca5810cd` matches the product and runner paths in this change. [Report](evidence/m3-current-inventory-reload/inventory-reload.json) · [Artifact manifest](evidence/m3-current-inventory-reload/manifest.json)
+
+One Survival break at `(32,76,-143)` produced Air and triggered a Fabric `AFTER` callback that put Diamond ×1 in slot 0. Java forced and read back the playerdata, region and participant before Rust accepted durable revision 1 at sequence 373 and released the packets. The Protocol 763 client observed Air and the Diamond inventory update. Both the Rust grant and Java ACK counts were **374**, matching the Fabric start and end counts. Exit was **0**.
+
+The fresh recovery-only runtime restored the same world and receipt for the same player UUID. The client received Air state `0` at the committed position and Diamond item `764` ×1 in player slot 0. Independent Anvil and playerdata NBT decodes agreed. Reload recorded no new M3 action write, then performed normal shutdown saves. Exit was **0**, with **340** matched grants, ACKs and Fabric starts and ends.
+
+In the initial run the callback and durable commit completed, but the reload client expected an update at `(19,67,155)` based on its reconnect view. The saved action target was `(19,67,158)`. The runner now uses the committed reload target passed to the runtime for its client expectation. The passing retest used a fresh world and the unmodified release artifacts. The installed-session Python suite passed **156/156**. This verifies one installed inventory profile in addition to the separate repeat block profile.
+
+---
+
 <a id="m3-current-halt-boundaries"></a>
 ## M3 recovery before and after region force on the current product — 2026-11-28
 
