@@ -1,4 +1,10 @@
-## Latest status — current-product region-force and later-action recovery — 2026-11-28
+## Latest status — current-product installed Fabric inventory reload — 2026-11-29
+
+M3 remains **Critical/Open**. A separately loaded Fabric inventory callback committed Diamond with the exact block receipt. The same-player restart returned the saved Air and Diamond on the installed offline profile. The repeat profile and installed inventory profile have separate runtime evidence. [Verification](VERIFICATION.md#m3-current-inventory-reload)
+
+---
+
+## Previous status — current-product region-force and later-action recovery — 2026-11-28
 
 M3 remains **Critical/Open**. On the same pinned release, a stop after region force promoted the pending first receipt. A stop during the second action discarded it and preserved the exact earlier receipt and checkpoint. Both restarts resolved the journal before admitting a client and read Gold and Glass. [Verification](VERIFICATION.md#m3-current-halt-boundaries) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
