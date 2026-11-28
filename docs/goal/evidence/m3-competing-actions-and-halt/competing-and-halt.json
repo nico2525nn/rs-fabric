@@ -1,0 +1,201 @@
+{
+  "source": {
+    "head": "5575817ec6392cced16713f12075636cbb17fc4e",
+    "tree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+    "runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    }
+  },
+  "competingActions": {
+    "runtimeExit": 0,
+    "ticks": {
+      "grants": 1143,
+      "acks": 1143,
+      "fabricStarts": 1143,
+      "fabricEnds": 1143,
+      "dispatchesPerDimension": 1143
+    },
+    "actions": [
+      {
+        "generation": 1,
+        "playerUuid": "71f7a37e-2d34-37fd-99f6-ed6eb38208eb",
+        "username": "M3CompetingA",
+        "revision": 1,
+        "worldId": "98d5b267-fd1a-473d-97db-a22539935388",
+        "epoch": "35b78904-02fd-4354-9b02-99cbda24587b",
+        "sequence": 641,
+        "actionKey": "1c343633-8de4-469b-9a6b-86c43d40e3f6",
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "liveUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              100,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "markers": {
+          "bind": 188,
+          "commitBegun": 230,
+          "callback": 244,
+          "snapshot": 251,
+          "forceReadback": 268,
+          "durableAck": 269,
+          "transportReceipt": 274,
+          "close": 285,
+          "deferredRemoval": 286
+        }
+      },
+      {
+        "generation": 2,
+        "playerUuid": "16357d39-2820-3c00-9b7e-192394ff5170",
+        "username": "M3CompetingB",
+        "revision": 2,
+        "worldId": "98d5b267-fd1a-473d-97db-a22539935388",
+        "epoch": "35b78904-02fd-4354-9b02-99cbda24587b",
+        "sequence": 677,
+        "actionKey": "c99d282c-e1e9-4638-b60d-683b37dcc06c",
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "liveUpdates": [
+          {
+            "packetId": 10,
+            "position": [
+              101,
+              -60,
+              102
+            ],
+            "stateId": 2091
+          }
+        ],
+        "markers": {
+          "bind": 206,
+          "commitBegun": 293,
+          "callback": 307,
+          "snapshot": 315,
+          "forceReadback": 501,
+          "durableAck": 502,
+          "transportReceipt": 508,
+          "close": 514,
+          "deferredRemoval": 515
+        }
+      }
+    ],
+    "firstOwner": 220,
+    "queuedPeerStart": 226,
+    "firstOwnerReleased": 270,
+    "peerOwner": 272,
+    "peerJavaStart": 290,
+    "rebind": 520,
+    "reboundGeneration": 3,
+    "reboundChunks": [
+      {
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 2091,
+        "packetBodySha256": "c29327bd8272d2d2ef2ccbfccd384eb9b78af274621e41ddda08b541dbb9c8e1"
+      },
+      {
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 2091,
+        "packetBodySha256": "c29327bd8272d2d2ef2ccbfccd384eb9b78af274621e41ddda08b541dbb9c8e1"
+      }
+    ],
+    "savedAnvil": {
+      "bytes": 3457024,
+      "sha256": "4291b711cf927cb9f7eabc093ba2cda448ffb3ce4af31510b5b33059413beee8"
+    },
+    "savedParticipant": {
+      "bytes": 427,
+      "sha256": "1d57cef1596e243eb188bb893e6a7b6062600877cd8b3d712764cf225a064026"
+    },
+    "savedStateIds": [
+      2091,
+      2091
+    ]
+  },
+  "processHalt": {
+    "runtimeExit": -9,
+    "clientExit": 1,
+    "snapshotTrigger": "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id=98d5b267-fd1a-473d-97db-a22539935388 epoch=f5c911bd-76e1-4db3-a009-841883de7871 idempotency_key=f325d419-17e3-4a87-85a1-c8cadfef2e9c sequence=341 generation=1 player_uuid=fdeccd67-4315-391c-9cc4-3c0f31037e04 dimension=minecraft:overworld position=100,-60,102 block=minecraft:gold_block state_id=2091 action_receipt=v1:1:7e438f24-5bf3-4ce3-a43c-55620ff96d80:2:3:minecraft:glass:519 inventory_callback_receipt=none",
+    "transportReceiptPublished": false,
+    "packetGateReleased": false,
+    "savedBefore": [
+      "minecraft:glass",
+      "minecraft:glass"
+    ],
+    "savedAfter": [
+      "minecraft:glass",
+      "minecraft:glass"
+    ],
+    "restartExit": 0,
+    "restartTicks": {
+      "grants": 296,
+      "acks": 296,
+      "fabricStarts": 296,
+      "fabricEnds": 296,
+      "dispatchesPerDimension": 296
+    },
+    "recovery": {
+      "outcome": "discarded",
+      "revision": 1,
+      "recoveredLine": 94,
+      "resolvedLine": 95,
+      "firstBindLine": 111
+    },
+    "restartChunks": [
+      {
+        "position": [
+          100,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 519,
+        "packetBodySha256": "1835e0145ba6b482d2bb5a9e9323690ac55498112c23067ab4bd1fcf5a183437"
+      },
+      {
+        "position": [
+          101,
+          -60,
+          102
+        ],
+        "chunk": [
+          6,
+          6
+        ],
+        "stateId": 519,
+        "packetBodySha256": "1835e0145ba6b482d2bb5a9e9323690ac55498112c23067ab4bd1fcf5a183437"
+      }
+    ]
+  }
+}

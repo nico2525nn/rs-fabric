@@ -1,0 +1,144 @@
+{
+  "publicReport": {
+    "competing-and-halt.json": {
+      "bytes": 5135,
+      "sha256": "1b83ff352f1854b19826ea0204b440bb2b60894bbbec959f0149d2ab4d892758"
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/source.txt": {
+      "bytes": 82,
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898"
+    },
+    "m3-current-integration/two-actors.py": {
+      "bytes": 7700,
+      "sha256": "bfff3d5fe2898efcb08bc43757a9a7450eac8217f90d16f3a50bd8c21599a427"
+    },
+    "m3-current-integration/two-actors-initial.py": {
+      "bytes": 7145,
+      "sha256": "f19e6a838e3bbc130aa290b91bc7c2968bc440daa2be75fe499c2af83a82980d"
+    },
+    "m3-current-integration/process-halt.py": {
+      "bytes": 6391,
+      "sha256": "55d3ff62279cf0b616caa7a756cf490c3f36ffbf661ac44c60aff95c5fb6fe91"
+    },
+    "m3-current-integration/verify-competing-and-halt.py": {
+      "bytes": 10692,
+      "sha256": "d635aeafa3c01acf190952a9445b9ad901d0d3d480e1b238b965ef1b24986ce1"
+    },
+    "m3-current-integration/fixture-before.sha256": {
+      "bytes": 8229,
+      "sha256": "3401daf938ca1359f08d398fe4f315b691dce9e925d6c389fddc07c70b371f47"
+    },
+    "m3-current-integration/release-after.log": {
+      "bytes": 189,
+      "sha256": "10d787a49460574191d1ea5a8244172248787151eb7c0b6813c96f90335f01bf"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/server.log": {
+      "bytes": 78344,
+      "sha256": "1da4e8da5e52734fe21aab11c16742e28787fb193ae71b9f347b3db94d44567b"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/actor1.log": {
+      "bytes": 1124,
+      "sha256": "b62c3d798ff4bc9cef3ae9bf9240858fdb6042f5b1324e320e2023fb69ad551d"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/actor1.json": {
+      "bytes": 15911,
+      "sha256": "209b2a01f7ab14b2a8b203eba021a85308f0a8286ef3d367b98475f143ef6971"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/actor2.log": {
+      "bytes": 914,
+      "sha256": "6008d28201c5678910f553dbecef42cd93c2015bd20913d3d29e4f9effb3cf31"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/actor2.json": {
+      "bytes": 16235,
+      "sha256": "e0b5e0a67c2d1368407afd81df2be571ec3aced15379cceaf29a07fd1aa1c10d"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/read.log": {
+      "bytes": 381,
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/read.json": {
+      "bytes": 13441,
+      "sha256": "b442b5b2c889ac98ce80d990b8c8d99be7b6c6eaadcce27f690d866a4e418e36"
+    },
+    "m3-current-integration/two-actors-fuwls8b4/server.log": {
+      "bytes": 28317,
+      "sha256": "b265597406f639dcc6680f651aa93b8d8a0d867e511bbbdde7163061393d6de7"
+    },
+    "m3-current-integration/two-actors-fuwls8b4/actor1.log": {
+      "bytes": 2969,
+      "sha256": "0cffdd5cdd1aa436d9adc75f7d52f381541b2e3f5d8977386d5757b847ccc4ee"
+    },
+    "m3-current-integration/two-actors-fuwls8b4/actor2.log": {
+      "bytes": 2444,
+      "sha256": "de9bf629baebdea2c0e13e086869a3146fe97075818dde2d5efafe7053f3d70d"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/result.json": {
+      "bytes": 18610,
+      "sha256": "3fc2b00fd0a968889e705d44ea3560eb0eb52707ebcf6a00d2b44d15310b58c3"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/fault-server.log": {
+      "bytes": 30515,
+      "sha256": "2c15d5ce3c19e2d7b3b6924a455a7141aaf4b8158cf9018f56e6260a24926627"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/fault-client.log": {
+      "bytes": 221,
+      "sha256": "fd3e7cdaedf80257367bbc65f5d343919b9c5e7eee39f7cbb8fd9f58d816b99f"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/participant-before.dat": {
+      "bytes": 352,
+      "sha256": "d3fc515fcfe525952414c20685b4254aba33cb1f261202977b041873f699a80c"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/region-before.mca": {
+      "bytes": 3457024,
+      "sha256": "b218300054ee84b12f6d054a61e5df3103cbe5c94710c0708367d210a3e8c681"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/restart-server.log": {
+      "bytes": 25896,
+      "sha256": "9f4dd06836ec273a36d3a5a0580feac1499546df756889b7d650b9ffb256aa61"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/restart-client.log": {
+      "bytes": 379,
+      "sha256": "3747c12689f78f4ddf5d2b5ca0bedc5d584b8ccf89250d583cbdbb04e1a6e272"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "bytes": 427,
+      "sha256": "1d57cef1596e243eb188bb893e6a7b6062600877cd8b3d712764cf225a064026"
+    },
+    "m3-current-integration/two-actors-9vdf39pv/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "bytes": 3457024,
+      "sha256": "4291b711cf927cb9f7eabc093ba2cda448ffb3ce4af31510b5b33059413beee8"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "bytes": 3457024,
+      "sha256": "cee5db411768d8fc1e70ca953430644476056b038ea582584b62075794e878e2"
+    },
+    "m3-current-integration/process-halt-lsoa6vmt/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "bytes": 149,
+      "sha256": "087217da527d3afc087014a975455c37a19e4ce5b6fc1f3cdb4c270cfa8af55e"
+    }
+  },
+  "releaseArtifacts": {
+    "rs-fabric-runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    },
+    "artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 545406,
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+    },
+    "artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    }
+  }
+}
