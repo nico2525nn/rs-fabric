@@ -1,7 +1,14 @@
-<a id="m3-competing-repeat-actions-blocker"></a>
-## Latest B-M3 update — competing Hybrid actions, reconnect and pre-receipt halt — 2026-11-28
+<a id="m3-current-halt-boundaries-blocker"></a>
+## Latest B-M3 update — current-product region-force and later-action recovery — 2026-11-28
 
-B-M3 remains **Critical/Open**. The current pinned repeat release verified two competing actors on distinct Glass cells, successful reuse of the first identity under a fresh generation, and a software halt before the first durable receipt. The earlier same-profile shared-view and saved-before recovery results also remain verified. Explicit retired-generation rejection and the region-durable promotion cut are supported by earlier product trees. The wider admitted-domain and failure coverage remains open. [Verification](VERIFICATION.md#m3-competing-repeat-actions-and-halt) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+B-M3 remains **Critical/Open**. The current product has live restart evidence for discarding a first or later uncommitted action and promoting a pending receipt whose region is already durable. The verified cases cover two block cells, an admitted Fabric callback and the observed software stop points. Broader admitted-domain coverage, other failure paths and current-product direct retired-generation rejection remain open. [Verification](VERIFICATION.md#m3-current-halt-boundaries) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
+<a id="m3-competing-repeat-actions-blocker"></a>
+## Previous B-M3 update — competing Hybrid actions, reconnect and pre-receipt halt — 2026-11-28
+
+B-M3 remains **Critical/Open**. The current pinned repeat release verified two competing actors on distinct Glass cells, successful reuse of the first identity under a fresh generation, and a software halt before the first durable receipt. The earlier same-profile shared-view and saved-before recovery results also remain verified. Direct retired-generation rejection was verified on an earlier product tree. The region-durable promotion cut has a current-product follow-up. The wider admitted-domain and failure coverage remains open. [Current recovery](VERIFICATION.md#m3-current-halt-boundaries) [Verification](VERIFICATION.md#m3-competing-repeat-actions-and-halt) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
 ---
 
