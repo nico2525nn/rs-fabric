@@ -1,0 +1,120 @@
+{
+  "publicReport": {
+    "halt-boundaries.json": {
+      "sha256": "ba75938c622e0469e5edd266d4ed0c199fd81ae23ecf2096cc560d735d2014ae",
+      "bytes": 5290
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/source.txt": {
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898",
+      "bytes": 82
+    },
+    "m3-current-integration/region-halt.py": {
+      "sha256": "7c077ac148e631099996555de7ef5f1752b4174cfdcab3a400c25cb02cda732d",
+      "bytes": 6634
+    },
+    "m3-current-integration/later-halt.py": {
+      "sha256": "aa44fb2d0bb6225d0633ca33c06803575ab1a0ca1dbc1b789eb65e09ef83add1",
+      "bytes": 7012
+    },
+    "m3-current-integration/verify-halt-boundaries.py": {
+      "sha256": "f9ef67f23d356b814516cd0153a09d09b0388022ebd80bb785d4747d75785283",
+      "bytes": 8407
+    },
+    "m3-current-integration/region-halt-500qgw7v/region-before.mca": {
+      "sha256": "550c244d5d603e61ac57d1f6b9bf19ef26932c626e7f301ce97e0aa451d263e8",
+      "bytes": 3457024
+    },
+    "m3-current-integration/region-halt-500qgw7v/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "sha256": "7f84d58699f6561c91f87dbdd6f2a7954d17c0d43a232963ef9a6778476ccf53",
+      "bytes": 3457024
+    },
+    "m3-current-integration/region-halt-500qgw7v/participant-before.dat": {
+      "sha256": "841891320c0d96c1d924f318fa5d81df5ad4222c47de92bb01561a5a757ccca9",
+      "bytes": 351
+    },
+    "m3-current-integration/region-halt-500qgw7v/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "sha256": "e14cc8ed9fe5472b87ab19ca0650f1d0bc8639c37d74bc3a9df2b93e553c2794",
+      "bytes": 419
+    },
+    "m3-current-integration/region-halt-500qgw7v/result.json": {
+      "sha256": "00f26e0abbb3d8d4b3a6fc3f52dcf6f9af73854c0b18c115ba78ee7d3d725f54",
+      "bytes": 18947
+    },
+    "m3-current-integration/region-halt-500qgw7v/fault-server.log": {
+      "sha256": "cdf180e9d5e272e76c25e6957597b3a4dd472ce3a10149fe9e927b78b83e7e11",
+      "bytes": 33001
+    },
+    "m3-current-integration/region-halt-500qgw7v/fault-client.log": {
+      "sha256": "fd3e7cdaedf80257367bbc65f5d343919b9c5e7eee39f7cbb8fd9f58d816b99f",
+      "bytes": 221
+    },
+    "m3-current-integration/region-halt-500qgw7v/restart-server.log": {
+      "sha256": "e30bae7ef276b95db43f935080cdb4dbe934f944de325bcffcd3cb28ac2afab4",
+      "bytes": 26048
+    },
+    "m3-current-integration/region-halt-500qgw7v/restart-client.log": {
+      "sha256": "ecac85b7f2169563558685beab5185f001be0492a80e2a338a4d82ac69d6744b",
+      "bytes": 380
+    },
+    "m3-current-integration/later-halt-enaugke_/region-before.mca": {
+      "sha256": "9db1ee48ea01fcfa300c53d5e5bc65bb9b63b864bb79e9b14b96257ba39923c9",
+      "bytes": 3457024
+    },
+    "m3-current-integration/later-halt-enaugke_/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "sha256": "247d0520b114c018e141b31ea62c9cf9b4cfd9d8551717f9ee778fc8d366c5ad",
+      "bytes": 3457024
+    },
+    "m3-current-integration/later-halt-enaugke_/participant-before.dat": {
+      "sha256": "27b9eef58e93ed33e16f1ff593916f6cca3c1dc526ae75da23476b4ab6877e85",
+      "bytes": 486
+    },
+    "m3-current-integration/later-halt-enaugke_/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "sha256": "e44d26d0202119a2d9b48591ebcf77f88e90d01d9124df37507d87cb66051fce",
+      "bytes": 419
+    },
+    "m3-current-integration/later-halt-enaugke_/result.json": {
+      "sha256": "82df72a45405536b4316bae6dd76b553a40422b519b68340d0ee7ef55bcb9bbf",
+      "bytes": 19499
+    },
+    "m3-current-integration/later-halt-enaugke_/fault-server.log": {
+      "sha256": "06fa95894aaa112ed6429fb0bca55d239c1aa15c3fe683582aff36d1879c6838",
+      "bytes": 46099
+    },
+    "m3-current-integration/later-halt-enaugke_/fault-client.log": {
+      "sha256": "de533ce0122e9cca87d0aecdc561fdf98fe78a7fe5313f72b2c4c1fa0d3d145c",
+      "bytes": 540
+    },
+    "m3-current-integration/later-halt-enaugke_/restart-server.log": {
+      "sha256": "2293333d6920b9bbab5fae27c5ded022f4453a09e6a3131d317af3da77bf9c79",
+      "bytes": 26128
+    },
+    "m3-current-integration/later-halt-enaugke_/restart-client.log": {
+      "sha256": "ecac85b7f2169563558685beab5185f001be0492a80e2a338a4d82ac69d6744b",
+      "bytes": 380
+    }
+  },
+  "releaseArtifacts": {
+    "rs-fabric-runtime": {
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b",
+      "bytes": 27822360
+    },
+    "artifacts/librs-fabric-world-authority.so": {
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "bytes": 48328
+    },
+    "artifacts/rs-fabric-bridge.jar": {
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f",
+      "bytes": 117060
+    },
+    "artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d",
+      "bytes": 545406
+    },
+    "artifacts/rs-fabric-frontend-agent.jar": {
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+      "bytes": 317120
+    }
+  }
+}
