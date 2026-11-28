@@ -25,6 +25,20 @@ The recovered Java route accepted a normal Survival break through the existing R
 
 The pinned repeat profile's same-cell STOP restart resolved the pending write against the saved Glass cell before restoring the existing Rust-owned Gold checkpoint and selecting the Rust action route. Java forced and read back the cleared participant. A second restart retained the same checkpoint and receipt without resolving the intent again. [Restart verification](VERIFICATION.md#m3-stop-quarantine-restart)
 
+## Current M3 Exit evidence
+
+The current-product run covers the exact offline repeat-with-Fabric-AFTER profile from PR #454. The M3 Exit conditions come from the master plan. Earlier evidence identifies covered behavior on prior product trees. [M3 plan](MASTER_PLAN.md) · [Current integration run](VERIFICATION.md#m3-current-product-integration)
+
+| M3 Exit condition | Runtime evidence | Remaining verification |
+|---|---|---|
+| One world authority and one physical writer for an admitted change | Both repeat operations match the exact Java world and player, Rust cell snapshot, Java force/readback, Rust ACK and saved Anvil cells. The distinct-cell STOP write was denied, and the exact-cell conflict quarantined the tick. Prior runs exercised the Linux lease in both launch orders and live Java ownership handoff. | Establish writer coverage for the full admitted contract. The current run covers two block cells and the observed conflict paths. |
+| One tick authority and ordered callbacks | Each clean current-product launch reports equal Rust grants, Java ACKs and Fabric start/end counts. Every loaded dimension dispatched once per grant in the observed totals. Both gameplay logs order each callback before its matching snapshot, force/readback, ACK and packet release. | Keep separate coverage for callbacks and domains outside these two block transactions. |
+| One player session per connection with generation-scoped cleanup | Both simultaneous connections had distinct generations and UUIDs. The observer read Glass before the actor joined, both saw live Gold, and Java replayed player removal after each close. Earlier ledgers cover queued peer action promotion and an explicit retired-generation rejection. | Exercise competing actions and reuse after retirement on the current persistent repeat path. |
+| Fabric changes are visible through Rust transport and survive save and reload | Both clients observed the two real Fabric changes. A separate current-product repeat run reopened its exact saved world and matched restored Rust state, saved region and client Chunk Data. | Keep claims scoped to the pinned profile, callback, state and world paths exercised. |
+| Failure recovery preserves the world and prior durable state | The current same-cell guard saved no second durable revision. Two restarts discarded the pending intent once, preserved the exact older receipt and checkpoint and returned Gold and Glass. Prior evidence covers the pre-receipt process halt cuts. | Assess which earlier recovery and stale-generation proofs require reruns on this product tree. |
+
+**M3 remains Critical/Open.** The ordinary startup selector is tracked in M4. [Blocker ledger](BLOCKERS.md#m3-current-product-integration-blocker)
+
 ## Exact Rust-owned block transaction
 
 ```mermaid

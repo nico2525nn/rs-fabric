@@ -1,0 +1,200 @@
+{
+  "publicReports": {
+    "integration.json": {
+      "sha256": "576dee4d473c5d2a1dc53a60ef36074d5bf622a085d18f5f98efef8b88564e1b",
+      "bytes": 9603
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/source.txt": {
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898",
+      "bytes": 82
+    },
+    "m3-current-integration/console.log": {
+      "sha256": "becbb7e36bbd2b996198ba9ad79765e61d5625ee4c135606ed9911cdb339123a",
+      "bytes": 117
+    },
+    "m3-current-integration/fixture-before.sha256": {
+      "sha256": "3401daf938ca1359f08d398fe4f315b691dce9e925d6c389fddc07c70b371f47",
+      "bytes": 8229
+    },
+    "m3-current-integration/fixture-after.sha256": {
+      "sha256": "3401daf938ca1359f08d398fe4f315b691dce9e925d6c389fddc07c70b371f47",
+      "bytes": 8229
+    },
+    "m3-current-integration/template.sha256": {
+      "sha256": "0435718b3585884c5715a762fb19be3dc1702fff536bcc47e6d8197635155db9",
+      "bytes": 8229
+    },
+    "m3-current-integration/release-verification.log": {
+      "sha256": "10d787a49460574191d1ea5a8244172248787151eb7c0b6813c96f90335f01bf",
+      "bytes": 189
+    },
+    "m3-current-integration/release-after.log": {
+      "sha256": "10d787a49460574191d1ea5a8244172248787151eb7c0b6813c96f90335f01bf",
+      "bytes": 189
+    },
+    "m3-current-integration/shared-view.py": {
+      "sha256": "0efea8a40fd17d3b4c72b06c0a0b4d5a640d8dbe4aebf49d4c39e51358990f08",
+      "bytes": 4864
+    },
+    "m3-current-integration/shared-view-initial.py": {
+      "sha256": "613ce3f86ceaea1553207e71b8c12cf1f2477f2a1b0b41ef3339bc21f29b063a",
+      "bytes": 4748
+    },
+    "m3-current-integration/reconcile.py": {
+      "sha256": "feb0d0e01e9865cd9ffb5c0f2ae081e0bcea5c5ae5881797eaef0a4f1bc10bfe",
+      "bytes": 5162
+    },
+    "m3-current-integration/reconcile-initial.py": {
+      "sha256": "12851eb8cd86205c643b38c1dfed1e8e9ee0132d4973e69706224ecac70e0c24",
+      "bytes": 5118
+    },
+    "m3-current-integration/verify-integration.py": {
+      "sha256": "425e860cb77736cad18e3a2000f1d88fe18b439301d85c52d2b36ead23ef9561",
+      "bytes": 14848
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/result.json": {
+      "sha256": "71c26d738f3e9b6f03dc6e46e4a7fa6ebc5b241fa8857b71fc2e2d1e37805cbe",
+      "bytes": 41999
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/cross-cell-server.log": {
+      "sha256": "4c62c2acc3f0c81b78162f22aae76f7a6751dce4b9c79815948cf4c5cf6a49bc",
+      "bytes": 71392
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/cross-cell-client.log": {
+      "sha256": "c431d25a95366abacd5cf3cf5a2a281aea0d8989325cb896a0c424a5649c70d8",
+      "bytes": 1206
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/cross-cell-restart-server.log": {
+      "sha256": "7612c32c6f2994447cfc466f7deb552ffbd88f0d7363b8048ada69b7be2bf29c",
+      "bytes": 25277
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/cross-cell-restart-client.log": {
+      "sha256": "8c5444e2ba20dc41188dfdfb8f831f1eab987f61417c4a65bb9375909134bf6f",
+      "bytes": 381
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/same-cell-server.log": {
+      "sha256": "55dbaaaf324315794141fa361f035863f7fe8262e2c79275022f699263ec5a83",
+      "bytes": 50870
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/same-cell-client.log": {
+      "sha256": "95190f00960d970986b53e67ca6778a3affb7f41f5de4521604094e454ec59e1",
+      "bytes": 574
+    },
+    "m3-current-integration/shared-view-jms8iavw/result.json": {
+      "sha256": "9ab0bfdf4fbc72634123ac25f601a906ea96178257dfec3a641d97a4ab2566a9",
+      "bytes": 593
+    },
+    "m3-current-integration/shared-view-jms8iavw/server.log": {
+      "sha256": "73359a87dae53409902a0fabab0e578984b031f31e6392ebd5db02df83ebe8c7",
+      "bytes": 73235
+    },
+    "m3-current-integration/shared-view-jms8iavw/observer.log": {
+      "sha256": "6987bc73bcf7da84c68072535a42a84095c937bbf0ab25f70d716af21bd8a766",
+      "bytes": 734
+    },
+    "m3-current-integration/shared-view-jms8iavw/observer.json": {
+      "sha256": "f8a5d9174a0735410245952753291179020fa4306cda647574cd87019154ec0c",
+      "bytes": 13745
+    },
+    "m3-current-integration/shared-view-jms8iavw/actor.log": {
+      "sha256": "c431d25a95366abacd5cf3cf5a2a281aea0d8989325cb896a0c424a5649c70d8",
+      "bytes": 1206
+    },
+    "m3-current-integration/shared-view-jms8iavw/actor.json": {
+      "sha256": "c55b8cfe4777a66808beb57df54f9f184e032f55fc89ce7fef230d3764e91f6e",
+      "bytes": 17879
+    },
+    "m3-current-integration/shared-view-xeg7knjp/server.log": {
+      "sha256": "9136a2681bce3e6c1b597b22b6cc950b735853bc0c3bb18df1543e2fae54d3da",
+      "bytes": 73784
+    },
+    "m3-current-integration/shared-view-xeg7knjp/observer.log": {
+      "sha256": "8b5adda7d28b52afab903a07d1c95f92cd2c089dbe5aee3503a6934b231b93b1",
+      "bytes": 1118
+    },
+    "m3-current-integration/shared-view-xeg7knjp/actor.log": {
+      "sha256": "6feb3da783cc13d45ba17e63f14c7bb210031487af560b3e5d7d2b2f2a397c33",
+      "bytes": 1208
+    },
+    "m3-current-integration/shared-view-xeg7knjp/actor.json": {
+      "sha256": "9f0df6c25e439c974958fb1f8d86d4a7f75e193574f26861936e684f8e6209ac",
+      "bytes": 17899
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/result.json": {
+      "sha256": "e0313f16fb1f764b46b1a872e688a95cd1673f1fe13e630b87b0d4f86e2a7dfc",
+      "bytes": 43380
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/restart-1-server.log": {
+      "sha256": "b1bd92ab25dbe4d1995619bb2573731737e6d3a52d1bbe486cbacb37265ecdf5",
+      "bytes": 26382
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/restart-1-client.log": {
+      "sha256": "ecac85b7f2169563558685beab5185f001be0492a80e2a338a4d82ac69d6744b",
+      "bytes": 380
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/restart-2-server.log": {
+      "sha256": "b51f5c4e55d859829538b5cb4188e4e8843b1112a4d23216bda5c885b3089549",
+      "bytes": 25279
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/restart-2-client.log": {
+      "sha256": "ecac85b7f2169563558685beab5185f001be0492a80e2a338a4d82ac69d6744b",
+      "bytes": 380
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/cross-cell/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "sha256": "8a6efd608cb8a3eff96f0e8e7a7d596636969b5aa320eeee830debc6cc82a820",
+      "bytes": 3457024
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/cross-cell/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "sha256": "70a50832e40f29ca61a09d8933ca930dad994c90752aaf52fabf89fc66b07de4",
+      "bytes": 424
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/same-cell/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "sha256": "34a6c41a869120b5e02d7f4237631e92deb65c7f08175906fa38ec478b2b0090",
+      "bytes": 3457024
+    },
+    "m3-current-integration/m3-stop-overlap-tlrmc6cd/same-cell/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "sha256": "243c530632c0d7aa478c4fbfb84b94772fb061701056b0dd1c366f59faf6e65f",
+      "bytes": 491
+    },
+    "m3-current-integration/shared-view-jms8iavw/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "sha256": "5e244c9e3c859afb7b42740c3a93069d1d65ccc8cfe75a5f869647c860bb6710",
+      "bytes": 3457024
+    },
+    "m3-current-integration/shared-view-jms8iavw/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "sha256": "d7baa1bd21c3812dede6884980d08bce18a20f95d234877a302d0ac3bf321ade",
+      "bytes": 426
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/fixture/rs-fabric-two-cell-7e086cb96ff3/region/r.0.0.mca": {
+      "sha256": "dfcc65909d344ba9dcab535364f8e37ea9366c6de33fe5c5b580dddf16f4a3e9",
+      "bytes": 3457024
+    },
+    "m3-current-integration/reconcile-r7yp6l_w/fixture/rs-fabric-two-cell-7e086cb96ff3/data/rsfabric_m3_world_commit.dat": {
+      "sha256": "1efc73718708ce5392fb9f1b3cd9d18437619042eac3227e30f5dc43306dee5c",
+      "bytes": 419
+    }
+  },
+  "releaseArtifacts": {
+    "rs-fabric-runtime": {
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b",
+      "bytes": 27822360
+    },
+    "artifacts/librs-fabric-world-authority.so": {
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
+      "bytes": 48328
+    },
+    "artifacts/rs-fabric-bridge.jar": {
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f",
+      "bytes": 117060
+    },
+    "artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d",
+      "bytes": 545406
+    },
+    "artifacts/rs-fabric-frontend-agent.jar": {
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+      "bytes": 317120
+    }
+  }
+}
