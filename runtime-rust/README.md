@@ -236,3 +236,19 @@ For a source checkout, `RS_FABRIC_RUNTIME_ARTIFACTS_DIR` should point to the
 Gradle output directory containing `rs-fabric-frontend-agent.jar` and
 `librs-fabric-world-authority.so`. A release bundle can place the same files in
 `lib/rs-fabric` beside the `bin/` directory and omit the environment override.
+
+## Recovering Java ownership in the pinned M3 repeat profile
+
+For the installed offline repeat profile, add
+`--recover-missing-checkpoint-as-java` to the `--m3-hybrid-server` command
+with `--offline-loopback` and one of the repeat action options. This opts
+into a persistent Java ownership transfer for a Rust-owned save with a
+missing checkpoint after revision 1. Ordinary repeat startup rejects that
+state.
+
+Recovery requires a resolved block receipt for the same leased world. The
+loaded receipt cell and the forced saved region must both match its
+recorded after-state. The runtime then forces and reads back the participant
+with Java ownership and the preserved receipt before routing player
+actions through Java. The next repeat launch reads the persisted Java owner
+through the usual startup path.

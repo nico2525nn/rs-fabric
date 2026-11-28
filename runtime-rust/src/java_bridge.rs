@@ -2865,6 +2865,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_action_durable_commit_recovery: bool,
     pub m3_player_action_repeat: bool,
     pub m3_player_action_repeat_known_fabric_after: bool,
+    pub m3_recover_missing_checkpoint_as_java: bool,
     pub m3_region_write_delay_probe: bool,
     pub m3_rust_player_action_mutation: bool,
     pub m3_player_fabric_mod_mutation: bool,
@@ -3107,6 +3108,7 @@ impl JavaCallbackRuntime {
         durable_startup_recovery: bool,
         player_action_repeat: bool,
         player_action_repeat_known_fabric_after: bool,
+        recover_missing_checkpoint_as_java: bool,
     ) -> Result<Self, String> {
         let persistent_server_rust_world_time_requested = persistent_server_rust_world_time;
         let persistent_server_rust_player_action =
@@ -3513,6 +3515,7 @@ impl JavaCallbackRuntime {
             m3_player_action_durable_commit_recovery: durable_startup_recovery,
             m3_player_action_repeat: player_action_repeat,
             m3_player_action_repeat_known_fabric_after: player_action_repeat_known_fabric_after,
+            m3_recover_missing_checkpoint_as_java: recover_missing_checkpoint_as_java,
             m3_region_write_delay_probe,
             m3_rust_player_action_mutation: durable_player_action,
             m3_player_fabric_mod_mutation: player_fabric_mod_mutation_probe,
@@ -3561,6 +3564,7 @@ impl JavaCallbackRuntime {
                 m3_player_action_durable_commit_recovery_requested,
             m3_player_action_repeat,
             m3_player_action_repeat_known_fabric_after,
+            m3_recover_missing_checkpoint_as_java,
             m3_region_write_delay_probe,
             m3_rust_player_action_mutation: m3_rust_player_action_mutation_requested,
             m3_player_fabric_mod_mutation: m3_player_fabric_mod_mutation_requested,
@@ -3589,6 +3593,14 @@ impl JavaCallbackRuntime {
         let m3_persistent_server_rust_player_action =
             m3_persistent_server_rust_player_action_requested
                 && m3_persistent_server_rust_world_time;
+        if m3_recover_missing_checkpoint_as_java
+            && (!m3_player_action_repeat || !m3_persistent_server_rust_player_action)
+        {
+            return Err(
+                "M3 missing-checkpoint recovery requires the exact persistent repeat action profile"
+                    .into(),
+            );
+        }
         if m3_player_action_repeat && !m3_persistent_server_rust_player_action {
             return Err(
                 "M3 repeated player-action policy requires the exact persistent durable Rust player-action profile"
@@ -4138,6 +4150,9 @@ impl JavaCallbackRuntime {
             }
             if m3_player_action_repeat {
                 jvm_options.push("-Drsfabric.m3.playerActionRepeat=true".into());
+            }
+            if m3_recover_missing_checkpoint_as_java {
+                jvm_options.push("-Drsfabric.m3.recoverMissingCheckpointAsJava=true".into());
             }
             if m3_player_action_repeat_known_fabric_after {
                 jvm_options.push("-Drsfabric.m3.playerActionRepeatKnownFabricAfter=true".into());
