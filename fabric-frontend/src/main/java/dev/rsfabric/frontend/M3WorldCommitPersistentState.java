@@ -1986,6 +1986,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     durablePlayerActionAuthority,
                     Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY));
             if (javaOwnedRevisionBaseline) {
+                // An earlier startup may have published the Java owner and stopped before its
+                // canonical directory force. Make that publication durable before admitting ticks.
+                try {
+                    M3ParticipantDurabilityIo.forceCanonicalAndVerify(
+                            participantPath(server), state.participantReadback());
+                } catch (IOException failure) {
+                    throw new IllegalStateException("M3 Java-owned startup participant could not be forced", failure);
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_JAVA_OWNER_PARTICIPANT_VERIFIED revision=%d "
+                                + "participant_file_force=true participant_directory_force=true "
+                                + "canonical_path_readback=true%n",
+                        snapshot.revision());
                 restoreJavaOwnedWorldCommitBaseline(server, snapshot);
             } else {
                 restoreRustWorldCommitBaseline(server, snapshot);
@@ -2108,17 +2121,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private void quarantineCheckpointAndRestoreJavaOwner(
             MinecraftServer server, Snapshot snapshot, String reason) {
+        if (!encodedPendingReceipt.isEmpty() || !encodedRollbackReceipt.isEmpty()
+                || pendingAuthorityOwner != AuthorityOwner.UNKNOWN || !encodedCommittedReceipt.equals(snapshot.encode())) {
+            throw new IllegalStateException("M3 cannot quarantine a checkpoint with an unresolved participant");
+        }
+        M3WorldCommitPersistentState candidate = new M3WorldCommitPersistentState(encodedCommittedReceipt, "", "");
+        candidate.committedAuthorityOwner = AuthorityOwner.JAVA;
+        // Vanilla must not rewrite the previous cached state during a failed startup's final save.
+        setDirty(false);
+        try {
+            M3ParticipantDurabilityIo.publishCandidateAndReadBackNow(
+                    participantPath(server), encodeParticipantCandidate(candidate), candidate.participantReadback(), null);
+        } catch (IOException failure) {
+            throw new IllegalStateException("M3 Java ownership could not be durably published", failure);
+        }
         setWorldAuthorityCheckpoint(server, "");
         committedAuthorityOwner = AuthorityOwner.JAVA;
-        persistAndVerify(
-                server,
-                this,
-                encodedCommittedReceipt,
-                encodedPendingReceipt,
-                "M3 Rust authority checkpoint quarantine");
         System.err.printf(
                 "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=%d "
-                        + "reason=%s future_owner=java%n",
+                        + "reason=%s future_owner=java participant_atomic_publish=true "
+                        + "participant_file_force=true participant_directory_force=true participant_readback=true%n",
                 snapshot.revision(),
                 reason);
         restoreJavaOwnedWorldCommitBaseline(server, snapshot);
@@ -2134,13 +2156,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             MinecraftServer server, BlockPos position, Snapshot snapshot) {
         requireLiveWorldMatches(server, position, snapshot);
         ServerWorld world = M3WorldDimension.resolve(server, snapshot.dimension());
+        Path region = M3WorldDimension.regionFile(server, world, new ChunkPos(position));
         try {
-            if (!regionChunkMatches(server, world, position, snapshot.afterBlockId(), snapshot.afterBlockStateId())) {
+            forceCompletedRegionArtifact(region);
+            BlockState saved = M3SavedChunkReadback.readBlock(region, position);
+            if (!snapshot.afterBlockId().equals(Registries.BLOCK.getId(saved.getBlock()).toString())
+                    || snapshot.afterBlockStateId() != Block.STATE_IDS.getRawId(saved)) {
                 throw new IllegalStateException("M3 missing-checkpoint recovery requires an exact saved receipt cell");
             }
         } catch (IOException failure) {
             throw new IllegalStateException("M3 could not read the saved receipt cell for Java recovery", failure);
         }
+        System.out.printf(
+                "RS_FABRIC_M3_MISSING_CHECKPOINT_SAVED_RECEIPT_VERIFIED revision=%d dimension=%s "
+                        + "position=%d,%d,%d block=%s state_id=%d region_file_force=true "
+                        + "region_directory_force=true internal_chunk=true exact_chunk_entry=true%n",
+                snapshot.revision(), snapshot.dimension(), snapshot.x(), snapshot.y(), snapshot.z(),
+                snapshot.afterBlockId(), snapshot.afterBlockStateId());
     }
 
     private static void restoreJavaOwnedWorldCommitBaseline(MinecraftServer server, Snapshot snapshot) {
@@ -4071,13 +4103,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (persisted == null) {
             throw new IllegalStateException("M3 participant file has no persisted state");
         }
+        return persisted.participantReadback();
+    }
+
+    private ParticipantReadback participantReadback() {
         return new ParticipantReadback(
-                persisted.encodedCommittedReceipt,
-                persisted.encodedPendingReceipt,
-                persisted.encodedRollbackReceipt,
-                persisted.encodedWorldAuthorityCheckpoint,
-                persisted.committedAuthorityOwner.persistedValue,
-                persisted.pendingAuthorityOwner.persistedValue,
+                encodedCommittedReceipt,
+                encodedPendingReceipt,
+                encodedRollbackReceipt,
+                encodedWorldAuthorityCheckpoint,
+                committedAuthorityOwner.persistedValue,
+                pendingAuthorityOwner.persistedValue,
                 Thread.currentThread().getName());
     }
 

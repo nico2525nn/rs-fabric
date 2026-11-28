@@ -246,8 +246,11 @@ into a persistent Java ownership transfer for a Rust-owned save with a
 missing checkpoint after revision 1. Ordinary repeat startup rejects that
 state.
 
+Update the installed `mods/rs-fabric-frontend-0.1.0.jar` to the artifact
+from the matching runtime release before launching an existing installation.
+
 Recovery requires a resolved block receipt for the same leased world. The
-loaded receipt cell and the forced saved region must both match its
+loaded receipt cell and the forced internal Anvil entry must both match its
 recorded after-state. The runtime then forces and reads back the participant
 with Java ownership and the preserved receipt before routing player
 actions through Java. The next repeat launch reads the persisted Java owner
