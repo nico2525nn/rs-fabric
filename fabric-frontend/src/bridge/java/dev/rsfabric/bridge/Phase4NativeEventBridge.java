@@ -253,6 +253,10 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeInvalidateM3WorldAuthorityCheckpoint(Object server);
 
+    private static native int nativeBeginM3RepeatJavaTransfer(Object server);
+
+    private static native void nativeFailM3RepeatJavaTransfer(Object server);
+
     private static native boolean nativeCanDiscardM3WorldAuthorityCheckpointAtStartup(Object server);
 
     private static native String nativeM3WorldId(Object server);
@@ -1371,6 +1375,23 @@ public final class Phase4NativeEventBridge {
         return m3StartupAuthorityEnabled()
                 && requireLiveServerThread() == server
                 && nativeInvalidateM3WorldAuthorityCheckpoint(server);
+    }
+
+    public static boolean beginM3RepeatJavaTransfer(Object server) {
+        if (!m3StartupAuthorityEnabled() || requireLiveServerThread() != server) {
+            throw new IllegalStateException("M3 Java ownership transfer requires live startup authority");
+        }
+        int reservation = nativeBeginM3RepeatJavaTransfer(server);
+        if (reservation != 0 && reservation != 1) {
+            throw new IllegalStateException("M3 repeat action gate cannot reserve the Java ownership transfer");
+        }
+        return reservation == 1;
+    }
+
+    public static void failM3RepeatJavaTransfer(Object server) {
+        if (requireLiveServerThread() == server) {
+            nativeFailM3RepeatJavaTransfer(server);
+        }
     }
 
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
