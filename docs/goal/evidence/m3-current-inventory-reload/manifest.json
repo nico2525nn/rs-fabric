@@ -1,0 +1,100 @@
+{
+  "publicReport": {
+    "inventory-reload.json": {
+      "bytes": 3438,
+      "sha256": "b91a8b44bde41d0d09e4da99efd089f276d657508bce874f160e379e079315fc"
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/source.txt": {
+      "bytes": 82,
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898"
+    },
+    "m3-current-integration/inventory-gradle.log": {
+      "bytes": 1787,
+      "sha256": "c797cdbed0b282be460f2115e28c318a16c900f7f6b58ab5c0369448162793cf"
+    },
+    "m3-current-integration/inventory-fixed-python.log": {
+      "bytes": 256,
+      "sha256": "4669011cf29cf73db26c5428a86126b7be4967b6a70e4737ebc1f7042895aa65"
+    },
+    "m3-current-integration/verify-inventory-reload.py": {
+      "bytes": 5684,
+      "sha256": "bc0f9d0a25ec7e606df50db344aaa23b06b386f712529156f3b22ae2d68155e3"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/result.json": {
+      "bytes": 11862,
+      "sha256": "7214a65f3ed90967b8f39c88a383f595e35da130e12dde2849d117298ff8151a"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/action-runtime.log": {
+      "bytes": 43898,
+      "sha256": "ff665160df17ccddae3052df19f672df09448d689981f286e7f91c27f7987770"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/action-client.log": {
+      "bytes": 780,
+      "sha256": "d2e6a0c2cefc3802390b6332ab27c2669e6eec81767b0a626a481552bb73150d"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/observer-report.json": {
+      "bytes": 1423173,
+      "sha256": "44a66733afe311b4dd963bffc00c873649ad797c9413e910553a48084ee4a3a7"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/reload-runtime.log": {
+      "bytes": 25774,
+      "sha256": "476feb191ceee5e95cde749ee3ea64ff3bd11f3be5034ef2600240aeca2d2f7d"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/reload-client.log": {
+      "bytes": 413,
+      "sha256": "c2f45f51f0fac2660ef6959ff8278cf7b939cc678c18ef8c21b87f75b830dede"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/reload-observer-report.json": {
+      "bytes": 1393456,
+      "sha256": "b9111da047d4ca68ec0561fb05b98c22850e3e6483f46826a5af9ed385e7a865"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/evidence/74b5259ffdc348ffb16ce3d9c4e82bf7/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar": {
+      "bytes": 15707,
+      "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
+    },
+    "m3-current-integration/inventory.yxXKKkfz/evidence/58ab2357036049438e2ecb5c30ea455b/action-runtime.log": {
+      "bytes": 43657,
+      "sha256": "088487bed8b02b21901af1f0b6745bd0307556c797ab33aa1c318b5fb1a288ab"
+    },
+    "m3-current-integration/inventory.yxXKKkfz/evidence/58ab2357036049438e2ecb5c30ea455b/reload-runtime.log": {
+      "bytes": 31029,
+      "sha256": "bb2d4916f6251ac481293df6caf97c3081d82095e87e9a1f59d9900bd58dd5eb"
+    },
+    "m3-current-integration/inventory.yxXKKkfz/evidence/58ab2357036049438e2ecb5c30ea455b/reload-client.log": {
+      "bytes": 1041,
+      "sha256": "8b946709fd8219dd006a1068fe1caede27f516e3b9b678e405596ab05c46a698"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/fixtures/74b5259ffdc348ffb16ce3d9c4e82bf7/rs-fabric-m3-74b5259ffdc348ffb16ce3d9c4e82bf7/region/r.0.-1.mca": {
+      "bytes": 4698112,
+      "sha256": "ae43f398a87baf78e3a339e78b06107d9f9c10777e1fc67a4aa984a311d2c9e6"
+    },
+    "m3-current-integration/inventory-fixed.OByeI2mN/fixtures/74b5259ffdc348ffb16ce3d9c4e82bf7/rs-fabric-m3-74b5259ffdc348ffb16ce3d9c4e82bf7/playerdata/39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat": {
+      "bytes": 881,
+      "sha256": "7ec2442db39257d2f32a59b533db863a6e94d5f615625696ac95cad30f121a0f"
+    }
+  },
+  "releaseArtifacts": {
+    "rs-fabric-runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    },
+    "artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 545406,
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+    },
+    "artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    }
+  }
+}
