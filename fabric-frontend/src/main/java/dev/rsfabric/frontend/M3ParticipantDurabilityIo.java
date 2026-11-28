@@ -85,6 +85,12 @@ public final class M3ParticipantDurabilityIo {
         }
     }
 
+    static void forceCanonicalAndVerify(
+            Path participantFile, M3WorldCommitPersistentState.ParticipantReadback expected) throws IOException {
+        M3FileSystemDurability.forceFileAndParent(participantFile, M3FileSystemDurability.Artifact.PARTICIPANT);
+        requireExactCandidateReadback(participantFile, expected, "canonical");
+    }
+
     static M3WorldCommitPersistentState.ParticipantReadback publishCandidateAndReadBackNow(
             Path participantFile,
             byte[] candidateNbt,
