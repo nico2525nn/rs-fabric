@@ -488,6 +488,35 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void missingCheckpointRecoveryRequiresAResolvedLaterRustReceipt() throws Exception {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000042");
+        M3WorldCommitPersistentState.Snapshot initial = linkedSnapshot(
+                epoch, 1, 1, "minecraft:glass", 519, "minecraft:air", 0);
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                epoch, 2, 2, "minecraft:air", 0, "minecraft:gold_block", 2091);
+        M3WorldCommitPersistentState.Snapshot pending = linkedSnapshot(
+                epoch, 3, 3, "minecraft:gold_block", 2091, "minecraft:air", 0);
+
+        assertTrue(M3WorldCommitPersistentState.fromNbt(
+                nbtV6(committed.encode(), "", "", "", "rust", "unknown"))
+                .canRecoverMissingCheckpointAsJava(committed));
+        assertFalse(M3WorldCommitPersistentState.fromNbt(
+                nbtV6(initial.encode(), "", "", "", "rust", "unknown"))
+                .canRecoverMissingCheckpointAsJava(initial));
+        assertFalse(M3WorldCommitPersistentState.fromNbt(
+                nbtV6(committed.encode(), "", "", "", "java", "unknown"))
+                .canRecoverMissingCheckpointAsJava(committed));
+        assertFalse(M3WorldCommitPersistentState.fromNbt(
+                nbtV6(committed.encode(), pending.encode(), pending.encode(), "", "rust", "rust"))
+                .canRecoverMissingCheckpointAsJava(committed));
+        assertFalse(M3WorldCommitPersistentState.fromNbt(
+                nbtV6(committed.encode(), "", "",
+                        authorityCheckpoint(committed, committed.worldId(), 2, true, "minecraft:gold_block", 2091, 2),
+                        "rust", "unknown"))
+                .canRecoverMissingCheckpointAsJava(committed));
+    }
+
+    @Test
     void startupCheckpointPreflightDecodesCheckpointBeforeAcceptingPendingWal() throws Exception {
         UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000042");
         UUID worldId = UUID.fromString("00000000-0000-0000-0000-000000000001");
