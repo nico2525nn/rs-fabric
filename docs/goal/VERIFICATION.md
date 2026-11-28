@@ -1,3 +1,17 @@
+<a id="m3-current-halt-boundaries"></a>
+## M3 recovery before and after region force on the current product — 2026-11-28
+
+Two disposable Minecraft 1.20.1 worlds ran the same hash-pinned PR #454 release and offline Hybrid repeat-with-Fabric-AFTER profile. Both fault processes exited **−9**. Both clients ended on EOF and the interrupted action had no transport receipt or packet gate release. Independent Anvil and participant NBT decodes confirm which written state survived. [Boundary report](evidence/m3-current-halt-boundaries/halt-boundaries.json) · [Artifact manifest](evidence/m3-current-halt-boundaries/manifest.json) · [Current product verification](#m3-current-product-integration)
+
+| Stop point | State at restart | Recovery and readback | Tick grants / ACKs |
+|---|---|---|---:|
+| Revision 1 candidate prepared after region force, with participant file force still pending | Gold at the first cell and Glass at the other. The canonical participant had a pending revision 1 and an empty committed receipt. | Promoted the exact pending receipt to revision 1 after force/readback. Restored the complete 175-byte checkpoint for one Gold cell. | 298 / 298 |
+| Accepted live snapshot during action 2, after action 1 committed | Gold at the first cell and Glass at the other. The canonical participant had committed revision 1 and pending revision 2. | Discarded revision 2 and kept the exact revision-1 receipt and checkpoint. The first client's completed-break log records Gold at its first target. | 296 / 296 |
+
+Both restarts resolved the respective intent and restored the checkpoint before admitting the read-only client. Each client received Gold `2091` at `(100,-60,102)` and Glass `519` at `(101,-60,102)`. Both runtimes stopped with exit **0** and with empty pending and rollback receipts. Each count also matches Fabric tick observer starts and ends and one dispatch per loaded dimension. A separate current-product run interrupted action 1 at its live snapshot while both cells still contained Glass. [First-action snapshot halt](#m3-competing-repeat-actions-and-halt)
+
+---
+
 <a id="m3-competing-repeat-actions-and-halt"></a>
 ## M3 competing repeat actions, reconnect and pre-receipt halt — 2026-11-28
 

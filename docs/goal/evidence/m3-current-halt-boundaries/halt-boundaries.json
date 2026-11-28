@@ -1,0 +1,165 @@
+{
+  "source": {
+    "testedHead": "5575817ec6392cced16713f12075636cbb17fc4e",
+    "testedAndMergedTree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+    "productMerge": "7d3a2d87e79e0eacdfcac160f88f9424c416128d",
+    "runtime": {
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b",
+      "bytes": 27822360
+    }
+  },
+  "afterRegionForce": {
+    "interruptedRevision": 1,
+    "faultExit": -9,
+    "faultClientExit": 1,
+    "faultTrigger": "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_CANDIDATE_PREPARED revision=1 chunk_x=6 chunk_z=6 region_worker_complete=true region_file_force=true region_directory_force=true candidate_serialized=true candidate_wal_cleared=true canonical_wal_preserved=true participant_file_force_pending=true digest=a44676521bf0cfc6bca3232e4df35d62d9f0f0f8ac2ec325209056c9cc50382c",
+    "faultTriggerLine": 246,
+    "interruptedReceiptAccepted": false,
+    "interruptedPacketGateReleased": false,
+    "savedBeforeRestart": [
+      "minecraft:gold_block",
+      "minecraft:glass"
+    ],
+    "savedAfterRestart": [
+      "minecraft:gold_block",
+      "minecraft:glass"
+    ],
+    "recovery": {
+      "outcome": "promoted",
+      "intentRecoveredLine": 94,
+      "recoveryResolvedLine": 95,
+      "checkpointRestoredLine": 99,
+      "firstPlayerBindLine": 194,
+      "retainedRevision": 1
+    },
+    "restart": {
+      "exit": 0,
+      "grants": 298,
+      "acks": 298,
+      "dispatchesPerDimension": 298,
+      "chunks": [
+        {
+          "position": [
+            100,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ],
+          "stateId": 2091,
+          "packetBodySha256": "3996cb73f46ef3ca47dd5f43680a704b3ec6d931ac1e243710662312a0f32ba9"
+        },
+        {
+          "position": [
+            101,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ],
+          "stateId": 519,
+          "packetBodySha256": "3996cb73f46ef3ca47dd5f43680a704b3ec6d931ac1e243710662312a0f32ba9"
+        }
+      ]
+    },
+    "artifacts": {
+      "beforeParticipant": {
+        "sha256": "841891320c0d96c1d924f318fa5d81df5ad4222c47de92bb01561a5a757ccca9",
+        "bytes": 351
+      },
+      "finalParticipant": {
+        "sha256": "e14cc8ed9fe5472b87ab19ca0650f1d0bc8639c37d74bc3a9df2b93e553c2794",
+        "bytes": 419
+      },
+      "beforeRegion": {
+        "sha256": "550c244d5d603e61ac57d1f6b9bf19ef26932c626e7f301ce97e0aa451d263e8",
+        "bytes": 3457024
+      },
+      "finalRegion": {
+        "sha256": "7f84d58699f6561c91f87dbdd6f2a7954d17c0d43a232963ef9a6778476ccf53",
+        "bytes": 3457024
+      }
+    }
+  },
+  "duringSecondAction": {
+    "interruptedRevision": 2,
+    "faultExit": -9,
+    "faultClientExit": 1,
+    "faultTrigger": "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id=98d5b267-fd1a-473d-97db-a22539935388 epoch=9a63efa8-8b36-4185-8424-fcf488c65db6 idempotency_key=c4f0ff73-8410-49aa-9107-a82503ffb1ee sequence=379 generation=1 player_uuid=fdeccd67-4315-391c-9cc4-3c0f31037e04 dimension=minecraft:overworld position=101,-60,102 block=minecraft:gold_block state_id=2091 action_receipt=v1:2:25e77889-50c1-4c3c-9b6e-8df8f95be40f:5:6:minecraft:glass:519 inventory_callback_receipt=none",
+    "faultTriggerLine": 288,
+    "interruptedReceiptAccepted": false,
+    "interruptedPacketGateReleased": false,
+    "savedBeforeRestart": [
+      "minecraft:gold_block",
+      "minecraft:glass"
+    ],
+    "savedAfterRestart": [
+      "minecraft:gold_block",
+      "minecraft:glass"
+    ],
+    "recovery": {
+      "outcome": "discarded",
+      "intentRecoveredLine": 94,
+      "recoveryResolvedLine": 95,
+      "checkpointRestoredLine": 97,
+      "firstPlayerBindLine": 113,
+      "retainedRevision": 1
+    },
+    "restart": {
+      "exit": 0,
+      "grants": 296,
+      "acks": 296,
+      "dispatchesPerDimension": 296,
+      "chunks": [
+        {
+          "position": [
+            100,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ],
+          "stateId": 2091,
+          "packetBodySha256": "3996cb73f46ef3ca47dd5f43680a704b3ec6d931ac1e243710662312a0f32ba9"
+        },
+        {
+          "position": [
+            101,
+            -60,
+            102
+          ],
+          "chunk": [
+            6,
+            6
+          ],
+          "stateId": 519,
+          "packetBodySha256": "3996cb73f46ef3ca47dd5f43680a704b3ec6d931ac1e243710662312a0f32ba9"
+        }
+      ]
+    },
+    "artifacts": {
+      "beforeParticipant": {
+        "sha256": "27b9eef58e93ed33e16f1ff593916f6cca3c1dc526ae75da23476b4ab6877e85",
+        "bytes": 486
+      },
+      "finalParticipant": {
+        "sha256": "e44d26d0202119a2d9b48591ebcf77f88e90d01d9124df37507d87cb66051fce",
+        "bytes": 419
+      },
+      "beforeRegion": {
+        "sha256": "9db1ee48ea01fcfa300c53d5e5bc65bb9b63b864bb79e9b14b96257ba39923c9",
+        "bytes": 3457024
+      },
+      "finalRegion": {
+        "sha256": "247d0520b114c018e141b31ea62c9cf9b4cfd9d8551717f9ee778fc8d366c5ad",
+        "bytes": 3457024
+      }
+    }
+  }
+}

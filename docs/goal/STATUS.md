@@ -1,4 +1,10 @@
-## Latest status — competing Hybrid actions, reconnect and pre-receipt halt — 2026-11-28
+## Latest status — current-product region-force and later-action recovery — 2026-11-28
+
+M3 remains **Critical/Open**. On the same pinned release, a stop after region force promoted the pending first receipt. A stop during the second action discarded it and preserved the exact earlier receipt and checkpoint. Both restarts resolved the journal before admitting a client and read Gold and Glass. [Verification](VERIFICATION.md#m3-current-halt-boundaries) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
+## Previous status — competing Hybrid actions, reconnect and pre-receipt halt — 2026-11-28
 
 M3 remains **Critical/Open**. The pinned repeat profile serialized two players' competing block actions and rebound the first UUID after both sessions closed. A separate local process halt before the first durable receipt discarded the pending revision and reopened the original Glass cells. [Verification](VERIFICATION.md#m3-competing-repeat-actions-and-halt) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
