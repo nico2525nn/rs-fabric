@@ -1,3 +1,18 @@
+<a id="m3-competing-repeat-actions-and-halt"></a>
+## M3 competing repeat actions, reconnect and pre-receipt halt — 2026-11-28
+
+Both scenarios used the same hash-pinned PR #454 release and offline Protocol 763 repeat-with-Fabric-AFTER profile as the current-product integration. Each used a separate disposable copy of the same pristine Glass fixture. The retained evidence includes client and server logs, decoded save observations, the runner sources and the verifier. [Current product integration](#m3-current-product-integration) · [Results](evidence/m3-competing-actions-and-halt/competing-and-halt.json) · [Artifact manifest](evidence/m3-competing-actions-and-halt/manifest.json)
+
+Two Survival clients had finished loading before their actions began. Generation 1 held its first START on the first Glass cell. Generation 2's START on the adjacent Glass cell queued under that owner. After Java force/readback and Rust durable revision 1, Rust released generation 1 and granted action ownership to generation 2. The first transport receipt log followed that ownership grant and preceded the actual Java dispatch of the second START. Generation 1 closed before that dispatch. The second action committed revision 2. Both clients observed Gold at their respective targets.
+
+The original pair closed and Java replayed both removals. The first UUID reconnected under generation 3 and read both Gold states from Chunk Data. An independent saved Anvil decode found both Gold blocks and the Rust participant held revision 2 with an empty pending and rollback journal. The runtime saved and exited **0**, with **1143/1143** grants and ACKs, matching Fabric start/end and per-dimension dispatch counts. The runtime recorded three completed sessions.
+
+A separate local fault trial sent `SIGKILL` to its own process after the first Fabric write produced an accepted Rust world snapshot. The runtime exited **−9** before a transport receipt or packet gate release. The client ended on EOF. The region still contained two Glass blocks and the exact saved participant had a checksum-valid revision-1 pending receipt. Restart discarded that intent against the initial saved state and forced and read back the reconciled artifacts before admitting the client. The cleared participant, exact saved cells and Protocol 763 Chunk Data agreed. The restart saved and exited **0**, with **296/296** grants and ACKs and matching Fabric and world dispatch counts.
+
+The first two-player setup started the second login after the first START had been held, so the client did not reach its action and the held START expired. A new copy established both connections first. That run completed both actions, reconnect, save and stop, then its log parser failed because it expected the transport receipt line before the ownership grant. The archived verifier checks the actual boundary, with the durable ACK and owner release before the next owner grant and the first transport receipt before the next Java START. The older retired-generation rejection and region-durable promotion remain separate cases. [Retired generation evidence](#m3-hybrid-pre-receipt-and-retired-generation) · [Region-durable recovery](#m3-hybrid-java-handoff-and-region-recovery)
+
+---
+
 <a id="m3-current-product-integration"></a>
 ## M3 repeat actions, concurrent client observation and restart recovery on the current product — 2026-11-28
 

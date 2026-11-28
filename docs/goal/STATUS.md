@@ -1,4 +1,10 @@
-## Latest status — current-product Hybrid action, observation and recovery — 2026-11-28
+## Latest status — competing Hybrid actions, reconnect and pre-receipt halt — 2026-11-28
+
+M3 remains **Critical/Open**. The pinned repeat profile serialized two players' competing block actions and rebound the first UUID after both sessions closed. A separate local process halt before the first durable receipt discarded the pending revision and reopened the original Glass cells. [Verification](VERIFICATION.md#m3-competing-repeat-actions-and-halt) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
+## Previous status — current-product Hybrid action, observation and recovery — 2026-11-28
 
 M3 remains **Critical/Open**. On the PR #454 product, two clients observed both Fabric changes while connected to one Hybrid server. The exact release also repeated the distinct-cell STOP and saved-before recovery cases. Both restored checkpoints matched their expected revisions, and every clean run matched Rust grants, Java acknowledgements, Fabric phases and per-dimension world dispatch. [Verification](VERIFICATION.md#m3-current-product-integration) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
