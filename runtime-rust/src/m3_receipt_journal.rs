@@ -159,6 +159,12 @@ pub struct M3ReceiptJournalSummary {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PendingDeadline {
+    Callback,
+    Save,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct PendingBatch {
     sequence: u64,
     idempotency_key: Uuid,
@@ -292,6 +298,18 @@ impl M3ReceiptJournal {
             evicted_records: 0,
             compactions: 0,
             backpressure_events: 0,
+        })
+    }
+
+    pub(crate) fn expired_pending_deadline(&self, now: Instant) -> Option<PendingDeadline> {
+        let pending = self.pending?;
+        if now < pending.deadline() {
+            return None;
+        }
+        Some(if pending.save_deadline.is_some() {
+            PendingDeadline::Save
+        } else {
+            PendingDeadline::Callback
         })
     }
 
@@ -635,7 +653,7 @@ impl M3ReceiptJournal {
         revision: u64,
         encoded_receipt: &[u8],
         on_owner_thread: bool,
-        now: impl FnOnce() -> Instant,
+        mut now: impl FnMut() -> Instant,
     ) -> Result<M3CommittedJournalEntryMeta, JournalFault> {
         if !self.admission_open || self.quarantined {
             return Err(JournalFault::AdmissionClosed);
@@ -715,6 +733,12 @@ impl M3ReceiptJournal {
             }
         }
 
+        self.physical_journal_bytes = next_physical_bytes;
+        if now() >= pending.deadline() {
+            self.close_admission(true);
+            return Err(JournalFault::DeadlineExpired);
+        }
+
         let entry = DedupIndexEntry {
             sequence: meta.sequence,
             revision: meta.revision,
@@ -727,7 +751,6 @@ impl M3ReceiptJournal {
         };
         self.retained.push_back(entry);
         self.index_by_key.insert(idempotency_key, sequence);
-        self.physical_journal_bytes = next_physical_bytes;
         self.committed_high_water_sequence = sequence;
         self.current_revision = revision;
         self.expected_next_sequence = sequence.checked_add(1);
@@ -1365,7 +1388,7 @@ mod tests {
         let start = Instant::now();
         let save_started = start + CROSS_LANGUAGE_CALLBACK_DEADLINE - Duration::from_nanos(1);
 
-        for accepted in [true, false] {
+        for (begins_on_time, completes_on_time) in [(true, true), (false, false), (true, false)] {
             let mut journal = M3ReceiptJournal::new_in_directory(
                 directory.path(),
                 world_id,
@@ -1385,11 +1408,20 @@ mod tests {
             journal.begin_save(1, key, save_started).unwrap();
             assert_eq!(journal.summary().committed_high_water, 0);
             let deadline = save_started + WORLD_SAVE_DEADLINE;
-            let received = if accepted {
-                deadline - Duration::from_nanos(1)
-            } else {
-                deadline
-            };
+            let just_before = deadline - Duration::from_nanos(1);
+            let mut clock = [
+                if begins_on_time {
+                    just_before
+                } else {
+                    deadline
+                },
+                if completes_on_time {
+                    just_before
+                } else {
+                    deadline
+                },
+            ]
+            .into_iter();
             let result = journal.commit_pending_with_clock(
                 world_id,
                 epoch,
@@ -1398,9 +1430,9 @@ mod tests {
                 1,
                 b"receipt",
                 true,
-                || received,
+                || clock.next().unwrap(),
             );
-            if accepted {
+            if completes_on_time {
                 assert!(result.is_ok());
                 assert_eq!(journal.summary().committed_high_water, 1);
             } else {

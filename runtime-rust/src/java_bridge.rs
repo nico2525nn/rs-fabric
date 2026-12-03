@@ -4835,6 +4835,16 @@ impl JavaCallbackRuntime {
             .and_then(|callbacks| callbacks.failure())
     }
 
+    pub fn m3_check_transaction_deadline(&self) -> Result<(), String> {
+        let gate = self
+            .phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.m3_tick_gate.as_ref())
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())?;
+        gate.check_transaction_deadline()
+            .map_err(|fault| format!("M3 cross-language transaction expired: {fault:?}"))
+    }
+
     pub fn m3_tick_gate_service_pending(&self) -> Result<bool, String> {
         let callbacks = self
             .phase4_callbacks

@@ -115,6 +115,8 @@ pub enum TickGateFault {
     IdempotencyKeyMismatch,
     MissingPendingRequest,
     PermitDeadlineExpired,
+    TransactionCallbackDeadlineExpired,
+    TransactionSaveDeadlineExpired,
     InputBatchTooLarge,
     MissingPermit,
     TickCounterDidNotAdvanceOnce,

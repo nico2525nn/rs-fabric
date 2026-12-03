@@ -12,7 +12,8 @@ use crate::{
     m3_playerdata::M3PlayerDataReadbackReceipt,
     m3_receipt_journal::{
         JournalAdmission, JournalFault, JournalLookup, M3ReceiptJournal, M3ReceiptJournalRequest,
-        M3ReceiptJournalSummary, CROSS_LANGUAGE_CALLBACK_DEADLINE, TICK_PERMIT_DEADLINE,
+        M3ReceiptJournalSummary, PendingDeadline, CROSS_LANGUAGE_CALLBACK_DEADLINE,
+        TICK_PERMIT_DEADLINE,
     },
     m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint,
     m3_world_commit::M3WorldCommitReceipt,
@@ -426,6 +427,8 @@ impl<'world> M3TickGate<'world> {
             }
         };
         let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())
+            .ok()?;
         let rust_world_time_admitted = if self.input_mode != M3TickInputMode::RustWorldTime {
             false
         } else if !self.require_runtime_world_time_transform_evidence {
@@ -498,11 +501,44 @@ impl<'world> M3TickGate<'world> {
         }
     }
 
+    /// The supervisor checks this even when the Java tick fence has stopped making requests.
+    pub fn check_transaction_deadline(&self) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())
+    }
+
+    #[cfg(test)]
+    fn check_transaction_deadline_at(&self, now: Instant) -> Result<(), TickGateFault> {
+        self.check_transaction_deadline_locked(&mut lock_state(&self.state), now)
+    }
+
+    fn check_transaction_deadline_locked(
+        &self,
+        state: &mut GateState<'_>,
+        now: Instant,
+    ) -> Result<(), TickGateFault> {
+        let expired = state
+            .receipt_journal
+            .as_ref()
+            .and_then(|journal| journal.expired_pending_deadline(now));
+        let Some(deadline) = expired else {
+            return Ok(());
+        };
+        let fault = match deadline {
+            PendingDeadline::Callback => TickGateFault::TransactionCallbackDeadlineExpired,
+            PendingDeadline::Save => TickGateFault::TransactionSaveDeadlineExpired,
+        };
+        fail_gate(state, fault);
+        self.wake.notify_all();
+        Err(fault)
+    }
+
     /// Services one real Minecraft request with the selected bounded input
     /// batch, validated against the request identity before it reaches the
     /// coordinator.
     pub fn service_pending_request(&self) -> Result<bool, TickGateFault> {
         let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())?;
         let Some(request) = state.pending_request else {
             return Ok(false);
         };
@@ -2401,6 +2437,7 @@ impl<'world> M3TickGate<'world> {
         receipt: M3WorldCommitReceipt,
     ) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())?;
         let result = (|| {
             if !self.supports_durable_world_commits()
                 || !state.coordinator.is_admitted()
@@ -2452,7 +2489,7 @@ impl<'world> M3TickGate<'world> {
             if self.require_rust_player_action_world_mutation
                 && state
                     .world_block_authority
-                    .record_durable_receipt(&receipt)
+                    .validate_durable_receipt(&receipt)
                     .is_err()
             {
                 return Err(TickGateFault::InvalidWorldCommitReceipt);
@@ -2470,13 +2507,23 @@ impl<'world> M3TickGate<'world> {
                         encoded.as_bytes(),
                         true,
                     )
-                    .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)?;
+                    .map_err(|fault| match fault {
+                        JournalFault::DeadlineExpired => {
+                            TickGateFault::TransactionSaveDeadlineExpired
+                        }
+                        _ => TickGateFault::InvalidWorldCommitReceipt,
+                    })?;
             }
             Ok(())
         })();
         match result {
             Ok(()) => {
                 if receipt.revision() > state.last_durable_world_revision {
+                    if self.require_rust_player_action_world_mutation {
+                        state
+                            .world_block_authority
+                            .publish_durable_receipt(&receipt);
+                    }
                     state.last_durable_world_revision = receipt.revision();
                     state.last_durable_world_commit_receipt = Some(receipt);
                     state.last_playerdata_readback_receipt = None;
@@ -2604,6 +2651,12 @@ impl<'world> M3TickGate<'world> {
     ) -> bool {
         let mut state = lock_state(&self.state);
         let now = now();
+        if self
+            .check_transaction_deadline_locked(&mut state, now)
+            .is_err()
+        {
+            return false;
+        }
         let Some(permit) = state.permit.as_ref() else {
             return false;
         };
@@ -6972,7 +7025,7 @@ mod tests {
         let prepared = prepare_world_root(&directory, "m3-journal-commit").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
-        let (epoch, revision, tx_idempotency_key) = acknowledge_journal_player_action(&gate);
+        let (epoch, revision, tx_idempotency_key, _) = acknowledge_journal_player_action(&gate);
 
         let receipt = gate.last_world_commit_receipt().unwrap();
         assert_eq!(receipt.idempotency_key(), tx_idempotency_key);
@@ -7053,7 +7106,40 @@ mod tests {
         }
     }
 
-    fn acknowledge_journal_player_action(gate: &M3TickGate<'_>) -> (Uuid, u64, Uuid) {
+    #[test]
+    fn supervisor_expires_a_stalled_save_without_a_java_tick_or_receipt() {
+        let directory = TestDirectory::new("m3-tick-gate-journal-save-timeout");
+        let prepared = prepare_world_root(&directory, "m3-journal-save-timeout").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let (_, _, _, save_started_at) = acknowledge_journal_player_action(&gate);
+        let deadline = save_started_at + crate::m3_receipt_journal::WORLD_SAVE_DEADLINE;
+        assert!(!gate.has_pending_request());
+        assert_eq!(
+            gate.check_transaction_deadline_at(deadline - Duration::from_nanos(1)),
+            Ok(())
+        );
+        assert!(gate.epoch().is_some());
+        assert_eq!(
+            gate.check_transaction_deadline_at(deadline),
+            Err(TickGateFault::TransactionSaveDeadlineExpired)
+        );
+        assert!(gate.epoch().is_none());
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        assert!(gate.record_world_durable_receipt(receipt).is_err());
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::TransactionSaveDeadlineExpired)
+        );
+        assert_eq!(gate.granted_ticks(), 1);
+        assert_eq!(gate.acknowledged_ticks(), 1);
+        assert_eq!(gate.durable_world_revision(), 0);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert_eq!(summary.retained_records, 0);
+        assert!(summary.quarantined);
+    }
+
+    fn acknowledge_journal_player_action(gate: &M3TickGate<'_>) -> (Uuid, u64, Uuid, Instant) {
         let (expectation, player_uuid, position) = player_action_expectation(gate);
         gate.register_player_action_world_expectation(expectation.clone())
             .unwrap();
@@ -7137,9 +7223,10 @@ mod tests {
         )
         .unwrap();
         complete_test_rust_world_time_tick(gate, sequence);
-        assert!(gate.acknowledge_tick(sequence, 1));
+        let save_started_at = Instant::now();
+        assert!(gate.acknowledge_tick_at(sequence, 1, save_started_at));
 
-        (epoch, revision, tx_idempotency_key)
+        (epoch, revision, tx_idempotency_key, save_started_at)
     }
 
     #[test]

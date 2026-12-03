@@ -3696,6 +3696,17 @@ fn phase4_m3_player_session_failure(
 ) -> ! {
     const GRACEFUL_STOP_TIMEOUT: Duration =
         rs_fabric_runtime::m3_player_transport::M3_SERVER_STOP_TIMEOUT;
+    use rs_fabric_runtime::{
+        m3_receipt_journal::WORLD_SAVE_DEADLINE, tick_authority::TickGateFault,
+    };
+    let transaction_expired = matches!(
+        runtime.m3_tick_gate_failure(),
+        Ok(Some(
+            TickGateFault::TransactionCallbackDeadlineExpired
+                | TickGateFault::TransactionSaveDeadlineExpired
+        ))
+    );
+    let stop_deadline = transaction_expired.then(|| Instant::now() + WORLD_SAVE_DEADLINE);
     let mut shutdown_detail = None;
 
     let shutdown = if runtime.phase4_server_stopped() {
@@ -3746,6 +3757,10 @@ fn phase4_m3_player_session_failure(
                 M3FailureRecoveryAction::LauncherExitedAfterServerCapture => {
                     break "launcher-ended-before-server-stop-callback";
                 }
+            }
+
+            if stop_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                break "transaction-timeout-shutdown-incomplete";
             }
 
             if Instant::now() >= wait_notice_deadline {

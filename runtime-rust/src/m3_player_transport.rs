@@ -1189,6 +1189,7 @@ fn run_on_app_profile(
     let mut listening_address = None;
 
     loop {
+        runtime.m3_check_transaction_deadline()?;
         let server_stopped = runtime.phase4_server_stopped();
         // Sample pending finalization before reading the callback failure.
         // Finalization publishes the failure before clearing this pending state.
