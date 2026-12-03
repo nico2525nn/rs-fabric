@@ -579,10 +579,10 @@ fn m3_region_write_delay_probe_jvm_options(
     if fault_mode != Some("delay") {
         return Err("M3 region-write delay probe requires fault mode `delay`".into());
     }
-    if delay_ms != Some("52000") {
-        return Err(
-            "M3 region-write delay probe requires the exact bounded delay of 52000 ms".into(),
-        );
+    // The short delay exercises a successful transaction. The long delay
+    // exercises expiration of the production transaction save deadline.
+    if !matches!(delay_ms, Some("7000" | "52000")) {
+        return Err("M3 region-write delay probe requires 7000 or 52000 ms".into());
     }
     let arm_file =
         arm_file.ok_or_else(|| "M3 region-write delay probe has no arm-file path".to_string())?;
@@ -10414,17 +10414,19 @@ mod m3_chunk_serializer_failure_probe_tests {
             m3_region_write_delay_probe_jvm_options(false, None, None, None, None).unwrap(),
             Vec::<String>::new()
         );
-        assert_eq!(
-            m3_region_write_delay_probe_jvm_options(
-                true,
-                Some("delay"),
-                Some("52000"),
-                Some("/arm"),
-                Some("/active"),
-            )
-            .unwrap(),
-            ["-Drsfabric.m3.regionWriteFaultProbe=true"]
-        );
+        for delay in ["7000", "52000"] {
+            assert_eq!(
+                m3_region_write_delay_probe_jvm_options(
+                    true,
+                    Some("delay"),
+                    Some(delay),
+                    Some("/arm"),
+                    Some("/active"),
+                )
+                .unwrap(),
+                ["-Drsfabric.m3.regionWriteFaultProbe=true"]
+            );
+        }
         assert!(m3_region_write_delay_probe_jvm_options(
             false,
             Some("delay"),
