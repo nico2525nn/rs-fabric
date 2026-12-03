@@ -6,9 +6,13 @@
     }
   },
   "privateEvidence": {
-    "m3-current-integration/audit-repeat-clock-command.py": {
-      "bytes": 6867,
-      "sha256": "6541e844bf90d66b78883753f4fa98841029157de20e31e2567bfe5f7750008b"
+    "m3-current-integration/audit-repeat-clock-command-pinned.py": {
+      "bytes": 6951,
+      "sha256": "6b8c7eedba774f8b857995a0d9524f1f0ccf253167d900dd6d17f27ada963313"
+    },
+    "m3-current-integration/clock-command-level-dat-decoder.py": {
+      "bytes": 22549,
+      "sha256": "39a1b496a931fbd0a5f8af208bf80da9b35414315c8063e40f85ec5c0b455a89"
     },
     "m3-current-integration/verify-repeat-clock-command.py": {
       "bytes": 4746,
