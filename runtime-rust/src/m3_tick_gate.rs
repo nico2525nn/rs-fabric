@@ -762,18 +762,37 @@ impl<'world> M3TickGate<'world> {
     pub fn register_player_action_world_expectation(
         &self,
         expectation: M3PlayerActionWorldExpectation,
-    ) -> Result<(), TickGateFault> {
+    ) -> Result<bool, TickGateFault> {
         let mut state = lock_state(&self.state);
-        let valid = state.coordinator.is_admitted()
+        self.check_transaction_deadline_locked(&mut state, Instant::now())?;
+        let valid_identity = state.coordinator.is_admitted()
             && expectation.world_id() == state.coordinator.world_id()
             && state.coordinator.epoch() == Some(expectation.epoch())
-            && Instant::now() < expectation.deadline()
-            && state.registered_player_action.is_none()
-            && state.active_player_action.is_none();
-        if !valid {
+            && Instant::now() < expectation.deadline();
+        let slot_used =
+            state.registered_player_action.is_some() || state.active_player_action.is_some();
+        if !valid_identity || (slot_used && !self.require_player_action_world_commit) {
             fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
+        }
+
+        if self.require_player_action_world_commit {
+            if slot_used {
+                return Ok(false);
+            }
+            match state
+                .required_receipt_journal_mut()
+                .prepare_next_batch_capacity()
+            {
+                Ok(true) => {}
+                Ok(false) => return Ok(false),
+                Err(_) => {
+                    fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                    self.wake.notify_all();
+                    return Err(TickGateFault::InvalidWorldCommitReceipt);
+                }
+            }
         }
         state.registered_player_action_after_tick_sequence = Some(
             state
@@ -782,7 +801,7 @@ impl<'world> M3TickGate<'world> {
                 .map_or(state.acknowledged_ticks, |permit| permit.sequence()),
         );
         state.registered_player_action = Some(expectation);
-        Ok(())
+        Ok(true)
     }
 
     /// Binds the dispatched STOP operation to the currently active Java tick.
@@ -1010,7 +1029,7 @@ impl<'world> M3TickGate<'world> {
                         callback_deadline: now + CROSS_LANGUAGE_CALLBACK_DEADLINE,
                     },
                     |_| true,
-                    || now,
+                    Instant::now,
                 );
             if !matches!(reservation, Ok(JournalAdmission::Reserved { .. })) {
                 fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
@@ -7097,6 +7116,33 @@ mod tests {
         assert_eq!(summary.committed_high_water, 0);
         assert!(!summary.admission_open);
         assert!(summary.quarantined);
+    }
+
+    #[test]
+    fn durable_player_action_is_backpressured_before_dispatch_until_save_finishes() {
+        let directory = TestDirectory::new("m3-tick-gate-journal-dispatch-backpressure");
+        let prepared = prepare_world_root(&directory, "m3-journal-dispatch-backpressure").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        acknowledge_journal_player_action(&gate);
+        let (next, _, _) = player_action_expectation(&gate);
+        assert_eq!(
+            gate.register_player_action_world_expectation(next.clone()),
+            Ok(false)
+        );
+        assert_eq!(gate.failure(), None);
+        assert_eq!(
+            gate.receipt_journal_summary().unwrap().backpressure_events,
+            1
+        );
+
+        gate.record_world_durable_receipt(gate.last_world_commit_receipt().unwrap())
+            .unwrap();
+        assert_eq!(
+            gate.register_player_action_world_expectation(next),
+            Ok(true)
+        );
+        assert_eq!(gate.durable_world_revision(), 1);
     }
 
     #[test]

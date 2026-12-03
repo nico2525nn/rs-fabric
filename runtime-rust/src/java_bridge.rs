@@ -4861,7 +4861,7 @@ impl JavaCallbackRuntime {
     pub fn m3_register_player_action_world_expectation(
         &self,
         expectation: &crate::m3_player_action::M3PlayerActionWorldExpectation,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let callbacks = self
             .phase4_callbacks
             .as_ref()

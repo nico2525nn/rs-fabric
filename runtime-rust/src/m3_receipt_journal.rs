@@ -405,7 +405,7 @@ impl M3ReceiptJournal {
         &mut self,
         request: M3ReceiptJournalRequest<'_>,
         validate_handle: impl Fn(ObjectHandle) -> bool,
-        now: impl FnOnce() -> Instant,
+        mut now: impl FnMut() -> Instant,
     ) -> Result<JournalAdmission, JournalFault> {
         if !self.admission_open || self.quarantined {
             return Err(JournalFault::AdmissionClosed);
@@ -448,14 +448,14 @@ impl M3ReceiptJournal {
             self.close_admission(false);
             return Err(JournalFault::BatchOperationLimitExceeded);
         }
-        let now = now();
-        if now >= request.permit_deadline || now >= request.callback_deadline {
+        let checked_at = now();
+        if checked_at >= request.permit_deadline || checked_at >= request.callback_deadline {
             self.close_admission(false);
             return Err(JournalFault::DeadlineExpired);
         }
 
         if let Some(pending) = self.pending {
-            if now >= pending.deadline() {
+            if checked_at >= pending.deadline() {
                 self.close_admission(true);
                 return Err(JournalFault::DeadlineExpired);
             }
@@ -528,10 +528,42 @@ impl M3ReceiptJournal {
             return Err(JournalFault::SequenceGap);
         }
 
+        if !self.prepare_next_batch_capacity()? {
+            return Ok(JournalAdmission::Backpressure);
+        }
+        let prepared_at = now();
+        if prepared_at >= request.permit_deadline || prepared_at >= request.callback_deadline {
+            self.close_admission(false);
+            return Err(JournalFault::DeadlineExpired);
+        }
+
+        self.pending = Some(PendingBatch {
+            sequence: request.sequence,
+            idempotency_key: request.idempotency_key,
+            callback_deadline: request.callback_deadline,
+            save_deadline: None,
+        });
+        Ok(JournalAdmission::Reserved {
+            sequence: request.sequence,
+            idempotency_key: request.idempotency_key,
+        })
+    }
+
+    /// Ensures the sole slot and maximum receipt capacity are available before a
+    /// mutation is dispatched. The tick gate holds the slot until it binds the
+    /// exact tick identity with admit_or_replay_with_clock.
+    pub(crate) fn prepare_next_batch_capacity(&mut self) -> Result<bool, JournalFault> {
+        if !self.admission_open || self.quarantined {
+            return Err(JournalFault::AdmissionClosed);
+        }
+        if self.pending.is_some() {
+            self.backpressure_events = self.backpressure_events.saturating_add(1);
+            return Ok(false);
+        }
         let reservation = MAX_JOURNAL_RESERVATION_BYTES;
         if reservation > self.max_journal_bytes {
             self.backpressure_events = self.backpressure_events.saturating_add(1);
-            return Ok(JournalAdmission::Backpressure);
+            return Ok(false);
         }
 
         // First reclaim already-evicted disk slack if that alone creates room without further eviction.
@@ -567,19 +599,10 @@ impl M3ReceiptJournal {
             || self.physical_journal_bytes.saturating_add(reservation) > self.max_journal_bytes
         {
             self.backpressure_events = self.backpressure_events.saturating_add(1);
-            return Ok(JournalAdmission::Backpressure);
+            return Ok(false);
         }
 
-        self.pending = Some(PendingBatch {
-            sequence: request.sequence,
-            idempotency_key: request.idempotency_key,
-            callback_deadline: request.callback_deadline,
-            save_deadline: None,
-        });
-        Ok(JournalAdmission::Reserved {
-            sequence: request.sequence,
-            idempotency_key: request.idempotency_key,
-        })
+        Ok(true)
     }
 
     /// Keeps an applied batch in flight while Java forces and reads back its save.

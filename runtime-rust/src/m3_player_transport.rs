@@ -3496,7 +3496,17 @@ fn transfer_rust_packets_to_java_generation(
             break;
         };
         if let Some(expectation) = packet.action_world_expectation.as_ref() {
-            runtime.m3_register_player_action_world_expectation(expectation)?;
+            if !runtime.m3_register_player_action_world_expectation(expectation)? {
+                let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                let active = state.active.get_mut(&generation).ok_or_else(|| {
+                    format!("M3 backpressured player-session generation {generation} disappeared")
+                })?;
+                let frame_bytes = packet.frame.len();
+                active.inbound_bytes += frame_bytes;
+                active.inbound_to_java.push_front(packet);
+                state.inbound_bytes += frame_bytes;
+                break;
+            }
         }
         if !runtime.m3_send_player_packet_with_action_permit(
             generation,
