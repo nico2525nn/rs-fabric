@@ -6214,6 +6214,31 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     smoke.verify_playerdata_force_delay("", invalid)
 
+    def test_durable_receipt_replay_requires_one_matching_release_and_original_receipt(self):
+        world_ack = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=31 revision=1 durable_revision=1"
+        gate_release = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=31 "
+            "operation_sequence=1 generation=1 position=-543,64,-127 durable_receipt=true"
+        )
+        native_replay = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_REPLAYED sequence=31 revision=1"
+        java_replay = (
+            "[Server thread/INFO]: [STDOUT]: RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAYED "
+            "sequence=31 revision=1 original_receipt=true server_thread=true"
+        )
+        rows = [world_ack, gate_release, native_replay, java_replay]
+        self.assertEqual(
+            {"sequence": 31, "revision": 1, "replayedOriginal": True, "packetGateReleases": 1},
+            smoke.verify_durable_receipt_replay("\n".join(rows)),
+        )
+        for invalid in (
+            [*rows, gate_release],
+            [world_ack, native_replay, gate_release, java_replay],
+            [world_ack, gate_release, native_replay.replace("sequence=31", "sequence=32"), java_replay],
+            [world_ack, gate_release, native_replay, java_replay.replace("original_receipt=true", "original_receipt=false")],
+        ):
+            with self.subTest(rows=invalid), self.assertRaises(RuntimeError):
+                smoke.verify_durable_receipt_replay("\n".join(invalid))
+
     def test_live_tick_save_delay_requires_keepalive_and_real_io_worker_dump(self):
         started_ns = 8_000_000_000
         completed_ns = started_ns + smoke.M3_REGION_WRITE_DELAY_MS * 1_000_000

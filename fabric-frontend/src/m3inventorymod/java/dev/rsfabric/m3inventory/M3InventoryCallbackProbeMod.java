@@ -1,5 +1,6 @@
 package dev.rsfabric.m3inventory;
 
+import dev.rsfabric.frontend.M3DurableReceiptReplayProbe;
 import dev.rsfabric.frontend.M3PlayerBreakFenceTestAccess;
 import dev.rsfabric.frontend.M3PlayerPersistenceProbe;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
@@ -140,6 +141,9 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 Boolean.getBoolean(OFF_THREAD_INJECTION_PROPERTY));
         if (enabled) {
             PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::afterBlockBreak);
+            if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY"))) {
+                ServerTickEvents.START_SERVER_TICK.register(new M3DurableReceiptReplayProbe()::afterCommit);
+            }
         }
         if (unknownWorldWriteEnabled) {
             PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::captureUnknownWorldWriteTarget);

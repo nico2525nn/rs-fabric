@@ -58,6 +58,8 @@ M3_PLAYER_ACTION_DIMENSION_PREPARE_POSITIONS = {
     "minecraft:the_end": (100, 200, 0),
 }
 M3_LIVE_TICK_SAVE_DELAY_CLIENT_TIMEOUT_SECONDS = 120
+# This seed places the installed action fixture's prepared ray on the Glass cell.
+M3_LIVE_TICK_SAVE_DELAY_WORLD_SEED = -5051132403613830819
 PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
 PLAYER_ACTION_WORLD_CHANGE = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE "
 PLAYER_ACTION_DURABLE_INTENT = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
@@ -4204,6 +4206,31 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         "finalStorageBarrierCompletedBeforeRegionForce": True,
         "durabilityGateReleasedAfterWrite": True,
     }
+
+
+def verify_durable_receipt_replay(runtime_output):
+    expected_records = {
+        "WORLD_COMMIT_DURABLE_ACCEPTED": r"sequence=(\d+) revision=1 durable_revision=1",
+        "PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED": (
+            r"tick_sequence=(\d+) operation_sequence=1 generation=1 position=-?\d+,-?\d+,-?\d+ durable_receipt=true"
+        ),
+        "WORLD_COMMIT_DURABLE_REPLAYED": r"sequence=(\d+) revision=1",
+        "TEST_DURABLE_RECEIPT_REPLAYED": r"sequence=(\d+) revision=1 original_receipt=true server_thread=true",
+    }
+    offsets = []
+    sequences = set()
+    for marker, fields in expected_records.items():
+        lines = _marker_lines(runtime_output, f"RS_FABRIC_M3_{marker} ")
+        if len(lines) != 1:
+            raise RuntimeError(f"receipt replay requires exactly one {marker} record")
+        match = re.fullmatch(rf"RS_FABRIC_M3_{marker} {fields}", lines[0])
+        if match is None:
+            raise RuntimeError(f"invalid receipt replay evidence for {marker}")
+        offsets.append(runtime_output.index(lines[0]))
+        sequences.add(int(match[1]))
+    if len(sequences) != 1 or offsets != sorted(offsets):
+        raise RuntimeError("the receipt replay did not follow the matching single durable acceptance and release")
+    return {"sequence": sequences.pop(), "revision": 1, "replayedOriginal": True, "packetGateReleases": 1}
 
 
 def verify_live_tick_participant_durability_delay(runtime_output, action):
@@ -10563,6 +10590,7 @@ def install_fixture(
     inventory_probe_mod=None,
     *,
     java_online_mode=False,
+    world_seed=None,
 ):
     required = (
         "fabric-server-launch.jar",
@@ -10596,23 +10624,20 @@ def install_fixture(
     shutil.copy2(frontend_jar, mods / frontend_jar.name)
     if inventory_probe_mod is not None:
         shutil.copy2(inventory_probe_mod, mods / inventory_probe_mod.name)
-    (destination / "server.properties").write_text(
-        "\n".join(
-            (
-                f"level-name=rs-fabric-m3-{run_id}",
-                "server-ip=127.0.0.1",
-                f"server-port={java_port}",
-                f"online-mode={str(java_online_mode).lower()}",
-                "motd=RS-Fabric isolated M3 installed profile",
-                "enable-rcon=false",
-                "enable-query=false",
-                "view-distance=3",
-                "simulation-distance=3",
-            )
-        )
-        + "\n",
-        encoding="ascii",
-    )
+    properties = [
+        f"level-name=rs-fabric-m3-{run_id}",
+        "server-ip=127.0.0.1",
+        f"server-port={java_port}",
+        f"online-mode={str(java_online_mode).lower()}",
+        "motd=RS-Fabric isolated M3 installed profile",
+        "enable-rcon=false",
+        "enable-query=false",
+        "view-distance=3",
+        "simulation-distance=3",
+    ]
+    if world_seed is not None:
+        properties.append(f"level-seed={world_seed}")
+    (destination / "server.properties").write_text("\n".join(properties) + "\n", encoding="ascii")
 
 
 def run_checked(command, cwd, environment, log_path, timeout):
@@ -16181,6 +16206,7 @@ def main():
             run_id,
             inventory_probe_mod if callback_probe_mod_profile else None,
             java_online_mode=online_auth_profile,
+            world_seed=M3_LIVE_TICK_SAVE_DELAY_WORLD_SEED if live_tick_save_delay_profile else None,
         )
         if inventory_probe_profile:
             runtime_artifacts["inventoryCallbackProbeMod"] = inventory_probe_mod_artifacts(
@@ -16287,6 +16313,7 @@ def main():
         runtime_environment = environment
         if live_tick_save_delay_profile:
             runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY"] = "1"
             runtime_environment["RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS"] = str(
                 M3_REGION_DURABILITY_DELAY_MS
             )
@@ -17750,6 +17777,7 @@ def main():
                 client_report = json.loads(action_client_report.read_text(encoding="utf-8"))
                 live_tick_save_delay_evidence = verify_live_tick_region_write_delay(output, client_report)
                 live_tick_save_delay_evidence.update(live_tick_save_delay_run)
+                live_tick_save_delay_evidence["durableReceiptReplay"] = verify_durable_receipt_replay(output)
                 action_evidence["liveTickSaveDelay"] = live_tick_save_delay_evidence
             if reconnect_profile:
                 if reconnect_client_output is None:
