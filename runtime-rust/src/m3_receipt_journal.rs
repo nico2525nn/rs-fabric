@@ -301,16 +301,17 @@ impl M3ReceiptJournal {
         })
     }
 
-    pub(crate) fn expired_pending_deadline(&self, now: Instant) -> Option<PendingDeadline> {
+    pub(crate) fn expired_pending_deadline(&self, now: Instant) -> Option<(PendingDeadline, u64)> {
         let pending = self.pending?;
         if now < pending.deadline() {
             return None;
         }
-        Some(if pending.save_deadline.is_some() {
+        let phase = if pending.save_deadline.is_some() {
             PendingDeadline::Save
         } else {
             PendingDeadline::Callback
-        })
+        };
+        Some((phase, pending.sequence))
     }
 
     pub fn summary(&self) -> M3ReceiptJournalSummary {

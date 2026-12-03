@@ -521,7 +521,7 @@ impl<'world> M3TickGate<'world> {
             .receipt_journal
             .as_ref()
             .and_then(|journal| journal.expired_pending_deadline(now));
-        let Some(deadline) = expired else {
+        let Some((deadline, revision)) = expired else {
             return Ok(());
         };
         let fault = match deadline {
@@ -529,6 +529,14 @@ impl<'world> M3TickGate<'world> {
             PendingDeadline::Save => TickGateFault::TransactionSaveDeadlineExpired,
         };
         fail_gate(state, fault);
+        let summary = state.required_receipt_journal().summary();
+        eprintln!(
+            "RS_FABRIC_M3_TRANSACTION_DEADLINE_EXPIRED fault={fault:?} revision={revision} committed_high_water={} retained_records={} admission_open={} quarantined={}",
+            summary.committed_high_water,
+            summary.retained_records,
+            summary.admission_open,
+            summary.quarantined,
+        );
         self.wake.notify_all();
         Err(fault)
     }
