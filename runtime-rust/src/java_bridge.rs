@@ -6049,7 +6049,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
-                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -8454,43 +8454,52 @@ extern "system" fn m3_record_world_durable_receipt<'local>(
     _bridge: JClass<'local>,
     server: JObject<'local>,
     encoded_receipt: JString<'local>,
-) -> jboolean {
+) -> JString<'local> {
     unowned_env
-        .with_env(|environment| -> jni::errors::Result<jboolean> {
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
-                return Ok(false);
+                return environment.new_string("");
             };
             let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
                 callbacks.fail("M3 durable receipt arrived with no configured coordinator".into());
-                return Ok(false);
+                return environment.new_string("");
             };
             if server.is_null()
                 || !callbacks.server_started.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
                 callbacks.fail("M3 durable receipt arrived outside the live server lifecycle".into());
-                return Ok(false);
+                return environment.new_string("");
             }
+            use crate::m3_tick_gate::DurableReceiptOutcome;
             let durable = (|| {
                 let encoded = jstring_to_rust(environment, &encoded_receipt, "M3 durable receipt")?;
                 let receipt = crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
                 let revision = receipt.revision();
                 let sequence = receipt.sequence();
-                gate.record_world_durable_receipt(receipt)
+                let outcome = gate.record_world_durable_receipt(receipt)
                     .map_err(|fault| format!("M3 durable receipt rejected: {fault:?}"))?;
-                Ok((sequence, revision))
+                Ok((sequence, revision, outcome, encoded))
             })();
             match durable {
-                Ok((sequence, revision)) => {
+                Ok((sequence, revision, DurableReceiptOutcome::Accepted, encoded)) => {
                     println!(
                         "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} durable_revision={}",
                         gate.durable_world_revision()
                     );
-                    Ok(true)
+                    environment.new_string(format!("RSFM3ACK|1|accepted|{encoded}"))
+                }
+                Ok((sequence, revision, DurableReceiptOutcome::Replayed(original), _)) => {
+                    println!("RS_FABRIC_M3_WORLD_COMMIT_DURABLE_REPLAYED sequence={sequence} revision={revision}");
+                    environment.new_string(format!("RSFM3ACK|1|replayed|{original}"))
+                }
+                Ok((_, revision, DurableReceiptOutcome::SnapshotRefreshRequired { current_revision }, _)) => {
+                    println!("RS_FABRIC_M3_WORLD_COMMIT_ALREADY_COMMITTED revision={revision} current_revision={current_revision} snapshot_refresh_required=true");
+                    environment.new_string(format!("RSFM3ACK|1|refresh|{current_revision}"))
                 }
                 Err(error) => {
                     callbacks.fail(error);
-                    Ok(false)
+                    environment.new_string("")
                 }
             }
         })

@@ -261,7 +261,7 @@ public final class Phase4NativeEventBridge {
 
     private static native String nativeM3WorldId(Object server);
 
-    private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
+    private static native String nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
             Object server,
@@ -1395,12 +1395,14 @@ public final class Phase4NativeEventBridge {
     }
 
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
-    public static boolean recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
-        return m3TickGateEnabled()
+    public static String recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
+        if (m3TickGateEnabled()
                 && m3WorldCommitParticipantAuthorityEnabled()
                 && requireLiveServerThread() == server
-                && canonicalM3PersistenceReceipt(encodedReceipt)
-                && nativeRecordM3WorldDurableReceipt(server, encodedReceipt);
+                && canonicalM3PersistenceReceipt(encodedReceipt)) {
+            return nativeRecordM3WorldDurableReceipt(server, encodedReceipt);
+        }
+        return "";
     }
 
     private static boolean m3WorldCommitParticipantAuthorityEnabled() {

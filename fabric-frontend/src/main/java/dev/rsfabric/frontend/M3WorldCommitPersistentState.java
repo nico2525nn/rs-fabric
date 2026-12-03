@@ -3021,12 +3021,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || !expected.encode().equals(participant.forcedReceiptRegionFile)) {
             throw new IllegalStateException("M3 participant and region lack matching final force proofs");
         }
-        boolean acknowledged = Boolean.TRUE.equals(invokeBridge(
+        String encoded = expected.toRustWorldCommitReceipt().encode();
+        Object response = invokeBridge(
                 "recordM3WorldDurableReceipt",
                 new Class<?>[] {Object.class, String.class},
                 server,
-                expected.toRustWorldCommitReceipt().encode()));
-        if (!acknowledged) {
+                encoded);
+        if (("RSFM3ACK|1|replayed|" + encoded).equals(response)) {
+            return;
+        }
+        if (response instanceof String status && status.startsWith("RSFM3ACK|1|refresh|")) {
+            throw new IllegalStateException("An already committed M3 revision requires a world snapshot refresh");
+        }
+        if (!("RSFM3ACK|1|accepted|" + encoded).equals(response)) {
             throw new IllegalStateException("Rust rejected the exact-participant M3 world commit receipt");
         }
         // Rust has durably accepted this exact revision. Consume its process-local force
