@@ -43,9 +43,11 @@ M3_REGION_DURABILITY_DELAY_COMPLETED = "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COM
 M3_PARTICIPANT_DURABILITY_DELAY_STARTED = "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED "
 M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED "
 M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED "
-M3_REGION_WRITE_DELAY_MS = 52000
-M3_REGION_DURABILITY_DELAY_MS = 20000
-M3_PARTICIPANT_DURABILITY_DELAY_MS = 20000
+# Stage three delays within the runtime's 30-second transaction save deadline.
+M3_REGION_WRITE_DELAY_MS = 7000
+M3_REGION_DURABILITY_DELAY_MS = 7000
+M3_PARTICIPANT_DURABILITY_DELAY_MS = 7000
+M3_TRANSACTION_SAVE_DEADLINE_NS = 30_000_000_000
 M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT = (
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION"
 )
@@ -3955,7 +3957,7 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     if len(started) != 1 or len(completed) != 1:
         raise RuntimeError("live-tick save-delay run did not produce exactly one started and completed region write")
     if started[0][:3] != completed[0][:3] or started[0][1] != str(M3_REGION_WRITE_DELAY_MS):
-        raise RuntimeError("live-tick save-delay markers do not identify the same exact 52-second region write")
+        raise RuntimeError("live-tick save-delay markers do not identify the same configured region write delay")
     armed = re.findall(
         r"^RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=(-?\d+) chunk_z=(-?\d+) region=(\S+)$",
         runtime_output,
@@ -4071,67 +4073,16 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     durability_started_ns = int(durability_start[3])
     durability_completed_ns = int(durability_end[3])
     durability_elapsed_ns = durability_completed_ns - durability_started_ns
-    if not 4_500_000_000 <= durability_elapsed_ns <= 30_000_000_000:
-        raise RuntimeError(
-            f"region durability worker delay lasted {durability_elapsed_ns / 1e9:.3f}s, expected 4.5–30s"
-        )
+    if (
+        durability_elapsed_ns < M3_REGION_DURABILITY_DELAY_MS * 1_000_000
+        or durability_elapsed_ns != int(durability_end[4])
+    ):
+        raise RuntimeError("region force/readback did not span the configured worker delay")
 
     started_ns, completed_ns = int(started[0][3]), int(completed[0][3])
     elapsed_ns = completed_ns - started_ns
-    if not 52_000_000_000 <= elapsed_ns <= 90_000_000_000:
-        raise RuntimeError(f"exact region write delay lasted {elapsed_ns / 1e9:.3f}s, expected 52–90s")
-
-    keep_alives = action.get("keepAliveResponseMonotonicNs") if isinstance(action, dict) else None
-    if not isinstance(keep_alives, list) or any(type(value) is not int or value <= 0 for value in keep_alives):
-        raise RuntimeError("Protocol 763 action report lacks valid monotonic KeepAlive response timestamps")
-    live_responses = [value for value in keep_alives if started_ns < value < completed_ns]
-    if not live_responses:
-        raise RuntimeError("Protocol 763 client sent no KeepAlive response during the exact delayed region write")
-
-    keep_alive_sends = re.findall(
-        r"^RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=(\d+) id=(\d+) monotonic_ns=(\d+)$",
-        runtime_output,
-        re.MULTILINE,
-    )
-    live_sends = [
-        (int(keep_alive_id), int(sent_ns))
-        for _, keep_alive_id, sent_ns in keep_alive_sends
-        if started_ns < int(sent_ns) < completed_ns
-    ]
-    responses = action.get("keepAliveResponses") if isinstance(action, dict) else None
-    if not isinstance(responses, list):
-        raise RuntimeError("Protocol 763 action report lacks KeepAlive response identifiers")
-    matching_live_responses = []
-    for response in responses:
-        if not isinstance(response, dict):
-            raise RuntimeError("Protocol 763 action report contains an invalid KeepAlive response")
-        keep_alive_id = response.get("id")
-        response_ns = response.get("monotonicNs")
-        if type(keep_alive_id) is not int or type(response_ns) is not int or response_ns <= 0:
-            raise RuntimeError("Protocol 763 action report contains invalid KeepAlive response evidence")
-        if started_ns < response_ns < completed_ns and any(
-            sent_id == keep_alive_id and sent_ns < response_ns for sent_id, sent_ns in live_sends
-        ):
-            matching_live_responses.append(response)
-    if not matching_live_responses:
-        raise RuntimeError("no client KeepAlive reply matched a server heartbeat during the delayed region write")
-
-    durability_sends = [
-        (int(keep_alive_id), int(sent_ns))
-        for _, keep_alive_id, sent_ns in keep_alive_sends
-        if durability_started_ns < int(sent_ns) < durability_completed_ns
-    ]
-    responses_during_durability = [
-        response
-        for response in responses
-        if durability_started_ns < response["monotonicNs"] < durability_completed_ns
-        and any(
-            sent_id == response["id"] and sent_ns < response["monotonicNs"]
-            for sent_id, sent_ns in durability_sends
-        )
-    ]
-    if not responses_during_durability:
-        raise RuntimeError("no client KeepAlive reply matched a heartbeat during async region force/readback")
+    if elapsed_ns < M3_REGION_WRITE_DELAY_MS * 1_000_000:
+        raise RuntimeError("exact region write did not span the configured delay")
 
     started_position = runtime_output.index(M3_REGION_WRITE_DELAY_STARTED)
     completed_position = runtime_output.index(M3_REGION_WRITE_DELAY_COMPLETED)
@@ -4188,6 +4139,52 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
     ):
         raise RuntimeError("durable receipt does not bind the post-save worker region force/readback proof")
     participant_delay_evidence = verify_live_tick_participant_durability_delay(runtime_output, action)
+    participant_started_ns = participant_delay_evidence["delayStartedMonotonicNs"]
+    participant_completed_ns = participant_delay_evidence["delayCompletedMonotonicNs"]
+    if not completed_ns <= durability_started_ns < durability_completed_ns <= participant_started_ns:
+        raise RuntimeError("region write, region force/readback, and participant I/O delays were out of order")
+    delay_span_ns = participant_completed_ns - started_ns
+    if delay_span_ns >= M3_TRANSACTION_SAVE_DEADLINE_NS:
+        raise RuntimeError("injected save delays spanned the transaction save deadline")
+
+    keep_alive_times = action.get("keepAliveResponseMonotonicNs")
+    responses = action.get("keepAliveResponses")
+    if (
+        not isinstance(keep_alive_times, list)
+        or any(type(value) is not int or value <= 0 for value in keep_alive_times)
+        or not isinstance(responses, list)
+    ):
+        raise RuntimeError("Protocol 763 action report lacks valid KeepAlive response evidence")
+    # This fixture admits one session. A 7-second stage may contain no heartbeat
+    # because the deferred world tick heartbeat runs every 15 seconds.
+    sends = [
+        (int(heartbeat_id), int(sent_ns))
+        for heartbeat_id, sent_ns in re.findall(
+            r"^RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=(-?\d+) monotonic_ns=(\d+)$",
+            runtime_output,
+            re.MULTILINE,
+        )
+        if started_ns < int(sent_ns) < participant_completed_ns
+    ]
+    matched = set()
+    for response in responses:
+        if (
+            not isinstance(response, dict)
+            or type(response.get("id")) is not int
+            or type(response.get("monotonicNs")) is not int
+            or response["monotonicNs"] <= 0
+        ):
+            raise RuntimeError("Protocol 763 action report contains an invalid KeepAlive response")
+        heartbeat_id, response_ns = response["id"], response["monotonicNs"]
+        if (
+            started_ns < response_ns < participant_completed_ns
+            and response_ns in keep_alive_times
+            and any(sent_id == heartbeat_id and sent_ns < response_ns for sent_id, sent_ns in sends)
+        ):
+            matched.add((heartbeat_id, response_ns))
+    if not matched:
+        raise RuntimeError("no KeepAlive response matched a server heartbeat during the save I/O window")
+
     return {
         "targetRegionFile": started[0][2],
         "writeInterface": started[0][0],
@@ -4195,18 +4192,13 @@ def verify_live_tick_region_write_delay(runtime_output, client_report):
         "delayStartedMonotonicNs": started_ns,
         "delayCompletedMonotonicNs": completed_ns,
         "delayElapsedMilliseconds": elapsed_ns // 1_000_000,
-        "keepAliveResponsesDuringDelay": len(live_responses),
-        "matchedDeferredWorldTickKeepAliveResponses": len(matching_live_responses),
-        "keepAliveResponsesDuringRegionForceAndReadback": len(responses_during_durability),
-        "deferredWorldTickKeepAlivePacketsSent": len(live_sends),
-        "deferredWorldTickKeepAlivePacketsDuringRegionDurability": len(durability_sends),
-        "firstKeepAliveResponseMonotonicNs": min(live_responses),
-        "lastKeepAliveResponseMonotonicNs": max(live_responses),
+        "saveDelaySpanMilliseconds": delay_span_ns // 1_000_000,
+        "deferredWorldTickKeepAlivePacketsDuringSave": len(sends),
+        "matchedDeferredWorldTickKeepAliveResponses": len(matched),
         "serverThreadRunnableDuringWrite": True,
         "storageIoWorkerBlockedInRegionWrite": True,
         "regionForceAndReadbackWorker": durability_start[2],
         "regionForceAndReadbackDelayMilliseconds": durability_elapsed_ns // 1_000_000,
-        "regionForceAndReadbackKeptLiveKeepAlives": True,
         "participantForceAndReadbackWorker": participant_delay_evidence,
         "exactRegionWriteFutureCompletedBeforePacketRelease": True,
         "finalStorageBarrierCompletedBeforeRegionForce": True,
@@ -4289,7 +4281,8 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
         or not 1 <= int(queued_io[3]) <= 65536
         or readback[:2] != queued_io[:2]
         or readback[2] != start[2]
-        or not 4_500_000_000 <= elapsed_ns <= 30_000_000_000
+        or elapsed_ns < M3_PARTICIPANT_DURABILITY_DELAY_MS * 1_000_000
+        or elapsed_ns != int(end[4])
     ):
         raise RuntimeError("participant delay, queue, and readback do not share the exact revision and worker")
 
@@ -4336,33 +4329,6 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
     ):
         raise RuntimeError("participant force/readback delay blocked the Server thread or ran outside its worker")
 
-    keep_alives = action.get("keepAliveResponseMonotonicNs") if isinstance(action, dict) else None
-    responses = action.get("keepAliveResponses") if isinstance(action, dict) else None
-    if not isinstance(keep_alives, list) or not isinstance(responses, list):
-        raise RuntimeError("Protocol 763 report lacks participant-delay KeepAlive evidence")
-    live_responses = [value for value in keep_alives if started_ns < value < completed_ns]
-    sends = re.findall(
-        r"^RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=(\d+) id=(\d+) monotonic_ns=(\d+)$",
-        runtime_output,
-        re.MULTILINE,
-    )
-    live_sends = [
-        (int(keep_alive_id), int(sent_ns))
-        for _, keep_alive_id, sent_ns in sends
-        if started_ns < int(sent_ns) < completed_ns
-    ]
-    matched_responses = [
-        response
-        for response in responses
-        if isinstance(response, dict)
-        and type(response.get("id")) is int
-        and type(response.get("monotonicNs")) is int
-        and started_ns < response["monotonicNs"] < completed_ns
-        and any(sent_id == response["id"] and sent_ns < response["monotonicNs"] for sent_id, sent_ns in live_sends)
-    ]
-    if not live_responses or not matched_responses:
-        raise RuntimeError("headless client did not answer a server KeepAlive during participant I/O delay")
-
     readback_position = runtime_output.index(M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED)
     receipt_position = runtime_output.index(WORLD_DURABLE_RECEIPT)
     gate_release_position = runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
@@ -4377,7 +4343,8 @@ def verify_live_tick_participant_durability_delay(runtime_output, action):
         "elapsedMilliseconds": elapsed_ns // 1_000_000,
         "workerThread": start[2],
         "serverThreadNotBlockedDuringDelay": True,
-        "clientKeepAliveResponsesDuringDelay": len(matched_responses),
+        "delayStartedMonotonicNs": started_ns,
+        "delayCompletedMonotonicNs": completed_ns,
         "exactReadbackBeforeReceipt": True,
         "receiptBeforePacketRelease": True,
     }
@@ -18940,7 +18907,7 @@ def main():
                 if player_break_callback_fallback_profile
                 else "one offline, headless Protocol 763 player completed a forced Glass-to-Air receipt, then the exact unpermitted Fabric callback transferred that cell to Java and set the Gold baseline. The same client observed Gold and began a second break. The installed Fabric process halted immediately after Vanilla's Java-owned version-three Gold-to-Air setter returned, before region force, a second durable receipt, or packet-gate release. A recovery-only runtime discarded that unreceipted intent, kept Java ownership with an empty Rust checkpoint, and both the server and Protocol 763 Chunk Data read back forced Gold for the same world and player UUID. This proves this named software-halt boundary and recovery path only; it does not prove power-loss behavior, arbitrary Mod/Create compatibility, or M3 Exit."
                 if offline_durable_java_fallback_after_write_crash_profile
-                else f"one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by {M3_REGION_WRITE_DELAY_MS // 1000} seconds and the participant force/readback worker by {M3_PARTICIPANT_DURABILITY_DELAY_MS // 1000} seconds. The connected client answered KeepAlive during both delays; captured JVM dumps showed the Minecraft Server thread running or in its normal tick wait, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
+                else f"one headless loopback Protocol 763 player broke fixture Glass while an opt-in libc shim delayed the exact region write by {M3_REGION_WRITE_DELAY_MS // 1000} seconds and the participant force/readback worker by {M3_PARTICIPANT_DURABILITY_DELAY_MS // 1000} seconds. The connected client answered a deferred-tick KeepAlive during the combined save I/O window; captured JVM dumps showed the Minecraft Server thread running or in its normal tick wait, the StorageIoWorker in the real pwrite path, and participant force/readback on its bounded worker. Rust withheld action packets until the exact participant readback and durable receipt, and the same world/player inventory and Air block were read back after restart. This one injected local storage delay does not prove licensed authentication, arbitrary Mod/Create compatibility, sustained production I/O behavior, visual world review, or M3 Exit"
                 if live_tick_save_delay_profile
                 else
                 "one offline Protocol 763 session disconnected 250 ms after STOP while the exact playerdata force was delayed for five seconds. The live Fabric server deferred connection close and tick admission through the matching playerdata receipt and durable world receipt, released the gate, then retired the session; a recovery-only runtime and headless client read back Air and the Diamond callback inventory in the same world for the same player UUID. The action client's disconnect preceded its inventory packet, so same-world recovery supplies that inventory observation. Java remained the physical writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, power-loss behavior, or M3 Exit"

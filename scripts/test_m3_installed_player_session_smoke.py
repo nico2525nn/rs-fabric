@@ -6216,11 +6216,11 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
     def test_live_tick_save_delay_requires_keepalive_and_real_io_worker_dump(self):
         started_ns = 8_000_000_000
-        completed_ns = started_ns + 52_000_000_000
+        completed_ns = started_ns + smoke.M3_REGION_WRITE_DELAY_MS * 1_000_000
         durability_started_ns = completed_ns + 1_000_000_000
-        durability_completed_ns = durability_started_ns + 20_000_000_000
+        durability_completed_ns = durability_started_ns + smoke.M3_REGION_DURABILITY_DELAY_MS * 1_000_000
         participant_started_ns = durability_completed_ns + 1_000_000_000
-        participant_completed_ns = participant_started_ns + 20_000_000_000
+        participant_completed_ns = participant_started_ns + smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS * 1_000_000
         digest = "a" * 64
         injected_delay_budget_ms = (
             smoke.M3_REGION_WRITE_DELAY_MS
@@ -6236,9 +6236,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
             "region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
-            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
+            f"delay_ms={smoke.M3_REGION_WRITE_DELAY_MS} target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=123 "
-            f"monotonic_ns={started_ns + 8_000_000_000}\n"
+            f"monotonic_ns={started_ns + 1_000_000_000}\n"
             "2026-10-31 00:00:00\nFull thread dump OpenJDK\n"
             '"Server thread" #1\njava.lang.Thread.State: RUNNABLE\n'
             "at net.minecraft.server.MinecraftServer.tick(MinecraftServer.java:1)\n"
@@ -6246,7 +6246,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
             "at net.minecraft.class_4698.method_23701(class_4698.java:1)\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
-            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
+            f"delay_ms={smoke.M3_REGION_WRITE_DELAY_MS} target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
             "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED chunk_x=2 chunk_z=3 "
             "storage_worker_batch_future=true server_thread_wait=false\n"
             "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=2 chunk_z=3 "
@@ -6255,12 +6255,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"region_file=r.0.0.mca force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=456 "
             f"monotonic_ns={durability_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms={smoke.M3_REGION_DURABILITY_DELAY_MS} "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
             f"monotonic_ns={durability_started_ns}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms={smoke.M3_REGION_DURABILITY_DELAY_MS} "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
-            f"monotonic_ns={durability_completed_ns} elapsed_ns=20000000000\n"
+            f"monotonic_ns={durability_completed_ns} elapsed_ns={smoke.M3_REGION_DURABILITY_DELAY_MS * 1_000_000}\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=2 chunk_z=3 "
             "file_force=true directory_force=true exact_chunk_readback=true "
             f"force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
@@ -6277,7 +6277,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
             "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
             "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms={smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS} "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
             f"monotonic_ns={participant_started_ns}\n"
             '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
@@ -6288,9 +6288,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at java.lang.Thread.sleep(Thread.java:1)\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=789 "
             f"monotonic_ns={participant_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms={smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS} "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
-            f"monotonic_ns={participant_completed_ns} elapsed_ns=20000000000\n"
+            f"monotonic_ns={participant_completed_ns} elapsed_ns={smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS * 1_000_000}\n"
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
             "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
             "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
@@ -6315,12 +6315,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                     "position": [39, 70, 53],
                     "keepAliveResponseMonotonicNs": [
                         started_ns - 1,
-                        started_ns + 9_000_000_000,
+                        started_ns + 2_000_000_000,
                         durability_started_ns + 2_000_000_000,
                         participant_started_ns + 2_000_000_000,
                     ],
                     "keepAliveResponses": [
-                        {"id": 123, "monotonicNs": started_ns + 9_000_000_000},
+                        {"id": 123, "monotonicNs": started_ns + 2_000_000_000},
                         {"id": 456, "monotonicNs": durability_started_ns + 2_000_000_000},
                         {"id": 789, "monotonicNs": participant_started_ns + 2_000_000_000},
                     ],
@@ -6331,10 +6331,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         result = smoke.verify_live_tick_region_write_delay(output, report)
 
         self.assertEqual("/fixture/world/region/r.0.0.mca", result["targetRegionFile"])
-        self.assertEqual(1, result["keepAliveResponsesDuringDelay"])
-        self.assertEqual(1, result["keepAliveResponsesDuringRegionForceAndReadback"])
+        self.assertEqual(3, result["matchedDeferredWorldTickKeepAliveResponses"])
+        self.assertEqual(23000, result["saveDelaySpanMilliseconds"])
         self.assertTrue(result["storageIoWorkerBlockedInRegionWrite"])
-        self.assertTrue(result["regionForceAndReadbackKeptLiveKeepAlives"])
         self.assertEqual(
             "rsfabric-m3-participant-durability",
             result["participantForceAndReadbackWorker"]["workerThread"],
@@ -6349,7 +6348,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             1,
         )
         interleaved_result = smoke.verify_live_tick_region_write_delay(interleaved_start, report)
-        self.assertEqual(1, interleaved_result["keepAliveResponsesDuringDelay"])
+        self.assertEqual(3, interleaved_result["matchedDeferredWorldTickKeepAliveResponses"])
 
         normal_tick_wait = output.replace(
             '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
@@ -6393,25 +6392,42 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "completed StorageIoWorker region write"):
             smoke.verify_live_tick_region_write_delay(missing_worker_completion, report)
 
-        report["login"]["playerAction"]["keepAliveResponseMonotonicNs"] = [started_ns - 1]
-        report["login"]["playerAction"]["keepAliveResponses"][0]["monotonicNs"] = started_ns - 1
+        action = report["login"]["playerAction"]
+        action["keepAliveResponseMonotonicNs"] = [durability_started_ns + 2_000_000_000]
+        action["keepAliveResponses"] = [action["keepAliveResponses"][1]]
+        one_response = smoke.verify_live_tick_region_write_delay(output, report)
+        self.assertEqual(1, one_response["matchedDeferredWorldTickKeepAliveResponses"])
+        with self.assertRaisesRegex(RuntimeError, "no KeepAlive response"):
+            smoke.verify_live_tick_region_write_delay(output.replace("generation=1 id=456", "generation=2 id=456"), report)
+
+        action["keepAliveResponseMonotonicNs"] = [started_ns - 1]
         with self.assertRaisesRegex(RuntimeError, "no KeepAlive response"):
             smoke.verify_live_tick_region_write_delay(output, report)
 
+        deadline_exceeded = output.replace(
+            f"monotonic_ns={participant_completed_ns} ",
+            f"monotonic_ns={participant_completed_ns + 7_000_000_000} ",
+        ).replace(
+            f"monotonic_ns={participant_started_ns}\n",
+            f"monotonic_ns={participant_started_ns + 7_000_000_000}\n",
+        )
+        with self.assertRaisesRegex(RuntimeError, "spanned the transaction save deadline"):
+            smoke.verify_live_tick_region_write_delay(deadline_exceeded, report)
+
     def test_live_tick_save_delay_rejects_server_thread_join_and_early_gate_release(self):
         started_ns = 8_000_000_000
-        completed_ns = started_ns + 52_000_000_000
+        completed_ns = started_ns + smoke.M3_REGION_WRITE_DELAY_MS * 1_000_000
         durability_started_ns = completed_ns + 1_000_000_000
-        durability_completed_ns = durability_started_ns + 20_000_000_000
+        durability_completed_ns = durability_started_ns + smoke.M3_REGION_DURABILITY_DELAY_MS * 1_000_000
         participant_started_ns = durability_completed_ns + 1_000_000_000
-        participant_completed_ns = participant_started_ns + 20_000_000_000
+        participant_completed_ns = participant_started_ns + smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS * 1_000_000
         digest = "a" * 64
         output = (
             "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED chunk_x=2 chunk_z=3 region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE chunk_x=2 chunk_z=3 "
             "region=/fixture/world/region/r.0.0.mca\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_STARTED source=LD_PRELOAD interface=pwrite64 "
-            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
+            f"delay_ms={smoke.M3_REGION_WRITE_DELAY_MS} target=/fixture/world/region/r.0.0.mca monotonic_ns={started_ns}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=123 "
             f"monotonic_ns={started_ns + 1}\n"
             '"Server thread" #1\njava.lang.Thread.State: WAITING\n'
@@ -6420,7 +6436,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at sun.nio.ch.FileDispatcherImpl.pwrite0(Native Method)\n"
             "at net.minecraft.world.storage.StorageIoWorker.write(StorageIoWorker.java:1)\n"
             "RS_FABRIC_M3_REGION_WRITE_DELAY_COMPLETED source=LD_PRELOAD interface=pwrite64 "
-            f"delay_ms=52000 target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
+            f"delay_ms={smoke.M3_REGION_WRITE_DELAY_MS} target=/fixture/world/region/r.0.0.mca monotonic_ns={completed_ns}\n"
             "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_QUEUED chunk_x=2 chunk_z=3 "
             "storage_worker_batch_future=true server_thread_wait=false\n"
             "RS_FABRIC_M3_REGION_WRITE_FINAL_STORAGE_BARRIER_COMPLETED chunk_x=2 chunk_z=3 "
@@ -6429,12 +6445,12 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             f"region_file=r.0.0.mca force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=456 "
             f"monotonic_ns={durability_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED source=test-delay delay_ms={smoke.M3_REGION_DURABILITY_DELAY_MS} "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
             f"monotonic_ns={durability_started_ns}\n"
-            "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms={smoke.M3_REGION_DURABILITY_DELAY_MS} "
             "region_file=r.0.0.mca thread=rsfabric-m3-region-durability "
-            f"monotonic_ns={durability_completed_ns} elapsed_ns=20000000000\n"
+            f"monotonic_ns={durability_completed_ns} elapsed_ns={smoke.M3_REGION_DURABILITY_DELAY_MS * 1_000_000}\n"
             "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=2 chunk_z=3 "
             "file_force=true directory_force=true exact_chunk_readback=true "
             f"force_and_readback_worker=true server_thread_wait=false digest={digest}\n"
@@ -6451,7 +6467,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "participant_file=rsfabric_m3_world_commit.dat candidate_bytes=420 "
             "candidate_write_force_readback_worker=true atomic_publish_after_candidate_force=true "
             "canonical_wal_preserved=true server_thread_wait=false receipt_deferred=true\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED source=test-delay delay_ms={smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS} "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
             f"monotonic_ns={participant_started_ns}\n"
             '"Server thread" #3\njava.lang.Thread.State: RUNNABLE\n'
@@ -6462,9 +6478,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "at java.lang.Thread.sleep(Thread.java:1)\n"
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=789 "
             f"monotonic_ns={participant_started_ns + 1_000_000_000}\n"
-            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms=20000 "
+            f"RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED source=test-delay delay_ms={smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS} "
             "participant_file=rsfabric_m3_world_commit.dat thread=rsfabric-m3-participant-durability "
-            f"monotonic_ns={participant_completed_ns} elapsed_ns=20000000000\n"
+            f"monotonic_ns={participant_completed_ns} elapsed_ns={smoke.M3_PARTICIPANT_DURABILITY_DELAY_MS * 1_000_000}\n"
             "RS_FABRIC_M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED sequence=1 revision=1 "
             "participant_file_force=true participant_directory_force=true persisted_state_readback=true "
             "participant_wal_cleared=true candidate_atomic_publish=true canonical_path_readback=true "
