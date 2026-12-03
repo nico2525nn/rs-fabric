@@ -1,3 +1,20 @@
+<a id="m3-current-repeat-world-time"></a>
+## M3 repeat Fabric actions, halt and saved Overworld time — 2026-12-03
+
+The pinned PR #454 release ran its offline repeat-with-Fabric-AFTER profile on disposable copies. The console enabled `doDaylightCycle` and the seeding server stopped normally. The forced-stop copy used the seed's byte-exact `level.dat`. The audit independently decoded the seed and final `level.dat` files and checked Rust's first Overworld time transition, tick totals, Fabric start and end counts, and the per-dimension owner map. [World time report](evidence/m3-current-repeat-world-time/world-time.json) · [Artifact manifest](evidence/m3-current-repeat-world-time/manifest.json)
+
+| Trial | Saved `Time` | Saved `DayTime` | Rust time ticks / grants / Java ACKs |
+|---|---:|---:|---:|
+| Two Fabric actions and clean stop | 6 → 539 | 4 → 537 | 533 / 533 / 533 |
+| Same-world restart and clean stop | 539 → 836 | 537 → 834 | 297 / 297 / 297 |
+| Restart after forced stop | 8 → 305 | 6 → 303 | 297 / 297 / 297 |
+
+The first gameplay run committed two Fabric actions. Its clean restart restored the complete revision-2 checkpoint and served two Gold cells. The forced-stop trial halted its local process at the live snapshot for action 1, sequence 339, with exit `−9` before durable receipt acceptance or packet release. The durable time at that stop was `8/6`. The restart began its first Rust-owned transition at that exact saved pair, discarded revision 1 before client admission, and returned two Glass cells. All three measured clean processes exited `0`.
+
+This verifies persisted Overworld time on the pinned repeat profile, including continuation from the on-disk clock after a software halt. The scope of the stop is the preserved save boundary. The time from the halted process's last live snapshot is a separate observation.
+
+---
+
 <a id="m3-current-inventory-force-failures"></a>
 ## M3 installed inventory recovery after playerdata and region file force failures — 2026-12-03
 
