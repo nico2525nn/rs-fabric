@@ -1,4 +1,10 @@
-## Latest status — current-product installed Fabric inventory reload — 2026-11-29
+## Latest status — installed inventory file force recovery — 2026-12-03
+
+M3 remains **Critical/Open**. The installed inventory profile recovered Glass and an empty inventory after a playerdata file force failure. It recovered Air and Diamond after a separate region file force failure. Both restart clients matched the saved world and playerdata. [Verification](VERIFICATION.md#m3-current-inventory-force-failures)
+
+---
+
+## Previous status — current-product installed Fabric inventory reload — 2026-11-29
 
 M3 remains **Critical/Open**. A separately loaded Fabric inventory callback committed Diamond with the exact block receipt. The same-player restart returned the saved Air and Diamond on the installed offline profile. The repeat profile and installed inventory profile have separate runtime evidence. [Verification](VERIFICATION.md#m3-current-inventory-reload)
 

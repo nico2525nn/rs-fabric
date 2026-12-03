@@ -1,3 +1,19 @@
+<a id="m3-current-inventory-force-failures"></a>
+## M3 installed inventory recovery after playerdata and region file force failures — 2026-12-03
+
+Both runs used the pinned PR #454 release and an independent Fabric inventory callback on disposable offline Minecraft 1.20.1 worlds. Each action reached live receipt acceptance. The fault profiles reported their expected exit `0` with **374/374** Rust grants and Java ACKs. The interrupted operations had no durable world receipt or packet-gate release. [Recovery report](evidence/m3-current-inventory-force-failures/force-failures.json) · [Artifact manifest](evidence/m3-current-inventory-force-failures/manifest.json)
+
+| Injected force failure | Before shutdown | Same-world restart |
+|---|---|---|
+| Playerdata file | The exact playerdata readback receipt was withheld. | Discarded revision 1 and recovered the canonical player's empty inventory and Glass. Exit `0` with **340/340** grants and ACKs. |
+| Region file | Rust accepted the forced playerdata receipt before the region worker failed. | Promoted the saved revision 1 after verifying its after-image. Air and slot-0 Diamond ×1 matched the recovered playerdata. Exit `0` with **339/339** grants and ACKs. |
+
+Each restart forced and read back the recovered playerdata before resolving the world WAL and admitting the same UUID. Protocol 763 Chunk Data, inventory packets, independent Anvil inspection and playerdata NBT agreed.
+
+The first playerdata-force run went through recovery and client readback. Its verifier expected the historical `inventory=empty` field while Java emits `inventory_state=empty`. The runner now checks the canonical field and the tests reject a discarded record reporting Diamond. The fresh playerdata run used clean runner commit `8f6e86a642aa695cd025ec81717ba0d1ddf3ae52`. The region run used clean `6a187886b227b6ce9dd71b81cc59c14cd8d36fb1` and the same product artifacts. The verifier change affects discarded playerdata receipts. The installed-session Python suite passed **156/156**.
+
+---
+
 <a id="m3-current-inventory-reload"></a>
 ## M3 installed Fabric inventory callback and same-player reload on the current product — 2026-11-29
 

@@ -1,0 +1,96 @@
+{
+  "playerdataFile": {
+    "source": {
+      "commit": "8f6e86a642aa695cd025ec81717ba0d1ddf3ae52",
+      "tree": "735dc074d286de12cc251d842ef64bd9a24ee741",
+      "workingTreeClean": true
+    },
+    "worldId": "cd4c8dee-3571-4cad-90f4-c8191988b55d",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "target": [
+      -9,
+      93,
+      10
+    ],
+    "fault": {
+      "artifact": "playerdata-file",
+      "line": 262,
+      "durableWorldReceipt": false,
+      "packetGateReleased": false,
+      "playerdataReceiptAccepted": false,
+      "liveReceiptLine": 257,
+      "expectedProfileExit": 0,
+      "grants": 374,
+      "acks": 374
+    },
+    "restart": {
+      "exit": 0,
+      "grants": 340,
+      "acks": 340,
+      "outcome": "discarded",
+      "playerdataRecoveryLine": 116,
+      "worldRecoveryLine": 118,
+      "firstPlayerBoundLine": 213,
+      "clientBlockStateId": 519,
+      "savedInventory": [],
+      "savedPlayerdata": {
+        "bytes": 849,
+        "sha256": "56b7b80da9f13efd390a92f7ec8e3b4b3a821361459ebf4ca4bf191cda424fdf"
+      },
+      "savedRegion": {
+        "bytes": 2768896,
+        "sha256": "53e63416dc9ae14b198f03f9f050cd2096d0cfcd07f07cce3da41c38c4305b44"
+      }
+    }
+  },
+  "regionFile": {
+    "source": {
+      "commit": "6a187886b227b6ce9dd71b81cc59c14cd8d36fb1",
+      "tree": "04a0befdead582ba4c9262b5aa6d01c462cd1fab",
+      "workingTreeClean": true
+    },
+    "worldId": "241635a1-5c65-4e58-b7c6-921eba2590d3",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "target": [
+      8,
+      65,
+      -17
+    ],
+    "fault": {
+      "artifact": "region",
+      "line": 271,
+      "durableWorldReceipt": false,
+      "packetGateReleased": false,
+      "playerdataReceiptAccepted": true,
+      "liveReceiptLine": 256,
+      "expectedProfileExit": 0,
+      "grants": 374,
+      "acks": 374
+    },
+    "restart": {
+      "exit": 0,
+      "grants": 339,
+      "acks": 339,
+      "outcome": "promoted",
+      "playerdataRecoveryLine": 97,
+      "worldRecoveryLine": 99,
+      "firstPlayerBoundLine": 198,
+      "clientBlockStateId": 0,
+      "savedInventory": [
+        {
+          "Slot": 0,
+          "id": "minecraft:diamond",
+          "Count": 1
+        }
+      ],
+      "savedPlayerdata": {
+        "bytes": 883,
+        "sha256": "43b156b1a8f894373d9b26797c225961296d49feed2759162a7bb07bb950d8cb"
+      },
+      "savedRegion": {
+        "bytes": 3149824,
+        "sha256": "f714b2b6d773b2418737e65f97a104d17e1a63cf2b9fe0f4a604a60f5affc472"
+      }
+    }
+  }
+}
