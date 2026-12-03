@@ -1,0 +1,37 @@
+{
+  "earlierLiveProduct": "43e2a6480fc8018d41364f94557aadb4c9094eb7",
+  "currentProduct": "5575817ec6392cced16713f12075636cbb17fc4e",
+  "currentProductTree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+  "matchingLifecycleRoutines": {
+    "runtime-rust/src/m3_player_transport.rs": {
+      "discard_deferred_generation": "3d12768203c262c21bd660960927ed8e05d8430493c42effb78acdda82beab12",
+      "transfer_rust_packets_to_java": "37d477675256afafd5632a6502386034fd0b349156ab2bad33b95c5fa5123952",
+      "transfer_rust_packets_to_java_generation": "3ae0b1669c52e2b66b97ad6fc406ab05dc9f06436625e6dfe8daf44f033ca7c4",
+      "transfer_java_packets_to_rust_generation": "1df2df3c5a917d63447d13f19241da0c184350d400ff646d58d26e39a2c5384a",
+      "retire_unopened_session_after_java_stop": "8343fa435f53e96f712c28a6ee8542bf077bca1e7dfd06074374b65404a692ed",
+      "retire_closed_session": "3278761fbda6f39b99500a056e7360490d3aef2522bcb0224ce0905ea27976be"
+    },
+    "runtime-rust/src/java_bridge.rs": {
+      "m3_send_player_packet": "45e4cc0184a42f244db84ae9b66140da22e9c24cc6c769c8efd74d1585d49348",
+      "m3_send_player_packet_with_action_permit": "36e12f72f709ec9e93ddebef75d98e082b221b5e208a397241f4b44634688681",
+      "m3_poll_player_packet": "68afc7f46a4dc5eebd974c2f6fef19cfec4029291997e154249025f0648e7ad8",
+      "m3_close_player_session": "f510f05d9bd51aacecc679c4db03c1334f3ab69cfdc4c97002b70e3be748d54e"
+    },
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": {
+      "bind": "89030418483fbdd7fd039c9c2afb4302e3d78b004df4fa2d876ff72a047dd26e",
+      "finishSessionGeneration": "ac05bb2db5de05081ea1284991a2117916288aa2361159b573ce4a3ebe9d3d6c"
+    }
+  },
+  "matchingMailboxSources": {
+    "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java": "9397bd7f007ff20a7ddfbe2c3a6a225a2c16656066668426c8abf0af6bbde897",
+    "fabric-frontend/src/test/java/dev/rsfabric/bridge/M3PlayerSessionMailboxTest.java": "2ebe748fb81f3edea1e5a970bc24a571ae448ead835e41acc04143d20316bf13"
+  },
+  "currentMailboxTests": {
+    "passed": 32,
+    "included": [
+      "copiesFramesAndIgnoresStaleGenerations()",
+      "reconnectUsesFreshGenerationAndRejectsTrafficFromTheClosedSession()"
+    ],
+    "sha256": "a3e03ce67bcb5e7d1f36a2b174fb4e1b49f72312fd6afb0798e9ea80206daf50"
+  }
+}
