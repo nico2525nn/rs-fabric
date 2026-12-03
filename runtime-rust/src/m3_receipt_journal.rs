@@ -183,7 +183,7 @@ pub struct M3ReceiptJournal {
     world_id: Uuid,
     epoch: Uuid,
     protocol_version: u32,
-    journal_path: PathBuf,
+    journal_path: Option<PathBuf>,
     journal_file: Mutex<Option<File>>,
     max_retained_records: usize,
     max_journal_bytes: u64,
@@ -230,7 +230,25 @@ impl Drop for M3ReceiptJournal {
 impl M3ReceiptJournal {
     pub fn new(world_id: Uuid, epoch: Uuid, protocol_version: u32) -> Result<Self, JournalFault> {
         let directory = resolve_journal_cache_directory().map_err(|_| JournalFault::IoFailure)?;
-        Self::new_in_directory(&directory, world_id, epoch, protocol_version)
+        Self::new_epoch_in_directory(&directory, world_id, epoch, protocol_version)
+    }
+
+    fn new_epoch_in_directory(
+        directory: &Path,
+        world_id: Uuid,
+        epoch: Uuid,
+        protocol_version: u32,
+    ) -> Result<Self, JournalFault> {
+        let mut journal = Self::new_in_directory(directory, world_id, epoch, protocol_version)?;
+        // Receipt replay is scoped to this process epoch. Keep the file handle
+        // while letting the OS reclaim its blocks even after an abrupt halt.
+        if cfg!(unix) {
+            if let Some(path) = &journal.journal_path {
+                fs::remove_file(path).map_err(|_| JournalFault::IoFailure)?;
+                journal.journal_path = None;
+            }
+        }
+        Ok(journal)
     }
 
     pub fn new_in_directory(
@@ -277,7 +295,7 @@ impl M3ReceiptJournal {
             world_id,
             epoch,
             protocol_version,
-            journal_path,
+            journal_path: Some(journal_path),
             journal_file: Mutex::new(Some(file)),
             max_retained_records,
             max_journal_bytes,
@@ -349,7 +367,9 @@ impl M3ReceiptJournal {
         let mut guard = lock_file(&self.journal_file);
         drop(guard.take());
         drop(guard);
-        let _ = fs::remove_file(&self.journal_path);
+        if let Some(path) = self.journal_path.take() {
+            let _ = fs::remove_file(path);
+        }
     }
 
     pub fn restore_baseline_high_water(
@@ -1697,7 +1717,7 @@ mod tests {
                 .unwrap();
         }
 
-        let metadata_before = fs::metadata(&journal.journal_path).unwrap();
+        let metadata_before = fs::metadata(journal.journal_path.as_ref().unwrap()).unwrap();
         let disk_len_63 = metadata_before.len();
         assert_eq!(
             disk_len_63,
@@ -1730,7 +1750,7 @@ mod tests {
             .commit_pending_with_clock(world_id, epoch, 64, key64, 64, &body64, true, || now)
             .unwrap();
 
-        let metadata_after = fs::metadata(&journal.journal_path).unwrap();
+        let metadata_after = fs::metadata(journal.journal_path.as_ref().unwrap()).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
@@ -1827,7 +1847,7 @@ mod tests {
             .unwrap();
 
         // Corrupt 1 byte inside the stored receipt body on disk and verify replay fails closed & quarantines.
-        let path = tiny.journal_path.clone();
+        let path = tiny.journal_path.as_ref().unwrap().clone();
         {
             let mut file = OpenOptions::new()
                 .read(true)
@@ -2002,6 +2022,46 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn runtime_epoch_has_no_named_file_and_can_replay_a_committed_receipt() {
+        use std::os::unix::fs::MetadataExt;
+
+        let directory = TestDirectory::new("m3-journal-runtime-epoch");
+        let world_id = Uuid::new_v4();
+        let epoch = Uuid::new_v4();
+        let mut journal = M3ReceiptJournal::new_epoch_in_directory(
+            directory.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        let owner = Uuid::new_v4();
+        let now = Instant::now();
+        journal
+            .admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, owner, now, b"req"),
+                |_| true,
+                || now,
+            )
+            .unwrap();
+        journal
+            .commit_pending_with_clock(world_id, epoch, 1, owner, 1, b"receipt", true, || now)
+            .unwrap();
+
+        let file = super::lock_file(&journal.journal_file);
+        let metadata = file.as_ref().unwrap().metadata().unwrap();
+        assert_eq!(metadata.nlink(), 0);
+        assert!(metadata.len() > 0);
+        drop(file);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+        assert!(matches!(
+            journal.lookup_committed(world_id, epoch, 1, owner),
+            Ok(JournalLookup::RetainedReceipt { receipt_bytes, .. }) if receipt_bytes == b"receipt"
+        ));
+    }
+
     #[test]
     fn cleanup_files_removes_disk_files_while_preserving_summary() {
         let dir = TestDirectory::new("m3-journal-cleanup-summary");
@@ -2027,7 +2087,7 @@ mod tests {
         journal
             .commit_pending_with_clock(world_id, epoch, 1, key, 1, b"receipt", true, || now)
             .unwrap();
-        let path = journal.journal_path.clone();
+        let path = journal.journal_path.as_ref().unwrap().clone();
         assert!(path.exists());
         journal.cleanup_files();
         assert!(!path.exists());
