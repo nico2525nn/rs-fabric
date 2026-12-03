@@ -1073,7 +1073,7 @@ def online_saved_air_reload_evidence(
                     "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED "
                     f"world_id={recovery_action['worldId']} sequence={intent['sequence']} "
                     f"revision={intent['revision']} operation_sequence={intent['operationSequence']} "
-                    f"player_uuid={player_uuid} outcome=discarded inventory=empty "
+                    f"player_uuid={player_uuid} outcome=discarded inventory_state=empty "
                     "file_force=true directory_force=true exact_readback=true",
                 )
             )
@@ -1793,7 +1793,7 @@ def offline_playerdata_force_crash_recovery_evidence(action):
             "RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED "
             f"world_id={world_id} sequence={intent['sequence']} revision={intent['revision']} "
             f"operation_sequence={intent['operationSequence']} player_uuid={player_uuid} "
-            "outcome=discarded inventory=empty file_force=true directory_force=true exact_readback=true",
+            "outcome=discarded inventory_state=empty file_force=true directory_force=true exact_readback=true",
             "RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty "
             f"uuid={player_uuid} packet_id=18 window_id=0 slot_count=46 "
             "all_slots_empty=true exact_player=true",
@@ -4361,6 +4361,20 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertTrue(recovery["samePlayerUuid"])
         self.assertTrue(recovery["savedGlassReadbackWithoutWrite"])
         self.assertEqual(1, recovery["emptyInventoryPacketsObserved"])
+
+        wrong_inventory = recovery_output.replace(
+            "outcome=discarded inventory_state=empty ",
+            "outcome=discarded inventory_state=minecraft:diamondx1 ",
+            1,
+        )
+        with self.assertRaisesRegex(RuntimeError, "exact authenticated player's empty inventory"):
+            smoke.verify_offline_playerdata_force_crash_recovery(
+                wrong_inventory,
+                recovery_client_output,
+                recovery_report,
+                action,
+                force_failure=True,
+            )
 
         missing_injection = output.replace(
             "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=playerdata-file\n",
