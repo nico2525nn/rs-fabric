@@ -1,5 +1,12 @@
+<a id="m3-current-generation-continuity-blocker"></a>
+## Latest B-M3 update — retired-generation source continuity — 2026-12-03
+
+B-M3 remains **Critical/Open**. The session evidence combines the earlier direct live rejection, a scoped byte comparison, and current mailbox and real reconnect results. The acceptance matrix retains the explicit profile and coverage boundaries for world ownership, callback ordering and recovery. [Verification](VERIFICATION.md#m3-current-generation-continuity) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
 <a id="m3-current-repeat-world-time-blocker"></a>
-## Latest B-M3 update — saved Overworld time on the repeat Hybrid profile — 2026-12-03
+## Previous B-M3 update — saved Overworld time on the repeat Hybrid profile — 2026-12-03
 
 B-M3 remains **Critical/Open**. Current repeat evidence includes the saved Overworld clock and exact resumed time after clean stop and a software halt before the first durable action receipt. The world time owner-map and callback evidence cover the tested repeat profile. Admitted-domain and session-lifecycle proof scope remain tracked in the acceptance matrix. [Verification](VERIFICATION.md#m3-current-repeat-world-time) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
