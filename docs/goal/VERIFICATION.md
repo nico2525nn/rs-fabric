@@ -1,3 +1,12 @@
+<a id="m3-current-generation-continuity"></a>
+## M3 retired-generation evidence across product revisions — 2026-12-03
+
+The earlier live rejection ran on the PR #437 product tree. A byte comparison from its merge `43e2a6480fc8018d41364f94557aadb4c9094eb7` to the PR #454 tested product `5575817ec6392cced16713f12075636cbb17fc4e` found identical Java mailbox and mailbox-test files. Twelve named Rust and Java routine definitions also matched, covering packet forwarding, the bridge calls, binding, retirement and deferred cleanup. The comparison is scoped to the files and definitions listed in the report. [Earlier live result](#m3-hybrid-pre-receipt-and-retired-generation) · [Source comparison](evidence/m3-session-generation-continuity/continuity.json) · [Artifact manifest](evidence/m3-session-generation-continuity/manifest.json)
+
+The PR #454 product passed **32/32** mailbox tests, including rejection of traffic for a closed generation after reconnect and ignoring stale generations. In the separate current-product Minecraft trial, Java replayed both session removals after competing actions. The first player UUID then bound under generation 3 and read both saved Gold cells. The direct live rejection result retains its historical product pin. [Current-product reconnect](#m3-competing-repeat-actions-and-halt)
+
+---
+
 <a id="m3-current-repeat-world-time"></a>
 ## M3 repeat Fabric actions, halt and saved Overworld time — 2026-12-03
 
