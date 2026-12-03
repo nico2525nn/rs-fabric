@@ -1,0 +1,141 @@
+{
+  "source": {
+    "commit": "e09eb08962489277a3c8df3f78daf0404b9bae01",
+    "tree": "4027c64cf31bf9ed6e6befe9a10a6ec7548bfab4",
+    "workingTreeClean": true
+  },
+  "testedProduct": "5575817ec6392cced16713f12075636cbb17fc4e",
+  "worldId": "6fae4723-8bb4-4665-90c5-4fa0539b8419",
+  "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+  "dimensionTravel": {
+    "dimensions": [
+      "minecraft:overworld",
+      "minecraft:the_nether",
+      "minecraft:the_end"
+    ],
+    "transitions": [
+      {
+        "index": 0,
+        "fromDimension": "none",
+        "dimension": "minecraft:overworld",
+        "tickSequence": 43,
+        "generation": 1,
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91"
+      },
+      {
+        "index": 1,
+        "fromDimension": "minecraft:overworld",
+        "dimension": "minecraft:the_nether",
+        "tickSequence": 63,
+        "generation": 1,
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91"
+      },
+      {
+        "index": 2,
+        "fromDimension": "minecraft:the_nether",
+        "dimension": "minecraft:the_end",
+        "tickSequence": 83,
+        "generation": 1,
+        "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91"
+      }
+    ],
+    "sameRustPlayerSession": true,
+    "sameJavaPlayerObject": true,
+    "sameNetworkHandler": true,
+    "protocol763Respawns": [
+      "minecraft:the_nether",
+      "minecraft:the_end"
+    ]
+  },
+  "actions": [
+    {
+      "durableSequence": 314,
+      "operationSequence": 1,
+      "revision": 1,
+      "position": [
+        100,
+        200,
+        0
+      ],
+      "beforeBlock": "minecraft:glass",
+      "beforeStateId": 519,
+      "afterBlock": "minecraft:air",
+      "afterStateId": 0,
+      "durableReceipt": true,
+      "gateReleasedAfterReceipt": true,
+      "receiptDigest": "90b478df504f53350eb750e5f1b26199bc0bbd763a8ea99051787e2ade06aaab"
+    },
+    {
+      "durableSequence": 349,
+      "operationSequence": 2,
+      "revision": 2,
+      "position": [
+        100,
+        200,
+        1
+      ],
+      "beforeBlock": "minecraft:glass",
+      "beforeStateId": 519,
+      "afterBlock": "minecraft:air",
+      "afterStateId": 0,
+      "durableReceipt": true,
+      "gateReleasedAfterReceipt": true,
+      "receiptDigest": "631c7959b81129a92572c3ae1467e445a7b2095b6acb84784e2867bbb2ba3ead"
+    }
+  ],
+  "actionTicks": {
+    "grants": 498,
+    "acks": 498,
+    "fabricStarts": 498,
+    "fabricEnds": 498,
+    "dispatchesPerDimension": 498,
+    "exit": 0
+  },
+  "restart": {
+    "checkpointRevision": 2,
+    "cells": 2,
+    "checkpointBytes": 207,
+    "chunkStates": [
+      {
+        "position": [
+          100,
+          200,
+          0
+        ],
+        "chunk": [
+          6,
+          0
+        ],
+        "stateId": 0,
+        "observations": 1,
+        "allObservationsMatched": true
+      },
+      {
+        "position": [
+          100,
+          200,
+          1
+        ],
+        "chunk": [
+          6,
+          0
+        ],
+        "stateId": 0,
+        "observations": 1,
+        "allObservationsMatched": true
+      }
+    ],
+    "savedEndRegion": {
+      "bytes": 1949696,
+      "sha256": "74dbc73b0e9fc351586ef251f049f033c40eb4a9903d74f96d4f903a47846a86"
+    },
+    "ticks": {
+      "grants": 333,
+      "acks": 333,
+      "fabricStarts": 333,
+      "fabricEnds": 333,
+      "dispatchesPerDimension": 333,
+      "exit": 0
+    }
+  }
+}
