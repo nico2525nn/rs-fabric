@@ -1,0 +1,84 @@
+{
+  "publicReport": {
+    "dimension-travel.json": {
+      "bytes": 3378,
+      "sha256": "e7a16b3cf785f5e36ee2163eee8d06e87e99059a920d97cb210716a9108a00de"
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/verify-current-dimension-travel.py": {
+      "bytes": 6072,
+      "sha256": "e018a7a5223b43bc40f777ebe2f131860119e55522934893280b11d3c1bf7d31"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/result.json": {
+      "bytes": 16171,
+      "sha256": "35c3c9b63b8e84586f8515684193ab5a4b49dc817f82cee43a1881a5ffe6659a"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/fixtures/8d90237e63154694afd0613a307c938a/rs-fabric-m3-8d90237e63154694afd0613a307c938a/DIM1/region/r.0.0.mca": {
+      "bytes": 1949696,
+      "sha256": "74dbc73b0e9fc351586ef251f049f033c40eb4a9903d74f96d4f903a47846a86"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/source.txt": {
+      "bytes": 82,
+      "sha256": "301ab5494daff1e7d6a36997f7aab8e37acfeb832db6df7ac84196198981ca9c"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/console.log": {
+      "bytes": 279,
+      "sha256": "3ad57e4555d73b2fe79f698907c062a464bb212a214442fb8be055bbbf077e85"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/action-runtime.log": {
+      "bytes": 1699308,
+      "sha256": "9ff247c29d3d2b7d5feb4de8a9dddf9062c04901df87bdf6f2dc4ac4a280d23a"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/action-client.log": {
+      "bytes": 1790,
+      "sha256": "737b4080497fa36720611fb5ab8ea21176a88744603d33a6a7ca265586439bfe"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/action-client-report.json": {
+      "bytes": 34676,
+      "sha256": "1c3f65f8cc711c3659b3f25b52f32160d2ddf00b4e42e81bb0cfe72b4e8dfaf2"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/observer-report.json": {
+      "bytes": 1446177,
+      "sha256": "e7154f2245cabccb4bf614358ef1b9e6884a55d93fe4f57f6c28f27e22dd92b1"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/reload-client-report.json": {
+      "bytes": 15459,
+      "sha256": "0c6813a3ca38b288b1421c8c41f3ecafc5be2fed3294112de88d9a18a02b1372"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/reload-runtime.log": {
+      "bytes": 28916,
+      "sha256": "27a5634a82f131afcee834cf2f87c51914aa10aab4715dbe05205d87dc8ca194"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/reload-client.log": {
+      "bytes": 480,
+      "sha256": "faa813d1e87846b3126e8affa87624d522f50013fe7e5d55ca03094c40d2f9d7"
+    },
+    "m3-current-integration/current-dimension-travel.Xc29uRcN/evidence/8d90237e63154694afd0613a307c938a/reload-observer-report.json": {
+      "bytes": 1404922,
+      "sha256": "e0f7204dfb5d97e3bdc2b6a8ab71771329683fbfbdd85aa5647d745431d66de8"
+    }
+  },
+  "releaseArtifacts": {
+    "rs-fabric-runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    },
+    "artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 545406,
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+    },
+    "artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    }
+  }
+}
