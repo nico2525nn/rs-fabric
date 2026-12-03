@@ -1,0 +1,79 @@
+{
+  "source": {
+    "source": [
+      "5575817ec6392cced16713f12075636cbb17fc4e",
+      "ee6b4452e4bcd1f36e315597608e022819e76c22"
+    ],
+    "runtimeSha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+  },
+  "cleanGameplay": {
+    "before": {
+      "Time": 6,
+      "DayTime": 4,
+      "doDaylightCycle": true
+    },
+    "after": {
+      "Time": 539,
+      "DayTime": 537,
+      "doDaylightCycle": true
+    },
+    "rustTimeTicks": 533,
+    "grants": 533,
+    "acks": 533,
+    "fabricStarts": 533,
+    "fabricEnds": 533,
+    "exit": 0
+  },
+  "cleanRestart": {
+    "before": {
+      "Time": 539,
+      "DayTime": 537,
+      "doDaylightCycle": true
+    },
+    "after": {
+      "Time": 836,
+      "DayTime": 834,
+      "doDaylightCycle": true
+    },
+    "rustTimeTicks": 297,
+    "grants": 297,
+    "acks": 297,
+    "fabricStarts": 297,
+    "fabricEnds": 297,
+    "exit": 0
+  },
+  "forcedStop": {
+    "exit": -9,
+    "initialTime": {
+      "Time": 6,
+      "DayTime": 4,
+      "doDaylightCycle": true
+    },
+    "persistedTimeAtStop": {
+      "Time": 8,
+      "DayTime": 6,
+      "doDaylightCycle": true
+    },
+    "liveSnapshotSequence": 339,
+    "durableReceiptAccepted": false,
+    "packetGateReleased": false
+  },
+  "afterForcedStop": {
+    "before": {
+      "Time": 8,
+      "DayTime": 6,
+      "doDaylightCycle": true
+    },
+    "after": {
+      "Time": 305,
+      "DayTime": 303,
+      "doDaylightCycle": true
+    },
+    "rustTimeTicks": 297,
+    "grants": 297,
+    "acks": 297,
+    "fabricStarts": 297,
+    "fabricEnds": 297,
+    "exit": 0
+  }
+}
