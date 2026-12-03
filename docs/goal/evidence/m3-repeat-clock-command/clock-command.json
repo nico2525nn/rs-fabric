@@ -1,0 +1,56 @@
+{
+  "product": {
+    "head": "5575817ec6392cced16713f12075636cbb17fc4e",
+    "tree": "ee6b4452e4bcd1f36e315597608e022819e76c22",
+    "runtimeSha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+  },
+  "profile": "--m3-hybrid-server <fixture> 1 --offline-loopback --rust-player-action-repeat-with-fabric-after",
+  "command": {
+    "console": "time add 6000",
+    "exitCode": 1,
+    "blockedSequence": 3,
+    "attemptedDayTime": 6007,
+    "acknowledgedTicks": 2,
+    "before": {
+      "Time": 6,
+      "DayTime": 4,
+      "doDaylightCycle": true
+    },
+    "persisted": {
+      "Time": 8,
+      "DayTime": 6,
+      "doDaylightCycle": true
+    },
+    "vanillaFeedback": "Set the time to 7",
+    "secondaryStopError": "cannot stop Fabric server outside its captured lifecycle",
+    "logLines": {
+      "firstRustTick": 116,
+      "quarantine": 184,
+      "blockedWrite": 185,
+      "vanillaFeedback": 186,
+      "shutdown": 264,
+      "runtimeFailure": 265
+    }
+  },
+  "restart": {
+    "exitCode": 0,
+    "initial": {
+      "Time": 8,
+      "DayTime": 6,
+      "doDaylightCycle": true
+    },
+    "persisted": {
+      "Time": 11,
+      "DayTime": 9,
+      "doDaylightCycle": true
+    },
+    "rustGrants": 3,
+    "javaAcks": 3,
+    "rustTimeTicks": 3,
+    "logLines": {
+      "firstRustTick": 115,
+      "completedGate": 209
+    }
+  },
+  "playerClientLaunched": false
+}
