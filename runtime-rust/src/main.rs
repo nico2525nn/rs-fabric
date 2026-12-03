@@ -522,6 +522,7 @@ fn validate_m3_test_probe_environment(
         "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
     const PARTICIPANT_DURABILITY_DELAY_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS";
+    const DURABLE_RECEIPT_REPLAY_ENVIRONMENT: &str = "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY";
     const PARTICIPANT_FORCE_FAILURE_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE";
     const PARTICIPANT_FORCE_FAILURE_BOUNDARIES: [&str; 3] = [
@@ -647,6 +648,15 @@ fn validate_m3_test_probe_environment(
             }
             return Err(format!(
                 "{PARTICIPANT_DURABILITY_DELAY_ENVIRONMENT} must be a canonical millisecond value from 1 to 120000"
+            ));
+        }
+        if allows_offline_inventory_durability_probes && name == DURABLE_RECEIPT_REPLAY_ENVIRONMENT
+        {
+            if value == "1" {
+                continue;
+            }
+            return Err(format!(
+                "{DURABLE_RECEIPT_REPLAY_ENVIRONMENT} must be 1 when configured"
             ));
         }
         if allows_offline_inventory_durability_probes
@@ -5784,6 +5794,24 @@ mod tests {
         assert!(validate_m3_test_probe_environment(
             M3InstalledPlayerSessionMode::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure,
             [(DELAY_ENVIRONMENT.to_string(), "5000".to_string())]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn installed_m3_receipt_replay_probe_is_exactly_scoped() {
+        let probe = |value: &str| {
+            [(
+                "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY".to_owned(),
+                value.to_owned(),
+            )]
+        };
+        let inventory_mode = M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
+        assert!(validate_m3_test_probe_environment(inventory_mode, probe("1")).is_ok());
+        assert!(validate_m3_test_probe_environment(inventory_mode, probe("true")).is_err());
+        assert!(validate_m3_test_probe_environment(
+            M3InstalledPlayerSessionMode::TransportOnly,
+            probe("1"),
         )
         .is_err());
     }
