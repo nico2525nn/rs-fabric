@@ -1,5 +1,7 @@
 # Compatibility Evidence Ledger
 
+On the pinned offline Hybrid repeat profile, a console `time add 6000` targeting Rust-owned Overworld time is blocked and stops the runtime with exit `1`. The saved clock advances only by acknowledged ticks and resumes on restart. Vanilla still prints its time-command feedback. [Verification](VERIFICATION.md#m3-current-repeat-clock-command)
+
 Two Survival clients on the pinned offline repeat profile committed separate Fabric AFTER changes to adjacent Glass cells. Rust queued the second START until its first durable revision. A reconnect under a new generation read Gold at both cells. A separate process halt verified recovery against the original Glass cells. [Verification](VERIFICATION.md#m3-competing-repeat-actions-and-halt)
 
 On the pinned offline Minecraft 1.20.1 repeat-with-Fabric-AFTER profile, a Protocol 763 observer and a second client performing two Survival breaks received the same Gold block updates. Saved Anvil data matched. The same release restored the two-cell checkpoint on a serial restart and recovered once from a separate quarantined STOP. The concurrent run covers one acting client and a read-only peer. [Verification](VERIFICATION.md#m3-current-product-integration)
