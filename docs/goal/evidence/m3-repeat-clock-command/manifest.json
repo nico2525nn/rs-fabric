@@ -1,0 +1,72 @@
+{
+  "publicReport": {
+    "clock-command.json": {
+      "bytes": 1388,
+      "sha256": "bdcf683d3be28e325c384cd1fbeaed1b5a2cebd4c6bc1238b97e630c123c5697"
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/audit-repeat-clock-command.py": {
+      "bytes": 6867,
+      "sha256": "6541e844bf90d66b78883753f4fa98841029157de20e31e2567bfe5f7750008b"
+    },
+    "m3-current-integration/verify-repeat-clock-command.py": {
+      "bytes": 4746,
+      "sha256": "a2502b2e5e075b6dc656a77f2e121c1ef4e9d838a8fbdcce548f77527b19ab6f"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/result.json": {
+      "bytes": 664,
+      "sha256": "61072a096b81b5810835c5bedc9c722010ce6bc601645c4cceaa94c1d3c4c4c4"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/command-observations.json": {
+      "bytes": 297,
+      "sha256": "33a1b4042a8d7a58d19868968603c0b7e63319d97e6352556063d5dfa1e5ae75"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/before-command.dat": {
+      "bytes": 1479,
+      "sha256": "679fdf943c20e3501a7a6be0a1c92429710f6400fdc4df9068ffdda62b4675dc"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/after-command.dat": {
+      "bytes": 1483,
+      "sha256": "a375a23c24c2261340bb7ed139d5e8fdc7f25e804ebc6739b9ab173b72ddbad1"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/after-restart.dat": {
+      "bytes": 1482,
+      "sha256": "36281906e2cf40149fcfaca9d10e908bb6f04e71cdc2de204aab1bae5317b36a"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/command-server.log": {
+      "bytes": 28437,
+      "sha256": "b8147906357f8d7a4bd30b207965213ff667974445a564d5356483033c1f4258"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/restart-server.log": {
+      "bytes": 22219,
+      "sha256": "212bfd3e0657a3f9d54e3a1e02551359f1bc11afa5fbf3bc31c2305efd14ca48"
+    },
+    "m3-current-integration/repeat-clock-console-i5zk2qd_/fixture/mods/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 545406,
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+    }
+  },
+  "releaseArtifacts": {
+    "rs-fabric-runtime": {
+      "bytes": 27822360,
+      "sha256": "e8d4994ed72ab3db736dfce4acff4149daf82616525a33e1416bbe27b8ae064b"
+    },
+    "artifacts/librs-fabric-world-authority.so": {
+      "bytes": 48328,
+      "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+    },
+    "artifacts/rs-fabric-bridge.jar": {
+      "bytes": 117060,
+      "sha256": "a336033e08434b9e404258920d6b97e2624b6775c6a14233a2bd7900e9c82e4f"
+    },
+    "artifacts/rs-fabric-frontend-0.1.0.jar": {
+      "bytes": 545406,
+      "sha256": "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+    },
+    "artifacts/rs-fabric-frontend-agent.jar": {
+      "bytes": 317120,
+      "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+    }
+  }
+}

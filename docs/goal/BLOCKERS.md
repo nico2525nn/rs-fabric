@@ -1,5 +1,12 @@
+<a id="m3-current-repeat-clock-command-blocker"></a>
+## Latest B-M3 update — Rust-owned Overworld clock write guard — 2026-12-04
+
+B-M3 remains **Critical/Open**. The current repeat profile now has an observed console time-write rejection and saved-clock recovery. The acceptance matrix tracks the remaining evidence for the admitted world, tick and session contract. [Verification](VERIFICATION.md#m3-current-repeat-clock-command) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
 <a id="m3-current-generation-continuity-blocker"></a>
-## Latest B-M3 update — retired-generation source continuity — 2026-12-03
+## Previous B-M3 update — retired-generation source continuity — 2026-12-03
 
 B-M3 remains **Critical/Open**. The session evidence combines the earlier direct live rejection, a scoped byte comparison, and current mailbox and real reconnect results. The acceptance matrix retains the explicit profile and coverage boundaries for world ownership, callback ordering and recovery. [Verification](VERIFICATION.md#m3-current-generation-continuity) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
