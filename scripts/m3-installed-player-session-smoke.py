@@ -1940,7 +1940,7 @@ def _verify_discarded_callback_fault_wal_recovery(runtime_output, previous_actio
         recovered_playerdata = re.fullmatch(
             rf"RS_FABRIC_M3_PLAYERDATA_WAL_RECOVERED world_id=({uuid_pattern}) "
             r"sequence=(\d+) revision=(\d+) operation_sequence=(\d+) "
-            rf"player_uuid=({uuid_pattern}) outcome=discarded inventory=empty "
+            rf"player_uuid=({uuid_pattern}) outcome=discarded inventory_state=empty "
             r"file_force=true directory_force=true exact_readback=true",
             rows[0] if len(rows) == 1 else "",
         )
