@@ -55,42 +55,32 @@ def reconciled_line():
 
 
 class ReceiptJournalLiveCheckTests(unittest.TestCase):
-    def test_accepts_run1_committed_and_run2_skipped_baseline_summaries(self):
+    def test_accepts_run1_committed_and_run2_without_a_journal(self):
         run1 = live_check.parse_and_validate_journal_summary(
             summary_line(),
             expected_world_id=WORLD_ID,
-            expect_action_committed=True,
             expected_epoch=EPOCH_1,
         )
         self.assertEqual(run1["committedHighWater"], 1)
         self.assertEqual(run1["physicalBytes"], 400)
         self.assertFalse(run1["quarantined"])
 
-        run2 = live_check.parse_and_validate_journal_summary(
-            summary_line(
-                epoch=EPOCH_2,
-                committed_high_water=0,
-                current_revision=0,
-                retained_records=0,
-                physical_bytes=0,
-                dedup_index_bytes=0,
-            ),
-            expected_world_id=WORLD_ID,
-            expect_action_committed=False,
-            forbidden_epoch=run1["epoch"],
-        )
-        self.assertEqual(run2["committedHighWater"], 0)
-        self.assertNotEqual(run2["epoch"], run1["epoch"])
-
         reconciled = live_check.validate_restart_reconciliation(reconciled_line())
         self.assertEqual(reconciled["baseline_restore"], "skipped")
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary)
+            live_check.validate_restart_has_no_journal(reconciled_line(), cache)
+            with self.assertRaisesRegex(ValueError, "unexpectedly opened"):
+                live_check.validate_restart_has_no_journal(summary_line(), cache)
+            (cache / "rs-fabric-m3-receipt-journals").mkdir()
+            with self.assertRaisesRegex(ValueError, "unexpectedly opened"):
+                live_check.validate_restart_has_no_journal(reconciled_line(), cache)
 
     def test_rejects_missing_or_duplicate_summary_marker(self):
         with self.assertRaisesRegex(ValueError, "expected one M3 receipt journal summary"):
             live_check.parse_and_validate_journal_summary(
                 "no summary here\n",
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
@@ -98,33 +88,23 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             live_check.parse_and_validate_journal_summary(
                 summary_line() + "\n" + summary_line(),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
-    def test_rejects_world_id_mismatch_and_epoch_reuse(self):
+    def test_rejects_world_id_and_epoch_mismatches(self):
         other_world = "11111111-2222-4333-8444-555555555555"
         with self.assertRaisesRegex(ValueError, "world_id"):
             live_check.parse_and_validate_journal_summary(
                 summary_line(world_id=other_world),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
-        with self.assertRaisesRegex(ValueError, "reused previous journal epoch"):
+        with self.assertRaisesRegex(ValueError, "epoch"):
             live_check.parse_and_validate_journal_summary(
-                summary_line(
-                    epoch=EPOCH_1,
-                    committed_high_water=0,
-                    current_revision=0,
-                    retained_records=0,
-                    physical_bytes=0,
-                    dedup_index_bytes=0,
-                ),
+                summary_line(epoch=EPOCH_2),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=False,
-                forbidden_epoch=EPOCH_1,
+                expected_epoch=EPOCH_1,
             )
 
     def test_rejects_quarantined_open_admission_and_bad_counters(self):
@@ -132,7 +112,6 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             live_check.parse_and_validate_journal_summary(
                 summary_line(quarantined="true"),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
@@ -140,7 +119,6 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             live_check.parse_and_validate_journal_summary(
                 summary_line(admission_open="true"),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
@@ -148,7 +126,6 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             live_check.parse_and_validate_journal_summary(
                 summary_line(committed_high_water=0),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
@@ -156,7 +133,6 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             live_check.parse_and_validate_journal_summary(
                 summary_line(retained_records=0),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 
@@ -164,7 +140,6 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             live_check.parse_and_validate_journal_summary(
                 summary_line(physical_bytes=live_check.RECORD_FRAMING_BYTES),
                 expected_world_id=WORLD_ID,
-                expect_action_committed=True,
                 expected_epoch=EPOCH_1,
             )
 

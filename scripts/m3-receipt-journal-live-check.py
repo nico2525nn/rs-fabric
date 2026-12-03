@@ -161,9 +161,7 @@ def parse_and_validate_journal_summary(
     log_text: str,
     *,
     expected_world_id: str,
-    expect_action_committed: bool,
-    expected_epoch: str | None = None,
-    forbidden_epoch: str | None = None,
+    expected_epoch: str,
 ) -> dict[str, object]:
     expected_world = _parse_canonical_uuid(expected_world_id, "expected world_id")
     line = STOP_DRAIN.one_line(log_text, SUMMARY_PREFIX, "M3 receipt journal summary")
@@ -179,15 +177,10 @@ def parse_and_validate_journal_summary(
             f"journal summary world_id {world_id} != expected {expected_world}"
         )
     epoch = _parse_canonical_uuid(raw["epoch"], "summary epoch")
-    if expected_epoch is not None and epoch != expected_epoch:
+    if epoch != expected_epoch:
         raise ValueError(
             f"journal summary epoch {epoch} != expected {expected_epoch}"
         )
-    if forbidden_epoch is not None and epoch == forbidden_epoch:
-        raise ValueError(
-            f"restarted process reused previous journal epoch {epoch}"
-        )
-
     committed_high_water = _parse_nonneg_int(
         raw["committed_high_water"], "committed_high_water"
     )
@@ -212,30 +205,14 @@ def parse_and_validate_journal_summary(
     if evicted_records != 0 or compactions != 0 or backpressure_events != 0:
         raise ValueError("unexpected eviction, compaction, or backpressure on single action run")
 
-    if expect_action_committed:
-        if (committed_high_water, current_revision, retained_records) != (1, 1, 1):
-            raise ValueError(
-                "Run 1 journal summary did not record committed_high_water=1 current_revision=1 retained_records=1"
-            )
-        if not (RECORD_FRAMING_BYTES < physical_bytes <= MAX_RECEIPT_JOURNAL_BYTES):
-            raise ValueError(
-                f"Run 1 physical_bytes {physical_bytes} out of expected bounds"
-            )
-        if not (0 < dedup_index_bytes <= MAX_DEDUP_INDEX_BYTES):
-            raise ValueError(
-                f"Run 1 dedup_index_bytes {dedup_index_bytes} out of expected bounds"
-            )
-    else:
-        if (
-            committed_high_water,
-            current_revision,
-            retained_records,
-            physical_bytes,
-            dedup_index_bytes,
-        ) != (0, 0, 0, 0, 0):
-            raise ValueError(
-                "Run 2 skipped-baseline journal summary expected all-zero counters"
-            )
+    if (committed_high_water, current_revision, retained_records) != (1, 1, 1):
+        raise ValueError(
+            "Run 1 journal summary did not record committed_high_water=1 current_revision=1 retained_records=1"
+        )
+    if not (RECORD_FRAMING_BYTES < physical_bytes <= MAX_RECEIPT_JOURNAL_BYTES):
+        raise ValueError(f"Run 1 physical_bytes {physical_bytes} out of expected bounds")
+    if not (0 < dedup_index_bytes <= MAX_DEDUP_INDEX_BYTES):
+        raise ValueError(f"Run 1 dedup_index_bytes {dedup_index_bytes} out of expected bounds")
 
     return {
         "worldId": world_id,
@@ -296,6 +273,12 @@ def validate_no_leftover_journal_files(xdg_cache: Path) -> None:
         raise ValueError(
             f"leftover M3 receipt journal files remained after clean exit: {leftover}"
         )
+
+
+def validate_restart_has_no_journal(log_text: str, xdg_cache: Path) -> None:
+    validate_no_leftover_journal_files(xdg_cache)
+    if SUMMARY_PREFIX in log_text or _task_path_exists(xdg_cache / "rs-fabric-m3-receipt-journals"):
+        raise ValueError("read-only restart unexpectedly opened an M3 receipt journal")
 
 
 def validate_task_cleanup(paths: tuple[Path, ...]) -> None:
@@ -417,7 +400,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         first_summary = parse_and_validate_journal_summary(
             first_log,
             expected_world_id=world_id,
-            expect_action_committed=True,
             expected_epoch=first_action["epoch"],
         )
         validate_no_leftover_journal_files(directory / "xdg-cache-1")
@@ -439,13 +421,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError("world authority identity changed across restart")
         second_log = second["log"].read_text(encoding="utf-8", errors="replace")
         reconciled = validate_restart_reconciliation(second_log)
-        second_summary = parse_and_validate_journal_summary(
-            second_log,
-            expected_world_id=world_id,
-            expect_action_committed=False,
-            forbidden_epoch=first_summary["epoch"],
-        )
-        validate_no_leftover_journal_files(directory / "xdg-cache-2")
+        validate_restart_has_no_journal(second_log, directory / "xdg-cache-2")
 
         logs_meta = {}
         for key, path in (
@@ -482,7 +458,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 "time": second["time"],
                 "reconciled": reconciled,
                 "readback": second["client"].get("chunkBlockStates"),
-                "journalSummary": second_summary,
+                "journalCreated": False,
                 "leftoverJournalFilesCleaned": True,
             },
             "logs": logs_meta,
