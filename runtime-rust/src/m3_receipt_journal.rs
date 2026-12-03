@@ -183,9 +183,7 @@ pub struct M3ReceiptJournal {
     world_id: Uuid,
     epoch: Uuid,
     protocol_version: u32,
-    directory: PathBuf,
     journal_path: PathBuf,
-    compact_path: PathBuf,
     journal_file: Mutex<Option<File>>,
     max_retained_records: usize,
     max_journal_bytes: u64,
@@ -273,16 +271,13 @@ impl M3ReceiptJournal {
         let pid = std::process::id();
         let file_name = format!("journal-{world_id}-{epoch}-{pid}-{nonce}.bin");
         let journal_path = directory.join(&file_name);
-        let compact_path = directory.join(format!("{file_name}.compact.tmp"));
         let file =
             open_exclusive_journal_file(&journal_path).map_err(|_| JournalFault::IoFailure)?;
         Ok(Self {
             world_id,
             epoch,
             protocol_version,
-            directory: directory.to_path_buf(),
             journal_path,
-            compact_path,
             journal_file: Mutex::new(Some(file)),
             max_retained_records,
             max_journal_bytes,
@@ -354,7 +349,6 @@ impl M3ReceiptJournal {
         let mut guard = lock_file(&self.journal_file);
         drop(guard.take());
         drop(guard);
-        let _ = fs::remove_file(&self.compact_path);
         let _ = fs::remove_file(&self.journal_path);
     }
 
@@ -851,117 +845,62 @@ impl M3ReceiptJournal {
             self.epoch,
             entry,
         )
+        .map(<[u8]>::to_vec)
     }
 
     fn compact_physical_journal(&mut self) -> Result<(), JournalFault> {
-        let _ = fs::remove_file(&self.compact_path);
-        let mut temp_file = match open_exclusive_journal_file(&self.compact_path) {
-            Ok(file) => file,
-            Err(_) => {
-                self.close_admission(true);
-                return Err(JournalFault::IoFailure);
-            }
-        };
-
-        let mut updated_entries = VecDeque::with_capacity(self.retained.len());
-        let mut next_offset = 0_u64;
-        for entry in &self.retained {
-            let mut framed = vec![0_u8; entry.framed_len as usize];
-            let read_ok = {
-                let mut guard = lock_file(&self.journal_file);
-                guard.as_mut().is_some_and(|file| {
-                    file.seek(SeekFrom::Start(entry.journal_offset)).is_ok()
-                        && file.read_exact(&mut framed).is_ok()
-                })
-            };
-            if !read_ok {
-                drop(temp_file);
-                let _ = fs::remove_file(&self.compact_path);
-                self.close_admission(true);
-                return Err(JournalFault::JournalCorrupted);
-            }
-            if verify_framed_record(
-                &framed,
-                self.protocol_version,
-                self.world_id,
-                self.epoch,
-                entry,
-            )
-            .is_err()
-            {
-                drop(temp_file);
-                let _ = fs::remove_file(&self.compact_path);
-                self.close_admission(true);
-                return Err(JournalFault::JournalCorrupted);
-            }
-            if temp_file.write_all(&framed).is_err() {
-                drop(temp_file);
-                let _ = fs::remove_file(&self.compact_path);
-                self.close_admission(true);
-                return Err(JournalFault::IoFailure);
-            }
-            let mut updated = *entry;
-            updated.journal_offset = next_offset;
-            let Some(advanced_offset) = next_offset.checked_add(u64::from(updated.framed_len))
-            else {
-                drop(temp_file);
-                let _ = fs::remove_file(&self.compact_path);
-                self.close_admission(true);
-                return Err(JournalFault::JournalCorrupted);
-            };
-            next_offset = advanced_offset;
-            updated_entries.push_back(updated);
-        }
-
-        if temp_file.sync_all().is_err() {
-            drop(temp_file);
-            let _ = fs::remove_file(&self.compact_path);
-            self.close_admission(true);
-            return Err(JournalFault::IoFailure);
-        }
-        drop(temp_file);
-
-        {
+        // Each retained frame moves toward the front. Reading one whole frame before
+        // moving it preserves later frames, even when source and destination overlap.
+        // An I/O failure closes this epoch. Recovery uses Java's persisted participant,
+        // so this process-local replay cache does not need a second on-disk copy.
+        let result = (|| {
             let mut guard = lock_file(&self.journal_file);
-            drop(guard.take());
-            if fs::rename(&self.compact_path, &self.journal_path).is_err() {
-                drop(guard);
-                let _ = fs::remove_file(&self.compact_path);
-                self.close_admission(true);
-                return Err(JournalFault::IoFailure);
-            }
-            if sync_directory(&self.directory).is_err() {
-                drop(guard);
-                self.close_admission(true);
-                return Err(JournalFault::IoFailure);
-            }
-            let reopened = match open_existing_journal_file(&self.journal_path) {
-                Ok(file) => file,
-                Err(_) => {
-                    drop(guard);
-                    self.close_admission(true);
-                    return Err(JournalFault::IoFailure);
+            let file = guard.as_mut().ok_or(JournalFault::IoFailure)?;
+            let mut next_offset = 0_u64;
+            for entry in &mut self.retained {
+                if next_offset > entry.journal_offset {
+                    return Err(JournalFault::JournalCorrupted);
                 }
-            };
-            let len_matches = reopened
-                .metadata()
-                .map(|metadata| {
-                    metadata.len() == next_offset && next_offset <= self.max_journal_bytes
-                })
-                .unwrap_or(false);
-            if !len_matches {
-                drop(reopened);
-                drop(guard);
-                self.close_admission(true);
-                return Err(JournalFault::JournalCorrupted);
+                let mut framed = vec![0_u8; entry.framed_len as usize];
+                file.seek(SeekFrom::Start(entry.journal_offset))
+                    .and_then(|_| file.read_exact(&mut framed))
+                    .map_err(|_| JournalFault::JournalCorrupted)?;
+                verify_framed_record(
+                    &framed,
+                    self.protocol_version,
+                    self.world_id,
+                    self.epoch,
+                    entry,
+                )?;
+                if next_offset != entry.journal_offset {
+                    file.seek(SeekFrom::Start(next_offset))
+                        .and_then(|_| file.write_all(&framed))
+                        .map_err(|_| JournalFault::IoFailure)?;
+                }
+                entry.journal_offset = next_offset;
+                next_offset = next_offset
+                    .checked_add(u64::from(entry.framed_len))
+                    .filter(|&end| {
+                        end <= self.physical_journal_bytes && end <= self.max_journal_bytes
+                    })
+                    .ok_or(JournalFault::JournalCorrupted)?;
             }
-            *guard = Some(reopened);
+            file.set_len(next_offset)
+                .and_then(|_| file.sync_data())
+                .map_err(|_| JournalFault::IoFailure)?;
+            Ok(next_offset)
+        })();
+        match result {
+            Ok(next_offset) => {
+                self.physical_journal_bytes = next_offset;
+                self.compactions = self.compactions.saturating_add(1);
+                Ok(())
+            }
+            Err(fault) => {
+                self.close_admission(true);
+                Err(fault)
+            }
         }
-
-        self.retained = updated_entries;
-        self.physical_journal_bytes = next_offset;
-        self.compactions = self.compactions.saturating_add(1);
-        Ok(())
     }
 }
 
@@ -1019,13 +958,13 @@ fn encode_framed_record(
     ))
 }
 
-fn verify_framed_record(
-    framed: &[u8],
+fn verify_framed_record<'frame>(
+    framed: &'frame [u8],
     expected_protocol_version: u32,
     expected_world_id: Uuid,
     expected_epoch: Uuid,
     expected_entry: &DedupIndexEntry,
-) -> Result<Vec<u8>, JournalFault> {
+) -> Result<&'frame [u8], JournalFault> {
     if framed.len() != expected_entry.framed_len as usize
         || framed.len() < RECORD_FRAMING_BYTES
         || expected_entry.body_len as usize > MAX_ENCODED_TRANSACTION_BYTES
@@ -1103,7 +1042,7 @@ fn verify_framed_record(
         return Err(JournalFault::JournalCorrupted);
     }
 
-    Ok(body.to_vec())
+    Ok(body)
 }
 
 fn resolve_journal_cache_directory() -> Result<PathBuf, String> {
@@ -1291,51 +1230,6 @@ fn open_exclusive_journal_file(path: &Path) -> Result<File, String> {
         ));
     }
     Ok(file)
-}
-
-fn open_existing_journal_file(path: &Path) -> Result<File, String> {
-    let mut options = OpenOptions::new();
-    options.read(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    let file = options.open(path).map_err(|error| {
-        format!(
-            "cannot reopen M3 receipt journal file {}: {error}",
-            path.display()
-        )
-    })?;
-    let metadata = file
-        .metadata()
-        .map_err(|error| format!("cannot inspect reopened M3 receipt journal file: {error}"))?;
-    if !metadata.is_file() {
-        return Err(format!(
-            "reopened M3 receipt journal path is not a regular file: {}",
-            path.display()
-        ));
-    }
-    Ok(file)
-}
-
-#[cfg(unix)]
-fn sync_directory(directory: &Path) -> Result<(), String> {
-    use std::os::unix::fs::OpenOptionsExt;
-
-    let dir = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(directory)
-        .map_err(|error| format!("cannot open journal directory for sync: {error}"))?;
-    dir.sync_all()
-        .map_err(|error| format!("cannot sync journal directory: {error}"))
-}
-
-#[cfg(not(unix))]
-fn sync_directory(_directory: &Path) -> Result<(), String> {
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1747,7 +1641,7 @@ mod tests {
     }
 
     #[test]
-    fn sixty_four_mib_physical_limit_evicts_and_compacts_atomically_before_mutation() {
+    fn sixty_four_mib_physical_limit_evicts_and_compacts_in_place_before_mutation() {
         let dir = TestDirectory::new("m3-journal-64mib-compaction");
         let world_id = Uuid::new_v4();
         let epoch = Uuid::new_v4();
@@ -1780,7 +1674,8 @@ mod tests {
                 .unwrap();
         }
 
-        let disk_len_63 = fs::metadata(&journal.journal_path).unwrap().len();
+        let metadata_before = fs::metadata(&journal.journal_path).unwrap();
+        let disk_len_63 = metadata_before.len();
         assert_eq!(
             disk_len_63,
             63 * (MAX_ENCODED_TRANSACTION_BYTES as u64 + RECORD_FRAMING_BYTES as u64)
@@ -1812,7 +1707,13 @@ mod tests {
             .commit_pending_with_clock(world_id, epoch, 64, key64, 64, &body64, true, || now)
             .unwrap();
 
-        let disk_len_64 = fs::metadata(&journal.journal_path).unwrap().len();
+        let metadata_after = fs::metadata(&journal.journal_path).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(metadata_before.ino(), metadata_after.ino());
+        }
+        let disk_len_64 = metadata_after.len();
         assert_eq!(disk_len_64, journal.summary().physical_bytes);
         assert!(disk_len_64 <= MAX_RECEIPT_JOURNAL_BYTES);
         assert_eq!(journal.summary().retained_records, 63);
