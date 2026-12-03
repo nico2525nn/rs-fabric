@@ -1,4 +1,10 @@
-## Latest status — current-product dimension travel and End recovery — 2026-12-03
+## Latest status — Rust-owned Overworld clock write guard — 2026-12-04
+
+M3 remains **Critical/Open**. A console `time add 6000` on the pinned repeat profile blocked the DayTime write. The saved clock advanced by two acknowledged ticks and resumed from those exact values on restart. [Verification](VERIFICATION.md#m3-current-repeat-clock-command)
+
+---
+
+## Previous status — current-product dimension travel and End recovery — 2026-12-03
 
 M3 remains **Critical/Open**. An installed offline player kept the same Java object, network handler and Rust generation during Overworld, Nether and End travel. Two durable End changes survived same-world restart and matched the End region and client Chunk Data. [Verification](VERIFICATION.md#m3-current-dimension-travel)
 

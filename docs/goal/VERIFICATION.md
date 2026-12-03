@@ -1,3 +1,12 @@
+<a id="m3-current-repeat-clock-command"></a>
+## M3 console time write rejection and restart — 2026-12-04
+
+The pinned PR #454 release ran the offline Hybrid repeat-with-Fabric-AFTER profile on a disposable world with daylight cycling enabled and no player connection. After the first Rust-owned Overworld time transition, the operator issued `time add 6000` through the server console. At tick sequence 3 the write guard quarantined persistence and blocked the attempted DayTime value of 6007. Vanilla printed `Set the time to 7`. The runtime exited `1` with two acknowledged ticks and reported a secondary stop request outside the captured Fabric lifecycle. An independent NBT decode showed that the saved `Time` and `DayTime` advanced from `6/4` to `8/6`, matching the two acknowledged ticks. [Report](evidence/m3-repeat-clock-command/clock-command.json) · [Artifact manifest](evidence/m3-repeat-clock-command/manifest.json)
+
+A fresh process reopened the same copy and applied the first Rust clock transition from `8/6` to `9/7`. It exited `0`, with three Rust time ticks, three grants and three Java ACKs. Its saved values were `11/9`. Both launches assigned only Overworld time to Rust, with Nether and End time owned by Java. This checks the console command on the pinned repeat profile. [Clean and process-halt clock evidence](#m3-current-repeat-world-time)
+
+---
+
 <a id="m3-current-dimension-travel"></a>
 ## M3 same-player dimension travel, End actions and saved readback on the current product — 2026-12-03
 
