@@ -1,4 +1,10 @@
-## Latest status — installed inventory file force recovery — 2026-12-03
+## Latest status — saved Overworld time on the repeat Hybrid profile — 2026-12-03
+
+M3 remains **Critical/Open**. The pinned repeat profile preserved the Overworld clock through a clean two-action Fabric run and same-world restart. A separate software halt resumed at the exact on-disk clock and discarded the unfinished action. All three clean processes persisted game and day time advances equal to their Rust grants and Java ACKs. [Verification](VERIFICATION.md#m3-current-repeat-world-time)
+
+---
+
+## Previous status — installed inventory file force recovery — 2026-12-03
 
 M3 remains **Critical/Open**. The installed inventory profile recovered Glass and an empty inventory after a playerdata file force failure. It recovered Air and Diamond after a separate region file force failure. Both restart clients matched the saved world and playerdata. [Verification](VERIFICATION.md#m3-current-inventory-force-failures)
 
