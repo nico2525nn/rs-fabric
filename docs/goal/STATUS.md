@@ -1,4 +1,10 @@
-## Latest status — retired-generation source continuity — 2026-12-03
+## Latest status — current-product dimension travel and End recovery — 2026-12-03
+
+M3 remains **Critical/Open**. An installed offline player kept the same Java object, network handler and Rust generation during Overworld, Nether and End travel. Two durable End changes survived same-world restart and matched the End region and client Chunk Data. [Verification](VERIFICATION.md#m3-current-dimension-travel)
+
+---
+
+## Previous status — retired-generation source continuity — 2026-12-03
 
 M3 remains **Critical/Open**. The retired-generation live evidence now has an explicit source comparison to the current product. Identical mailbox code and selected lifecycle routines, 32 passing current-product mailbox tests, and live same-UUID reconnect support the pinned repeat profile's session lifecycle. [Verification](VERIFICATION.md#m3-current-generation-continuity)
 

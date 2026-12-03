@@ -1,3 +1,14 @@
+<a id="m3-current-dimension-travel"></a>
+## M3 same-player dimension travel, End actions and saved readback on the current product — 2026-12-03
+
+The pinned PR #454 release ran the installed offline dimension-travel and durable-action profile on a disposable world, with clean runner `e09eb08962489277a3c8df3f78daf0404b9bae01`. The Protocol 763 client received Nether and End respawns in order during one connection. Java reported the same player object and network handler across Overworld, Nether and End, and Rust kept generation 1. [Report](evidence/m3-current-dimension-travel/dimension-travel.json) · [Artifact manifest](evidence/m3-current-dimension-travel/manifest.json)
+
+After the End transition, the player broke Glass at `(100,200,0)` and `(100,200,1)`. Both produced live Air and separate durable receipts at sequences 314 and 349, revisions 1 and 2. The action run exited `0` with **498/498** Rust grants and Java ACKs.
+
+The fresh runtime reopened the same world and player UUID, restored the 207-byte revision-2 checkpoint with both End cells, and returned two Air states in Protocol 763 Chunk Data. Independent inspection of the saved End region agreed. Restart exited `0` with **333/333** grants and ACKs. Both runs matched Fabric starts and ends and per-dimension dispatch counts. This is the installed dimension-travel and durable-action profile. The separate repeat and inventory callback profiles have their own current-product evidence. [Repeat actions](#m3-current-product-integration) · [Inventory callback](#m3-current-inventory-reload)
+
+---
+
 <a id="m3-current-generation-continuity"></a>
 ## M3 retired-generation evidence across product revisions — 2026-12-03
 
