@@ -1,4 +1,10 @@
-## Latest status — saved Overworld time on the repeat Hybrid profile — 2026-12-03
+## Latest status — retired-generation source continuity — 2026-12-03
+
+M3 remains **Critical/Open**. The retired-generation live evidence now has an explicit source comparison to the current product. Identical mailbox code and selected lifecycle routines, 32 passing current-product mailbox tests, and live same-UUID reconnect support the pinned repeat profile's session lifecycle. [Verification](VERIFICATION.md#m3-current-generation-continuity)
+
+---
+
+## Previous status — saved Overworld time on the repeat Hybrid profile — 2026-12-03
 
 M3 remains **Critical/Open**. The pinned repeat profile preserved the Overworld clock through a clean two-action Fabric run and same-world restart. A separate software halt resumed at the exact on-disk clock and discarded the unfinished action. All three clean processes persisted game and day time advances equal to their Rust grants and Java ACKs. [Verification](VERIFICATION.md#m3-current-repeat-world-time)
 

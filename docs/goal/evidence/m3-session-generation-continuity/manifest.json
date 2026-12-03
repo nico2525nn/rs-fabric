@@ -1,0 +1,26 @@
+{
+  "publicReport": {
+    "continuity.json": {
+      "bytes": 2328,
+      "sha256": "76678700c81755aabec2329714c276f6152c3dc5c8e93d32214630037501d84b"
+    }
+  },
+  "privateEvidence": {
+    "m3-current-integration/compare-session-generation-source.py": {
+      "bytes": 3033,
+      "sha256": "25959acc83b50d90ac9994c5991e378e213606550ce8134e4b7bdcd824272c14"
+    },
+    "m3-current-integration/generation-test-source.txt": {
+      "bytes": 82,
+      "sha256": "0a20b76202e81cb32cc388fc0b1ca9a82680814a4261ac162feb9a324713c898"
+    },
+    "m3-current-integration/generation-tests.log": {
+      "bytes": 6025,
+      "sha256": "8cc35080262d8a42d873f6e4caf6f29dcdc5d1bdc685c054fa6f193766a4557a"
+    },
+    "m3-current-integration/generation-tests.xml": {
+      "bytes": 5282,
+      "sha256": "a3e03ce67bcb5e7d1f36a2b174fb4e1b49f72312fd6afb0798e9ea80206daf50"
+    }
+  }
+}
