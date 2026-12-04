@@ -118,6 +118,7 @@ pub enum TickGateFault {
     TransactionCallbackDeadlineExpired,
     TransactionSaveDeadlineExpired,
     TickRequestedDuringTransactionSave,
+    WorldCommitSnapshotRefreshRequired,
     InputBatchTooLarge,
     MissingPermit,
     TickCounterDidNotAdvanceOnce,

@@ -8495,6 +8495,7 @@ extern "system" fn m3_record_world_durable_receipt<'local>(
                 }
                 Ok((_, revision, DurableReceiptOutcome::SnapshotRefreshRequired { current_revision }, _)) => {
                     println!("RS_FABRIC_M3_WORLD_COMMIT_ALREADY_COMMITTED revision={revision} current_revision={current_revision} snapshot_refresh_required=true");
+                    callbacks.fail("M3 durable receipt requires a world snapshot refresh before admission".into());
                     environment.new_string(format!("RSFM3ACK|1|refresh|{current_revision}"))
                 }
                 Err(error) => {

@@ -2495,19 +2495,11 @@ impl<'world> M3TickGate<'world> {
             {
                 return Err(TickGateFault::InvalidWorldCommitReceipt);
             }
+            if state.coordinator.epoch() != Some(receipt.epoch()) {
+                return Err(TickGateFault::StaleEpoch);
+            }
             if receipt.revision() <= state.last_durable_world_revision {
                 let journal = state.required_receipt_journal();
-                // This exact recovered baseline is seeded from Java's durable readback.
-                // It is the only acknowledged receipt permitted from the prior epoch.
-                if receipt.revision() == state.initial_world_revision
-                    && state.last_durable_world_commit_receipt.as_ref() == Some(&receipt)
-                {
-                    let summary = journal.summary();
-                    if summary.quarantined || summary.current_revision < receipt.revision() {
-                        return Err(TickGateFault::InvalidWorldCommitReceipt);
-                    }
-                    return Ok(DurableReceiptOutcome::Replayed(receipt.encode_persisted()));
-                }
                 return match journal.lookup_committed(
                     receipt.world_id(),
                     receipt.epoch(),
@@ -2586,20 +2578,29 @@ impl<'world> M3TickGate<'world> {
             Ok(DurableReceiptOutcome::Accepted)
         })();
         match result {
-            Ok(outcome) => {
-                if outcome == DurableReceiptOutcome::Accepted {
-                    if self.require_rust_player_action_world_mutation {
-                        state
-                            .world_block_authority
-                            .publish_durable_receipt(&receipt);
-                    }
-                    state.last_durable_world_revision = receipt.revision();
-                    state.last_durable_world_commit_receipt = Some(receipt);
-                    state.last_playerdata_readback_receipt = None;
-                    state.last_world_commit_requires_playerdata = false;
+            Ok(DurableReceiptOutcome::Accepted) => {
+                if self.require_rust_player_action_world_mutation {
+                    state
+                        .world_block_authority
+                        .publish_durable_receipt(&receipt);
                 }
+                state.last_durable_world_revision = receipt.revision();
+                state.last_durable_world_commit_receipt = Some(receipt);
+                state.last_playerdata_readback_receipt = None;
+                state.last_world_commit_requires_playerdata = false;
+                Ok(DurableReceiptOutcome::Accepted)
+            }
+            Ok(outcome @ DurableReceiptOutcome::SnapshotRefreshRequired { .. }) => {
+                // An old mutating callback cannot resume until the caller has
+                // reconciled its snapshot. Keep the read-only lookup separate.
+                fail_gate(
+                    &mut state,
+                    TickGateFault::WorldCommitSnapshotRefreshRequired,
+                );
+                self.wake.notify_all();
                 Ok(outcome)
             }
+            Ok(outcome @ DurableReceiptOutcome::Replayed(_)) => Ok(outcome),
             Err(fault) => {
                 fail_gate(&mut state, fault);
                 self.wake.notify_all();
@@ -5382,7 +5383,6 @@ mod tests {
         assert_eq!(gate.world_revision(), 40);
         assert_eq!(gate.initial_world_revision(), 40);
         assert_eq!(gate.durable_world_revision(), 40);
-        gate.record_world_durable_receipt(baseline.clone()).unwrap();
 
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
@@ -7376,16 +7376,39 @@ mod tests {
                 current_revision: 40
             })
         );
-        let encoded = baseline.encode_persisted();
         assert_eq!(
-            gate.record_world_durable_receipt(baseline),
-            Ok(super::DurableReceiptOutcome::Replayed(encoded))
+            gate.failure(),
+            Some(TickGateFault::WorldCommitSnapshotRefreshRequired)
         );
-        assert_eq!(gate.failure(), None);
+        assert!(gate.epoch().is_none());
+        assert_eq!(gate.granted_ticks(), 0);
+        assert_eq!(gate.durable_world_revision(), 40);
         let summary = gate.receipt_journal_summary().unwrap();
         assert_eq!(summary.committed_high_water, 40);
         assert_eq!(summary.current_revision, 40);
         assert_eq!(summary.retained_records, 0);
+
+        assert!(!summary.admission_open);
+
+        let restarted = M3TickGate::new(&authority).unwrap();
+        register_test_marker(&restarted);
+        restarted
+            .restore_world_commit_baseline(baseline.clone())
+            .unwrap();
+        assert_eq!(
+            restarted.record_world_durable_receipt(baseline),
+            Err(TickGateFault::StaleEpoch)
+        );
+        assert_eq!(restarted.failure(), Some(TickGateFault::StaleEpoch));
+        assert_eq!(restarted.durable_world_revision(), 40);
+        assert_eq!(
+            restarted
+                .receipt_journal_summary()
+                .unwrap()
+                .retained_records,
+            0
+        );
+        drop(restarted);
 
         gate.cleanup_receipt_journal_files();
         drop(gate);
