@@ -1786,6 +1786,8 @@ struct Phase4CallbackState {
     server_stop_event_verified: AtomicBool,
     server_stop_callback_verified: AtomicBool,
     server_stop_requested: AtomicBool,
+    m3_server_stopping_seen: AtomicBool,
+    m3_stop_started_at: OnceLock<Instant>,
     listener_interest: AtomicU64,
     event_dispatches: AtomicU64,
     server_identity: Mutex<Option<i32>>,
@@ -1831,6 +1833,8 @@ impl Phase4CallbackState {
             server_stop_event_verified: AtomicBool::new(false),
             server_stop_callback_verified: AtomicBool::new(false),
             server_stop_requested: AtomicBool::new(false),
+            m3_server_stopping_seen: AtomicBool::new(false),
+            m3_stop_started_at: OnceLock::new(),
             listener_interest: AtomicU64::new(0),
             event_dispatches: AtomicU64::new(0),
             server_identity: Mutex::new(None),
@@ -1928,6 +1932,12 @@ impl Phase4CallbackState {
 
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
+    }
+
+    fn start_m3_stop_budget(&self) {
+        if self.m3_tick_gate.is_some() {
+            self.m3_stop_started_at.get_or_init(Instant::now);
+        }
     }
 
     fn server_stop_pending(&self) -> bool {
@@ -4787,15 +4797,27 @@ impl JavaCallbackRuntime {
         })
     }
 
+    pub fn m3_server_stop_deadline(&self) -> Option<Instant> {
+        self.phase4_callbacks
+            .as_ref()?
+            .m3_stop_started_at
+            .get()
+            .map(|start| *start + crate::m3_receipt_journal::WORLD_SAVE_DEADLINE)
+    }
+
     /// Joins the exact thread captured by Java only after both M3 stop callbacks succeeded.
-    pub fn join_stopped_m3_server_thread(&self, deadline: Instant) -> Result<(), String> {
+    pub fn join_stopped_m3_server_thread(&self) -> Result<(), String> {
+        let deadline = self
+            .m3_server_stop_deadline()
+            .ok_or_else(|| "M3 stop has no captured monotonic deadline".to_owned())?;
         self.require_jni_owner_thread("join the captured M3 server thread")?;
         let callbacks = self
             .phase4_callbacks
             .as_ref()
             .ok_or_else(|| "M3 stop proof requires its callback state".to_owned())?;
         let stop_verified = || {
-            callbacks.server_stop_event_verified.load(Ordering::Acquire)
+            callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
+                && callbacks.server_stop_event_verified.load(Ordering::Acquire)
                 && callbacks
                     .server_stop_callback_verified
                     .load(Ordering::Acquire)
@@ -5456,6 +5478,7 @@ impl JavaCallbackRuntime {
             // request was accepted, repeating it is safely idempotent.
             return Ok(());
         }
+        callbacks.start_m3_stop_budget();
         let result = self
             .java_vm
             .attach_current_thread(|environment| -> jni::errors::Result<()> {
@@ -5934,6 +5957,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("onServerStarted"),
                             jni_str!("(Ljava/lang/Object;)V"),
                             phase4_server_started as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onM3ServerStopping"),
+                            jni_str!("(Ljava/lang/Object;)V"),
+                            phase4_m3_server_stopping as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onServerStopped"),
@@ -6427,6 +6455,44 @@ extern "system" fn phase4_server_starting<'local>(
                 .store(false, Ordering::Release);
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity));
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_m3_server_stopping<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("M3 Rust callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let started = !callbacks.m3_server_stopping_seen.swap(true, Ordering::AcqRel);
+            let outcome = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+                .and_then(|()| {
+                    if started
+                        && callbacks.m3_tick_gate.is_some()
+                        && callbacks.server_lifecycle_observed.load(Ordering::Acquire)
+                        && !callbacks.server_stopped.load(Ordering::Acquire)
+                    {
+                        callbacks.start_m3_stop_budget();
+                        println!("RS_FABRIC_M3_SERVER_STOPPING stop_deadline_seconds=30");
+                        Ok(())
+                    } else {
+                        Err("M3 server-stopping callback was repeated or outside the captured lifecycle".into())
+                    }
+                });
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }

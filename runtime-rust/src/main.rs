@@ -3700,10 +3700,8 @@ fn attest_clean_m3_server_stop(runtime: &rs_fabric_runtime::java_bridge::JavaCal
         .m3_tick_gate_failure()
         .unwrap_or_else(|error| phase4_smoke_failure(error));
     if fault.is_none() && runtime.phase4_failure().is_none() {
-        let join_deadline =
-            Instant::now() + rs_fabric_runtime::m3_receipt_journal::WORLD_SAVE_DEADLINE;
         runtime
-            .join_stopped_m3_server_thread(join_deadline)
+            .join_stopped_m3_server_thread()
             .unwrap_or_else(|error| phase4_smoke_failure(error));
     }
 }
@@ -3785,8 +3783,17 @@ fn phase4_m3_player_session_failure(
                 }
             }
 
-            if stop_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                break "transaction-timeout-shutdown-incomplete";
+            if runtime
+                .m3_server_stop_deadline()
+                .into_iter()
+                .chain(stop_deadline)
+                .any(|deadline| Instant::now() >= deadline)
+            {
+                break if transaction_expired {
+                    "transaction-timeout-shutdown-incomplete"
+                } else {
+                    "server-stop-deadline-expired"
+                };
             }
 
             if Instant::now() >= wait_notice_deadline {

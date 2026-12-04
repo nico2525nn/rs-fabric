@@ -65,6 +65,8 @@ public final class Phase4NativeEventBridge {
 
     public static native void onServerStarting(Object server);
 
+    private static native void onM3ServerStopping(Object server);
+
     public static native void onServerStopped(Object server);
 
     public static native void onServerStopCallbackComplete(Object server, String failure);
@@ -2048,6 +2050,14 @@ public final class Phase4NativeEventBridge {
         return bind.getAddress().getHostAddress() + ":" + bind.getPort();
     }
 
+    public static void m3ServerStopping(Object server) {
+        if (!m3TickGateEnabled() || SERVER.get() != server || SERVER_THREAD.get() != Thread.currentThread()
+                || serverStopped) {
+            throw new IllegalStateException("M3 stop start did not match the captured server and owner thread");
+        }
+        onM3ServerStopping(server);
+    }
+
     public static void serverStopped(Object server) {
         if (SERVER.get() != server || SERVER_THREAD.get() != Thread.currentThread() || serverStopped) {
             throw new IllegalStateException("Fabric server stop lifecycle did not match the captured server");
@@ -2057,8 +2067,8 @@ public final class Phase4NativeEventBridge {
         if (!releaseServerReferences(server)) {
             throw new IllegalStateException("Fabric bridge retained or replaced server lifecycle references at stop");
         }
-        // Release Rust lifecycle-owned JNI state only after Java dropped every
-        // static server/session reference.
+        // Release Rust lifecycle-owned JNI state after the Java session references.
+        // The exact server and thread are retained only for completion and join.
         onServerStopped(server);
     }
 

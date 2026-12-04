@@ -1194,6 +1194,15 @@ fn run_on_app_profile(
         // Sample pending finalization before reading the callback failure.
         // Finalization publishes the failure before clearing this pending state.
         let stop_finalization_pending = server_stopped && runtime.phase4_server_stop_pending();
+        if (!server_stopped || stop_finalization_pending)
+            && runtime
+                .m3_server_stop_deadline()
+                .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(
+                "M3 stop did not finish its Fabric lifecycle within the 30-second deadline".into(),
+            );
+        }
         if let Some(failure) = runtime.phase4_failure() {
             if !expected_playerdata_receipt_rejection
                 || failure != EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE
