@@ -14,6 +14,7 @@ import dev.rsfabric.frontend.M3SaveTimingProbeContext;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerTask;
@@ -164,6 +165,35 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 correlation.actionTickSequence(),
                 correlation.actionOperationSequence(),
                 System.nanoTime() - startedNanos));
+    }
+
+    @Redirect(
+            method = "save(Lnet/minecraft/server/world/ChunkHolder;)Z",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lit/unimi/dsi/fastutil/longs/Long2LongMap;getOrDefault(JJ)J"),
+            require = 1,
+            expect = 1)
+    private long rsfabric$skipCooldownForPendingDurableAction(
+            Long2LongMap cooldowns, long chunkPos, long fallback, ChunkHolder holder) {
+        long nextSave = cooldowns.getOrDefault(chunkPos, fallback);
+        MinecraftServer server = world.getServer();
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || nextSave <= System.currentTimeMillis()
+                || rsfabric$m3PendingMarkerWriteFuture != null
+                || !M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos)) {
+            return nextSave;
+        }
+        Chunk chunk = holder.getSavingFuture().getNow(null);
+        if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
+            return nextSave;
+        }
+        // Vanilla still serializes this exact holder and updates its cooldown.
+        // The existing storage worker and receipt gate determine durability.
+        System.out.printf(
+                "RS_FABRIC_M3_DURABLE_ACTION_SAVE_COOLDOWN_SKIPPED chunk_x=%d chunk_z=%d%n",
+                chunk.getPos().x, chunk.getPos().z);
+        return fallback;
     }
 
     @Unique
