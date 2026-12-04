@@ -314,6 +314,11 @@ impl M3ReceiptJournal {
         })
     }
 
+    pub(crate) fn save_pending(&self) -> bool {
+        self.pending
+            .is_some_and(|pending| pending.save_deadline.is_some())
+    }
+
     pub(crate) fn expired_pending_deadline(&self, now: Instant) -> Option<(PendingDeadline, u64)> {
         let pending = self.pending?;
         if now < pending.deadline() {

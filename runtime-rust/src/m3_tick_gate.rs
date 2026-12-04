@@ -436,6 +436,7 @@ impl<'world> M3TickGate<'world> {
         let mut state = lock_state(&self.state);
         self.check_transaction_deadline_locked(&mut state, Instant::now())
             .ok()?;
+        self.reject_tick_during_save(&mut state).ok()?;
         let rust_world_time_admitted = if self.input_mode != M3TickInputMode::RustWorldTime {
             false
         } else if !self.require_runtime_world_time_transform_evidence {
@@ -548,6 +549,20 @@ impl<'world> M3TickGate<'world> {
         Err(fault)
     }
 
+    fn reject_tick_during_save(&self, state: &mut GateState<'_>) -> Result<(), TickGateFault> {
+        if state
+            .receipt_journal
+            .as_ref()
+            .is_some_and(M3ReceiptJournal::save_pending)
+        {
+            let fault = TickGateFault::TickRequestedDuringTransactionSave;
+            fail_gate(state, fault);
+            self.wake.notify_all();
+            return Err(fault);
+        }
+        Ok(())
+    }
+
     /// Services one real Minecraft request with the selected bounded input
     /// batch, validated against the request identity before it reaches the
     /// coordinator.
@@ -557,6 +572,7 @@ impl<'world> M3TickGate<'world> {
         let Some(request) = state.pending_request else {
             return Ok(false);
         };
+        self.reject_tick_during_save(&mut state)?;
         if state.response.is_some() {
             return Ok(false);
         }
@@ -4065,35 +4081,30 @@ mod tests {
     }
 
     #[test]
-    fn callback_playerdata_commit_cannot_be_overwritten_by_a_later_world_snapshot() {
+    fn callback_playerdata_commit_blocks_new_ticks_until_saved() {
         let directory = TestDirectory::new("m3-callback-playerdata-pending-snapshot");
         let prepared =
             prepare_world_root(&directory, "m3-callback-playerdata-pending-snapshot").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
-        let (_, _) = prepare_inventory_callback_commit(&gate);
-        let sequence = begin_rust_world_time_tick_with_counter(&gate, 1);
+        prepare_inventory_callback_commit(&gate);
+        assert_eq!(gate.service_pending_request(), Ok(false));
+        assert_eq!(gate.failure(), None);
 
         assert_eq!(
-            gate.record_world_snapshot_at(
-                sequence,
-                7,
-                Uuid::from_u128(5),
-                "minecraft:overworld".into(),
-                0,
-                64,
-                0,
-                "minecraft:glass".into(),
-                21,
-                None,
-                Instant::now(),
-            ),
-            Err(TickGateFault::PreviousPlayerDataCommitNotDurable)
+            gate.request_and_wait_with_world_snapshot(1, "RSFW|1|1|minecraft:overworld"),
+            None
         );
         assert_eq!(
             gate.failure(),
-            Some(TickGateFault::PreviousPlayerDataCommitNotDurable)
+            Some(TickGateFault::TickRequestedDuringTransactionSave)
         );
+        assert_eq!(gate.granted_ticks(), 1);
+        assert_eq!(gate.acknowledged_ticks(), 1);
+        assert_eq!(gate.durable_world_revision(), 0);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert!(summary.quarantined);
+        assert!(!summary.admission_open);
     }
 
     #[test]
@@ -4674,30 +4685,20 @@ mod tests {
         let second_position = (31, 70, -12);
         let second_expectation =
             observe_player_action_pair(&mut tracker, player_uuid, second_position, 35, 36);
-        gate.register_player_action_world_expectation(second_expectation.clone())
-            .unwrap();
-        let sequence = begin_rust_world_time_tick_with_counter(&gate, 1);
         assert_eq!(
-            gate.observe_player_action_start(
-                sequence,
-                M3PlayerActionStartObservation {
-                    world_id: gate.world_id(),
-                    epoch: gate.epoch().unwrap(),
-                    operation_sequence: second_expectation.operation_sequence(),
-                    idempotency_key: second_expectation.idempotency_key(),
-                    session_generation: 7,
-                    player_uuid,
-                    dimension: "minecraft:overworld".into(),
-                    position: second_position,
-                    start_packet_sequence: second_expectation.start_packet_sequence(),
-                    result_block_id: "minecraft:air".into(),
-                    block_id: "minecraft:glass".into(),
-                    block_state_id: 21,
-                },
-            ),
-            Err(TickGateFault::InvalidWorldSnapshot)
+            gate.register_player_action_world_expectation(second_expectation),
+            Ok(false)
         );
-        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
+        assert_eq!(gate.failure(), None);
+        assert_eq!(
+            gate.request_and_wait_with_world_snapshot(1, "RSFW|1|1|minecraft:overworld"),
+            None
+        );
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::TickRequestedDuringTransactionSave)
+        );
+        assert_eq!(gate.granted_ticks(), 1);
         assert_eq!(gate.world_revision(), 1);
         assert_eq!(gate.durable_world_revision(), 0);
     }
