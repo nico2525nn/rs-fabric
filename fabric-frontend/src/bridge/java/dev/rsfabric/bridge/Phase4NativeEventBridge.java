@@ -2215,6 +2215,11 @@ public final class Phase4NativeEventBridge {
         if (Phase4NativeEventBridge.class.getClassLoader() != ClassLoader.getSystemClassLoader()) {
             throw new IllegalStateException("JNI bridge is not defined by the JVM system class loader");
         }
+        if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF"))) {
+            // The embedded console reader can outlive the Minecraft server thread.
+            // Keep process stdin available to the supervised Full Java child.
+            System.setIn(InputStream.nullInputStream());
+        }
         System.out.println("RS_FABRIC_PHASE4_BRIDGE_LOADER system");
         launcherThread = new Thread(() -> {
             try {
