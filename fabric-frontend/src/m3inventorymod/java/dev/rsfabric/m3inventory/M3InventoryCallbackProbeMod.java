@@ -7,6 +7,8 @@ import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.Block;
@@ -19,6 +21,7 @@ import net.minecraft.item.Items;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
@@ -26,6 +29,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** A separately loaded test Mod exercising M3 inventory and unrecognized world callbacks. */
@@ -144,6 +148,12 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
             if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY"))) {
                 ServerTickEvents.START_SERVER_TICK.register(new M3DurableReceiptReplayProbe()::afterCommit);
             }
+            if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD"))) {
+                Identifier phase = new Identifier("rsfabric_m3_inventory_probe", "hold_stopped_server_thread");
+                ServerLifecycleEvents.SERVER_STOPPED.addPhaseOrdering(Event.DEFAULT_PHASE, phase);
+                ServerLifecycleEvents.SERVER_STOPPED.register(
+                        phase, M3InventoryCallbackProbeMod::holdStoppedServerThread);
+            }
         }
         if (unknownWorldWriteEnabled) {
             PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::captureUnknownWorldWriteTarget);
@@ -172,6 +182,21 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                         + "delayed_registration=true late_registration_write_probe=%s%n",
                 trackedCrossCellWriteFallbackEnabled,
                 lateCallbackWriteProbeEnabled);
+    }
+
+    private static void holdStoppedServerThread(MinecraftServer server) {
+        if (!server.isOnThread()) {
+            throw new IllegalStateException("M3 stop hold requires the captured server thread");
+        }
+        System.err.printf("RS_FABRIC_M3_TEST_STOPPED_THREAD_HOLD_STARTED delay_ms=35000 monotonic_ns=%d%n",
+                System.nanoTime());
+        try {
+            TimeUnit.SECONDS.sleep(35);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("M3 stopped-thread hold was interrupted", interrupted);
+        }
+        System.err.println("RS_FABRIC_M3_TEST_STOPPED_THREAD_HOLD_COMPLETED");
     }
 
     /** Test hook called at tryBreakBlock HEAD, after action admission but before Fabric callbacks run. */
