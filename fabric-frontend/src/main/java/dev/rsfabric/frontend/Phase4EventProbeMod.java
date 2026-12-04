@@ -341,6 +341,17 @@ public final class Phase4EventProbeMod implements ModInitializer {
                             M3TickTransactionApplier.completedWorldPhases()));
             failure = captureStopFailure(failure, () -> M3TickTransactionApplier.serverStopped(server));
         }
+        if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF"))) {
+            failure = captureStopFailure(failure, () -> {
+                try {
+                    String receipt = M3WorldCommitPersistentState.verifyStoppedInventoryHandoff(server);
+                    invokeBridge("recordM3StoppedInventoryHandoff", new Class<?>[] {Object.class, String.class},
+                            server, receipt);
+                } catch (java.io.IOException error) {
+                    throw new IllegalStateException("M3 stopped inventory handoff could not verify durable files", error);
+                }
+            });
+        }
         failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
         failure = captureStopFailure(failure, M3TickTransactionApplier::reportFinalWorldOwnerMap);
         serverCaptured = false;

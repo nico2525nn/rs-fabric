@@ -12,7 +12,8 @@ import java.nio.file.StandardOpenOption;
 final class M3FileSystemDurability {
     enum Artifact {
         PARTICIPANT,
-        REGION
+        REGION,
+        LEVEL_DATA
     }
 
     enum Boundary {

@@ -21,7 +21,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 TEST_CLASS = "dev.rsfabric.frontend.M3PlayerSessionBridgeTest"
 CARGO_TEST = "terminal_java_bridge_close_keeps_world_gate_then_rust_stop_drain_retires_sessions"
 EXPECTED_JAVA_TESTS = 9
-EXPECTED_BRIDGE_JAR_SHA256 = "5839628dc13d6e2b9967d3f28d71d10d32409cd3f8f3152414ebcdf62d21b459"
+EXPECTED_BRIDGE_JAR_SHA256 = "dff309231f1cc8a1506d1628e3751e6f8586d8920af4ffe383e952bd3310582c"
 
 
 def sha256(path: Path) -> str:

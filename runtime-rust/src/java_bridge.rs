@@ -1788,6 +1788,7 @@ struct Phase4CallbackState {
     server_stop_requested: AtomicBool,
     m3_server_stopping_seen: AtomicBool,
     m3_stop_started_at: OnceLock<Instant>,
+    m3_stopped_inventory_receipt: OnceLock<crate::m3_world_commit::M3WorldCommitReceipt>,
     listener_interest: AtomicU64,
     event_dispatches: AtomicU64,
     server_identity: Mutex<Option<i32>>,
@@ -1835,6 +1836,7 @@ impl Phase4CallbackState {
             server_stop_requested: AtomicBool::new(false),
             m3_server_stopping_seen: AtomicBool::new(false),
             m3_stop_started_at: OnceLock::new(),
+            m3_stopped_inventory_receipt: OnceLock::new(),
             listener_interest: AtomicU64::new(0),
             event_dispatches: AtomicU64::new(0),
             server_identity: Mutex::new(None),
@@ -4856,6 +4858,49 @@ impl JavaCallbackRuntime {
         Ok(())
     }
 
+    /// Opt-in offline inventory fixture transition using the lease already held
+    /// by this runtime. The new Full Java JVM runs in a supervised child.
+    #[cfg(target_os = "linux")]
+    pub fn handoff_stopped_inventory_fixture_to_full_java(
+        &self,
+        installed_directory: &Path,
+    ) -> Result<crate::execution_profile::LaunchOutcome, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 Full Java handoff requires its live callback record".to_owned())?;
+        let saved = callbacks
+            .m3_stopped_inventory_receipt
+            .get()
+            .ok_or_else(|| {
+                "M3 Full Java handoff has no stopped inventory save readback".to_owned()
+            })?;
+        self.join_stopped_m3_server_thread()?;
+        let world = EMBEDDED_WORLD_AUTHORITY
+            .get()
+            .ok_or_else(|| "M3 Full Java handoff has no retained world lease".to_owned())?;
+        if world.world_id() != saved.world_id() {
+            return Err(
+                "M3 Full Java handoff world identity differs from the stopped receipt".into(),
+            );
+        }
+        world.verify_visible_path()?;
+        println!(
+            "RS_FABRIC_M3_FULL_JAVA_HANDOFF_AUTHORIZED world_id={} revision={} retained_lease=true",
+            world.world_id(),
+            saved.revision()
+        );
+        let embedded_launch = self
+            ._embedded_launch_lifetime
+            .as_ref()
+            .ok_or_else(|| "M3 Full Java handoff has no retained installed profile".to_owned())?;
+        crate::execution_profile::run_full_java_on_retained_m3_world(
+            installed_directory,
+            world,
+            embedded_launch,
+        )
+    }
+
     pub fn phase4_server_stop_pending(&self) -> bool {
         self.phase4_callbacks
             .as_ref()
@@ -5964,6 +6009,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase4_m3_server_stopping as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("onM3StoppedInventoryHandoff"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)V"),
+                            phase4_m3_stopped_inventory_handoff as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onServerStopped"),
                             jni_str!("(Ljava/lang/Object;)V"),
                             phase4_server_stopped as *mut std::ffi::c_void,
@@ -6493,6 +6543,67 @@ extern "system" fn phase4_m3_server_stopping<'local>(
                         Err("M3 server-stopping callback was repeated or outside the captured lifecycle".into())
                     }
                 });
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_m3_stopped_inventory_handoff<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("M3 stop handoff has no callback state"),
+                )?;
+                return Ok(());
+            };
+            let outcome = (|| {
+                let (class_name, identity) =
+                    lifecycle_server_details(environment, &bridge, &server)?;
+                callbacks.record_server(class_name, identity)?;
+                let gate = callbacks
+                    .m3_tick_gate
+                    .as_ref()
+                    .ok_or("M3 stop handoff has no tick coordinator")?;
+                let encoded =
+                    jstring_to_rust(environment, &encoded, "M3 stopped inventory receipt")?;
+                let receipt =
+                    crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
+                if std::env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF").as_deref() != Ok("1")
+                    || !callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
+                    || callbacks.server_stopped.load(Ordering::Acquire)
+                    || callbacks.m3_stop_started_at.get().is_none_or(|start| {
+                        start.elapsed() >= crate::m3_receipt_journal::WORLD_SAVE_DEADLINE
+                    })
+                    || gate.failure().is_some()
+                    || gate.granted_ticks() != gate.acknowledged_ticks()
+                    || gate.has_pending_request()
+                    || gate.world_revision() != receipt.revision()
+                    || gate.last_durable_world_commit_receipt().as_ref() != Some(&receipt)
+                {
+                    return Err(
+                        "M3 stop handoff does not match the active durable world receipt".into(),
+                    );
+                }
+                println!(
+                    "RS_FABRIC_M3_STOPPED_INVENTORY_ARTIFACTS_VERIFIED world_id={} revision={}",
+                    receipt.world_id(),
+                    receipt.revision()
+                );
+                callbacks
+                    .m3_stopped_inventory_receipt
+                    .set(receipt)
+                    .map_err(|_| "M3 stopped inventory handoff was repeated".to_owned())
+            })();
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }

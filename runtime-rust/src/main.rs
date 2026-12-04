@@ -289,6 +289,20 @@ fn main() {
         if let Err(error) = player_session_result {
             phase4_m3_player_session_failure(runtime, error);
         }
+        #[cfg(target_os = "linux")]
+        if env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF").as_deref() == Ok("1") {
+            let RuntimeCommand::M3InstalledPlayerSession {
+                server_directory, ..
+            } = &command
+            else {
+                unreachable!("Full Java stop handoff requires an installed M3 fixture");
+            };
+            drop(app);
+            match runtime.handoff_stopped_inventory_fixture_to_full_java(server_directory) {
+                Ok(LaunchOutcome::FullJava { exit_code, .. }) => std::process::exit(exit_code),
+                Err(error) => phase4_smoke_failure(error),
+            }
+        }
         attest_clean_m3_server_stop(runtime);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
@@ -524,9 +538,10 @@ fn validate_m3_test_probe_environment(
         "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
     const PARTICIPANT_DURABILITY_DELAY_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS";
-    const INVENTORY_LIFECYCLE_PROBES: [&str; 2] = [
+    const INVENTORY_LIFECYCLE_PROBES: [&str; 3] = [
         "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY",
         "RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD",
+        "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF",
     ];
     const PARTICIPANT_FORCE_FAILURE_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE";
@@ -5828,6 +5843,7 @@ mod tests {
         for name in [
             "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY",
             "RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD",
+            "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF",
         ] {
             let probe = |value: &str| [(name.to_owned(), value.to_owned())];
             let inventory_mode = M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;

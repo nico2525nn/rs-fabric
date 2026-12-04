@@ -67,6 +67,8 @@ public final class Phase4NativeEventBridge {
 
     private static native void onM3ServerStopping(Object server);
 
+    private static native void onM3StoppedInventoryHandoff(Object server, String receipt);
+
     public static native void onServerStopped(Object server);
 
     public static native void onServerStopCallbackComplete(Object server, String failure);
@@ -2056,6 +2058,13 @@ public final class Phase4NativeEventBridge {
             throw new IllegalStateException("M3 stop start did not match the captured server and owner thread");
         }
         onM3ServerStopping(server);
+    }
+
+    public static void recordM3StoppedInventoryHandoff(Object server, String receipt) {
+        if (!m3TickGateEnabled() || requireLiveServerThread() != server || !canonicalM3PersistenceReceipt(receipt)) {
+            throw new IllegalStateException("M3 stopped inventory handoff requires the exact captured server receipt");
+        }
+        onM3StoppedInventoryHandoff(server, receipt);
     }
 
     public static void serverStopped(Object server) {
