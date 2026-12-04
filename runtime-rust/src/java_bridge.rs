@@ -8,6 +8,7 @@ use std::{
         Arc, Mutex, OnceLock,
     },
     thread,
+    time::Instant,
 };
 
 #[cfg(target_os = "linux")]
@@ -1782,6 +1783,8 @@ struct Phase4CallbackState {
     server_lifecycle_observed: AtomicBool,
     server_stopped: AtomicBool,
     server_stop_callback_complete: AtomicBool,
+    server_stop_event_verified: AtomicBool,
+    server_stop_callback_verified: AtomicBool,
     server_stop_requested: AtomicBool,
     listener_interest: AtomicU64,
     event_dispatches: AtomicU64,
@@ -1825,6 +1828,8 @@ impl Phase4CallbackState {
             server_lifecycle_observed: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
             server_stop_callback_complete: AtomicBool::new(false),
+            server_stop_event_verified: AtomicBool::new(false),
+            server_stop_callback_verified: AtomicBool::new(false),
             server_stop_requested: AtomicBool::new(false),
             listener_interest: AtomicU64::new(0),
             event_dispatches: AtomicU64::new(0),
@@ -4782,6 +4787,53 @@ impl JavaCallbackRuntime {
         })
     }
 
+    /// Joins the exact thread captured by Java only after both M3 stop callbacks succeeded.
+    pub fn join_stopped_m3_server_thread(&self, deadline: Instant) -> Result<(), String> {
+        self.require_jni_owner_thread("join the captured M3 server thread")?;
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 stop proof requires its callback state".to_owned())?;
+        let stop_verified = || {
+            callbacks.server_stop_event_verified.load(Ordering::Acquire)
+                && callbacks
+                    .server_stop_callback_verified
+                    .load(Ordering::Acquire)
+                && self.phase4_server_stopped()
+                && self.phase4_failure().is_none()
+        };
+        if !stop_verified() {
+            return Err("M3 stop has no verified Fabric lifecycle completion".into());
+        }
+        let remaining = deadline
+            .saturating_duration_since(Instant::now())
+            .min(crate::m3_receipt_journal::WORLD_SAVE_DEADLINE);
+        if remaining.is_zero() {
+            return Err("M3 stop deadline expired before joining the captured thread".into());
+        }
+        let bridge_class = self.require_bridge_class()?;
+        let joined = self
+            .java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("joinStoppedM3ServerThread"),
+                        jni_sig!("(J)Z"),
+                        &[JValue::Long(remaining.as_nanos() as jlong)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot join the captured M3 server thread: {error}"))?;
+        if !joined || Instant::now() >= deadline || !stop_verified() {
+            return Err("M3 stop could not verify termination of the captured server thread within the deadline".into());
+        }
+        println!(
+            "RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOINED server_stopped=true still_alive=false"
+        );
+        Ok(())
+    }
+
     pub fn phase4_server_stop_pending(&self) -> bool {
         self.phase4_callbacks
             .as_ref()
@@ -6461,6 +6513,7 @@ extern "system" fn phase4_server_stopped<'local>(
                         }
                     }
                 });
+            callbacks.server_stop_event_verified.store(outcome.is_ok(), Ordering::Release);
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }
@@ -6519,6 +6572,10 @@ extern "system" fn phase4_server_stop_callback_complete<'local>(
             if let Err(message) = &outcome {
                 callbacks.fail(message.clone());
             }
+            callbacks.server_stop_callback_verified.store(
+                outcome.is_ok() && reported_failure.is_none(),
+                Ordering::Release,
+            );
             println!("RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE");
             callbacks
                 .server_stop_callback_complete

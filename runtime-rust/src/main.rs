@@ -215,6 +215,7 @@ fn main() {
         if let Err(error) = run_result {
             phase4_m3_player_session_failure(runtime, error);
         }
+        attest_clean_m3_server_stop(runtime);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -288,6 +289,7 @@ fn main() {
         if let Err(error) = player_session_result {
             phase4_m3_player_session_failure(runtime, error);
         }
+        attest_clean_m3_server_stop(runtime);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -3690,6 +3692,20 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
         && digest
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+#[cfg(feature = "jvm-callback")]
+fn attest_clean_m3_server_stop(runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime) {
+    let fault = runtime
+        .m3_tick_gate_failure()
+        .unwrap_or_else(|error| phase4_smoke_failure(error));
+    if fault.is_none() && runtime.phase4_failure().is_none() {
+        let join_deadline =
+            Instant::now() + rs_fabric_runtime::m3_receipt_journal::WORLD_SAVE_DEADLINE;
+        runtime
+            .join_stopped_m3_server_thread(join_deadline)
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+    }
 }
 
 #[cfg(feature = "jvm-callback")]
