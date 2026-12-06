@@ -1,5 +1,6 @@
 [workspace]
-members = ["runtime-rust"]
+members = ["runtime-rust", "fuzz"]
+default-members = ["runtime-rust"]
 resolver = "2"
 
 [patch."https://github.com/valence-rs/valence.git"]
