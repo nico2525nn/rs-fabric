@@ -26,7 +26,7 @@ Limits:
 <a id="m3-pr467-receipt-journal-integration"></a>
 ## M3 bounded receipt journal, deadlines, backpressure and replay (PR #467) — 2026-12-06
 
-PR #467 squash-merged as `7813f736e56d5d9e24ecee20a84f2c961eb66b79`. Its merged tree equals the reviewed head `f13f326d0582e513e5cabfe16587756dad1e4782` (24 commits on `d6512e87`; supersedes draft #431). The independent review verdict was MERGEABLE with zero blocker or important findings. Its seven minor findings are open follow-ups in [BLOCKERS](BLOCKERS.md#m3-receipt-journal-integration-blocker).
+PR #467 squash-merged as `7813f736e56d5d9e24ecee20a84f2c961eb66b79`. Its merged tree equals the reviewed head `f13f326d0582e513e5cabfe16587756dad1e4782` (26 commits on `d6512e87`; supersedes draft #431). The independent review verdict was MERGEABLE with zero blocker or important findings. Its seven minor findings are open follow-ups in [BLOCKERS](BLOCKERS.md#m3-receipt-journal-integration-blocker).
 
 Scope, by invariant:
 - **Journal:** bounded at 64 MiB physical, 4096 retained records, 112-byte dedup entries and a 1 MiB payload cap. A record is never released before its durable receipt.
