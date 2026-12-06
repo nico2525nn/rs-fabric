@@ -6462,17 +6462,15 @@ extern "system" fn phase4_server_started<'local>(
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
                 .and_then(|()| {
-                    // Fabric delivers SERVER_STARTED on the Minecraft server thread. That thread
-                    // becomes the only owner allowed to admit or commit world transactions.
-                    if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
-                        gate.capture_owner_thread();
-                    }
-                    Ok(())
-                })
-                .and_then(|()| {
                     if callbacks.server_started.swap(true, Ordering::AcqRel) {
                         Err("Fabric server-started lifecycle callback was repeated".into())
                     } else {
+                        // Fabric delivers SERVER_STARTED on the Minecraft server thread. Capture
+                        // that thread only for the first accepted start; a repeated callback
+                        // must not rebind the world-authority owner.
+                        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                            gate.capture_owner_thread();
+                        }
                         callbacks.server_stopped.store(false, Ordering::Release);
                         callbacks
                             .server_stop_callback_complete
