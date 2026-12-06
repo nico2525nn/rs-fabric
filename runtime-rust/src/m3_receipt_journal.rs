@@ -7,7 +7,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     fs::{self, File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -41,6 +41,153 @@ pub const MAX_JOURNAL_RESERVATION_BYTES: u64 =
     (MAX_ENCODED_TRANSACTION_BYTES + RECORD_FRAMING_BYTES) as u64;
 
 static NEXT_JOURNAL_NONCE: AtomicU64 = AtomicU64::new(1);
+
+/// Durability cut points of the epoch journal. Each one is a single OS call whose
+/// failure the deterministic fault matrix (`fault_matrix`) can force in test builds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum JournalCut {
+    /// Exclusive create of the epoch file.
+    Create,
+    /// Unlink of the epoch file right after creation on unix.
+    UnlinkEpochFile,
+    /// Append of one framed record at the current physical end.
+    AppendWrite,
+    /// `sync_data` after an append.
+    AppendSync,
+    /// Replay read of one retained record.
+    ReplayRead,
+    /// Compaction read of one retained record before it moves.
+    CompactRead,
+    /// Compaction write moving one retained record toward the front.
+    CompactWrite,
+    /// `set_len` that truncates the tail after compaction.
+    CompactTruncate,
+    /// `sync_data` after the compaction truncate.
+    CompactSync,
+    /// Best-effort unlink during cleanup.
+    CleanupUnlink,
+}
+
+/// A failure forced at a cut point. Only test builds ever produce one.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum InjectedFault {
+    Enospc,
+    Eio,
+    Eacces,
+    /// Half of the requested bytes reach the file, then the call fails.
+    ShortWrite,
+    /// The process stops at this cut: partial effects remain and the call never completes.
+    Crash,
+}
+
+#[cfg(test)]
+#[path = "m3_receipt_journal_fault_matrix.rs"]
+mod fault_matrix;
+
+#[cfg(test)]
+fn injected(cut: JournalCut) -> Option<InjectedFault> {
+    fault_matrix::take_injection(cut)
+}
+
+#[cfg(not(test))]
+fn injected(_cut: JournalCut) -> Option<InjectedFault> {
+    None
+}
+
+#[cfg(test)]
+fn note_extent(end: u64) {
+    fault_matrix::record_extent(end);
+}
+
+#[cfg(not(test))]
+fn note_extent(_end: u64) {}
+
+fn injected_error(fault: InjectedFault, cut: JournalCut) -> io::Error {
+    match fault {
+        InjectedFault::Enospc => io::Error::from_raw_os_error(libc::ENOSPC),
+        InjectedFault::Eio => io::Error::from_raw_os_error(libc::EIO),
+        InjectedFault::Eacces => io::Error::from_raw_os_error(libc::EACCES),
+        InjectedFault::ShortWrite => io::Error::new(
+            io::ErrorKind::WriteZero,
+            format!("injected short transfer at {cut:?}"),
+        ),
+        InjectedFault::Crash => io::Error::new(
+            io::ErrorKind::Interrupted,
+            format!("injected crash at {cut:?}"),
+        ),
+    }
+}
+
+/// Positioned write. A short write or crash leaves the first half of `bytes` at `offset`,
+/// which is the on-disk shape of an interrupted append or move.
+fn journal_write_at(file: &mut File, cut: JournalCut, offset: u64, bytes: &[u8]) -> io::Result<()> {
+    file.seek(SeekFrom::Start(offset))?;
+    match injected(cut) {
+        None => file.write_all(bytes)?,
+        Some(fault @ (InjectedFault::ShortWrite | InjectedFault::Crash)) => {
+            let partial = bytes.len() / 2;
+            file.write_all(&bytes[..partial])?;
+            note_extent(offset + partial as u64);
+            return Err(injected_error(fault, cut));
+        }
+        Some(fault) => return Err(injected_error(fault, cut)),
+    }
+    note_extent(offset + bytes.len() as u64);
+    Ok(())
+}
+
+fn journal_sync(file: &File, cut: JournalCut) -> io::Result<()> {
+    match injected(cut) {
+        None => file.sync_data(),
+        Some(fault) => Err(injected_error(fault, cut)),
+    }
+}
+
+/// Positioned read. A short read or crash fills only the first half of `buffer`.
+fn journal_read_exact_at(
+    file: &mut File,
+    cut: JournalCut,
+    offset: u64,
+    buffer: &mut [u8],
+) -> io::Result<()> {
+    file.seek(SeekFrom::Start(offset))?;
+    match injected(cut) {
+        None => file.read_exact(buffer),
+        Some(fault @ (InjectedFault::ShortWrite | InjectedFault::Crash)) => {
+            let partial = buffer.len() / 2;
+            file.read_exact(&mut buffer[..partial])?;
+            Err(injected_error(fault, cut))
+        }
+        Some(fault) => Err(injected_error(fault, cut)),
+    }
+}
+
+fn journal_set_len(file: &File, cut: JournalCut, len: u64) -> io::Result<()> {
+    match injected(cut) {
+        None => file.set_len(len),
+        Some(fault) => Err(injected_error(fault, cut)),
+    }
+}
+
+fn journal_unlink(path: &Path, cut: JournalCut) -> io::Result<()> {
+    match injected(cut) {
+        None => fs::remove_file(path),
+        Some(fault) => Err(injected_error(fault, cut)),
+    }
+}
+
+fn create_journal_file(path: &Path) -> Result<File, String> {
+    match injected(JournalCut::Create) {
+        None => open_exclusive_journal_file(path),
+        // A crash leaves the created epoch file behind. Later epochs use fresh names and never read it.
+        Some(InjectedFault::Crash) => {
+            let _ = open_exclusive_journal_file(path);
+            Err(format!("injected crash at {:?}", JournalCut::Create))
+        }
+        Some(fault) => Err(format!("injected {fault:?} at {:?}", JournalCut::Create)),
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct DedupIndexEntry {
@@ -244,7 +391,8 @@ impl M3ReceiptJournal {
         // while letting the OS reclaim its blocks even after an abrupt halt.
         if cfg!(unix) {
             if let Some(path) = &journal.journal_path {
-                fs::remove_file(path).map_err(|_| JournalFault::IoFailure)?;
+                journal_unlink(path, JournalCut::UnlinkEpochFile)
+                    .map_err(|_| JournalFault::IoFailure)?;
                 journal.journal_path = None;
             }
         }
@@ -289,8 +437,7 @@ impl M3ReceiptJournal {
         let pid = std::process::id();
         let file_name = format!("journal-{world_id}-{epoch}-{pid}-{nonce}.bin");
         let journal_path = directory.join(&file_name);
-        let file =
-            open_exclusive_journal_file(&journal_path).map_err(|_| JournalFault::IoFailure)?;
+        let file = create_journal_file(&journal_path).map_err(|_| JournalFault::IoFailure)?;
         Ok(Self {
             world_id,
             epoch,
@@ -373,7 +520,7 @@ impl M3ReceiptJournal {
         drop(guard.take());
         drop(guard);
         if let Some(path) = self.journal_path.take() {
-            let _ = fs::remove_file(path);
+            let _ = journal_unlink(&path, JournalCut::CleanupUnlink);
         }
     }
 
@@ -764,11 +911,14 @@ impl M3ReceiptJournal {
                 self.close_admission(true);
                 return Err(JournalFault::IoFailure);
             };
-            if file
-                .seek(SeekFrom::Start(self.physical_journal_bytes))
-                .and_then(|_| file.write_all(&framed_bytes))
-                .and_then(|_| file.sync_data())
-                .is_err()
+            if journal_write_at(
+                file,
+                JournalCut::AppendWrite,
+                self.physical_journal_bytes,
+                &framed_bytes,
+            )
+            .and_then(|()| journal_sync(file, JournalCut::AppendSync))
+            .is_err()
             {
                 drop(guard);
                 self.close_admission(true);
@@ -882,9 +1032,13 @@ impl M3ReceiptJournal {
             let Some(file) = guard.as_mut() else {
                 return Err(JournalFault::IoFailure);
             };
-            file.seek(SeekFrom::Start(entry.journal_offset))
-                .and_then(|_| file.read_exact(&mut framed))
-                .map_err(|_| JournalFault::JournalCorrupted)?;
+            journal_read_exact_at(
+                file,
+                JournalCut::ReplayRead,
+                entry.journal_offset,
+                &mut framed,
+            )
+            .map_err(|_| JournalFault::JournalCorrupted)?;
         }
         verify_framed_record(
             &framed,
@@ -910,9 +1064,13 @@ impl M3ReceiptJournal {
                     return Err(JournalFault::JournalCorrupted);
                 }
                 let mut framed = vec![0_u8; entry.framed_len as usize];
-                file.seek(SeekFrom::Start(entry.journal_offset))
-                    .and_then(|_| file.read_exact(&mut framed))
-                    .map_err(|_| JournalFault::JournalCorrupted)?;
+                journal_read_exact_at(
+                    file,
+                    JournalCut::CompactRead,
+                    entry.journal_offset,
+                    &mut framed,
+                )
+                .map_err(|_| JournalFault::JournalCorrupted)?;
                 verify_framed_record(
                     &framed,
                     self.protocol_version,
@@ -921,8 +1079,7 @@ impl M3ReceiptJournal {
                     entry,
                 )?;
                 if next_offset != entry.journal_offset {
-                    file.seek(SeekFrom::Start(next_offset))
-                        .and_then(|_| file.write_all(&framed))
+                    journal_write_at(file, JournalCut::CompactWrite, next_offset, &framed)
                         .map_err(|_| JournalFault::IoFailure)?;
                 }
                 entry.journal_offset = next_offset;
@@ -933,8 +1090,8 @@ impl M3ReceiptJournal {
                     })
                     .ok_or(JournalFault::JournalCorrupted)?;
             }
-            file.set_len(next_offset)
-                .and_then(|_| file.sync_data())
+            journal_set_len(file, JournalCut::CompactTruncate, next_offset)
+                .and_then(|()| journal_sync(file, JournalCut::CompactSync))
                 .map_err(|_| JournalFault::IoFailure)?;
             Ok(next_offset)
         })();
