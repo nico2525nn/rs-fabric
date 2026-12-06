@@ -4691,6 +4691,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "jvm-callback")]
     #[test]
     fn direct_chunk_write_probe_is_admitted_only_by_the_offline_once_fixture() {
         let probe = "RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE";
