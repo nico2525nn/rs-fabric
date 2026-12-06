@@ -220,7 +220,11 @@ class VerdictTest(unittest.TestCase):
     def test_final_verdict_passes_only_for_the_prior_state_after_a_clean_restart(self):
         ok = {"started": True, "failure_markers": []}
         self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, matrix.PRIOR_BLOCK, 0), "PASS")
-        self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, matrix.PROMOTED_BLOCK, 1), "REVIEW-PROMOTED")
+        self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, matrix.PROMOTED_BLOCK, 1), "FAIL")
+        self.assertEqual(
+            matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, matrix.PROMOTED_BLOCK, 1, promotion_justified=True),
+            "PASS-PROMOTED",
+        )
         self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, None, None), "FAIL")
         self.assertEqual(
             matrix.final_verdict("PHASE1-FAIL-CLOSED", {"started": False, "failure_markers": []}, matrix.PRIOR_BLOCK, 0),
@@ -232,6 +236,13 @@ class VerdictTest(unittest.TestCase):
             "FAIL",
         )
         self.assertEqual(matrix.final_verdict("NOT-RUN", ok, matrix.PRIOR_BLOCK, 0), "NOT-RUN")
+
+    def test_durable_before_fault_requires_the_marker_ahead_of_the_injected_line(self):
+        before = "RS_FABRIC_M3_REGION_WRITE_FORCED\nRS_FABRIC_OS_FAULT_SHIM_INJECTED\n"
+        after = "RS_FABRIC_OS_FAULT_SHIM_INJECTED\nRS_FABRIC_M3_REGION_WRITE_FORCED\n"
+        self.assertTrue(matrix.durable_before_fault(before, ("RS_FABRIC_M3_REGION_WRITE_FORCED",)))
+        self.assertFalse(matrix.durable_before_fault(after, ("RS_FABRIC_M3_REGION_WRITE_FORCED",)))
+        self.assertFalse(matrix.durable_before_fault("no fault here\n", ("RS_FABRIC_M3_REGION_WRITE_FORCED",)))
 
 
 if __name__ == "__main__":
