@@ -14,6 +14,8 @@ pub mod m3_receipt_journal;
 pub mod m3_tick_gate;
 mod m3_world_authority_checkpoint;
 pub mod m3_world_commit;
+#[cfg(test)]
+mod m3_world_durability_fault_tests;
 pub mod m3_world_mutation;
 pub mod m3_world_owner;
 pub mod m3_world_snapshot;
