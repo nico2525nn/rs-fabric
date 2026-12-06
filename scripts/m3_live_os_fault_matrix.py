@@ -598,6 +598,74 @@ def run_case(args, case):
     return case
 
 
+def rescore_case(args, case_directory, case):
+    """Re-derive one completed case's verdict from its stored evidence. No live run."""
+    trace_text = read_text(case_directory / "trace.log")
+    records = parse_trace(trace_text)
+    fixture_match = re.search(r"fixtures/([0-9a-f]+)/", trace_text)
+    evidence = fixture_match.group(1) if fixture_match else None
+    runtime_log = read_text(args.run_root / "smoke-cache" / "evidence" / evidence / "action-runtime.log") if evidence else ""
+    log_text = runtime_log + "\n" + read_text(case_directory / "phase1-smoke.log")
+    previous = json.loads((case_directory / "result.json").read_text())
+    smoke_exit = previous["checks"].get("smoke_exit", 0)
+    phase1_status, reason, checks = classify_phase1(case, records, smoke_exit, log_text)
+    checks["smoke_exit"] = smoke_exit
+    case.checks = checks
+    case.reason = reason
+    if phase1_status != "PHASE1-FAIL-CLOSED" or "restart" not in previous["checks"]:
+        case.status = phase1_status
+        return case
+    restart = previous["checks"]["restart"]
+    readback_block = previous["checks"].get("readback_block")
+    readback_items = previous["checks"].get("readback_diamonds")
+    promotion_justified = readback_block == PROMOTED_BLOCK and durable_before_fault(
+        runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED")
+    )
+    checks.update(
+        {
+            "restart": restart,
+            "readback": previous["checks"].get("readback"),
+            "readback_block": readback_block,
+            "readback_diamonds": readback_items,
+            "promotion_justified": promotion_justified,
+        }
+    )
+    case.status = final_verdict(phase1_status, restart, readback_block, readback_items, promotion_justified)
+    case.reason = (
+        f"{reason}; restart started={restart['started']} failure_markers={restart['failure_markers']} "
+        f"readback_block={readback_block} diamonds={readback_items}"
+    )
+    return case
+
+
+def rescore_matrix(args, cases):
+    """Rebuild the full table: rescore completed cases, mark un-calibrated ones NOT-RUN."""
+    calibration = load_calibration(args, "inventory")
+    sequential = load_calibration(args, "sequential")
+    rows = []
+    for case in cases:
+        case_directory = args.run_root / "cases" / case.case_id
+        table = (calibration if case.profile == "inventory" else sequential)["table"]
+        entry = table.get(f"{case.file_class}.{case.op}")
+        window = entry["actions"][case.action - 1] if entry and len(entry["actions"]) >= case.action else None
+        if window is None or window["first_nth"] is None:
+            case.status = "NOT-RUN"
+            case.reason = (
+                f"no {case.file_class} {case.op} call inside durable action {case.action} of the "
+                f"{case.profile} calibration window"
+            )
+        elif (case_directory / "result.json").is_file():
+            case.nth = window["first_nth"]
+            case = rescore_case(args, case_directory, case)
+            (case_directory / "result.json").write_text(json.dumps(asdict(case), indent=2, sort_keys=True) + "\n")
+        else:
+            case.status = "INCOMPLETE"
+            case.reason = "no result recorded (run interrupted or not reached)"
+        rows.append(asdict(case))
+    (args.run_root / "matrix-results.json").write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+    return rows
+
+
 def build_arg_parser():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run-root", type=Path, default=DEFAULT_RUN_ROOT)
@@ -611,6 +679,7 @@ def build_arg_parser():
     group.add_argument("--calibrate", metavar="PROFILE", choices=sorted(PROFILES))
     group.add_argument("--case", action="append", metavar="CASE_ID")
     group.add_argument("--matrix", action="store_true")
+    group.add_argument("--rescore", action="store_true", help="re-derive verdicts from stored evidence")
     group.add_argument("--restart-internal", nargs=2, metavar=("FIXTURE", "DIRECTORY"), help=argparse.SUPPRESS)
     return parser
 
@@ -631,6 +700,10 @@ def main(argv=None):
     if args.calibrate:
         result = run_calibration(args, args.calibrate)
         print(json.dumps({"profile": args.calibrate, "windows": result["windows"]}, indent=2))
+        return 0
+    if args.rescore:
+        for row in rescore_matrix(args, cases):
+            print(f"{row['case_id']}\t{row['status']}\t{row['reason']}")
         return 0
     selected = [find_case(cases, case_id) for case_id in args.case] if args.case else cases
     results = []
