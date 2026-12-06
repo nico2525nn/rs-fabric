@@ -5065,6 +5065,57 @@ def verify_duplicate_start_fail_closed_action(output, client_output):
     }
 
 
+def verify_delayed_save_durable_receipt_promotion(output):
+    """Bind the 7 s durable save to the owner's commit and B's held START, with no runtime halt."""
+    region_started = _marker_lines(output, "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED ")
+    region_completed = _marker_lines(output, "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED ")
+    participant_started = _marker_lines(output, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED ")
+    participant_completed = _marker_lines(output, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED ")
+    if any(len(rows) != 1 for rows in (region_started, region_completed, participant_started, participant_completed)):
+        raise RuntimeError("delayed-save promotion requires exactly one region and one participant durable save")
+    if (
+        f"delay_ms={M3_REGION_DURABILITY_DELAY_MS} " not in region_started[0]
+        or f"delay_ms={M3_PARTICIPANT_DURABILITY_DELAY_MS} " not in participant_started[0]
+    ):
+        raise RuntimeError("delayed-save promotion did not use the exact configured durability delays")
+    elapsed = int(re.search(r"elapsed_ns=(\d+)", region_completed[0]).group(1))
+    if elapsed < M3_REGION_DURABILITY_DELAY_MS * 1_000_000:
+        raise RuntimeError("delayed region save completed before its configured delay elapsed")
+
+    def offset(marker):
+        matches = [index for index, row in enumerate(output.splitlines()) if row.startswith(marker)]
+        if len(matches) != 1:
+            raise RuntimeError(f"delayed-save promotion needs exactly one marker: {marker.strip()}")
+        return matches[0]
+
+    deferred = offset("RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 ")
+    released = offset("RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 reason=durable-world-receipt")
+    if not (
+        deferred < offset("RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED ")
+        < offset("RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED ")
+        < released
+    ):
+        raise RuntimeError("the delayed durable save did not hold B's START until A's exact receipt")
+    forbidden = (
+        "M3 player-action START expired before a matching completion packet",
+        "transaction exceeded its monotonic deadline",
+        "M3 Rust player-action receipt registration failed",
+        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED",
+        "RS_FABRIC_M3_ACTION_BACKPRESSURE_REPLAY_EXPIRED",
+    )
+    observed_forbidden = [marker for marker in forbidden if marker in output]
+    if observed_forbidden:
+        raise RuntimeError(f"delayed-save promotion recorded an action-window failure: {observed_forbidden}")
+    return {
+        "regionWriteDelayMs": M3_REGION_DURABILITY_DELAY_MS,
+        "participantDurabilityDelayMs": M3_PARTICIPANT_DURABILITY_DELAY_MS,
+        "regionDelayElapsedNs": elapsed,
+        "startDeferredBeforeDelayedSave": True,
+        "receiptBeforePromotion": True,
+        "runtimeHalted": False,
+    }
+
+
 def verify_concurrent_action_start_timeout_fail_closed(output, client_output, client_pair_evidence):
     """Bind two unmatched STARTs to bounded queueing and the owner's fail-closed deadline."""
     usernames = ("M3OverlapA", "M3OverlapB")
@@ -15631,6 +15682,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-concurrent-action-durable-receipt-delayed-save-promotion-and-reload",
+        action="store_true",
+        help=(
+            "run the durable-receipt promotion pair with the exact region and participant durability forces "
+            f"delayed by {7} seconds, so B's queued START waits behind A's real durable save for longer than "
+            "the two-second action age, then require the same Hybrid runtime to keep running"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-and-reload",
         action="store_true",
         help=(
@@ -15732,6 +15792,11 @@ def main():
         help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
     )
     args = parser.parse_args()
+    if args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload:
+        # The delayed variant is the durable-receipt promotion pair plus exact durability delays.
+        # Setting the base flag lets every existing profile list (client break arguments, mode, and
+        # verifiers) apply unchanged; the delayed flag alone selects the runtime delay environment.
+        args.player_concurrent_action_durable_receipt_promotion_and_reload = True
     if args.inject_partial_vanilla_playerdata_temp_before_reload and not (
         args.online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload
     ):
@@ -15859,6 +15924,7 @@ def main():
         or live_tick_save_delay_profile
         or args.player_concurrent_action_start_promotion_and_reload
         or args.player_concurrent_action_durable_receipt_promotion_and_reload
+        or args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload
     )
     player_break_callback_fallback_profile = (
         args.player_durable_sequential_player_break_callback_fallback_and_reload
@@ -15903,8 +15969,12 @@ def main():
     concurrent_action_start_promotion_profile = (
         args.player_concurrent_action_start_promotion_and_reload
     )
+    delayed_save_durable_receipt_promotion_profile = (
+        args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload
+    )
     concurrent_action_durable_receipt_promotion_profile = (
         args.player_concurrent_action_durable_receipt_promotion_and_reload
+        or delayed_save_durable_receipt_promotion_profile
     )
     concurrent_action_start_overlap_profile = (
         concurrent_action_start_timeout_profile
@@ -16311,6 +16381,14 @@ def main():
                 properties_sha256=java_server_properties_sha256,
             )
         runtime_environment = environment
+        if delayed_save_durable_receipt_promotion_profile:
+            runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS"] = str(
+                M3_REGION_DURABILITY_DELAY_MS
+            )
+            runtime_environment["RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS"] = str(
+                M3_PARTICIPANT_DURABILITY_DELAY_MS
+            )
         if live_tick_save_delay_profile:
             runtime_environment = environment.copy()
             runtime_environment["RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY"] = "1"
@@ -17810,6 +17888,9 @@ def main():
             if concurrent_action_start_promotion_profile or concurrent_action_durable_receipt_promotion_profile:
                 if concurrent_action_start_baseline is None or concurrent_action_pair_evidence is None:
                     raise RuntimeError("promoted concurrent START run lacks its durable Glass baseline or pair evidence")
+                if delayed_save_durable_receipt_promotion_profile:
+                    delayed_save_evidence = verify_delayed_save_durable_receipt_promotion(output)
+                    concurrent_action_pair_evidence["delayedSave"] = delayed_save_evidence
                 owner_identity = concurrent_action_pair_evidence["players"]["M3OverlapA"]["identity"]
                 action_owner_identity = concurrent_action_pair_evidence["players"][action_evidence["username"]]["identity"]
                 expected_action_username = (
