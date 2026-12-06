@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).with_name("m3-receipt-journal-live-check.py")
@@ -161,16 +162,45 @@ class ReceiptJournalLiveCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "leftover M3 receipt journal files"):
                 live_check.validate_no_leftover_journal_files(cache)
 
-    def test_rejects_tmp_and_in_worktree_output_paths(self):
+    def test_rejects_tmp_output_paths(self):
         with self.assertRaisesRegex(ValueError, "/tmp"):
             live_check.validate_external_output_path(
                 Path("/tmp/rs-fabric-journal-evidence"), "evidence directory"
             )
 
-        with self.assertRaisesRegex(ValueError, "outside the source worktree"):
-            live_check.validate_external_output_path(
-                live_check.ROOT / "evidence-inside-worktree", "evidence directory"
+    def test_rejects_output_inside_the_worktree_it_is_given(self):
+        # A synthetic worktree outside /tmp isolates the worktree rule from where the checkout lives.
+        worktree = Path("/rs-fabric-synthetic-worktree")
+        with mock.patch.object(live_check, "ROOT", worktree):
+            with self.assertRaisesRegex(ValueError, "outside the source worktree"):
+                live_check.validate_external_output_path(
+                    worktree / "evidence-inside-worktree", "evidence directory"
+                )
+            accepted = live_check.validate_external_output_path(
+                Path("/rs-fabric-synthetic-evidence"), "evidence directory"
             )
+            self.assertEqual(accepted, Path("/rs-fabric-synthetic-evidence"))
+
+    def test_worktree_under_tmp_reports_the_tmp_rule_first(self):
+        # The /tmp rule is checked before the worktree rule, so a checkout under /tmp must be
+        # reported as an off-/tmp violation, not as a worktree-containment one.
+        worktree = Path("/tmp/rs-fabric-synthetic-worktree")
+        with mock.patch.object(live_check, "ROOT", worktree):
+            with self.assertRaisesRegex(ValueError, "must remain off /tmp"):
+                live_check.validate_external_output_path(
+                    worktree / "evidence-inside-worktree", "evidence directory"
+                )
+
+    def test_in_tree_output_is_rejected_by_the_rule_that_applies_to_this_checkout(self):
+        # Compares against the rule the script applies to the real checkout location, so the
+        # test passes whether the repository lives under /tmp or not.
+        in_tree = live_check.ROOT / "evidence-inside-worktree"
+        if Path("/tmp") in (live_check.ROOT, *live_check.ROOT.parents):
+            expected = "must remain off /tmp"
+        else:
+            expected = "outside the source worktree"
+        with self.assertRaisesRegex(ValueError, expected):
+            live_check.validate_external_output_path(in_tree, "evidence directory")
 
     def test_rejects_mismatched_runtime_build_record(self):
         source = {
