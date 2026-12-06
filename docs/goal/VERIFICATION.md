@@ -1,3 +1,76 @@
+<a id="m3-pr466-journal-world-fault-matrix"></a>
+## M3 receipt journal and world-commit fault matrix (PR #466, W02) — 2026-12-06
+
+PR #466 squash-merged as `f7416acc06eb1abd4766d60a5ef36d1e21dfb13c`. Its merged tree equals the reviewed head `6a20f85a7640898a6865f3c7eb365ff61575d179`, which was re-tested after rebase onto `main` at `7813f736`. The independent review verdict was MERGEABLE with zero blocker or important findings. This is Rust test work only; no live Minecraft run was performed. [Swarm log](swarm/W02.md)
+
+The change adds a test-only fault seam in `m3_receipt_journal.rs`; outside tests the same OS calls run as before. It adds a 44-pair journal fault matrix (`m3_receipt_journal_fault_matrix.rs`) and a world durability matrix (`m3_world_durability_fault_tests.rs`) for the persisted RSFCP receipt and RSFWA checkpoint text. A failed append or compaction is never reported committed, durable prefix bytes stay identical, and the 64 MiB cap holds during compaction. A deliberate mutant that skipped quarantine on failed append was caught; the original code was restored and checked with `cmp`. Bugs found: none.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --check` | OK |
+| `cargo test --locked -p rs-fabric-runtime` | lib 387 passed / 1 ignored; bin 35; other targets 1 + 1; exit 0 |
+| `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | lib 499 passed / 2 ignored; bin 66; other targets 1 + 1; exit 0 |
+| `cargo test … m3_receipt_journal::fault_matrix` | 8 passed |
+| `cargo test … m3_world_durability` | 9 passed |
+| `RS_FABRIC_W02_JOURNAL_FAULT_SECONDS=960 cargo test … randomized_sequences_long_run` | 960.0 s; 33,577 seeds; 13,430,800 steps; 1,527,269 faults fired; 1,523,531 epoch restarts; pass |
+
+Logs are under `/home/nico/.cache/rs-fabric-swarm/runs/W02/`.
+
+Limits:
+- Java participant stage write (ENOSPC, short write) and the `Files.move` atomic move have no fault test found by name (W02 J1, J3). Fsync and directory-fsync faults are covered by existing `M3ParticipantDurabilityIoTest` cases.
+- A crash is modelled as the process stopping at a cut. Loss of unsynced page-cache data is not simulated.
+- The journal is epoch-scoped and has no restart replay; "reopen" tests check that a fresh epoch starts empty and ignores leftovers.
+
+---
+
+<a id="m3-pr467-receipt-journal-integration"></a>
+## M3 bounded receipt journal, deadlines, backpressure and replay (PR #467) — 2026-12-06
+
+PR #467 squash-merged as `7813f736e56d5d9e24ecee20a84f2c961eb66b79`. Its merged tree equals the reviewed head `f13f326d0582e513e5cabfe16587756dad1e4782` (26 commits on `d6512e87`; supersedes draft #431). The independent review verdict was MERGEABLE with zero blocker or important findings. Its seven minor findings are open follow-ups in [BLOCKERS](BLOCKERS.md#m3-receipt-journal-integration-blocker).
+
+Scope, by invariant:
+- **Journal:** bounded at 64 MiB physical, 4096 retained records, 112-byte dedup entries and a 1 MiB payload cap. A record is never released before its durable receipt.
+- **Deadlines:** a save that passes its deadline is expired before its receipt is released; the admission is closed and the journal quarantined before shutdown.
+- **Backpressure and replay:** one in-flight mutation batch before Java dispatch. An exact durable replay returns the original receipt across JNI and on the server thread.
+- **Stop and handoff:** the captured server thread is joined within one 30 s stop budget. Supervised Full Java starts under the same retained world lease and exits `0` after the console stop.
+
+Gates at `f13f326d`:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn` | pass (53 non-denied warnings) |
+| `cargo clippy --locked -p rs-fabric-runtime --all-targets` | pass (91 warnings, not denied) |
+| `cargo test --locked -p rs-fabric-runtime` | lib 370 passed / 1 ignored; bin 35; other 1 + 1 |
+| `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | lib 482 passed / 2 ignored; bin 66; other 1 + 1 |
+| `./gradlew clean test build` (JDK 25 Gradle, JDK 17 toolchain) | BUILD SUCCESSFUL; 71 suites / 543 tests / 0 failures / 0 errors / 0 skipped |
+| `python3 -m unittest discover -s scripts -p 'test_*.py'` (TMPDIR outside `/tmp`) | 888 tests OK |
+| Pinned digests | bridge `522025db…`, frontend `98b1a60b…`, agent `e4b04cd7…`, world-authority `5b99b58a…`, probe mod `e939664f…`; all match the pins |
+
+The Rust and Gradle results are from the `84f657de` build. No Rust or Java source changed after it; later commits touch only the live-verification scripts and the W01 log.
+
+Live runs use offline Protocol 763 fixtures through `live-slot.sh`. Run IDs are under `/home/nico/.cache/rs-fabric-w01-runs/smoke-cache/evidence/<run-id>/`.
+
+| Requirement | Result | Evidence |
+|---|---|---|
+| Hybrid stop, Full Java under the same lease, console stop, exit 0, independent Anvil and playerdata readback | PASS | `/home/nico/.cache/rs-fabric-w01-runs/handoff-same-lease-2/result.json` |
+| Two actions and restart (sequential) | PASS | `b6fc611c4caf4fa690473aeb7108eb3b` |
+| Same-cell conflict rejection | PASS | `75fd0d5918d3431799f3120d838de541` |
+| Two-actor backpressure, same cell, fail-closed | PASS | `549c9de2543f426a9d5c563ab17cf58e` |
+| Two-actor promotion of the queued START | PASS (rerun after verifier fix) | `23b9df79eb8c414eb772f34d99e10b6c` |
+| Region force failure, file and directory boundaries | PASS (reruns after verifier fix) | `3c2cc9fd31d749f2836e84fb233d9a50`, `2180054ef779466c862dacba430b7a59` |
+| Participant force failure, file and published directory | PASS | `28746c212b4b47bdb9c0131b917f4041`, `bf90599446a140babef1e488ceb44472` |
+| Deadline within (7 s) with exact replay (`sequence=371 revision=1 original_receipt=true server_thread=true`) | PASS (rerun) | `55c7d0bcfee94995aac76a2610d646aa` |
+| Deadline exceeded (52 s region stall) | PASS: `TransactionSaveDeadlineExpired`; 0 committed records; epoch quarantined; packet gate not released; failure 29.99 s after the delayed write began | `/home/nico/.cache/rs-fabric-w01-runs/official-deadline-exceeded.log` |
+| Two-run journal (action, then restart) | PASS (`M3_RECEIPT_JOURNAL_LIVE_CHECK_OK`) | `/home/nico/.cache/rs-fabric-w01-runs/receipt-journal-evidence/m3-receipt-journal-6634c83250e0/result.json` |
+| Stop-thread-hold (35 s hold, 30 s stop deadline) | Expected refusal, exit 1; markers in order; no captured-thread join, no Full Java launch. Elapsed time not measured | `966cc357dc6a409aab7da0729512010a` |
+
+Deviations, none fixed here: a Rust `RUST_WORLD_SNAPSHOT_ACCEPTED` line was split by a concurrent JVM stdout write, so the verifier missed it once (Rust and the JVM share fd 1; the rerun passed); one region-file rerun found no glass target and closed before any action; the deadline-exceeded and stop-thread-hold runs use wrappers around the official smoke, not official flags. The full ledger is in [W01](swarm/W01.md).
+
+Not proven: restart recovery after a deadline expiry with the region written but not ACKed; saves longer than 2 s concurrent with multi-player actions; power loss or page-cache loss; production (non-test) Full Java handoff; exhaustive zero-double-writer; ordinary Hybrid selection; online authentication; the Prism client; arbitrary Mod or Create compatibility; performance; soak. The general single tick/session M3 exit is not proven.
+
+---
+
 <a id="m3-current-repeat-clock-command"></a>
 ## M3 console time write rejection and restart — 2026-12-04
 
