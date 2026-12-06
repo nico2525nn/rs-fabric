@@ -4276,9 +4276,10 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         output, client_output = offline_durable_inventory_callback_action_evidence(
             region_force_failure_boundary="region-file"
         )
-        committed_mutable = output.replace("position=class_2338{", "position=class_2339{")
+        committed_mutable = output.replace("position=class_2338{", "position=class_2339{")  # committed and world-change lines
         self.assertIn("TRANSACTION_COMMITTED", committed_mutable)
         self.assertIn("position=class_2339{x=", committed_mutable)
+        self.assertIn("WORLD_CHANGE generation=1 uuid=", committed_mutable)
         action = smoke.verify_offline_playerdata_force_boundary_action_identity(
             committed_mutable,
             client_output,

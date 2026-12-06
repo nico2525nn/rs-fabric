@@ -710,7 +710,7 @@ def verify_online_authenticated_player_action(
     )
     world_change = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=(\d+) uuid=([^ ]+) "
-        r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         r"from=minecraft:glass from_state_id=(\d+) to=(minecraft:air|minecraft:gold_block) "
         r"to_state_id=(\d+) "
         r"same_world=true players=1",
@@ -1231,7 +1231,7 @@ def verify_online_authenticated_player_action(
         mutation = re.fullmatch(
             r"RS_FABRIC_M3_FABRIC_MOD_MUTATION event=PlayerBlockBreakEvents\.AFTER "
             r"generation=(\d+) uuid=([0-9a-fA-F-]{36}) dimension=minecraft:overworld "
-            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
             r"from=minecraft:glass from_state_id=(\d+) to=minecraft:gold_block "
             r"to_state_id=([1-9]\d*) exact_player=true exact_world=true server_thread=true "
             r"callback_block_entity=([^ ]+)",
@@ -6962,7 +6962,7 @@ def verify_offline_playerdata_force_before_region_crash(
     )
     world_change = re.fullmatch(
         rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=(\d+) uuid=({uuid_pattern}) "
-        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"from=minecraft:glass from_state_id=(\d+) to=minecraft:air to_state_id=0 "
         + r"same_world=true players=1",
         one(PLAYER_ACTION_WORLD_CHANGE, "exact Java world projection"),
