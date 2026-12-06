@@ -1,0 +1,80 @@
+{
+  "artifactSha256": {
+    "bridge": "522025db91d643926b24d6731e7f5089e1f50b23fe23282e9b16783722fcbac6",
+    "frontend": "c34a43c3b88b1c849c6298b1f3d35e69e80cc7c2b4bdd58dd71580ff2e68bf57",
+    "observerAgent": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
+    "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+  },
+  "audioUsed": false,
+  "consoleCommand": "setblock -10 70 -2 minecraft:stone",
+  "consoleRun": {
+    "exitCode": 0,
+    "logSha256": "5f02e3e68464fca65e813939128ca565f7c3895c3776dc28cbd6d0763aa235fe"
+  },
+  "displayUsed": false,
+  "fixtureRemoved": true,
+  "handoffLine": "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=1 reason=tracked-cell-java-write participant_readback=true rust_map_invalidated=true before_write=true",
+  "rawLogDirectory": "m3-console-setblock-f3b72653e491485a8f817ced90f61996",
+  "readbackRun": {
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          -1,
+          -1
+        ],
+        "packetBodySha256": "6450ac95ab8b178838d8d76ea38e15c5a4b7556a87da491695e803b50d5e7520",
+        "position": [
+          -10,
+          70,
+          -2
+        ],
+        "stateId": 1
+      }
+    ],
+    "exitCode": 0,
+    "logSha256": "77565819a0973d1df7f38479ba14352813e78f07db17025f26ac0ef843b28338"
+  },
+  "result": "passed",
+  "rustActionCell": {
+    "action": {
+      "epoch": "7f076dba-63ce-4cab-961c-24e82d358dd4",
+      "javaAcks": 388,
+      "javaServerTicks": 388,
+      "javaTimeFallbackTicks": {
+        "minecraft:the_end": 388,
+        "minecraft:the_nether": 388
+      },
+      "javaWorldDomainTicks": 1164,
+      "modpackFingerprintSha256": "3050f808ebe7ed771694621131d5e6904b8c0f960b2f56c8e74efb2d24c61696",
+      "owners": {
+        "minecraft:overworld": {
+          "javaMask": 2043,
+          "rustMask": 4
+        },
+        "minecraft:the_end": {
+          "javaMask": 2047,
+          "rustMask": 0
+        },
+        "minecraft:the_nether": {
+          "javaMask": 2047,
+          "rustMask": 0
+        }
+      },
+      "position": [
+        -10,
+        70,
+        -2
+      ],
+      "rustGrants": 388,
+      "rustOverworldTimeTicks": 388,
+      "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4"
+    },
+    "position": [
+      -10,
+      70,
+      -2
+    ]
+  },
+  "schemaVersion": 1,
+  "sourceRevision": "018e5db82e842f2470bb6ba2236b487dc8649968"
+}
