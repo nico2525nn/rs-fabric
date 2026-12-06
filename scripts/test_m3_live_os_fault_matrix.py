@@ -12,11 +12,11 @@ matrix = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = matrix
 spec.loader.exec_module(matrix)
 
-REGION = "/x/runs/W03/smoke-cache/fixtures/abc/world/region/r.0.0.mca"
-PLAYERDATA = "/x/runs/W03/smoke-cache/fixtures/abc/world/playerdata/0a1b.dat"
-STAGING = "/x/runs/W03/smoke-cache/fixtures/abc/world/data/rsfabric_m3_world_commit.dat.pending-1234.tmp"
-CANONICAL = "/x/runs/W03/smoke-cache/fixtures/abc/world/data/rsfabric_m3_world_commit.dat"
-LEVEL = "/x/runs/W03/smoke-cache/fixtures/abc/world/level.dat"
+REGION = "/x/runs/W03/smoke-cache/fixtures/abc/rs-fabric-m3-abc/region/r.0.0.mca"
+PLAYERDATA = "/x/runs/W03/smoke-cache/fixtures/abc/rs-fabric-m3-abc/playerdata/0a1b.dat"
+STAGING = "/x/runs/W03/smoke-cache/fixtures/abc/rs-fabric-m3-abc/data/rsfabric_m3_world_commit.dat.pending-1234.tmp"
+CANONICAL = "/x/runs/W03/smoke-cache/fixtures/abc/rs-fabric-m3-abc/data/rsfabric_m3_world_commit.dat"
+LEVEL = "/x/runs/W03/smoke-cache/fixtures/abc/rs-fabric-m3-abc/level.dat"
 OTHER = "/x/runs/W03/smoke-cache/evidence/abc/action-client.log"
 
 

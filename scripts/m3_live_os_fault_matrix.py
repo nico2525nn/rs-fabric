@@ -53,27 +53,27 @@ SHIM_SIGKILL_MARKER = "RS_FABRIC_OS_FAULT_SHIM_SIGKILL"
 # Patterns are fnmatch globs on absolute paths, so '*' also crosses '/'.
 FILE_CLASSES = {
     "region": {
-        "pattern": "*/fixtures/*/world/region/r.*.mca",
+        "pattern": "*/fixtures/*/rs-fabric-m3-*/region/r.*.mca",
         "ops": ("write", "fsync"),
         "description": "vanilla region .mca (written in place, then forced)",
     },
     "playerdata": {
-        "pattern": "*/fixtures/*/world/playerdata/*",
+        "pattern": "*/fixtures/*/rs-fabric-m3-*/playerdata/*",
         "ops": ("open", "write", "fsync", "rename"),
         "description": "vanilla playerdata .dat, backup and M3 replacement temporaries",
     },
     "participant-staging": {
-        "pattern": "*/fixtures/*/world/data/rsfabric_m3_world_commit.dat.pending-*.tmp",
+        "pattern": "*/fixtures/*/rs-fabric-m3-*/data/rsfabric_m3_world_commit.dat.pending-*.tmp",
         "ops": ("open", "write", "fsync", "rename"),
         "description": "Java participant staging file (CREATE_NEW, write, force, Files.move source)",
     },
     "participant-canonical": {
-        "pattern": "*/fixtures/*/world/data/rsfabric_m3_world_commit.dat",
+        "pattern": "*/fixtures/*/rs-fabric-m3-*/data/rsfabric_m3_world_commit.dat",
         "ops": ("rename", "fsync"),
         "description": "Java participant canonical WAL file; also carries the RSFWA checkpoint text",
     },
     "level-dat": {
-        "pattern": "*/fixtures/*/world/level.dat*",
+        "pattern": "*/fixtures/*/rs-fabric-m3-*/level.dat*",
         "ops": ("write", "fsync", "rename"),
         "description": "vanilla level.dat (forced after the durable receipt)",
     },
