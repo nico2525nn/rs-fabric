@@ -252,11 +252,24 @@ def fault_fired(records, case):
     ]
 
 
+def fault_line_of(log_text):
+    """Index of the first injected-fault line in the runtime log. The trace file and the
+    runtime log have different line numbers, so the fault position is found in the log."""
+    for number, line in enumerate(log_text.splitlines()):
+        if SHIM_INJECTED_MARKER in line or SHIM_SIGKILL_MARKER in line:
+            return number
+    return None
+
+
 def receipt_after_fault(log_text, fired):
+    """A durable receipt logged after the injected fault. Receipts logged before the fault
+    belong to earlier, successful actions and are not counted."""
     if not fired:
         return False
-    fault_line = max(record["line"] for record in fired)
-    tail = "\n".join(log_text.splitlines()[fault_line:])
+    fault = fault_line_of(log_text)
+    if fault is None:
+        return False
+    tail = "\n".join(log_text.splitlines()[fault + 1:])
     return ACTION_DURABLE_MARKER in tail or RECEIPT_MARKER in tail
 
 
@@ -268,6 +281,7 @@ def classify_phase1(case, records, smoke_exit, log_text):
         "phase1_nonzero_exit": smoke_exit != 0,
         "shim_marker_present": SHIM_INJECTED_MARKER in log_text
         or (case.kind == "sigkill" and SHIM_SIGKILL_MARKER in log_text),
+        "fault_line_located": fault_line_of(log_text) is not None,
         "no_durable_receipt_after_fault": not receipt_after_fault(log_text, fired),
     }
     if not fired:
