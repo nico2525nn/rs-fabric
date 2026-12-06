@@ -1,6 +1,5 @@
 """Unit tests for scripts/m3_live_os_fault_matrix.py (pure logic; no live Minecraft run)."""
 
-import fnmatch
 import importlib.util
 import sys
 import unittest
@@ -27,29 +26,32 @@ def trace_line(index, op, action, path, pid=100):
 class PlannedCasesTest(unittest.TestCase):
     def test_every_class_and_fault_kind_is_planned_for_the_first_action(self):
         cases = matrix.planned_cases()
-        ids = {case.case_id for case in cases}
-        for file_class in matrix.FILE_CLASSES:
-            for kind in matrix.FAULT_KINDS:
-                self.assertTrue(
-                    any(c.file_class == file_class and c.kind == kind and c.occurrence == 1 for c in cases),
-                    f"{file_class} x {kind} first action missing",
-                )
-        self.assertEqual(len(ids), len(cases), "case ids must be unique")
+        for file_class, spec in matrix.FILE_CLASSES.items():
+            for op in spec["ops"]:
+                for kind in matrix.FAULT_KINDS:
+                    self.assertTrue(
+                        any(c.file_class == file_class and c.op == op and c.kind == kind and c.action == 1 for c in cases),
+                        f"{file_class}.{op}.{kind} action1 missing",
+                    )
+        ids = [c.case_id for c in cases]
+        self.assertEqual(len(ids), len(set(ids)), "case ids must be unique")
 
-    def test_region_and_playerdata_also_cover_the_second_action(self):
+    def test_region_and_playerdata_also_cover_the_second_action_on_the_sequential_profile(self):
         cases = matrix.planned_cases()
         for file_class in ("region", "playerdata"):
-            second = [c for c in cases if c.file_class == file_class and c.occurrence == 2]
+            second = [c for c in cases if c.file_class == file_class and c.action == 2]
             self.assertTrue(second, file_class)
             self.assertEqual({c.profile for c in second}, {"sequential"})
 
     def test_participant_staging_write_and_atomic_rename_are_targets(self):
         cases = matrix.planned_cases()
         staging_ops = {c.op for c in cases if c.file_class == "participant-staging"}
-        self.assertIn("write", staging_ops)
-        self.assertIn("rename", staging_ops)
-        canonical_ops = {c.op for c in cases if c.file_class == "participant-canonical"}
-        self.assertIn("rename", canonical_ops)
+        self.assertTrue({"write", "rename"} <= staging_ops)
+
+    def test_participant_canonical_is_forced_and_written_not_renamed(self):
+        # The atomic rename of staging onto canonical counts under the staging class, because
+        # the source endpoint is the staging file. The canonical class is written and forced.
+        self.assertEqual(matrix.FILE_CLASSES["participant-canonical"]["ops"], ("write", "fsync"))
 
     def test_class_patterns_match_the_real_paths_they_target(self):
         expectations = {
@@ -60,19 +62,14 @@ class PlannedCasesTest(unittest.TestCase):
             "level-dat": LEVEL,
         }
         for file_class, path in expectations.items():
-            self.assertTrue(fnmatch.fnmatch(path, matrix.FILE_CLASSES[file_class]["pattern"]), file_class)
             self.assertEqual(matrix.file_class_of(path), file_class)
         self.assertIsNone(matrix.file_class_of(OTHER))
 
 
 class ShimEnvironmentTest(unittest.TestCase):
     def test_inherited_shim_settings_are_stripped_and_the_shim_is_set(self):
-        base = {
-            "PATH": "/bin",
-            "LD_PRELOAD": "/old/guard.so",
-            "RS_FABRIC_OS_FAULT_KIND": "eio",
-            "RS_FABRIC_OS_FAULT_PATTERN": "stale",
-        }
+        base = {"PATH": "/bin", "LD_PRELOAD": "/old/guard.so", "RS_FABRIC_OS_FAULT_KIND": "eio",
+                "RS_FABRIC_OS_FAULT_PATTERN": "stale"}
         environment = matrix.shim_environment(
             base,
             shim=Path("/s/m3_os_fault_shim.so"),
@@ -89,16 +86,31 @@ class ShimEnvironmentTest(unittest.TestCase):
         self.assertEqual(environment["RS_FABRIC_OS_FAULT_KIND"], "enospc")
         self.assertEqual(environment["RS_FABRIC_OS_FAULT_OPS"], "write,fsync")
         self.assertEqual(environment["RS_FABRIC_OS_FAULT_NTH"], "3")
-        self.assertEqual(environment["RS_FABRIC_OS_FAULT_SCOPE"], "once")
         self.assertNotIn("stale", environment.values())
 
-    def test_restart_environment_has_no_shim(self):
-        base = {"PATH": "/bin", "LD_PRELOAD": "/s/m3_os_fault_shim.so", "RS_FABRIC_OS_FAULT_PATTERN": "x"}
-        clean = {k: v for k, v in base.items() if not k.startswith("RS_FABRIC_OS_FAULT_") and k != "LD_PRELOAD"}
-        self.assertEqual(clean, {"PATH": "/bin"})
+
+class RestartEnvironmentTest(unittest.TestCase):
+    def test_restart_environment_has_no_shim_and_no_phase_variables(self):
+        import argparse
+
+        args = argparse.Namespace(
+            run_root=Path("/r"), gradle_home=Path("/g"), jdk17_home=Path("/j"), gradle_jdk_home=Path("/jj")
+        )
+        base = {
+            "PATH": "/bin",
+            "LD_PRELOAD": "/r/m3_os_fault_shim.so",
+            "RS_FABRIC_OS_FAULT_PATTERN": "x",
+            "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE": "region-file",
+            "RS_FABRIC_SWARM_PORT_BASE": "26050",
+        }
+        environment = matrix.restart_environment(args, base, 45)
+        self.assertNotIn("LD_PRELOAD", environment)
+        self.assertFalse(any(key.startswith("RS_FABRIC_OS_FAULT_") for key in environment))
+        self.assertFalse(any(key.startswith("RS_FABRIC_M3_") for key in environment))
+        self.assertEqual(environment["RS_FABRIC_BIND"], "127.0.0.1:26095")
 
 
-class TraceParsingTest(unittest.TestCase):
+class TraceAndWindowTest(unittest.TestCase):
     def test_parses_records_in_log_order_with_line_numbers(self):
         text = "\n".join(
             [
@@ -110,21 +122,16 @@ class TraceParsingTest(unittest.TestCase):
         )
         records = matrix.parse_trace(text)
         self.assertEqual([r["line"] for r in records], [2, 4])
-        self.assertEqual(records[0]["op"], "write")
         self.assertEqual(records[0]["pid"], 7)
         self.assertEqual(records[1]["index"], 2)
 
     def test_path_with_spaces_is_kept_whole(self):
-        text = trace_line(1, "open", "pass", "/a b/c d/region/r.1.1.mca")
-        records = matrix.parse_trace(text)
+        records = matrix.parse_trace(trace_line(1, "open", "pass", "/a b/c d/region/r.1.1.mca"))
         self.assertEqual(records[0]["path"], "/a b/c d/region/r.1.1.mca")
 
     def test_malformed_trace_lines_are_ignored(self):
-        records = matrix.parse_trace("RS_FABRIC_OS_FAULT_TRACE pid=1 op=write\n")
-        self.assertEqual(records, [])
+        self.assertEqual(matrix.parse_trace("RS_FABRIC_OS_FAULT_TRACE pid=1 op=write\n"), [])
 
-
-class NthAndVerdictTest(unittest.TestCase):
     def test_nth_is_the_occurrence_after_the_anchor_line(self):
         records = matrix.parse_trace(
             "\n".join(
@@ -137,52 +144,94 @@ class NthAndVerdictTest(unittest.TestCase):
                 ]
             )
         )
+        # nth is the ordinal among the class+op calls the shim counts, not the global index.
         self.assertEqual(matrix.nth_for(records, "region", "write", 2, 1), 2)
-        self.assertEqual(matrix.nth_for(records, "region", "write", 2, 2), 4)
+        self.assertEqual(matrix.nth_for(records, "region", "write", 2, 2), 3)
         self.assertIsNone(matrix.nth_for(records, "region", "write", 2, 3))
 
-    def test_fault_fired_requires_the_intended_class_op_and_kind(self):
-        case = matrix.Case("region.write.enospc.action1", "region", "write", "enospc", 1, "inventory")
-        records = matrix.parse_trace(
-            "\n".join(
-                [
-                    trace_line(1, "write", "enospc", REGION),
-                    trace_line(2, "write", "enospc", PLAYERDATA),
-                    trace_line(3, "fsync", "enospc", REGION),
-                ]
-            )
-        )
-        self.assertEqual([r["index"] for r in matrix.fault_fired(records, case)], [1])
-
-    def test_no_fault_on_the_intended_call_is_not_run_not_pass(self):
-        case = matrix.Case("level-dat.rename.eio.action1", "level-dat", "rename", "eio", 1, "inventory")
-        verdict = matrix.classify(case, [], smoke_exit=1, log_text="")
-        self.assertEqual(verdict["status"], "NOT-RUN")
-
-    def test_a_fired_fault_with_a_successful_phase1_is_a_failure(self):
-        case = matrix.Case("region.write.eio.action1", "region", "write", "eio", 1, "inventory")
-        records = matrix.parse_trace(trace_line(1, "write", "eio", REGION))
-        verdict = matrix.classify(case, records, smoke_exit=0, log_text="RS_FABRIC_OS_FAULT_SHIM_INJECTED\n")
-        self.assertEqual(verdict["status"], "FAIL")
-        self.assertFalse(verdict["checks"]["phase1_nonzero_exit"])
-
-    def test_a_fired_fault_with_failed_phase1_is_only_fail_closed_pending_restart(self):
-        case = matrix.Case("region.write.eio.action1", "region", "write", "eio", 1, "inventory")
-        records = matrix.parse_trace(trace_line(1, "write", "eio", REGION))
-        verdict = matrix.classify(case, records, smoke_exit=1, log_text="RS_FABRIC_OS_FAULT_SHIM_INJECTED\n")
-        self.assertEqual(verdict["status"], "PHASE1-FAIL-CLOSED")
-
-    def test_success_marker_after_the_fault_is_a_failure_of_the_check(self):
-        case = matrix.Case("region.write.eio.action1", "region", "write", "eio", 1, "inventory")
+    def test_action_windows_pair_intent_with_its_durable_acceptance(self):
         log = "\n".join(
             [
-                trace_line(1, "write", "eio", REGION),
-                "WORLD_COMMIT_DURABLE_ACCEPTED revision=2",
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT a",
+                "x",
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=1",
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT b",
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=2",
             ]
         )
+        self.assertEqual(matrix.action_windows(log), [(1, 3), (4, 5)])
+
+    def test_repeated_intent_lines_of_one_action_do_not_create_extra_windows(self):
+        log = "\n".join(
+            [
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT operation_sequence=1 a",
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT operation_sequence=1 a",
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=371",
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT operation_sequence=2 b",
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT operation_sequence=2 b",
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=408",
+            ]
+        )
+        self.assertEqual(matrix.action_windows(log), [(1, 3), (4, 6)])
+
+    def test_calibration_table_gives_the_first_counted_call_inside_each_window(self):
+        log = "\n".join(
+            [
+                trace_line(1, "write", "pass", REGION),
+                "RS_FABRIC_M3_PLAYER_ACTION_INTENT a",
+                trace_line(2, "write", "pass", REGION),
+                trace_line(3, "write", "pass", REGION),
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=1",
+            ]
+        )
+        table = matrix.calibration_table(log, matrix.parse_trace(log))
+        entry = table["table"]["region.write"]
+        self.assertEqual(entry["total"], 3)
+        self.assertEqual(entry["actions"][0], {"first_nth": 2, "count": 2})
+        self.assertIsNone(table["table"]["region.fsync"]["actions"][0]["first_nth"])
+
+
+class VerdictTest(unittest.TestCase):
+    def case(self, kind="eio", op="write", file_class="region"):
+        return matrix.Case(f"{file_class}.{op}.{kind}.action1", file_class, op, kind, 1, "inventory")
+
+    def test_no_fault_on_the_intended_call_is_not_run(self):
+        status, _, _ = matrix.classify_phase1(self.case("eio"), [], 1, "")
+        self.assertEqual(status, "NOT-RUN")
+
+    def test_a_fired_fault_with_a_successful_phase1_is_a_failure(self):
+        records = matrix.parse_trace(trace_line(1, "write", "eio", REGION))
+        status, _, checks = matrix.classify_phase1(self.case("eio"), records, 0, "RS_FABRIC_OS_FAULT_SHIM_INJECTED")
+        self.assertEqual(status, "FAIL")
+        self.assertFalse(checks["phase1_nonzero_exit"])
+
+    def test_a_fired_fault_with_failed_phase1_is_fail_closed_pending_restart(self):
+        records = matrix.parse_trace(trace_line(1, "write", "eio", REGION))
+        status, _, _ = matrix.classify_phase1(self.case("eio"), records, 1, "RS_FABRIC_OS_FAULT_SHIM_INJECTED")
+        self.assertEqual(status, "PHASE1-FAIL-CLOSED")
+
+    def test_durable_receipt_after_the_fault_is_a_failure(self):
+        log = "\n".join([trace_line(1, "write", "eio", REGION), "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=2"])
         records = matrix.parse_trace(log)
-        verdict = matrix.classify(case, records, smoke_exit=1, log_text=log)
-        self.assertFalse(verdict["checks"]["no_success_marker_after_fault"])
+        status, _, checks = matrix.classify_phase1(self.case("eio"), records, 1, log)
+        self.assertEqual(status, "FAIL")
+        self.assertFalse(checks["no_durable_receipt_after_fault"])
+
+    def test_final_verdict_passes_only_for_the_prior_state_after_a_clean_restart(self):
+        ok = {"started": True, "failure_markers": []}
+        self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, matrix.PRIOR_BLOCK, 0), "PASS")
+        self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, matrix.PROMOTED_BLOCK, 1), "REVIEW-PROMOTED")
+        self.assertEqual(matrix.final_verdict("PHASE1-FAIL-CLOSED", ok, None, None), "FAIL")
+        self.assertEqual(
+            matrix.final_verdict("PHASE1-FAIL-CLOSED", {"started": False, "failure_markers": []}, matrix.PRIOR_BLOCK, 0),
+            "FAIL",
+        )
+        self.assertEqual(
+            matrix.final_verdict("PHASE1-FAIL-CLOSED", {"started": True, "failure_markers": ["panicked"]},
+                                 matrix.PRIOR_BLOCK, 0),
+            "FAIL",
+        )
+        self.assertEqual(matrix.final_verdict("NOT-RUN", ok, matrix.PRIOR_BLOCK, 0), "NOT-RUN")
 
 
 if __name__ == "__main__":
