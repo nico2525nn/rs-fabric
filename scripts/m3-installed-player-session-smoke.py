@@ -5292,27 +5292,41 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
     deferred_start = deferred_start_pattern.fullmatch(
         deferred_start_rows[0] if len(deferred_start_rows) == 1 else ""
     )
+    # The owner's unmatched START expires as a per-session rejection. The runtime keeps running,
+    # the owner's uncommitted action is released, and the queued START is promoted. Its own START
+    # then exceeds this profile's configured one-operation bound and fails closed on that bound.
+    rejection_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED ")
+    rejection_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation=(\d+) "
+        r"reason=unmatched-start-expired runtime=running"
+    )
+    rejection = [rejection_pattern.fullmatch(row) for row in rejection_rows]
+    owner_release_rows = _marker_lines(output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ")
     failure_rows = [
         line
         for line in output.splitlines()
-        if "M3 player-action START expired before a matching completion packet" in line
+        if "M3 player-action exceeded its configured operation limit" in line
     ]
-    close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED ")
+    close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ")
     close_generations = [
-        re.fullmatch(r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=(\d+)", row)
+        re.match(r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+)", row)
         for row in close_rows
     ]
     if (
         intent is None
         or deferred is None
         or deferred_start is None
+        or len(rejection_rows) != 1
+        or rejection[0] is None
+        or len(owner_release_rows) != 1
         or len(failure_rows) != 1
-        or len(close_generations) != 2
+        or not close_generations
         or any(row is None for row in close_generations)
     ):
         raise RuntimeError(
-            "overlapping unmatched STARTs must emit one owner intent, defer the other generation, expire, and close both sessions"
+            "overlapping unmatched STARTs must emit one owner intent, defer the other generation, reject only the owner's expired START while the runtime keeps running, and fail closed on the configured operation bound"
         )
+    rejected_generation = int(rejection[0].group(1))
 
     owner_generation = int(intent.group(5))
     deferred_generation = int(deferred.group(1))
@@ -5336,8 +5350,8 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
         or deferred_start_generation != deferred_generation
         or deferred_start_owner_generation != owner_generation
         or int(deferred_start.group(4)) <= 0
-        or {row.group(1) for row in close_generations}
-        != {generation for generation, _uuid in opened_identities.values()}
+        or rejected_generation != owner_generation
+        or {int(row.group(1)) for row in close_generations} != {owner_generation}
         or int(intent.group(3)) != 1
         or intent.group(1) != world_id
         or tuple(map(int, intent.groups()[6:9])) != position
@@ -5351,16 +5365,18 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
     deferred_offset = output.index(deferred_rows[0])
     deferred_start_offset = output.index(deferred_start_rows[0])
     failure_offset = output.index(failure_rows[0])
-    close_offsets = [output.index(row) for row in close_rows]
+    rejection_offset = output.index(rejection_rows[0])
+    release_offset = output.index(owner_release_rows[0])
     if (
         max(output.index(row) for row in bound_rows) >= intent_offset
         or intent_offset >= deferred_start_offset
         or deferred_offset >= deferred_start_offset
-        or deferred_start_offset >= min(close_offsets)
-        or max(close_offsets) >= failure_offset
+        or deferred_start_offset >= rejection_offset
+        or rejection_offset >= release_offset
+        or release_offset >= failure_offset
     ):
         raise RuntimeError(
-            "Java binds, owner START, deferred START, accepted session closes, and exact deadline failure summary are out of order"
+            "Java binds, owner START, deferred START, owner rejection, owner release, and the configured operation-bound failure are out of order"
         )
 
     forbidden_markers = (
