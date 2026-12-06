@@ -1,5 +1,24 @@
+<a id="m3-receipt-journal-integration-blocker"></a>
+## Latest B-M3 update — receipt journal, deadlines and backpressure integration — 2026-12-06
+
+B-M3 remains **Critical/Open**. PR #467 (`7813f736`) and PR #466 (`f7416acc`) add bounded receipt-journal, save-deadline, backpressure, handoff and fault-matrix evidence on offline Protocol 763 fixtures and Rust/Gradle tests. They do not close M3 Exit. The independent review (Claude Opus 5.5 High) found no blocker or important issues. Its minor findings are open and were not fixed:
+
+1. A START held by backpressure for longer than `MAX_PLAYER_ACTION_AGE` (2 s) fails the whole tick gate (`register_player_action_world_expectation`, `runtime-rust/src/m3_tick_gate.rs`, ~line 789). A second player acting during a save longer than 2 s halts Hybrid. This is fail-closed without corruption, but it is an availability risk for the backpressure requirement.
+2. Owner-thread checks are hard-coded `true` in production (`m3_tick_gate.rs`, ~lines 1052 and 2566). Thread confinement relies on Java `requireLiveServerThread()` and the gate mutex.
+3. `sync_data` on an unlinked journal file runs under the gate mutex (`m3_receipt_journal.rs`, ~lines 245 and 767). It adds latency without durability.
+4. In fault-injection modes that return `Ok`, `attest_clean_m3_server_stop` skips the server-thread join without a marker (`runtime-rust/src/main.rs`, ~line 3715).
+5. During the test-only Full Java handoff (`RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1`), the parent JVM stays alive holding the lease. Nothing checks that its Fabric or mod threads never write the world.
+6. `scripts/test_m3_receipt_journal_live_check.py` (~line 170) fails when the repository lives under `/tmp`.
+7. The Java participant stage write and `Files.move` atomic move have no fault tests (W02 J1, J3).
+
+Not proven: restart recovery after a deadline expiry with the region written but not ACKed; saves longer than 2 s concurrent with multi-player actions; power loss or page-cache loss; production (non-test) Full Java handoff; exhaustive zero-double-writer; online authentication, real clients and mod compatibility. The general single tick/session M3 exit is not proven.
+
+[Integration verification](VERIFICATION.md#m3-pr467-receipt-journal-integration) · [Fault matrix](VERIFICATION.md#m3-pr466-journal-world-fault-matrix) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
 <a id="m3-current-repeat-clock-command-blocker"></a>
-## Latest B-M3 update — Rust-owned Overworld clock write guard — 2026-12-04
+## Previous B-M3 update — Rust-owned Overworld clock write guard — 2026-12-04
 
 B-M3 remains **Critical/Open**. The current repeat profile now has an observed console time-write rejection and saved-clock recovery. The acceptance matrix tracks the remaining evidence for the admitted world, tick and session contract. [Verification](VERIFICATION.md#m3-current-repeat-clock-command) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 

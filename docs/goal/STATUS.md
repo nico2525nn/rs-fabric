@@ -1,4 +1,10 @@
-## Latest status — Rust-owned Overworld clock write guard — 2026-12-04
+## Latest status — receipt journal, deadlines and backpressure integrated — 2026-12-06
+
+M3 remains **Critical/Open**. PR #467 integrated a bounded M3 receipt journal, transaction save deadlines, backpressure and exact durable replay (`main` `7813f736`). PR #466 added a deterministic journal and world-commit fault matrix (`main` `f7416acc`). Both were verified with Rust and Gradle tests and offline Protocol 763 live fixtures. Neither closes M3 Exit. [Integration verification](VERIFICATION.md#m3-pr467-receipt-journal-integration) · [Fault matrix](VERIFICATION.md#m3-pr466-journal-world-fault-matrix) · [Open follow-ups](BLOCKERS.md#m3-receipt-journal-integration-blocker) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
+## Previous status — Rust-owned Overworld clock write guard — 2026-12-04
 
 M3 remains **Critical/Open**. A console `time add 6000` on the pinned repeat profile blocked the DayTime write. The saved clock advanced by two acknowledged ticks and resumed from those exact values on restart. [Verification](VERIFICATION.md#m3-current-repeat-clock-command)
 
