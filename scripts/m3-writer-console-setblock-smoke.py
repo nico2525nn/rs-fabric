@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Hand a Rust-owned block cell to Java when a server console setblock writes it after restart.
+"""Hand a Rust-owned block cell to Java when a server console setblock writes it.
 
-Run 1 breaks one Glass cell through the admitted Rust player-action path and persists Air.
-Run 2 restarts from that save, a Protocol 763 client reads Air, and then the console runs
-`setblock` on the same exact cell. The tracked-cell admission must record the Java ownership
-handoff before the vanilla setter runs, and the write must not be projected through Rust.
-Run 3 is a fresh process that must read the console Stone from the saved Anvil data.
-Run 1 and the artifact pins are shared with m3-persistent-rust-player-action-smoke.py.
+One process breaks a Glass cell through the admitted Rust player-action path, so Rust commits
+and persists the exact cell. After the client finishes, the same process runs `setblock` on
+that cell from the server console. Tracked-cell admission must record one Java ownership
+handoff (reason=tracked-cell-java-write) before the vanilla setter runs, and the write must not
+be projected through the Rust action path. A fresh process must then read the console Stone
+from the saved world. The action profile, artifact pins and client helpers are shared with
+m3-persistent-rust-player-action-smoke.py.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -36,11 +36,10 @@ def _load(name: str, module_name: str):
 
 action_smoke = _load("m3-persistent-rust-player-action-smoke.py", "m3_persistent_rust_player_action_smoke")
 time_smoke = action_smoke.time_smoke
-phase1 = action_smoke.phase1_smoke
 
 STONE_STATE_ID = 1
 HANDOFF_MARKER = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK"
-HANDOFF_REASON = "reason=tracked-cell-java-write"
+TRACKED_HANDOFF_REASON = "reason=tracked-cell-java-write"
 REFUSED_MARKERS = (
     "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED",
     "RS_FABRIC_M3_WORLD_TIME_JAVA_WRITE_BLOCKED",
@@ -49,9 +48,9 @@ REFUSED_MARKERS = (
 )
 
 
-def _readback_client(run_directory: Path, number: int, port: int, timeout: float, username: str, position, state_id: int):
-    report_path = run_directory / f"client-{number}.json"
-    log_path = run_directory / f"client-{number}.log"
+def _readback_client(directory: Path, number: int, port: int, timeout: float, username: str, position, state_id):
+    report_path = directory / f"client-{number}.json"
+    log_path = directory / f"client-{number}.log"
     x, y, z = position
     command = [
         sys.executable,
@@ -69,9 +68,32 @@ def _readback_client(run_directory: Path, number: int, port: int, timeout: float
     return json.loads(report_path.read_text(encoding="utf-8"))["login"]
 
 
-def _server_run(
-    runtime, fixture, artifacts, java_home, directory, number, timeout, username, position, state_id, command=None
+def _wait_for_new_marker(log_path: Path, marker: str, before: int, process, timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"runtime exited before a new {marker!r}; log={log_path}")
+        if log_path.read_text(encoding="utf-8", errors="replace").count(marker) > before:
+            return
+        time.sleep(0.1)
+    raise TimeoutError(f"runtime did not emit a new {marker!r}; log={log_path}")
+
+
+def _run_server(
+    runtime: Path,
+    fixture: Path,
+    artifacts: Path,
+    java_home: Path,
+    directory: Path,
+    number: int,
+    timeout: float,
+    username: str,
+    *,
+    console_after_break: bool,
+    readback_position=None,
+    readback_state_id: int = 0,
 ) -> dict[str, object]:
+    """Run one server process; break mode also sends one console setblock after the break."""
     java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
     while rust_port == java_port:
         rust_port = time_smoke.reserve_port()
@@ -80,36 +102,55 @@ def _server_run(
     temp, cache = directory / f"tmp-{number}", directory / f"xdg-cache-{number}"
     temp.mkdir(mode=0o700)
     cache.mkdir(mode=0o700)
-    env = {
+    environment = {
         "HOME": str(Path.home()), "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "TMPDIR": str(temp), "XDG_CACHE_HOME": str(cache),
         "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
         "RS_FABRIC_JDK17_HOME": str(java_home),
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
     }
+    command = action_smoke._server_command(runtime, fixture, action_once=console_after_break)
+    console_command = None
     with log_path.open("xb") as log:
         process = subprocess.Popen(
-            [str(runtime), "--m3-hybrid-server", str(fixture), "1", "--offline-loopback"],
-            cwd=fixture, env=env, stdin=subprocess.PIPE, stdout=log,
+            command, cwd=fixture, env=environment, stdin=subprocess.PIPE, stdout=log,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
         try:
             time_smoke.wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, timeout)
             time_smoke.wait_for_log_marker(log_path, "Done (", process, timeout)
-            client = _readback_client(directory, number, rust_port, timeout, username, position, state_id)
+            if console_after_break:
+                client = action_smoke._client(directory, number, rust_port, timeout, username, None)
+            else:
+                client = _readback_client(
+                    directory, number, rust_port, timeout, username, readback_position, readback_state_id
+                )
             time.sleep(1)
-            if command is not None:
+            if console_after_break:
+                action = client.get("playerAction")
+                position = action.get("position") if isinstance(action, dict) else None
+                if not isinstance(position, list) or len(position) != 3:
+                    raise RuntimeError("break client did not report the exact action cell")
+                x, y, z = position
+                console_command = f"setblock {x} {y} {z} minecraft:stone"
                 if process.stdin is None:
                     raise RuntimeError("runtime did not expose the Java server console")
-                process.stdin.write(command.encode() + b"\n")
+                before = log_path.read_text(encoding="utf-8", errors="replace").count(HANDOFF_MARKER)
+                process.stdin.write(console_command.encode() + b"\n")
                 process.stdin.flush()
-                time_smoke.wait_for_log_marker(log_path, HANDOFF_MARKER, process, timeout)
-                time.sleep(3)
+                _wait_for_new_marker(log_path, HANDOFF_MARKER, before, process, timeout)
+                time.sleep(4)
         except BaseException as error:
             code = action_smoke._stop(process, timeout)
             raise RuntimeError(f"server run {number} failed (exit={code}, log={log_path}): {error}") from error
         exit_code = action_smoke._stop(process, timeout)
-    return {"client": client, "log": log_path, "exitCode": exit_code, "logSha256": time_smoke.sha256(log_path)}
+    return {
+        "client": client,
+        "log": log_path,
+        "exitCode": exit_code,
+        "logSha256": time_smoke.sha256(log_path),
+        "consoleCommand": console_command,
+    }
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
@@ -137,6 +178,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     fixture = directory / "server"
     username = "M3Setblock" + run_id[:6]
     report_path = evidence / f"m3-console-setblock-{run_id}.json"
+    report: dict[str, object] = {}
     try:
         shutil.copytree(template, fixture)
         level_name = next(
@@ -145,29 +187,28 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             if line.startswith("level-name=")
         )
         identity_path = fixture / level_name / ".rs-fabric-world-identity.json"
-        first = action_smoke.run_server(runtime, fixture, artifacts, java_home, directory, 1, args.timeout, username)
+        console = _run_server(
+            runtime, fixture, artifacts, java_home, directory, 1, args.timeout, username, console_after_break=True
+        )
         identity = json.loads(identity_path.read_text(encoding="utf-8"))["world_id"]
-        first["action"] = action_smoke.validate_action_run(
-            first["log"].read_text(encoding="utf-8", errors="replace"), first["client"], identity
+        action = action_smoke.validate_action_run(
+            console["log"].read_text(encoding="utf-8", errors="replace"), console["client"], identity
         )
-        x, y, z = first["action"]["position"]
-        command = f"setblock {x} {y} {z} minecraft:stone"
-        console = _server_run(
-            runtime, fixture, artifacts, java_home, directory, 2, args.timeout, username, (x, y, z), 0, command
-        )
+        x, y, z = action["position"]
         log_text = console["log"].read_text(encoding="utf-8", errors="replace")
-        handoffs = [line for line in log_text.splitlines() if HANDOFF_MARKER in line]
-        if len(handoffs) != 1 or HANDOFF_REASON not in handoffs[0]:
+        if console["exitCode"] != 0:
+            raise ValueError(f"console run exited with {console['exitCode']}")
+        tracked = [line for line in log_text.splitlines() if HANDOFF_MARKER in line and TRACKED_HANDOFF_REASON in line]
+        if len(tracked) != 1:
             raise ValueError("console setblock did not record exactly one tracked-cell Java handoff")
         refused = [marker for marker in REFUSED_MARKERS if marker in log_text]
         if refused:
             raise ValueError(f"console setblock produced refusal markers: {refused}")
-        if console["exitCode"] != 0:
-            raise ValueError(f"console run exited with {console['exitCode']}")
         if log_text.count("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED") != 1:
             raise ValueError("console setblock was projected through the Rust action path")
-        readback = _server_run(
-            runtime, fixture, artifacts, java_home, directory, 3, args.timeout, username, (x, y, z), STONE_STATE_ID
+        readback = _run_server(
+            runtime, fixture, artifacts, java_home, directory, 2, args.timeout, username,
+            console_after_break=False, readback_position=(x, y, z), readback_state_id=STONE_STATE_ID,
         )
         if readback["exitCode"] != 0:
             raise ValueError(f"fresh readback process exited with {readback['exitCode']}")
@@ -183,12 +224,15 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "sourceRevision": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=repository, check=True, capture_output=True, text=True
             ).stdout.strip(),
-            "consoleCommand": command,
-            "rustCellBeforeConsole": {"position": [x, y, z], "stateId": 0, "action": first["action"]},
-            "handoffLine": handoffs[0],
-            "consoleRunExitCode": console["exitCode"],
-            "consoleRunLogSha256": console["logSha256"],
-            "readbackAfterConsole": blocks,
+            "consoleCommand": console["consoleCommand"],
+            "rustActionCell": {"position": [x, y, z], "action": action},
+            "handoffLine": tracked[0],
+            "consoleRun": {"exitCode": console["exitCode"], "logSha256": console["logSha256"]},
+            "readbackRun": {
+                "exitCode": readback["exitCode"],
+                "logSha256": readback["logSha256"],
+                "chunkBlockStates": blocks,
+            },
             "artifactSha256": {name: digest for name, (_, digest) in expected.items()},
             "rawLogDirectory": directory.name,
             "displayUsed": False,
