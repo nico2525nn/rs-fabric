@@ -1,7 +1,7 @@
 <a id="m3-receipt-journal-integration-blocker"></a>
 ## Latest B-M3 update — receipt journal, deadlines and backpressure integration — 2026-12-06
 
-B-M3 remains **Critical/Open**. PR #467 (`7813f736`) and PR #466 (`f7416acc`) add bounded receipt-journal, save-deadline, backpressure, handoff and fault-matrix evidence on offline Protocol 763 fixtures and Rust/Gradle tests. They do not close M3 Exit. The independent review (Claude Opus 5.5 High) found no blocker or important issues. Its minor findings are open and were not fixed:
+B-M3 remains **Critical/Open**. PR #467 (`9fab793f`) and PR #466 (`8ac365f6`) add bounded receipt-journal, save-deadline, backpressure, handoff and fault-matrix evidence on offline Protocol 763 fixtures and Rust/Gradle tests. They do not close M3 Exit. The independent review (Claude Opus 5.5 High) found no blocker or important issues. Its minor findings are open and were not fixed:
 
 1. Reported by the review, not reproduced: a START held by backpressure past its world-expectation deadline may fail the whole tick gate (`register_player_action_world_expectation`, `runtime-rust/src/m3_tick_gate.rs`, ~line 789). For a durable STOP the expectation deadline runs 30 s from the STOP (`m3_player_action.rs`), not 2 s from the START, so the 2 s trigger described in the review does not hold. A live two-actor run with a 7 s save did not halt. A pre-dispatch expectation expiry should still reject only the owning session instead of halting Hybrid.
 2. Owner-thread checks are hard-coded `true` in production (`m3_tick_gate.rs`, ~lines 1052 and 2566). Thread confinement relies on Java `requireLiveServerThread()` and the gate mutex.
