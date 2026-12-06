@@ -125,6 +125,11 @@ def run_console_server(
         "logSha256": time_smoke.sha256(log_path),
         "blockedMarkers": log_text.count(BLOCKED_MARKER),
         "appliedTransitions": applied_transitions(log_text),
+        "acknowledgedTicks": (
+            int(acknowledged.group(1))
+            if (acknowledged := re.search(r"acknowledged_ticks=Some\((\d+)\)", log_text)) is not None
+            else None
+        ),
         "consoleCommand": CONSOLE_COMMAND.decode().strip(),
         "setTheTimeMessages": log_text.count("Set the time to"),
         "javaWriteBlockedLine": next(
@@ -178,18 +183,25 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             runtime, fixture, artifacts, java_home, run_directory, args.timeout, args.minimum_rust_ticks
         )
         after_console = time_smoke.read_level_times(level_dat)
-        transitions = console["appliedTransitions"]
+        acknowledged = console["acknowledgedTicks"]
         if console["exitCode"] == 0:
             raise ValueError("console time write was refused but the server exited cleanly")
-        if console["blockedMarkers"] != 1 or not transitions:
+        if console["blockedMarkers"] != 1:
             raise ValueError("console run did not report exactly one blocked Java time write")
-        last = transitions[-1]
-        if (after_console["Time"], after_console["DayTime"]) != (last["gameAfter"], last["dayAfter"]):
+        if acknowledged is None or acknowledged < 1:
+            raise ValueError("console run did not report acknowledged Rust time ticks")
+        # Rust advances Time and DayTime by exactly one per acknowledged tick; the refused write
+        # and its unacknowledged tick must not appear in the saved clock.
+        expected = (before_console["Time"] + acknowledged, before_console["DayTime"] + acknowledged)
+        if (after_console["Time"], after_console["DayTime"]) != expected:
             raise ValueError(
-                "saved clock does not match the last Rust-acknowledged transition after the console write"
+                f"saved clock {after_console} does not equal the {acknowledged} acknowledged Rust transitions "
+                f"from {before_console}"
             )
-        if after_console["Time"] - before_console["Time"] >= 6000:
-            raise ValueError("saved clock advanced by the refused console write")
+        if after_console["DayTime"] >= before_console["DayTime"] + 6000:
+            raise ValueError("saved day time includes the refused console write")
+        transitions = console["appliedTransitions"]
+        last = transitions[-1] if transitions else None
         restart = time_smoke.run_server(
             runtime, fixture, artifacts, java_home, run_directory, 2, args.timeout, args.active_seconds
         )
@@ -209,7 +221,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "consoleCommand": console["consoleCommand"],
             "timeBeforeConsole": before_console,
             "timeAfterConsole": after_console,
-            "lastRustTransitionBeforeConsole": last,
+            "acknowledgedRustTicks": acknowledged,
+            "lastLoggedRustTransition": last,
             "console": console,
             "restart": restart,
             "artifactSha256": {
