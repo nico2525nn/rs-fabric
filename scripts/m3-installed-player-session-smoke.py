@@ -12747,7 +12747,7 @@ def run_concurrent_action_start_promotion_pair(
             or promoted_authorized.group(1) != promoted_intent.group(1)
             or promoted_intent.group(5).lower() != identities["M3OverlapB"]["uuid"]
             or promoted_authorized.group(5).lower() != identities["M3OverlapB"]["uuid"]
-        or tuple(map(int, promoted_intent.groups()[4:7]))
+        or tuple(map(int, promoted_intent.groups()[5:8]))
             != tuple(map(int, owner_intent.groups()[5:8]))
             or tuple(map(int, promoted_authorized.groups()[5:8]))
             != tuple(map(int, owner_intent.groups()[5:8]))
