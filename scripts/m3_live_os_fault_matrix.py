@@ -2,30 +2,36 @@
 """Live M3 OS write-fault matrix (W03).
 
 Drives the official installed M3 smoke under live-slot.sh with the LD_PRELOAD OS
-write-fault shim (scripts/m3_os_fault_shim.c). Each case injects one real libc-level
+write-fault shim (scripts/m3_os_fault_shim.c). A case injects one real libc-level
 failure (ENOSPC, EIO, EACCES, or SIGKILL at the call) on one file class and operation,
-at one occurrence, then classifies the fail-closed evidence of that run.
+at the Nth matching call inside one durable action, then checks:
 
-Restart without the shim is a separate process with no LD_PRELOAD. The shim is also
-inert after its single fire (scope=once and a shared counter file), so the official
-smoke's own reload phase, if it runs, is clean as well.
+  phase 1 (faulted, shim active): the intended call fired; the process failed closed:
+          non-zero exit and no durable receipt after the fault.
+  phase 2 (restart, NO shim): the same world starts (startup recovery runs), is stopped,
+          and the on-disk state read back by an independent Anvil/playerdata reader is
+          the prior durable state (failed intent discarded) or the promoted state.
+
+Nth numbering: the shim counts only calls that match its own pattern and op, so a
+case's nth is the ordinal among those calls in a count-only calibration run of the same
+profile. Calibration also records each durable action's window from runtime log markers
+(PLAYER_ACTION_INTENT .. WORLD_COMMIT_DURABLE_ACCEPTED).
 
 Usage:
   m3_live_os_fault_matrix.py --list
-  m3_live_os_fault_matrix.py --calibrate <profile>              # count-only run, learns nth
-  m3_live_os_fault_matrix.py --case <case-id> [--case ...]      # run selected cases
-  m3_live_os_fault_matrix.py --matrix [--profile <p>]           # run every planned case
-  m3_live_os_fault_matrix.py --classify <case-dir>              # re-derive a verdict
+  m3_live_os_fault_matrix.py --calibrate {inventory,sequential}
+  m3_live_os_fault_matrix.py --case CASE_ID [--case ...]
+  m3_live_os_fault_matrix.py --matrix
 
-Results are written under --run-root (default /home/nico/.cache/rs-fabric-swarm/runs/W03),
-never in git.
+Evidence lives under --run-root (default /home/nico/.cache/rs-fabric-swarm/runs/W03).
 """
 
 import argparse
+import fnmatch
 import json
 import os
 import re
-import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -34,62 +40,60 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 REPOSITORY = SCRIPTS.parent
-SHIM_SOURCE = SCRIPTS / "m3_os_fault_shim.c"
 SMOKE_WINDOW = SCRIPTS / "m3_swarm_smoke_window.py"
+READBACK = SCRIPTS / "m3-independent-world-readback.py"
 LIVE_SLOT = Path("/home/nico/.cache/rs-fabric-swarm/bin/live-slot.sh")
 DEFAULT_RUN_ROOT = Path("/home/nico/.cache/rs-fabric-swarm/runs/W03")
 DEFAULT_SERVER_TEMPLATE = Path("/home/nico/.cache/rs-fabric-m3-stop-regression-template.H1fLsM/fixture")
 DEFAULT_JDK17 = Path("/home/nico/dev/rs-fabric-cache/toolchains/jdk-17")
 DEFAULT_GRADLE_JDK = Path("/usr/lib/jvm/java-25-openjdk-amd64")
 DEFAULT_GRADLE_HOME = Path("/home/nico/dev/rs-fabric-cache/gradle-home")
+RELOAD_OPTION = "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
+TARGET_POSITION = (-9, 79, 14)
+PRIOR_BLOCK = "minecraft:glass"
+PROMOTED_BLOCK = "minecraft:air"
+PLAYER_UUID = "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91"
 
 FAULT_KINDS = ("enospc", "eio", "eacces", "sigkill")
 TRACE_PREFIX = "RS_FABRIC_OS_FAULT_TRACE "
-SHIM_ACTIVE_PREFIX = "RS_FABRIC_OS_FAULT_SHIM_ACTIVE"
 SHIM_INJECTED_MARKER = "RS_FABRIC_OS_FAULT_SHIM_INJECTED"
 SHIM_SIGKILL_MARKER = "RS_FABRIC_OS_FAULT_SHIM_SIGKILL"
+ACTION_START_MARKER = "RS_FABRIC_M3_PLAYER_ACTION_INTENT"
+ACTION_DURABLE_MARKER = "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED"
+RECEIPT_MARKER = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_WORLD_RECEIPT_ACCEPTED"
+RESTART_READY_MARKERS = (
+    "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY",
+    "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+)
+RESTART_FAILURE_MARKERS = ("PHASE4_SMOKE_FAILED", "IllegalStateException", "panicked", "M3 recovery failed")
 
-# File classes, relative to the smoke's per-run fixture (fixtures/<run-id>/world).
-# Patterns are fnmatch globs on absolute paths, so '*' also crosses '/'.
+# File classes, relative to the smoke's per-run world (fixtures/<run-id>/rs-fabric-m3-<run-id>).
 FILE_CLASSES = {
     "region": {
         "pattern": "*/fixtures/*/rs-fabric-m3-*/region/r.*.mca",
         "ops": ("write", "fsync"),
-        "description": "vanilla region .mca (written in place, then forced)",
     },
     "playerdata": {
         "pattern": "*/fixtures/*/rs-fabric-m3-*/playerdata/*",
         "ops": ("open", "write", "fsync", "rename"),
-        "description": "vanilla playerdata .dat, backup and M3 replacement temporaries",
     },
     "participant-staging": {
         "pattern": "*/fixtures/*/rs-fabric-m3-*/data/rsfabric_m3_world_commit.dat.pending-*.tmp",
         "ops": ("open", "write", "fsync", "rename"),
-        "description": "Java participant staging file (CREATE_NEW, write, force, Files.move source)",
     },
     "participant-canonical": {
         "pattern": "*/fixtures/*/rs-fabric-m3-*/data/rsfabric_m3_world_commit.dat",
-        "ops": ("rename", "fsync"),
-        "description": "Java participant canonical WAL file; also carries the RSFWA checkpoint text",
+        "ops": ("write", "fsync"),
     },
     "level-dat": {
         "pattern": "*/fixtures/*/rs-fabric-m3-*/level.dat*",
         "ops": ("write", "fsync", "rename"),
-        "description": "vanilla level.dat (forced after the durable receipt)",
     },
 }
 
 PROFILES = {
-    "inventory": {
-        "flag": "--player-durable-inventory-callback-and-reload",
-        "actions": 1,
-        "description": "one durable inventory callback action, then restart",
-    },
-    "sequential": {
-        "flag": "--player-durable-sequential-break-and-reload",
-        "actions": 2,
-        "description": "two sequential durable breaks, then restart",
-    },
+    "inventory": "--player-durable-inventory-callback-and-reload",
+    "sequential": "--player-durable-sequential-break-and-reload",
 }
 
 
@@ -99,28 +103,25 @@ class Case:
     file_class: str
     op: str
     kind: str
-    occurrence: int
+    action: int
     profile: str
     scope: str = "once"
     nth: int | None = None
     status: str = "PLANNED"
     reason: str = ""
-    verdict: dict = field(default_factory=dict)
+    checks: dict = field(default_factory=dict)
 
 
 def planned_cases():
-    """The matrix: every class x its ops x fault kinds x the first durable action,
-    plus the second action for region and playerdata (as the brief requires)."""
+    """Every class x its ops x every fault kind on the first durable action; the second
+    durable action for region and playerdata (the brief's minimum)."""
     cases = []
     for file_class, spec in FILE_CLASSES.items():
         for op in spec["ops"]:
             for kind in FAULT_KINDS:
-                occurrences = [(1, "inventory")]
+                cases.append(Case(f"{file_class}.{op}.{kind}.action1", file_class, op, kind, 1, "inventory"))
                 if file_class in ("region", "playerdata"):
-                    occurrences.append((2, "sequential"))
-                for occurrence, profile in occurrences:
-                    case_id = f"{file_class}.{op}.{kind}.action{occurrence}"
-                    cases.append(Case(case_id, file_class, op, kind, occurrence, profile))
+                    cases.append(Case(f"{file_class}.{op}.{kind}.action2", file_class, op, kind, 2, "sequential"))
     return cases
 
 
@@ -132,7 +133,7 @@ def find_case(cases, case_id):
 
 
 def shim_environment(base, *, shim, pattern, ops, kind, nth, scope, state_path, trace_path):
-    """The environment that makes the shim active. Stripped of any inherited shim settings."""
+    """Environment that activates the shim. Inherited shim settings are stripped first."""
     environment = {
         key: value
         for key, value in base.items()
@@ -154,17 +155,17 @@ def union_pattern():
 
 
 def parse_trace(text):
-    """Trace records in log order: index, op, action, path, and the line number in the log."""
+    """Trace records in log order: index, op, action, path, pid and the log line number."""
     records = []
     for line_number, line in enumerate(text.splitlines(), start=1):
         position = line.find(TRACE_PREFIX)
         if position < 0:
             continue
-        fields = dict(
-            re.findall(r"(\w+)=(\S+)", line[position + len(TRACE_PREFIX):])
-        )
-        path_match = re.search(r" path=(.*)$", line)
-        if not {"index", "op", "action"} <= fields.keys() or path_match is None:
+        head, separator, path = line[position + len(TRACE_PREFIX):].partition(" path=")
+        if not separator:
+            continue
+        fields = dict(re.findall(r"(\w+)=(\S+)", head))
+        if not {"index", "op", "action"} <= fields.keys():
             continue
         records.append(
             {
@@ -173,96 +174,124 @@ def parse_trace(text):
                 "op": fields["op"],
                 "action": fields["action"],
                 "pid": int(fields.get("pid", "0")),
-                "path": path_match.group(1),
+                "path": path,
             }
         )
     return records
 
 
 def file_class_of(path):
+    """The class a path belongs to, using the same fnmatch globs the shim uses."""
     for name, spec in FILE_CLASSES.items():
-        if re.fullmatch(glob_to_regex(spec["pattern"]), path):
+        if fnmatch.fnmatchcase(path, spec["pattern"]):
             return name
     return None
 
 
-def glob_to_regex(pattern):
-    """fnmatch-style glob without FNM_PATHNAME: '*' crosses '/'. Used for classification."""
-    escaped = re.escape(pattern).replace(r"\*", ".*").replace(r"\?", ".")
-    return escaped
+def counted_calls(records, file_class, op):
+    """The calls the shim counts for one class and op, in order. Its nth is the 1-based position."""
+    if op not in FILE_CLASSES[file_class]["ops"]:
+        return []
+    return [r for r in records if file_class_of(r["path"]) == file_class and r["op"] == op]
 
 
-def op_matches(record_op, spec_ops):
-    return record_op in spec_ops
-
-
-def nth_for(records, file_class, op, occurrence_start_line, occurrence):
-    """The nth shim index of the occurrence-th matching (class, op) call after a given log line."""
-    spec = FILE_CLASSES[file_class]
-    matching = [
-        record
-        for record in records
-        if record["line"] > occurrence_start_line
-        and record["op"] == op
-        and file_class_of(record["path"]) == file_class
-        and op_matches(record["op"], spec["ops"])
-    ]
-    if len(matching) < occurrence:
+def nth_for(records, file_class, op, anchor_line, occurrence):
+    """The shim's nth of the occurrence-th counted call after an anchor log line."""
+    calls = counted_calls(records, file_class, op)
+    after = [position for position, record in enumerate(calls, start=1) if record["line"] > anchor_line]
+    if len(after) < occurrence:
         return None
-    return matching[occurrence - 1]["index"]
+    return after[occurrence - 1]
+
+
+def action_windows(log_text):
+    """(start_line, end_line) for each durable action, from the runtime log markers.
+
+    Each action logs PLAYER_ACTION_INTENT more than once with the same operation_sequence,
+    so the action start is the first INTENT line per operation_sequence. Its end is the
+    next WORLD_COMMIT_DURABLE_ACCEPTED line not already used by an earlier action.
+    """
+    lines = log_text.splitlines()
+    first_intent = {}
+    for number, line in enumerate(lines, start=1):
+        if ACTION_START_MARKER in line:
+            match = re.search(r"operation_sequence=(\d+)", line)
+            first_intent.setdefault(match.group(1) if match else str(number), number)
+    ends = [number for number, line in enumerate(lines, start=1) if ACTION_DURABLE_MARKER in line]
+    windows, used = [], set()
+    for start in sorted(first_intent.values()):
+        end = next((candidate for candidate in ends if candidate > start and candidate not in used), None)
+        if end is not None:
+            used.add(end)
+            windows.append((start, end))
+    return windows
+
+
+def calibration_table(log_text, records):
+    """nth of the first counted call inside each durable action window, per class and op."""
+    windows = action_windows(log_text)
+    table = {}
+    for file_class, spec in FILE_CLASSES.items():
+        for op in spec["ops"]:
+            calls = counted_calls(records, file_class, op)
+            actions = []
+            for start, end in windows:
+                inside = [nth for nth, record in enumerate(calls, start=1) if start < record["line"] < end]
+                actions.append({"first_nth": inside[0] if inside else None, "count": len(inside)})
+            table[f"{file_class}.{op}"] = {"total": len(calls), "actions": actions}
+    return {"windows": windows, "table": table}
 
 
 def fault_fired(records, case):
-    """The shim fired exactly the requested fault on the requested class and op."""
-    expected = case.kind
     return [
         record
         for record in records
-        if record["action"] == expected
+        if record["action"] == case.kind
         and record["op"] == case.op
         and file_class_of(record["path"]) == case.file_class
     ]
 
 
-def classify(case, records, smoke_exit, log_text):
-    """Fail-closed verdict for one fault case. Returns a dict with explicit sub-checks.
+def receipt_after_fault(log_text, fired):
+    if not fired:
+        return False
+    fault_line = max(record["line"] for record in fired)
+    tail = "\n".join(log_text.splitlines()[fault_line:])
+    return ACTION_DURABLE_MARKER in tail or RECEIPT_MARKER in tail
 
-    A case is PASS only when the fault fired on the intended call, the process did not
-    succeed, no durability marker for the failed revision was emitted, and the restart
-    check (run separately) recovered. Phase 1 alone cannot PASS a case.
-    """
+
+def classify_phase1(case, records, smoke_exit, log_text):
+    """Phase-1 fail-closed checks. Phase 1 alone never yields PASS."""
     fired = fault_fired(records, case)
     checks = {
         "fault_fired_on_intended_call": bool(fired),
         "phase1_nonzero_exit": smoke_exit != 0,
         "shim_marker_present": SHIM_INJECTED_MARKER in log_text
         or (case.kind == "sigkill" and SHIM_SIGKILL_MARKER in log_text),
-        "no_success_marker_after_fault": not success_after_fault(log_text, fired),
+        "no_durable_receipt_after_fault": not receipt_after_fault(log_text, fired),
     }
     if not fired:
-        status = "NOT-RUN"
-        reason = "fault never reached: the intended call did not occur in this run"
-    elif all(checks[name] for name in ("fault_fired_on_intended_call", "phase1_nonzero_exit")):
-        status = "PHASE1-FAIL-CLOSED"
-        reason = "fault fired and phase 1 failed closed; restart verdict pending"
-    else:
-        status = "FAIL"
-        reason = "fault fired but phase 1 did not fail closed"
-    return {"status": status, "reason": reason, "checks": checks}
+        return "NOT-RUN", "fault never reached: the intended call did not occur in this action", checks
+    if not checks["phase1_nonzero_exit"]:
+        return "FAIL", "fault fired but phase 1 exited 0", checks
+    if not checks["no_durable_receipt_after_fault"]:
+        return "FAIL", "a durable receipt was emitted after the fault", checks
+    return "PHASE1-FAIL-CLOSED", "fault fired; phase 1 failed closed; restart verdict pending", checks
 
 
-SUCCESS_MARKERS = (
-    "WORLD_COMMIT_DURABLE_ACCEPTED",
-    "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED",
-)
-
-
-def success_after_fault(log_text, fired):
-    if not fired:
-        return False
-    fault_line = max(record["line"] for record in fired)
-    tail = "\n".join(log_text.splitlines()[fault_line:])
-    return any(marker in tail for marker in SUCCESS_MARKERS)
+def final_verdict(phase1_status, restart, readback_block, readback_items):
+    """PASS only when the restart started without failure markers and the readback is the
+    prior durable state (failed intent discarded). Promotion is REVIEW, not PASS, because
+    fail-closed evidence alone does not show that the promoted data was durable."""
+    if phase1_status != "PHASE1-FAIL-CLOSED":
+        return phase1_status
+    if not restart["started"] or restart["failure_markers"]:
+        return "FAIL"
+    if readback_block == PRIOR_BLOCK and readback_items == 0:
+        return "PASS"
+    if readback_block == PROMOTED_BLOCK:
+        return "REVIEW-PROMOTED"
+    return "FAIL"
 
 
 def read_text(path):
@@ -272,9 +301,8 @@ def read_text(path):
         return ""
 
 
-def build_command(args, profile, window_mode=True):
-    flag = PROFILES[profile]["flag"]
-    command = [
+def smoke_command(args, profile):
+    return [
         sys.executable,
         "-B",
         str(SMOKE_WINDOW),
@@ -290,18 +318,16 @@ def build_command(args, profile, window_mode=True):
         str(args.gradle_home),
         "--skip-build",
         "--keep-fixture",
-        flag,
+        PROFILES[profile],
     ]
-    return command
 
 
-def run_live(command, environment, log_path, timeout):
-    """Run one smoke invocation under live-slot.sh, capturing its log."""
-    slot_command = [str(LIVE_SLOT), *command]
+def run_under_slot(command, environment, log_path, timeout):
+    """Run one live command under live-slot.sh; returns its exit code (124 on timeout)."""
     with log_path.open("wb") as log:
         try:
             completed = subprocess.run(
-                slot_command,
+                [str(LIVE_SLOT), *command],
                 env=environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -313,10 +339,206 @@ def run_live(command, environment, log_path, timeout):
             return 124
 
 
-def case_directory(args, case_id):
-    directory = args.run_root / "cases" / case_id
+def evidence_names(args):
+    root = args.run_root / "smoke-cache" / "evidence"
+    return {path.name for path in root.iterdir()} if root.is_dir() else set()
+
+
+def new_evidence(args, before):
+    created = sorted(evidence_names(args) - before)
+    return created[-1] if created else None
+
+
+def restart_environment(args, base, port_offset):
+    """The environment the official smoke gives its reload runtime: phase variables removed,
+    the loopback bind from the swarm window, offline auth, and the same toolchain roots."""
+    environment = {
+        key: value
+        for key, value in base.items()
+        if not key.startswith(("RS_FABRIC_M3_", "RS_FABRIC_PHASE4_", "RS_FABRIC_OS_FAULT_"))
+        and key != "LD_PRELOAD"
+    }
+    base_port = int(base["RS_FABRIC_SWARM_PORT_BASE"])
+    environment.update(
+        {
+            "RS_FABRIC_BIND": f"127.0.0.1:{base_port + port_offset}",
+            "RS_FABRIC_OFFLINE_AUTH": "1",
+            "TMPDIR": str(args.run_root / "tmp"),
+            "GRADLE_USER_HOME": str(args.gradle_home),
+            "CARGO_TARGET_DIR": str(args.run_root / "smoke-cache" / "cargo-target"),
+            "RS_FABRIC_JDK17_HOME": str(args.jdk17_home),
+            "RS_FABRIC_GRADLE_JDK_HOME": str(args.gradle_jdk_home),
+            "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(REPOSITORY / "fabric-frontend" / "build" / "libs"),
+            "PATH": f"{args.gradle_jdk_home}/bin:{environment.get('PATH', '')}",
+        }
+    )
+    return environment
+
+
+def restart_without_shim(args, fixture, directory, timeout=420):
+    """Start the world with no shim under a live slot, wait for startup recovery and
+    readiness, then stop it with SIGTERM. Returns whether it started and any failure markers."""
+    runtime = args.run_root / "smoke-cache" / "cargo-target" / "debug" / "rs-fabric-runtime"
+    log_path = directory / "restart-runtime.log"
+    environment = restart_environment(args, os.environ, 45)
+    started = False
+    with log_path.open("wb") as log:
+        process = subprocess.Popen(
+            [str(LIVE_SLOT), str(runtime), RELOAD_OPTION, str(fixture), ",".join(map(str, TARGET_POSITION))],
+            cwd=fixture,
+            env=environment,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and process.poll() is None:
+            if all(marker in read_text(log_path) for marker in RESTART_READY_MARKERS):
+                started = True
+                break
+            time.sleep(2)
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=30)
+    text = read_text(log_path)
+    return {
+        "started": started,
+        "exit": process.returncode,
+        "failure_markers": [marker for marker in RESTART_FAILURE_MARKERS if marker in text],
+        "log": str(log_path),
+    }
+
+
+def independent_readback(fixture, expected_block, expected_diamonds):
+    world = fixture / f"rs-fabric-m3-{fixture.name}"
+    command = [
+        sys.executable,
+        "-I",
+        str(READBACK),
+        "--world-directory",
+        str(world),
+        "--block",
+        *map(str, TARGET_POSITION),
+        "--expect-block",
+        expected_block,
+        "--player-uuid",
+        PLAYER_UUID,
+        "--expect-item",
+        f"minecraft:diamond={expected_diamonds}",
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
+    return {
+        "expected_block": expected_block,
+        "expected_diamonds": expected_diamonds,
+        "exit": completed.returncode,
+        "output": (completed.stdout + completed.stderr).strip()[:2000],
+    }
+
+
+def run_calibration(args, profile):
+    directory = args.run_root / "calib" / profile
     directory.mkdir(parents=True, exist_ok=True)
-    return directory
+    state = directory / "state.bin"
+    trace = directory / "trace.log"
+    state.unlink(missing_ok=True)
+    trace.unlink(missing_ok=True)
+    environment = shim_environment(
+        os.environ,
+        shim=args.run_root / "m3_os_fault_shim.so",
+        pattern=union_pattern(),
+        ops=("open", "write", "fsync", "rename"),
+        kind="count",
+        nth=1,
+        scope="once",
+        state_path=state,
+        trace_path=trace,
+    )
+    before = evidence_names(args)
+    code = run_under_slot(smoke_command(args, profile), environment, directory / "smoke.log", args.timeout)
+    evidence = new_evidence(args, before)
+    if evidence is None:
+        raise SystemExit(f"calibration produced no evidence directory (smoke exit {code})")
+    log_text = read_text(args.run_root / "smoke-cache" / "evidence" / evidence / "action-runtime.log")
+    result = calibration_table(log_text, parse_trace(log_text))
+    result.update({"profile": profile, "smoke_exit": code, "evidence": evidence})
+    (directory / "calibration.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    return result
+
+
+def load_calibration(args, profile):
+    path = args.run_root / "calib" / profile / "calibration.json"
+    if not path.is_file():
+        raise SystemExit(f"no calibration for {profile}; run --calibrate {profile} first")
+    return json.loads(path.read_text())
+
+
+def run_case(args, case):
+    calibration = load_calibration(args, case.profile)
+    entry = calibration["table"].get(f"{case.file_class}.{case.op}")
+    window = entry["actions"][case.action - 1] if entry and len(entry["actions"]) >= case.action else None
+    if window is None or window["first_nth"] is None:
+        case.status = "NOT-RUN"
+        case.reason = (
+            f"no {case.file_class} {case.op} call inside durable action {case.action} of the "
+            f"{case.profile} calibration window"
+        )
+        return case
+    case.nth = window["first_nth"]
+    directory = args.run_root / "cases" / case.case_id
+    directory.mkdir(parents=True, exist_ok=True)
+    state = directory / "state.bin"
+    trace = directory / "trace.log"
+    state.unlink(missing_ok=True)
+    trace.unlink(missing_ok=True)
+    environment = shim_environment(
+        os.environ,
+        shim=args.run_root / "m3_os_fault_shim.so",
+        pattern=FILE_CLASSES[case.file_class]["pattern"],
+        ops=(case.op,),
+        kind=case.kind,
+        nth=case.nth,
+        scope=case.scope,
+        state_path=state,
+        trace_path=trace,
+    )
+    before = evidence_names(args)
+    code = run_under_slot(smoke_command(args, case.profile), environment, directory / "phase1-smoke.log", args.timeout)
+    evidence = new_evidence(args, before)
+    runtime_log = read_text(args.run_root / "smoke-cache" / "evidence" / evidence / "action-runtime.log") if evidence else ""
+    log_text = runtime_log + "\n" + read_text(directory / "phase1-smoke.log")
+    records = parse_trace(read_text(trace))
+    phase1_status, reason, checks = classify_phase1(case, records, code, log_text)
+    checks["smoke_exit"] = code
+    case.checks = checks
+    case.reason = reason
+    if phase1_status != "PHASE1-FAIL-CLOSED" or evidence is None:
+        case.status = phase1_status
+        (directory / "result.json").write_text(json.dumps(asdict(case), indent=2, sort_keys=True) + "\n")
+        return case
+
+    fixture = args.run_root / "smoke-cache" / "fixtures" / evidence
+    restart = restart_without_shim(args, fixture, directory)
+    readback = independent_readback(fixture, PRIOR_BLOCK, 0)
+    readback_block, readback_items = (PRIOR_BLOCK, 0) if readback["exit"] == 0 else (None, None)
+    if readback["exit"] != 0:
+        promoted = independent_readback(fixture, PROMOTED_BLOCK, 1)
+        readback["promoted_check"] = promoted
+        if promoted["exit"] == 0:
+            readback_block, readback_items = PROMOTED_BLOCK, 1
+    case.checks.update(
+        {"restart": restart, "readback": readback, "readback_block": readback_block, "readback_diamonds": readback_items}
+    )
+    case.status = final_verdict(phase1_status, restart, readback_block, readback_items)
+    case.reason = (
+        f"{reason}; restart started={restart['started']} failure_markers={restart['failure_markers']} "
+        f"readback_block={readback_block} diamonds={readback_items}"
+    )
+    (directory / "result.json").write_text(json.dumps(asdict(case), indent=2, sort_keys=True) + "\n")
+    return case
 
 
 def build_arg_parser():
@@ -332,7 +554,6 @@ def build_arg_parser():
     group.add_argument("--calibrate", metavar="PROFILE", choices=sorted(PROFILES))
     group.add_argument("--case", action="append", metavar="CASE_ID")
     group.add_argument("--matrix", action="store_true")
-    group.add_argument("--classify", metavar="CASE_DIR", type=Path)
     return parser
 
 
@@ -341,10 +562,21 @@ def main(argv=None):
     cases = planned_cases()
     if args.list:
         for case in cases:
-            print(f"{case.case_id}\tprofile={case.profile}\tscope=once")
+            print(f"{case.case_id}\tprofile={case.profile}\tscope={case.scope}")
         print(f"total={len(cases)}")
         return 0
-    raise SystemExit("live execution is wired in a later step of this worker")
+    if args.calibrate:
+        result = run_calibration(args, args.calibrate)
+        print(json.dumps({"profile": args.calibrate, "windows": result["windows"]}, indent=2))
+        return 0
+    selected = [find_case(cases, case_id) for case_id in args.case] if args.case else cases
+    results = []
+    for case in selected:
+        done = run_case(args, case)
+        results.append(asdict(done))
+        print(f"{done.case_id}\t{done.status}\t{done.reason}", flush=True)
+    (args.run_root / "matrix-results.json").write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+    return 0
 
 
 if __name__ == "__main__":
