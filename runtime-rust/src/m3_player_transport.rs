@@ -1603,6 +1603,10 @@ fn run_on_app_profile(
         }
 
         open_java_session_if_needed(app, runtime)?;
+        // Apply per-session rejections before the disconnect sweep. A rejected client is removed
+        // here, so handle_rust_disconnect marks it disconnected and its queued frames are dropped
+        // before transfer_rust_packets_to_java can forward any of them, including a promoted START.
+        drain_session_rejections(app)?;
         // Observe a removed Valence Client before transferring either
         // direction. Closing the generation clears its Java mailbox queues;
         // attempting to flush already queued Java frames into the removed
@@ -1636,7 +1640,6 @@ fn run_on_app_profile(
                 }
             }
         }
-        drain_session_rejections(app)?;
         let transferring = repeat_action_route.as_ref().is_some_and(|route| {
             *route
                 .lock()
@@ -2396,6 +2399,24 @@ fn observe_deferred_action_at(
     let Some(action) = action else {
         return Ok(None);
     };
+    if matches!(action, DeferredAction::BlockAction(_)) {
+        // An unmatched START past its age bound is rejected for its own session only, here as
+        // on the replay and tick paths. A late completion of that session is dropped with it,
+        // so it cannot fail the whole transport. The tracker stays usable for other sessions.
+        let expired = state
+            .player_action_tracker
+            .as_mut()
+            .and_then(|tracker| tracker.expire_pending_start(observed_at));
+        if let Some(expired_generation) = expired {
+            discard_rejected_session_queues(state, expired_generation);
+            state
+                .session_rejections
+                .push_back((expired_generation, "unmatched-start-expired"));
+            if expired_generation == generation {
+                return Ok(None);
+            }
+        }
+    }
     let Some(tracker) = state.player_action_tracker.as_mut() else {
         return Ok(None);
     };
@@ -2960,6 +2981,22 @@ fn discard_deferred_generation(state: &mut M3PlayerTransportState, generation: u
     dropped_frames
 }
 
+/// Drops every queued frame of a session that is being rejected before dispatch: its deferred
+/// frames (so promotion can never hand them out) and its frames already queued for Java.
+/// Returns the number of frames dropped.
+fn discard_rejected_session_queues(state: &mut M3PlayerTransportState, generation: u64) -> usize {
+    let deferred_frames = discard_deferred_generation(state, generation);
+    let Some(active) = state.active.get_mut(&generation) else {
+        return deferred_frames;
+    };
+    let dropped_frames = active.inbound_to_java.len() + deferred_frames;
+    let dropped_bytes = active.inbound_bytes;
+    active.inbound_to_java.clear();
+    active.inbound_bytes = 0;
+    state.inbound_bytes = state.inbound_bytes.saturating_sub(dropped_bytes);
+    dropped_frames
+}
+
 fn promote_deferred_inbound(state: &mut M3PlayerTransportState) -> Result<(), String> {
     promote_deferred_inbound_at(state, Instant::now())
 }
@@ -3013,6 +3050,9 @@ fn promote_deferred_inbound_at(
                 if let Some(tracker) = state.player_action_tracker.as_mut() {
                     tracker.cancel_uncommitted_session(generation)?;
                 }
+                // The START replayed before this completion is already queued with its permit.
+                // It must not reach Java once its session is rejected.
+                discard_rejected_session_queues(state, generation);
                 state
                     .session_rejections
                     .push_back((generation, "start-to-completion-exceeded-age"));
@@ -3641,20 +3681,30 @@ fn reject_player_action_session_before_dispatch(
     reason: &'static str,
 ) -> Result<(), String> {
     let client_entity = {
-        let state = app.world().resource::<M3PlayerTransportState>();
+        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
         if state.action_owner_generation == Some(generation) && state.action_owner_commit_dispatched
         {
             return Err(format!(
                 "M3 player-session generation {generation} expired after its world commit was dispatched"
             ));
         }
-        state
+        let client_entity = state
             .active
             .get(&generation)
             .map(|active| active.client_entity)
             .ok_or_else(|| {
                 format!("M3 rejected player-session generation {generation} is not active")
-            })?
+            })?;
+        // No commit was dispatched for this session, so its tracker state (an unmatched START or
+        // an unread STOP receipt) is dropped here. Otherwise the next deadline check would report
+        // it as a failed transaction and halt the transport for every other session.
+        if let Some(tracker) = state.player_action_tracker.as_mut() {
+            tracker.cancel_uncommitted_session(generation)?;
+        }
+        // Frames of the rejected session are dropped before transfer can forward any of them,
+        // including a START that was queued with its permit.
+        discard_rejected_session_queues(&mut state, generation);
+        client_entity
     };
     println!(
         "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation={generation} reason={reason} runtime=running"
@@ -4321,22 +4371,22 @@ mod tests {
     use super::{
         close_persistent_sessions_after_java_stop, confirm_action_abort_consumed,
         confirm_player_action_durable_world_receipt, confirm_player_action_world_snapshot,
-        decode_nonnegative_varint, defer_inbound_packet, encode_frame, encode_varint,
-        enqueue_inbound_frame, ensure_backpressured_start_tracker_available,
-        finish_action_owner_after_session_close, is_serverbound_play_keepalive,
-        live_packet_replay_timing, mark_action_abort_dispatched, observe_deferred_action,
-        observe_deferred_action_at, parse_max_active_sessions, parse_queue_drain_pause,
-        parse_required_sessions, participant_force_failure_session_limit,
+        decode_nonnegative_varint, defer_inbound_packet, drain_session_rejections, encode_frame,
+        encode_varint, enqueue_inbound_frame, enqueue_inbound_packet,
+        ensure_backpressured_start_tracker_available, finish_action_owner_after_session_close,
+        is_serverbound_play_keepalive, live_packet_replay_timing, mark_action_abort_dispatched,
+        observe_deferred_action, observe_deferred_action_at, parse_max_active_sessions,
+        parse_queue_drain_pause, parse_required_sessions, participant_force_failure_session_limit,
         player_session_tick_counts_match, poll_world_snapshot_before_action_deadline,
         promote_deferred_inbound, promote_deferred_inbound_at, protocol_763_block_update_trace,
-        release_action_owner_after_dispatch, release_uncommitted_action_owner_after_session_close,
-        require_player_action_world_receipt, take_next_inbound_keepalive,
-        take_outbound_stream_chunk, valid_frame, world_snapshot_expectation, ActiveSession,
-        AuthenticatedProfile, BlockUpdateTrace, ClosedActionOwnerDisposition, DeferredAction,
-        M3PlayerActionObservation, M3PlayerTransportState, M3WorldCommitReceipt,
-        M3WorldSnapshotExpectation, PendingJavaPacket, PlayerActionAbortAcknowledgement,
-        MAX_OUTBOUND_BYTES_PER_LOOP, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
-        MAX_SESSION_QUEUE_FRAMES,
+        reject_player_action_session_before_dispatch, release_action_owner_after_dispatch,
+        release_uncommitted_action_owner_after_session_close, require_player_action_world_receipt,
+        take_next_inbound_keepalive, take_outbound_stream_chunk, valid_frame,
+        world_snapshot_expectation, ActiveSession, AuthenticatedProfile, BlockUpdateTrace,
+        ClosedActionOwnerDisposition, DeferredAction, M3PlayerActionObservation,
+        M3PlayerTransportState, M3WorldCommitReceipt, M3WorldSnapshotExpectation,
+        PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
+        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
     use crate::java_bridge::JavaCallbackRuntime;
     use crate::m3_player_action::{
@@ -5329,13 +5379,268 @@ mod tests {
             VecDeque::from([(2, "start-to-completion-exceeded-age")])
         );
         assert!(state.deferred_inbound.is_empty());
+        // The rejected session's replayed START was already queued with its permit. No START of a
+        // rejected session may remain queued for transfer to Java.
+        assert!(state.active[&2].inbound_to_java.is_empty());
+        assert_eq!(state.active[&2].inbound_bytes, 0);
+    }
+
+    /// Spawns one mock Valence client per generation and binds its entity into that session.
+    /// The returned handles keep each mock connection alive for the test.
+    fn bind_mock_clients(
+        app: &mut App,
+        state: &mut M3PlayerTransportState,
+        generations: &[u64],
+    ) -> Vec<valence::testing::MockClientHelper> {
+        generations
+            .iter()
+            .map(|generation| {
+                let (bundle, helper) =
+                    valence::testing::create_mock_client(format!("M3Expiry{generation}"));
+                let entity = app.world_mut().spawn(bundle).id();
+                state
+                    .active
+                    .get_mut(generation)
+                    .expect("test session must exist")
+                    .client_entity = entity;
+                helper
+            })
+            .collect()
+    }
+
+    fn block_action(
+        action: PlayerAction,
+        position: BlockPos,
+        sequence: i32,
+    ) -> Option<DeferredAction> {
+        Some(DeferredAction::BlockAction(player_action_packet(
+            action, position, sequence,
+        )))
+    }
+
+    #[test]
+    fn durable_rejection_of_an_expired_stop_cancels_its_receipt_before_the_deadline_check() {
+        // In the durable configuration the STOP's expectation deadline is its world-receipt
+        // deadline. Rejecting the session at registration must drop that receipt; otherwise the
+        // next deadline check reports an unread result and halts the whole transport.
+        let mut app = App::new();
+        let mut state = receipt_backpressure_state();
+        let _clients = bind_mock_clients(&mut app, &mut state, &[1]);
+        let position = BlockPos::new(2, 70, 2);
+        let started_at = Instant::now();
+        observe_deferred_action_at(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            block_action(PlayerAction::StartDestroyBlock, position, 10),
+            started_at,
+        )
+        .unwrap();
+        let stop = observe_deferred_action_at(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            block_action(PlayerAction::StopDestroyBlock, position, 11),
+            started_at + Duration::from_millis(10),
+        )
+        .unwrap()
+        .expect("durable STOP is dispatched with a world expectation");
+        let receipt_deadline = stop
+            .world_expectation
+            .as_ref()
+            .expect("durable STOP registers a world expectation")
+            .deadline();
+        app.insert_resource(state);
+
+        // The tick gate reports SessionRejected once the expectation's deadline has passed.
+        reject_player_action_session_before_dispatch(
+            &mut app,
+            1,
+            "expectation-expired-before-dispatch",
+        )
+        .unwrap();
+
+        let deadline_check = app
+            .world_mut()
+            .resource_mut::<M3PlayerTransportState>()
+            .player_action_tracker
+            .as_mut()
+            .expect("durable tracker")
+            .check_deadline(receipt_deadline + Duration::from_millis(1));
         assert!(
-            state.active[&2].inbound_to_java.is_empty()
-                || state.active[&2]
-                    .inbound_to_java
-                    .iter()
-                    .all(|packet| packet.action_world_expectation.is_none())
+            deadline_check.is_ok(),
+            "a rejected session's expired receipt must not halt the transport: {deadline_check:?}"
         );
+    }
+
+    #[test]
+    fn stop_or_abort_past_its_start_bound_rejects_only_its_session() {
+        for completion in [
+            PlayerAction::StopDestroyBlock,
+            PlayerAction::AbortDestroyBlock,
+        ] {
+            let mut state = receipt_backpressure_state();
+            let position = BlockPos::new(4, 70, 4);
+            let started_at = Instant::now();
+            observe_deferred_action_at(
+                &mut state,
+                1,
+                Uuid::from_u128(1),
+                block_action(PlayerAction::StartDestroyBlock, position, 10),
+                started_at,
+            )
+            .unwrap();
+            let late = started_at + MAX_PLAYER_ACTION_AGE + Duration::from_nanos(1);
+
+            let outcome = observe_deferred_action_at(
+                &mut state,
+                1,
+                Uuid::from_u128(1),
+                block_action(completion, position, 11),
+                late,
+            );
+
+            let outcome_error = outcome.as_ref().err().cloned();
+            assert!(
+                outcome.is_ok(),
+                "{completion:?} past the START bound must not fail the transport: {outcome_error:?}"
+            );
+            assert!(
+                outcome.unwrap().is_none(),
+                "the late completion must not be dispatched"
+            );
+            assert!(state.failure.is_none());
+            assert_eq!(
+                state.session_rejections,
+                VecDeque::from([(1, "unmatched-start-expired")])
+            );
+            assert!(
+                state
+                    .player_action_tracker
+                    .as_mut()
+                    .expect("durable tracker")
+                    .check_deadline(late)
+                    .is_ok(),
+                "the expired START must leave the tracker usable"
+            );
+        }
+    }
+
+    #[test]
+    fn rejected_session_drops_its_queued_start_before_transfer_can_forward_it() {
+        let mut app = App::new();
+        let mut state = receipt_backpressure_state();
+        let _clients = bind_mock_clients(&mut app, &mut state, &[1]);
+        let position = BlockPos::new(5, 70, 5);
+        let started_at = Instant::now();
+        let start = observe_deferred_action_at(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            block_action(PlayerAction::StartDestroyBlock, position, 10),
+            started_at,
+        )
+        .unwrap();
+        enqueue_inbound_packet(
+            &mut state,
+            1,
+            encode_frame(10, &[0x11]).unwrap(),
+            start,
+            None,
+        )
+        .unwrap();
+        assert_eq!(state.active[&1].inbound_to_java.len(), 1);
+        app.insert_resource(state);
+        app.world_mut()
+            .resource_mut::<M3PlayerTransportState>()
+            .session_rejections
+            .push_back((1, "unmatched-start-expired"));
+
+        drain_session_rejections(&mut app).unwrap();
+
+        let state = app.world().resource::<M3PlayerTransportState>();
+        assert!(
+            state.active[&1].inbound_to_java.is_empty(),
+            "no START of a rejected session may stay queued for transfer to Java"
+        );
+        assert_eq!(state.active[&1].inbound_bytes, 0);
+        assert_eq!(state.inbound_bytes, 0);
+        assert!(state.failure.is_none());
+    }
+
+    #[test]
+    fn other_session_keeps_running_after_a_durable_stop_is_rejected() {
+        let mut app = App::new();
+        let mut state = receipt_backpressure_state();
+        let clients = bind_mock_clients(&mut app, &mut state, &[1, 2]);
+        let rejected_entity = state.active[&1].client_entity;
+        let sibling_entity = state.active[&2].client_entity;
+        let position = BlockPos::new(6, 70, 6);
+        let sibling_position = BlockPos::new(7, 70, 7);
+        let started_at = Instant::now();
+        // Session 1 owns the world action through a durable STOP whose receipt is pending.
+        observe_deferred_action_at(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            block_action(PlayerAction::StartDestroyBlock, position, 10),
+            started_at,
+        )
+        .unwrap();
+        let stop = observe_deferred_action_at(
+            &mut state,
+            1,
+            Uuid::from_u128(1),
+            block_action(PlayerAction::StopDestroyBlock, position, 11),
+            started_at + Duration::from_millis(10),
+        )
+        .unwrap()
+        .expect("durable STOP is dispatched with a world expectation");
+        let receipt_deadline = stop
+            .world_expectation
+            .as_ref()
+            .expect("durable STOP registers a world expectation")
+            .deadline();
+        // Session 2's START waits behind session 1's receipt.
+        defer_inbound_packet(
+            &mut state,
+            2,
+            encode_frame(20, &[0x22]).unwrap(),
+            block_action(PlayerAction::StartDestroyBlock, sibling_position, 20),
+            started_at + Duration::from_millis(20),
+        )
+        .unwrap();
+        app.insert_resource(state);
+
+        reject_player_action_session_before_dispatch(
+            &mut app,
+            1,
+            "expectation-expired-before-dispatch",
+        )
+        .unwrap();
+        {
+            let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+            assert!(
+                state
+                    .player_action_tracker
+                    .as_mut()
+                    .expect("durable tracker")
+                    .check_deadline(receipt_deadline + Duration::from_millis(1))
+                    .is_ok(),
+                "rejecting session 1 must not leave its receipt to halt the transport"
+            );
+            release_uncommitted_action_owner_after_session_close(&mut state, 1).unwrap();
+            promote_deferred_inbound(&mut state).unwrap();
+        }
+
+        let state = app.world().resource::<M3PlayerTransportState>();
+        assert!(state.failure.is_none());
+        assert!(app.world().get::<Client>(rejected_entity).is_none());
+        assert!(app.world().get::<Client>(sibling_entity).is_some());
+        assert!(state.active.contains_key(&2));
+        assert_eq!(state.action_owner_generation, Some(2));
+        assert_eq!(state.active[&2].inbound_to_java.len(), 1);
+        drop(clients);
     }
 
     #[test]

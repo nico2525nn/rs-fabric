@@ -851,9 +851,13 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
         }
-        // The epoch can change only through a coordinator restart, and the age bound is
-        // MAX_PLAYER_ACTION_AGE measured from the owning START. Both are properties of the
-        // waiting client action, so the owning session is rejected and the gate keeps running.
+        // The epoch can change only through a coordinator restart, and the expectation deadline is
+        // the STOP's world-receipt deadline: MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE from the STOP's
+        // observation (the replayed time for a deferred STOP) in the durable configuration. It is
+        // not the START's MAX_PLAYER_ACTION_AGE bound, which is enforced before the STOP is observed.
+        // Both are properties of the waiting client action, so the owning session is rejected and
+        // the gate keeps running. The caller must then cancel the tracker's receipt state for that
+        // session, or its expired pending receipt fails the next deadline check.
         // This check precedes the journal capacity check so a held expectation is never retried
         // after it expired.
         let epoch_matches = state.coordinator.epoch() == Some(expectation.epoch());
