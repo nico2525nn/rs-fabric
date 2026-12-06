@@ -294,12 +294,11 @@ def classify_phase1(case, records, smoke_exit, log_text):
 
 
 def durable_before_fault(log_text, markers):
-    """True when every marker was logged before the first injected-fault line."""
-    lines = log_text.splitlines()
-    fault = next((number for number, line in enumerate(lines) if SHIM_INJECTED_MARKER in line), None)
+    """True when every marker was logged before the injected fault (ENOSPC/EIO/EACCES or SIGKILL)."""
+    fault = fault_line_of(log_text)
     if fault is None:
         return False
-    before = "\n".join(lines[:fault])
+    before = "\n".join(log_text.splitlines()[:fault])
     return all(marker in before for marker in markers)
 
 
