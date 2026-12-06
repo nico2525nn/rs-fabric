@@ -6271,3 +6271,6 @@ mod tests {
         assert_eq!(state.inbound_packet_count, 3);
     }
 }
+
+#[cfg(test)]
+mod bridge_contract_tests;
