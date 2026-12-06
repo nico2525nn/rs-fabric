@@ -275,6 +275,45 @@ final class FrontendMixinConfigPluginTest {
     }
 
     @Test
+    void m3WorldChunkBlockWriteGuardFollowsTheWorldWriteGuard() {
+        String durableProperty = "rsfabric.m3.playerActionDurableCommit";
+        String tickGateProperty = "rsfabric.m3.tickGate";
+        String previousDurableValue = System.getProperty(durableProperty);
+        String previousTickGateValue = System.getProperty(tickGateProperty);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String target = "net.minecraft.world.chunk.WorldChunk";
+        String chunkGuardMixin = "dev.rsfabric.frontend.mixin.M3WorldChunkBlockWriteGuardMixin";
+
+        try {
+            System.clearProperty(durableProperty);
+            System.clearProperty(tickGateProperty);
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertFalse(plugin.shouldApplyMixin(target, chunkGuardMixin));
+
+            System.setProperty(durableProperty, "true");
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertTrue(plugin.shouldApplyMixin(target, chunkGuardMixin));
+
+            System.clearProperty(durableProperty);
+            System.setProperty(tickGateProperty, "true");
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertTrue(plugin.shouldApplyMixin(target, chunkGuardMixin));
+        } finally {
+            if (previousDurableValue == null) {
+                System.clearProperty(durableProperty);
+            } else {
+                System.setProperty(durableProperty, previousDurableValue);
+            }
+            if (previousTickGateValue == null) {
+                System.clearProperty(tickGateProperty);
+            } else {
+                System.setProperty(tickGateProperty, previousTickGateValue);
+            }
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+        }
+    }
+
+    @Test
     void m3WorldTickGateAlsoInstallsTheFailClosedPlayerActionWriteGuard() {
         String durableProperty = "rsfabric.m3.playerActionDurableCommit";
         String tickGateProperty = "rsfabric.m3.tickGate";

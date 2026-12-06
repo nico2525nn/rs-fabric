@@ -2766,6 +2766,40 @@ public final class M3PlayerSessionBridge {
         return true;
     }
 
+    /**
+     * Admits or refuses a WorldChunk block write that reached the chunk without passing through
+     * World.setBlockState. Vanilla worldgen can use ChunkRegion and WrapperProtoChunk to write into
+     * loaded chunks, so this boundary repeats the exact tracked-cell rule. A refusal uses the same
+     * fail-closed rejection path as the World guard.
+     */
+    public static boolean allowDirectWorldChunkBlockWrite(ServerWorld world, BlockPos position) {
+        MinecraftServer server = world == null ? null : world.getServer();
+        String dimension = world == null ? "" : M3WorldDimension.id(world);
+        M3WorldChunkCellWriteDecision.Verdict verdict = M3WorldChunkCellWriteDecision.decide(
+                M3WorldProjectionGuard.projectionActive(),
+                server != null,
+                FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled(),
+                M3WorldDimension.isSupported(dimension),
+                () -> M3WorldCommitPersistentState.isWorldAuthorityCellTrackedFromAnyThread(
+                        server, dimension, position));
+        if (verdict == M3WorldChunkCellWriteDecision.Verdict.ALLOW) {
+            return true;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=%s position=%s verdict=%s "
+                        + "on_server_thread=%s%n",
+                dimension,
+                position,
+                verdict,
+                server != null && server.isOnThread());
+        rejectPlayerActionWriteIntent(
+                server,
+                verdict == M3WorldChunkCellWriteDecision.Verdict.REFUSE_TRACKED_CELL
+                        ? "direct-chunk-write-to-rust-tracked-cell"
+                        : "direct-chunk-write-tracked-state-unverifiable");
+        return false;
+    }
+
     private static boolean admitJavaOwnedWorldCellWrite(
             MinecraftServer server, World candidateWorld, BlockPos position, BlockState nextState) {
         JavaOwnedWriteAdmission admission = prepareWorldCellForJavaOwnedWrite(
