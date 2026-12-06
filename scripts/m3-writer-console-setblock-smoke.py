@@ -8,6 +8,12 @@ handoff (reason=tracked-cell-java-write) before the vanilla setter runs, and the
 be projected through the Rust action path. A fresh process must then read the console Stone
 from the saved world. The action profile, artifact pins and client helpers are shared with
 m3-persistent-rust-player-action-smoke.py.
+
+--write direct-chunk-probe replaces the console write with the env-gated WorldChunk probe
+(RS_FABRIC_M3_DIRECT_CHUNK_WRITE_PROBE=1). It runs one direct WorldChunk.setBlockState on the first
+committed Rust cell, the path worldgen reaches through WrapperProtoChunk. The guard must refuse it
+through the mixin target: the probe returns null, exactly one REFUSE_TRACKED_CELL line is logged, the
+server stops with a non-zero exit, and a fresh process reads the Rust Air cell.
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +45,10 @@ action_smoke = _load("m3-persistent-rust-player-action-smoke.py", "m3_persistent
 time_smoke = action_smoke.time_smoke
 
 STONE_STATE_ID = 1
+AIR_STATE_ID = 0
+PROBE_ENV = "RS_FABRIC_M3_DIRECT_CHUNK_WRITE_PROBE"
+PROBE_MARKER = "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED"
+DIRECT_REFUSAL_MARKER = "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED"
 HANDOFF_MARKER = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK"
 TRACKED_HANDOFF_REASON = "reason=tracked-cell-java-write"
 REFUSED_MARKERS = (
@@ -68,6 +79,18 @@ def _readback_client(directory: Path, number: int, port: int, timeout: float, us
     return json.loads(report_path.read_text(encoding="utf-8"))["login"]
 
 
+def _wait_for_probe_return(log_path: Path, process, timeout: float) -> None:
+    """The probe's return line is checked before exit: the refused write stops the server right after it."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if PROBE_MARKER in log_path.read_text(encoding="utf-8", errors="replace"):
+            return
+        if process.poll() is not None:
+            raise RuntimeError(f"runtime exited before the direct chunk probe returned; log={log_path}")
+        time.sleep(0.1)
+    raise TimeoutError(f"runtime did not emit {PROBE_MARKER!r}; log={log_path}")
+
+
 def _wait_for_new_marker(log_path: Path, marker: str, before: int, process, timeout: float) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -90,10 +113,13 @@ def _run_server(
     username: str,
     *,
     console_after_break: bool,
+    probe_after_break: bool = False,
     readback_position=None,
     readback_state_id: int = 0,
 ) -> dict[str, object]:
-    """Run one server process; break mode also sends one console setblock after the break."""
+    """Run one server process. Break modes run the Rust break first, then either a console setblock or
+    the env-gated direct WorldChunk probe on the committed cell."""
+    break_mode = console_after_break or probe_after_break
     java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
     while rust_port == java_port:
         rust_port = time_smoke.reserve_port()
@@ -109,7 +135,9 @@ def _run_server(
         "RS_FABRIC_JDK17_HOME": str(java_home),
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
     }
-    if console_after_break:
+    if probe_after_break:
+        environment[PROBE_ENV] = "1"
+    if break_mode:
         command = action_smoke._server_command(runtime, fixture, action_once=True)
     else:
         # After a Java-owned handoff the repeat profile forces and verifies the canonical Java
@@ -125,13 +153,16 @@ def _run_server(
         try:
             time_smoke.wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, timeout)
             time_smoke.wait_for_log_marker(log_path, "Done (", process, timeout)
-            if console_after_break:
+            if break_mode:
                 client = action_smoke._client(directory, number, rust_port, timeout, username, None)
             else:
                 client = _readback_client(
                     directory, number, rust_port, timeout, username, readback_position, readback_state_id
                 )
             time.sleep(1)
+            if probe_after_break:
+                # The probe runs on the server tick after the durable commit and stops the server itself.
+                _wait_for_probe_return(log_path, process, timeout)
             if console_after_break:
                 action = client.get("playerAction")
                 position = action.get("position") if isinstance(action, dict) else None
@@ -159,6 +190,26 @@ def _run_server(
     }
 
 
+def _check_probe_run(console: dict[str, object], log_text: str, cell: tuple[int, int, int]) -> dict[str, object]:
+    """The direct WorldChunk write to the committed Rust cell must be refused through the mixin target."""
+    returned = [line for line in log_text.splitlines() if PROBE_MARKER in line]
+    if len(returned) != 1 or " result=null " not in returned[0] or " on_server_thread=true" not in returned[0]:
+        raise ValueError(f"direct chunk probe did not return null on the server thread: {returned}")
+    match = re.search(r" position=(-?\d+),(-?\d+),(-?\d+) ", returned[0])
+    if match is None or tuple(int(value) for value in match.groups()) != cell:
+        raise ValueError("direct chunk probe did not target the exact Rust-committed cell")
+    refusals = [line for line in log_text.splitlines() if DIRECT_REFUSAL_MARKER in line]
+    if len(refusals) != 1 or "verdict=REFUSE_TRACKED_CELL" not in refusals[0]:
+        raise ValueError(f"direct chunk probe did not record exactly one tracked-cell refusal: {refusals}")
+    if HANDOFF_MARKER in log_text:
+        raise ValueError("refused direct chunk write must not hand the cell to Java")
+    if log_text.count("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED") != 1:
+        raise ValueError("direct chunk probe was projected through the Rust action path")
+    if console["exitCode"] == 0:
+        raise ValueError("refused direct chunk write must stop the server with a non-zero exit")
+    return {"probeReturn": returned[0], "refusalLine": refusals[0], "consoleRunExitCode": console["exitCode"]}
+
+
 def run(args: argparse.Namespace) -> dict[str, object]:
     repository = Path(__file__).resolve().parents[1]
     if time_smoke.uncommitted_source_status(repository):
@@ -179,11 +230,13 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError(f"M3 {name} artifact is not the pinned profile artifact")
     evidence.mkdir(parents=True, exist_ok=True)
     run_id = uuid.uuid4().hex
-    directory = evidence / f"m3-console-setblock-{run_id}"
+    probe = args.write == "direct-chunk-probe"
+    prefix = "m3-direct-chunk-probe" if probe else "m3-console-setblock"
+    directory = evidence / f"{prefix}-{run_id}"
     directory.mkdir(mode=0o700)
     fixture = directory / "server"
     username = "M3Setblock" + run_id[:6]
-    report_path = evidence / f"m3-console-setblock-{run_id}.json"
+    report_path = evidence / f"{prefix}-{run_id}.json"
     report: dict[str, object] = {}
     try:
         shutil.copytree(template, fixture)
@@ -194,7 +247,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         identity_path = fixture / level_name / ".rs-fabric-world-identity.json"
         console = _run_server(
-            runtime, fixture, artifacts, java_home, directory, 1, args.timeout, username, console_after_break=True
+            runtime, fixture, artifacts, java_home, directory, 1, args.timeout, username,
+            console_after_break=not probe, probe_after_break=probe,
         )
         identity = json.loads(identity_path.read_text(encoding="utf-8"))["world_id"]
         action = action_smoke.validate_action_run(
@@ -202,37 +256,46 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         x, y, z = action["position"]
         log_text = console["log"].read_text(encoding="utf-8", errors="replace")
-        if console["exitCode"] != 0:
-            raise ValueError(f"console run exited with {console['exitCode']}")
-        tracked = [line for line in log_text.splitlines() if HANDOFF_MARKER in line and TRACKED_HANDOFF_REASON in line]
-        if len(tracked) != 1:
-            raise ValueError("console setblock did not record exactly one tracked-cell Java handoff")
-        refused = [marker for marker in REFUSED_MARKERS if marker in log_text]
-        if refused:
-            raise ValueError(f"console setblock produced refusal markers: {refused}")
-        if log_text.count("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED") != 1:
-            raise ValueError("console setblock was projected through the Rust action path")
+        if probe:
+            report_probe = _check_probe_run(console, log_text, (x, y, z))
+            readback_state_id = AIR_STATE_ID
+        else:
+            report_probe = {}
+            if console["exitCode"] != 0:
+                raise ValueError(f"console run exited with {console['exitCode']}")
+            tracked = [line for line in log_text.splitlines() if HANDOFF_MARKER in line and TRACKED_HANDOFF_REASON in line]
+            if len(tracked) != 1:
+                raise ValueError("console setblock did not record exactly one tracked-cell Java handoff")
+            refused = [marker for marker in REFUSED_MARKERS if marker in log_text]
+            if refused:
+                raise ValueError(f"console setblock produced refusal markers: {refused}")
+            if log_text.count("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED") != 1:
+                raise ValueError("console setblock was projected through the Rust action path")
+            report_probe = {"handoffLine": tracked[0]}
+            readback_state_id = STONE_STATE_ID
         readback = _run_server(
             runtime, fixture, artifacts, java_home, directory, 2, args.timeout, username,
-            console_after_break=False, readback_position=(x, y, z), readback_state_id=STONE_STATE_ID,
+            console_after_break=False, readback_position=(x, y, z), readback_state_id=readback_state_id,
         )
         if readback["exitCode"] != 0:
             raise ValueError(f"fresh readback process exited with {readback['exitCode']}")
         blocks = readback["client"].get("chunkBlockStates")
         if not isinstance(blocks, list) or not any(
-            isinstance(item, dict) and item.get("position") == [x, y, z] and item.get("stateId") == STONE_STATE_ID
+            isinstance(item, dict) and item.get("position") == [x, y, z] and item.get("stateId") == readback_state_id
             for item in blocks
         ):
-            raise ValueError("fresh client did not read the console Stone from the saved world")
+            expected = "the refused probe left the Rust Air cell" if probe else "the console Stone"
+            raise ValueError(f"fresh client did not read {expected} from the saved world")
         report = {
             "schemaVersion": 1,
             "result": "passed",
             "sourceRevision": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=repository, check=True, capture_output=True, text=True
             ).stdout.strip(),
+            "writeMode": args.write,
             "consoleCommand": console["consoleCommand"],
             "rustActionCell": {"position": [x, y, z], "action": action},
-            "handoffLine": tracked[0],
+            **report_probe,
             "consoleRun": {"exitCode": console["exitCode"], "logSha256": console["logSha256"]},
             "readbackRun": {
                 "exitCode": readback["exitCode"],
@@ -263,6 +326,12 @@ def main() -> None:
     parser.add_argument("--java-home", type=Path, required=True)
     parser.add_argument("--evidence-directory", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=300)
+    parser.add_argument(
+        "--write",
+        choices=("console-setblock", "direct-chunk-probe"),
+        default="console-setblock",
+        help="console-setblock: vanilla setblock from the console; direct-chunk-probe: WorldChunk write via the probe",
+    )
     args = parser.parse_args()
     if not 30 <= args.timeout <= 600:
         parser.error("timeout must be 30-600 seconds")
