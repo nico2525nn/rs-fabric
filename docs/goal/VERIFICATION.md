@@ -1,7 +1,7 @@
 <a id="m3-pr466-journal-world-fault-matrix"></a>
 ## M3 receipt journal and world-commit fault matrix (PR #466, W02) — 2026-12-06
 
-PR #466 squash-merged as `f7416acc06eb1abd4766d60a5ef36d1e21dfb13c`. Its merged tree equals the reviewed head `6a20f85a7640898a6865f3c7eb365ff61575d179`, which was re-tested after rebase onto `main` at `7813f736`. The independent review verdict was MERGEABLE with zero blocker or important findings. This is Rust test work only; no live Minecraft run was performed. [Swarm log](swarm/W02.md)
+PR #466 squash-merged as `8ac365f66bf942f04677288c3430bc1bdea88649`. Its merged tree equals the reviewed head `6a20f85a7640898a6865f3c7eb365ff61575d179`, which was re-tested after rebase onto `main` at `9fab793f`. The independent review verdict was MERGEABLE with zero blocker or important findings. This is Rust test work only; no live Minecraft run was performed. [Swarm log](swarm/W02.md)
 
 The change adds a test-only fault seam in `m3_receipt_journal.rs`; outside tests the same OS calls run as before. It adds a 44-pair journal fault matrix (`m3_receipt_journal_fault_matrix.rs`) and a world durability matrix (`m3_world_durability_fault_tests.rs`) for the persisted RSFCP receipt and RSFWA checkpoint text. A failed append or compaction is never reported committed, durable prefix bytes stay identical, and the 64 MiB cap holds during compaction. A deliberate mutant that skipped quarantine on failed append was caught; the original code was restored and checked with `cmp`. Bugs found: none.
 
@@ -26,7 +26,7 @@ Limits:
 <a id="m3-pr467-receipt-journal-integration"></a>
 ## M3 bounded receipt journal, deadlines, backpressure and replay (PR #467) — 2026-12-06
 
-PR #467 squash-merged as `7813f736e56d5d9e24ecee20a84f2c961eb66b79`. Its merged tree equals the reviewed head `f13f326d0582e513e5cabfe16587756dad1e4782` (26 commits on `d6512e87`; supersedes draft #431). The independent review verdict was MERGEABLE with zero blocker or important findings. Its seven minor findings are open follow-ups in [BLOCKERS](BLOCKERS.md#m3-receipt-journal-integration-blocker).
+PR #467 squash-merged as `9fab793f3610afcbf8680126634c6d4e7392b40c`. Its merged tree equals the reviewed head `f13f326d0582e513e5cabfe16587756dad1e4782` (26 commits on `d6512e87`; supersedes draft #431). The independent review verdict was MERGEABLE with zero blocker or important findings. Its seven minor findings are open follow-ups in [BLOCKERS](BLOCKERS.md#m3-receipt-journal-integration-blocker).
 
 Scope, by invariant:
 - **Journal:** bounded at 64 MiB physical, 4096 retained records, 112-byte dedup entries and a 1 MiB payload cap. A record is never released before its durable receipt.
