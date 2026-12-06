@@ -384,7 +384,7 @@ def restart_without_shim(args, fixture, directory, timeout=420):
     started = False
     with log_path.open("wb") as log:
         process = subprocess.Popen(
-            [str(LIVE_SLOT), str(runtime), RELOAD_OPTION, str(fixture), ",".join(map(str, TARGET_POSITION))],
+            [str(runtime), RELOAD_OPTION, str(fixture), ",".join(map(str, TARGET_POSITION))],
             cwd=fixture,
             env=environment,
             stdout=log,
@@ -411,6 +411,25 @@ def restart_without_shim(args, fixture, directory, timeout=420):
         "failure_markers": [marker for marker in RESTART_FAILURE_MARKERS if marker in text],
         "log": str(log_path),
     }
+
+
+def restart_under_slot(args, fixture, directory):
+    """Run restart_without_shim inside a live slot, so the swarm port window is in its environment."""
+    command = [
+        sys.executable,
+        "-B",
+        str(Path(__file__).resolve()),
+        "--run-root",
+        str(args.run_root),
+        "--restart-internal",
+        str(fixture),
+        str(directory),
+    ]
+    code = run_under_slot(command, os.environ, directory / "restart-driver.log", 900)
+    result_path = directory / "restart.json"
+    if code != 0 or not result_path.is_file():
+        return {"started": False, "exit": code, "failure_markers": ["restart-driver-failed"], "log": str(directory / "restart-driver.log")}
+    return json.loads(result_path.read_text())
 
 
 def independent_readback(fixture, expected_block, expected_diamonds):
@@ -521,7 +540,7 @@ def run_case(args, case):
         return case
 
     fixture = args.run_root / "smoke-cache" / "fixtures" / evidence
-    restart = restart_without_shim(args, fixture, directory)
+    restart = restart_under_slot(args, fixture, directory)
     readback = independent_readback(fixture, PRIOR_BLOCK, 0)
     readback_block, readback_items = (PRIOR_BLOCK, 0) if readback["exit"] == 0 else (None, None)
     if readback["exit"] != 0:
@@ -554,12 +573,18 @@ def build_arg_parser():
     group.add_argument("--calibrate", metavar="PROFILE", choices=sorted(PROFILES))
     group.add_argument("--case", action="append", metavar="CASE_ID")
     group.add_argument("--matrix", action="store_true")
+    group.add_argument("--restart-internal", nargs=2, metavar=("FIXTURE", "DIRECTORY"), help=argparse.SUPPRESS)
     return parser
 
 
 def main(argv=None):
     args = build_arg_parser().parse_args(argv)
     cases = planned_cases()
+    if args.restart_internal:
+        fixture, directory = Path(args.restart_internal[0]), Path(args.restart_internal[1])
+        result = restart_without_shim(args, fixture, directory)
+        (directory / "restart.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        return 0
     if args.list:
         for case in cases:
             print(f"{case.case_id}\tprofile={case.profile}\tscope={case.scope}")
