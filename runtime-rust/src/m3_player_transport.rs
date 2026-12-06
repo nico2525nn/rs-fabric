@@ -35,7 +35,7 @@ use crate::java_bridge::JavaCallbackRuntime;
 use crate::m3_player_action::{
     M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
 };
-use crate::m3_tick_gate::M3RepeatActionRoute;
+use crate::m3_tick_gate::{M3PlayerActionRegistration, M3RepeatActionRoute};
 use crate::m3_world_commit::M3WorldCommitReceipt;
 use crate::m3_world_mutation::is_supported_m3_dimension;
 use crate::m3_world_snapshot::M3WorldSnapshot;
@@ -612,6 +612,9 @@ struct M3PlayerTransportState {
     // batch was promoted but were collected after the durability gate opened.
     // The clock expires as soon as live ingress reaches replay_origin.
     inbound_replay_clocks: BTreeMap<u64, DeferredPacketReplayClock>,
+    /// Sessions whose unmatched or deferred action expired before any world commit. Each is
+    /// disconnected on the next transport pass; the Hybrid runtime itself keeps running.
+    session_rejections: VecDeque<u64>,
     completed_sessions: Vec<CompletedSession>,
     completed_session_count: u64,
     player_action_tracker: Option<M3PlayerActionTracker>,
@@ -752,6 +755,7 @@ impl M3PlayerTransportState {
             deferred_inbound: BTreeMap::new(),
             deferred_generation_order: VecDeque::new(),
             inbound_replay_clocks: BTreeMap::new(),
+            session_rejections: VecDeque::new(),
             completed_sessions: Vec::with_capacity(session_limit.map_or(0, |limit| limit as usize)),
             completed_session_count: 0,
             player_action_tracker,
@@ -1470,8 +1474,17 @@ fn run_on_app_profile(
             last_observed_world_snapshot_sequence,
             || runtime.m3_last_world_snapshot(),
             || {
-                app.world_mut()
-                    .resource_mut::<M3PlayerTransportState>()
+                let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                if let Some(generation) = state
+                    .player_action_tracker
+                    .as_mut()
+                    .and_then(|tracker| tracker.expire_pending_start(Instant::now()))
+                {
+                    // An unmatched START never reached a world commit. Reject only its session.
+                    state.session_rejections.push_back(generation);
+                    return None;
+                }
+                state
                     .player_action_tracker
                     .as_mut()
                     .and_then(|tracker| tracker.check_deadline(Instant::now()).err())
@@ -1621,6 +1634,7 @@ fn run_on_app_profile(
                 }
             }
         }
+        drain_session_rejections(app)?;
         let transferring = repeat_action_route.as_ref().is_some_and(|route| {
             *route
                 .lock()
@@ -2990,6 +3004,19 @@ fn promote_deferred_inbound_at(
                 ..
             } = packet;
             let replay_at = replay_clock.dispatch_at(received_at);
+            if deferred_completion_outlived_start(state, &action, replay_at) {
+                // The START waited behind a durable commit and its client pair now exceeds the
+                // action age bound. Reject only this session; its remaining deferred frames are
+                // dropped with it, and the disconnect path restores queue accounting.
+                if let Some(tracker) = state.player_action_tracker.as_mut() {
+                    tracker.cancel_uncommitted_session(generation)?;
+                }
+                state.session_rejections.push_back(generation);
+                println!(
+                    "RS_FABRIC_M3_ACTION_BACKPRESSURE_REPLAY_EXPIRED generation={generation} reason=start-to-completion-exceeded-age"
+                );
+                break;
+            }
             let action_permit =
                 observe_deferred_action_at(state, generation, profile.uuid, action, replay_at)?;
             let awaits_receipt = action_permit
@@ -3017,6 +3044,28 @@ fn promote_deferred_inbound_at(
         }
     }
     Ok(())
+}
+
+/// A deferred STOP or ABORT whose replayed time is past its START's age bound.
+fn deferred_completion_outlived_start(
+    state: &M3PlayerTransportState,
+    action: &Option<DeferredAction>,
+    replay_at: Instant,
+) -> bool {
+    let Some(DeferredAction::BlockAction(packet)) = action else {
+        return false;
+    };
+    if !matches!(
+        packet.action,
+        PlayerAction::StopDestroyBlock | PlayerAction::AbortDestroyBlock
+    ) {
+        return false;
+    }
+    state
+        .player_action_tracker
+        .as_ref()
+        .and_then(|tracker| tracker.pending_start_expired_at(replay_at))
+        .is_some()
 }
 
 fn enqueue_promoted_inbound_packet(
@@ -3505,16 +3554,27 @@ fn transfer_rust_packets_to_java_generation(
             break;
         };
         if let Some(expectation) = packet.action_world_expectation.as_ref() {
-            if !runtime.m3_register_player_action_world_expectation(expectation)? {
-                let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-                let active = state.active.get_mut(&generation).ok_or_else(|| {
-                    format!("M3 backpressured player-session generation {generation} disappeared")
-                })?;
-                let frame_bytes = packet.frame.len();
-                active.inbound_bytes += frame_bytes;
-                active.inbound_to_java.push_front(packet);
-                state.inbound_bytes += frame_bytes;
-                break;
+            match runtime.m3_register_player_action_world_expectation(expectation)? {
+                M3PlayerActionRegistration::Registered => {}
+                M3PlayerActionRegistration::Backpressured => {
+                    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                    let active = state.active.get_mut(&generation).ok_or_else(|| {
+                        format!(
+                            "M3 backpressured player-session generation {generation} disappeared"
+                        )
+                    })?;
+                    let frame_bytes = packet.frame.len();
+                    active.inbound_bytes += frame_bytes;
+                    active.inbound_to_java.push_front(packet);
+                    state.inbound_bytes += frame_bytes;
+                    break;
+                }
+                M3PlayerActionRegistration::SessionRejected => {
+                    // The waiting action outlived its age bound. No commit was dispatched, so
+                    // only this client is disconnected; the gate and the other sessions keep running.
+                    reject_player_action_session_before_dispatch(app, generation)?;
+                    break;
+                }
             }
         }
         if !runtime.m3_send_player_packet_with_action_permit(
@@ -3548,6 +3608,58 @@ fn transfer_rust_packets_to_java_generation(
             break;
         }
     }
+    Ok(())
+}
+
+fn drain_session_rejections(app: &mut App) -> Result<(), String> {
+    loop {
+        let next = app
+            .world_mut()
+            .resource_mut::<M3PlayerTransportState>()
+            .session_rejections
+            .pop_front();
+        let Some(generation) = next else {
+            return Ok(());
+        };
+        reject_player_action_session_before_dispatch(app, generation)?;
+    }
+}
+
+/// Disconnects only the session whose waiting world expectation expired before dispatch.
+/// The normal disconnect path then closes its Java session and releases any uncommitted owner.
+fn reject_player_action_session_before_dispatch(
+    app: &mut App,
+    generation: u64,
+) -> Result<(), String> {
+    let client_entity = {
+        let state = app.world().resource::<M3PlayerTransportState>();
+        if state.action_owner_generation == Some(generation) && state.action_owner_commit_dispatched
+        {
+            return Err(format!(
+                "M3 player-session generation {generation} expired after its world commit was dispatched"
+            ));
+        }
+        state
+            .active
+            .get(&generation)
+            .map(|active| active.client_entity)
+            .ok_or_else(|| {
+                format!("M3 rejected player-session generation {generation} is not active")
+            })?
+    };
+    println!(
+        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation={generation} reason=expectation-expired-before-dispatch runtime=running"
+    );
+    let mut world = app.world_mut();
+    if world.get::<Client>(client_entity).is_some() {
+        DisconnectClient {
+            client: client_entity,
+            reason: "The waiting block action expired before its world commit was dispatched."
+                .into_text(),
+        }
+        .apply(&mut world);
+    }
+    let _ = world.despawn(client_entity);
     Ok(())
 }
 
@@ -5063,6 +5175,106 @@ mod tests {
     }
 
     #[test]
+    fn deferred_expectation_age_restarts_at_replay_for_short_and_long_receipt_waits() {
+        for receipt_wait in [Duration::from_millis(200), Duration::from_secs(7)] {
+            let mut state = receipt_backpressure_state();
+            state.action_owner_generation = Some(1);
+            state.action_owner_awaiting_receipt = true;
+            let position = BlockPos::new(2, 70, 2);
+            let ingress_origin = Instant::now();
+            defer_inbound_packet(
+                &mut state,
+                2,
+                encode_frame(1, &[0x11]).unwrap(),
+                Some(DeferredAction::BlockAction(player_action_packet(
+                    PlayerAction::StartDestroyBlock,
+                    position,
+                    20,
+                ))),
+                ingress_origin,
+            )
+            .unwrap();
+            defer_inbound_packet(
+                &mut state,
+                2,
+                encode_frame(2, &[0x22]).unwrap(),
+                Some(DeferredAction::BlockAction(player_action_packet(
+                    PlayerAction::StopDestroyBlock,
+                    position,
+                    21,
+                ))),
+                ingress_origin + Duration::from_millis(100),
+            )
+            .unwrap();
+
+            let replay_origin = ingress_origin + receipt_wait;
+            state.action_owner_generation = None;
+            state.action_owner_awaiting_receipt = false;
+            promote_deferred_inbound_at(&mut state, replay_origin).unwrap();
+
+            assert!(state.failure.is_none());
+            let promoted = &state.active[&2].inbound_to_java;
+            let expectation = promoted[1]
+                .action_world_expectation
+                .as_ref()
+                .expect("STOP carries its world expectation");
+            // The START-to-STOP pair is replayed at its client spacing from the replay origin, and the
+            // STOP's world-receipt window starts when that replayed STOP is observed. The durable wait
+            // is never charged against either window.
+            let replayed_stop = replay_origin + Duration::from_millis(100);
+            assert_eq!(
+                expectation.deadline(),
+                replayed_stop + crate::m3_player_action::MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE,
+                "receipt wait {receipt_wait:?} must not age the replayed action"
+            );
+        }
+    }
+
+    #[test]
+    fn deferred_actions_of_a_session_disconnected_during_the_wait_are_discarded() {
+        let mut state = receipt_backpressure_state();
+        state.action_owner_generation = Some(1);
+        state.action_owner_awaiting_receipt = true;
+        let position = BlockPos::new(2, 70, 2);
+        let ingress_origin = Instant::now();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            encode_frame(1, &[0x11]).unwrap(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StartDestroyBlock,
+                position,
+                20,
+            ))),
+            ingress_origin,
+        )
+        .unwrap();
+        defer_inbound_packet(
+            &mut state,
+            2,
+            encode_frame(2, &[0x22]).unwrap(),
+            Some(DeferredAction::BlockAction(player_action_packet(
+                PlayerAction::StopDestroyBlock,
+                position,
+                21,
+            ))),
+            ingress_origin + Duration::from_millis(100),
+        )
+        .unwrap();
+
+        // The disconnect path discards the generation's deferred frames before the owner is released.
+        assert_eq!(super::discard_deferred_generation(&mut state, 2), 2);
+        state.action_owner_generation = None;
+        state.action_owner_awaiting_receipt = false;
+        promote_deferred_inbound_at(&mut state, ingress_origin + Duration::from_secs(7)).unwrap();
+
+        assert!(state.failure.is_none());
+        assert_eq!(state.action_owner_generation, None);
+        assert!(state.active[&2].inbound_to_java.is_empty());
+        assert!(state.deferred_inbound.is_empty());
+    }
+
+    #[test]
     fn deferred_action_replay_still_rejects_a_client_pair_older_than_its_deadline() {
         let mut state = receipt_backpressure_state();
         state.action_owner_generation = Some(1);
@@ -5098,10 +5310,20 @@ mod tests {
 
         state.action_owner_generation = None;
         state.action_owner_awaiting_receipt = false;
-        let error =
-            promote_deferred_inbound_at(&mut state, ingress_origin + Duration::from_secs(30))
-                .unwrap_err();
-        assert!(error.contains("exceeded its monotonic deadline"), "{error}");
+        promote_deferred_inbound_at(&mut state, ingress_origin + Duration::from_secs(30)).unwrap();
+
+        // The transport no longer halts for a waiting pair that outlived its age bound. It rejects
+        // only that session; its replayed START and deferred completion are not dispatched.
+        assert!(state.failure.is_none());
+        assert_eq!(state.session_rejections, VecDeque::from([2]));
+        assert!(state.deferred_inbound.is_empty());
+        assert!(
+            state.active[&2].inbound_to_java.is_empty()
+                || state.active[&2]
+                    .inbound_to_java
+                    .iter()
+                    .all(|packet| packet.action_world_expectation.is_none())
+        );
     }
 
     #[test]

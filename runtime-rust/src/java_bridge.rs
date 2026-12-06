@@ -25,7 +25,7 @@ use crate::{
         JavaContaminationMap, JavaContaminationSnapshot, CREATE_BLOCK_ENTITY_MASK,
         JAVA_BLOCK_ENTITY_MASK,
     },
-    m3_tick_gate::{M3RepeatActionRoute, M3TickGate},
+    m3_tick_gate::{M3PlayerActionRegistration, M3RepeatActionRoute, M3TickGate},
     m3_world_time::{M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase},
     runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
     tick_authority::TickGateFault,
@@ -4980,7 +4980,7 @@ impl JavaCallbackRuntime {
     pub fn m3_register_player_action_world_expectation(
         &self,
         expectation: &crate::m3_player_action::M3PlayerActionWorldExpectation,
-    ) -> Result<bool, String> {
+    ) -> Result<M3PlayerActionRegistration, String> {
         let callbacks = self
             .phase4_callbacks
             .as_ref()
@@ -4989,7 +4989,7 @@ impl JavaCallbackRuntime {
             .m3_tick_gate
             .as_ref()
             .ok_or_else(|| "M3 player-action receipt needs the tick gate".to_string())?;
-        gate.register_player_action_world_expectation(expectation.clone())
+        gate.register_player_action_world_expectation_outcome(expectation.clone())
             .map_err(|fault| {
                 format!("M3 Rust player-action receipt registration failed: {fault:?}")
             })
@@ -6461,6 +6461,14 @@ extern "system" fn phase4_server_started<'local>(
                 .store(true, Ordering::Release);
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+                .and_then(|()| {
+                    // Fabric delivers SERVER_STARTED on the Minecraft server thread. That thread
+                    // becomes the only owner allowed to admit or commit world transactions.
+                    if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                        gate.capture_owner_thread();
+                    }
+                    Ok(())
+                })
                 .and_then(|()| {
                     if callbacks.server_started.swap(true, Ordering::AcqRel) {
                         Err("Fabric server-started lifecycle callback was repeated".into())
