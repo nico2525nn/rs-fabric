@@ -792,8 +792,8 @@ impl M3WorldBlockAuthority {
         .map(|checkpoint| checkpoint.encode_persisted())
     }
 
-    pub(crate) fn record_durable_receipt(
-        &mut self,
+    pub(crate) fn validate_durable_receipt(
+        &self,
         receipt: &M3WorldCommitReceipt,
     ) -> Result<(), M3WorldMutationError> {
         if self.checkpoint_incomplete {
@@ -804,7 +804,6 @@ impl M3WorldBlockAuthority {
             {
                 return Err(M3WorldMutationError::RevisionMismatch);
             }
-            self.durable_world_revision = receipt.revision();
             return Ok(());
         }
         let key = M3WorldCellKey::new(
@@ -817,14 +816,28 @@ impl M3WorldBlockAuthority {
                 && cell.block_state_id == receipt.after_block().1
                 && cell.revision == receipt.revision()
         });
-        if self.checkpoint_incomplete
-            || receipt.revision() != self.applied_world_revision
+        if receipt.revision() != self.applied_world_revision
             || receipt.revision() <= self.durable_world_revision
             || !cell_matches
         {
             return Err(M3WorldMutationError::RevisionMismatch);
         }
+        Ok(())
+    }
+
+    /// Publishes the prevalidated receipt after the journal has accepted it under the gate lock.
+    pub(crate) fn publish_durable_receipt(&mut self, receipt: &M3WorldCommitReceipt) {
+        debug_assert!(self.validate_durable_receipt(receipt).is_ok());
         self.durable_world_revision = receipt.revision();
+    }
+
+    #[cfg(test)]
+    fn record_durable_receipt(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        self.validate_durable_receipt(receipt)?;
+        self.publish_durable_receipt(receipt);
         Ok(())
     }
 

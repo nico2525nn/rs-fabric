@@ -8,6 +8,7 @@ use std::{
         Arc, Mutex, OnceLock,
     },
     thread,
+    time::Instant,
 };
 
 #[cfg(target_os = "linux")]
@@ -579,10 +580,10 @@ fn m3_region_write_delay_probe_jvm_options(
     if fault_mode != Some("delay") {
         return Err("M3 region-write delay probe requires fault mode `delay`".into());
     }
-    if delay_ms != Some("52000") {
-        return Err(
-            "M3 region-write delay probe requires the exact bounded delay of 52000 ms".into(),
-        );
+    // The short delay exercises a successful transaction. The long delay
+    // exercises expiration of the production transaction save deadline.
+    if !matches!(delay_ms, Some("7000" | "52000")) {
+        return Err("M3 region-write delay probe requires 7000 or 52000 ms".into());
     }
     let arm_file =
         arm_file.ok_or_else(|| "M3 region-write delay probe has no arm-file path".to_string())?;
@@ -1041,6 +1042,15 @@ fn m3_java_fallback_after_write_crash_jvm_options(
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 static EMBEDDED_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
+
+/// Best-effort cleanup of M3 receipt journal backing files before early smoke failure exits.
+pub fn cleanup_m3_receipt_journal_global() {
+    if let Some(callbacks) = PHASE4_CALLBACK_STATE.get() {
+        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+            gate.cleanup_receipt_journal_files();
+        }
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Phase8PromotionSavedState {
@@ -1773,7 +1783,12 @@ struct Phase4CallbackState {
     server_lifecycle_observed: AtomicBool,
     server_stopped: AtomicBool,
     server_stop_callback_complete: AtomicBool,
+    server_stop_event_verified: AtomicBool,
+    server_stop_callback_verified: AtomicBool,
     server_stop_requested: AtomicBool,
+    m3_server_stopping_seen: AtomicBool,
+    m3_stop_started_at: OnceLock<Instant>,
+    m3_stopped_inventory_receipt: OnceLock<crate::m3_world_commit::M3WorldCommitReceipt>,
     listener_interest: AtomicU64,
     event_dispatches: AtomicU64,
     server_identity: Mutex<Option<i32>>,
@@ -1816,7 +1831,12 @@ impl Phase4CallbackState {
             server_lifecycle_observed: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
             server_stop_callback_complete: AtomicBool::new(false),
+            server_stop_event_verified: AtomicBool::new(false),
+            server_stop_callback_verified: AtomicBool::new(false),
             server_stop_requested: AtomicBool::new(false),
+            m3_server_stopping_seen: AtomicBool::new(false),
+            m3_stop_started_at: OnceLock::new(),
+            m3_stopped_inventory_receipt: OnceLock::new(),
             listener_interest: AtomicU64::new(0),
             event_dispatches: AtomicU64::new(0),
             server_identity: Mutex::new(None),
@@ -1914,6 +1934,12 @@ impl Phase4CallbackState {
 
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
+    }
+
+    fn start_m3_stop_budget(&self) {
+        if self.m3_tick_gate.is_some() {
+            self.m3_stop_started_at.get_or_init(Instant::now);
+        }
     }
 
     fn server_stop_pending(&self) -> bool {
@@ -2558,6 +2584,12 @@ pub struct JavaCallbackRuntime {
     // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
     jni_owner_thread: thread::ThreadId,
     _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
+}
+
+impl Drop for JavaCallbackRuntime {
+    fn drop(&mut self) {
+        self.cleanup_m3_receipt_journal();
+    }
 }
 
 /// Persisted block state required by an installed-player-session reload profile.
@@ -4634,48 +4666,57 @@ impl JavaCallbackRuntime {
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
-        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
-            let world_id = gate.world_id().to_string();
-            let epoch = gate
-                .epoch()
-                .expect("new M3 tick gate is admitted until the first tick")
-                .to_string();
-            java_vm
-                .attach_current_thread(|environment| -> jni::errors::Result<()> {
-                    let system = environment.find_class(jni_str!("java/lang/System"))?;
-                    let world_key = environment.new_string("rsfabric.m3.worldId")?;
-                    let world_value = environment.new_string(world_id)?;
-                    let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
-                    let epoch_value = environment.new_string(&epoch)?;
-                    let world_key = JObject::from(world_key);
-                    let world_value = JObject::from(world_value);
-                    let epoch_key = JObject::from(epoch_key);
-                    let epoch_value = JObject::from(epoch_value);
-                    environment.call_static_method(
-                        &system,
-                        jni_str!("setProperty"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&world_key), JValue::Object(&world_value)],
-                    )?;
-                    environment.call_static_method(
-                        &system,
-                        jni_str!("setProperty"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
-                    )?;
-                    Ok(())
-                })
-                .map_err(|error| {
-                    format!("cannot bind M3 Java transaction decoder to the leased world epoch: {error}")
-                })?;
+        let startup_result = (|| -> Result<(), String> {
+            if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                let world_id = gate.world_id().to_string();
+                let epoch = gate
+                    .epoch()
+                    .expect("new M3 tick gate is admitted until the first tick")
+                    .to_string();
+                java_vm
+                    .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                        let system = environment.find_class(jni_str!("java/lang/System"))?;
+                        let world_key = environment.new_string("rsfabric.m3.worldId")?;
+                        let world_value = environment.new_string(world_id)?;
+                        let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
+                        let epoch_value = environment.new_string(&epoch)?;
+                        let world_key = JObject::from(world_key);
+                        let world_value = JObject::from(world_value);
+                        let epoch_key = JObject::from(epoch_key);
+                        let epoch_value = JObject::from(epoch_value);
+                        environment.call_static_method(
+                            &system,
+                            jni_str!("setProperty"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&world_key), JValue::Object(&world_value)],
+                        )?;
+                        environment.call_static_method(
+                            &system,
+                            jni_str!("setProperty"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
+                        )?;
+                        Ok(())
+                    })
+                    .map_err(|error| {
+                        format!(
+                            "cannot bind M3 Java transaction decoder to the leased world epoch: {error}"
+                        )
+                    })?;
+            }
+            if let Some(authorization) = m3_player_session_authorization.as_ref() {
+                crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                    &game_directory,
+                    &authorization.server_properties_sha256,
+                )?;
+            }
+            start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
+            Ok(())
+        })();
+        if let Err(error) = startup_result {
+            cleanup_m3_receipt_journal_global();
+            return Err(error);
         }
-        if let Some(authorization) = m3_player_session_authorization.as_ref() {
-            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
-                &game_directory,
-                &authorization.server_properties_sha256,
-            )?;
-        }
-        start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
             java_vm,
@@ -4758,6 +4799,108 @@ impl JavaCallbackRuntime {
         })
     }
 
+    pub fn m3_server_stop_deadline(&self) -> Option<Instant> {
+        self.phase4_callbacks
+            .as_ref()?
+            .m3_stop_started_at
+            .get()
+            .map(|start| *start + crate::m3_receipt_journal::WORLD_SAVE_DEADLINE)
+    }
+
+    /// Joins the exact thread captured by Java only after both M3 stop callbacks succeeded.
+    pub fn join_stopped_m3_server_thread(&self) -> Result<(), String> {
+        let deadline = self
+            .m3_server_stop_deadline()
+            .ok_or_else(|| "M3 stop has no captured monotonic deadline".to_owned())?;
+        self.require_jni_owner_thread("join the captured M3 server thread")?;
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 stop proof requires its callback state".to_owned())?;
+        let stop_verified = || {
+            callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
+                && callbacks.server_stop_event_verified.load(Ordering::Acquire)
+                && callbacks
+                    .server_stop_callback_verified
+                    .load(Ordering::Acquire)
+                && self.phase4_server_stopped()
+                && self.phase4_failure().is_none()
+        };
+        if !stop_verified() {
+            return Err("M3 stop has no verified Fabric lifecycle completion".into());
+        }
+        let remaining = deadline
+            .saturating_duration_since(Instant::now())
+            .min(crate::m3_receipt_journal::WORLD_SAVE_DEADLINE);
+        if remaining.is_zero() {
+            return Err("M3 stop deadline expired before joining the captured thread".into());
+        }
+        let bridge_class = self.require_bridge_class()?;
+        let joined = self
+            .java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("joinStoppedM3ServerThread"),
+                        jni_sig!("(J)Z"),
+                        &[JValue::Long(remaining.as_nanos() as jlong)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot join the captured M3 server thread: {error}"))?;
+        if !joined || Instant::now() >= deadline || !stop_verified() {
+            return Err("M3 stop could not verify termination of the captured server thread within the deadline".into());
+        }
+        println!(
+            "RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOINED server_stopped=true still_alive=false"
+        );
+        Ok(())
+    }
+
+    /// Opt-in offline inventory fixture transition using the lease already held
+    /// by this runtime. The new Full Java JVM runs in a supervised child.
+    #[cfg(target_os = "linux")]
+    pub fn handoff_stopped_inventory_fixture_to_full_java(
+        &self,
+        installed_directory: &Path,
+    ) -> Result<crate::execution_profile::LaunchOutcome, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 Full Java handoff requires its live callback record".to_owned())?;
+        let saved = callbacks
+            .m3_stopped_inventory_receipt
+            .get()
+            .ok_or_else(|| {
+                "M3 Full Java handoff has no stopped inventory save readback".to_owned()
+            })?;
+        self.join_stopped_m3_server_thread()?;
+        let world = EMBEDDED_WORLD_AUTHORITY
+            .get()
+            .ok_or_else(|| "M3 Full Java handoff has no retained world lease".to_owned())?;
+        if world.world_id() != saved.world_id() {
+            return Err(
+                "M3 Full Java handoff world identity differs from the stopped receipt".into(),
+            );
+        }
+        world.verify_visible_path()?;
+        println!(
+            "RS_FABRIC_M3_FULL_JAVA_HANDOFF_AUTHORIZED world_id={} revision={} retained_lease=true",
+            world.world_id(),
+            saved.revision()
+        );
+        let embedded_launch = self
+            ._embedded_launch_lifetime
+            .as_ref()
+            .ok_or_else(|| "M3 Full Java handoff has no retained installed profile".to_owned())?;
+        crate::execution_profile::run_full_java_on_retained_m3_world(
+            installed_directory,
+            world,
+            embedded_launch,
+        )
+    }
+
     pub fn phase4_server_stop_pending(&self) -> bool {
         self.phase4_callbacks
             .as_ref()
@@ -4811,6 +4954,16 @@ impl JavaCallbackRuntime {
             .and_then(|callbacks| callbacks.failure())
     }
 
+    pub fn m3_check_transaction_deadline(&self) -> Result<(), String> {
+        let gate = self
+            .phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.m3_tick_gate.as_ref())
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())?;
+        gate.check_transaction_deadline()
+            .map_err(|fault| format!("M3 cross-language transaction expired: {fault:?}"))
+    }
+
     pub fn m3_tick_gate_service_pending(&self) -> Result<bool, String> {
         let callbacks = self
             .phase4_callbacks
@@ -4827,7 +4980,7 @@ impl JavaCallbackRuntime {
     pub fn m3_register_player_action_world_expectation(
         &self,
         expectation: &crate::m3_player_action::M3PlayerActionWorldExpectation,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let callbacks = self
             .phase4_callbacks
             .as_ref()
@@ -5221,6 +5374,15 @@ impl JavaCallbackRuntime {
             .map_err(|error| format!("cannot inspect M3 Java player count after close: {error}"))
     }
 
+    /// Best-effort cleanup of M3 receipt journal backing files before early failure exits.
+    pub fn cleanup_m3_receipt_journal(&self) {
+        if let Some(callbacks) = self.phase4_callbacks.as_ref() {
+            if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+                gate.cleanup_receipt_journal_files();
+            }
+        }
+    }
+
     /// Flushes the post-Mixin snapshot after the isolated M3 server-stop evidence is emitted.
     pub fn flush_m3_tick_gate_observation(&self) -> Result<(), String> {
         self.require_jni_owner_thread("flush the M3 tick-gate observation")?;
@@ -5242,7 +5404,29 @@ impl JavaCallbackRuntime {
                 )?;
                 Ok(())
             })
-            .map_err(|error| format!("cannot flush the M3 tick-gate observation: {error}"))
+            .map_err(|error| format!("cannot flush the M3 tick-gate observation: {error}"))?;
+        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+            let Some(summary) = gate.receipt_journal_summary() else {
+                return Ok(());
+            };
+            println!(
+                "RS_FABRIC_M3_RECEIPT_JOURNAL_SUMMARY world_id={} epoch={} committed_high_water={} current_revision={} retained_records={} physical_bytes={} dedup_index_bytes={} evicted_records={} compactions={} backpressure_events={} admission_open={} quarantined={}",
+                summary.world_id,
+                summary.epoch,
+                summary.committed_high_water,
+                summary.current_revision,
+                summary.retained_records,
+                summary.physical_bytes,
+                summary.dedup_index_bytes,
+                summary.evicted_records,
+                summary.compactions,
+                summary.backpressure_events,
+                summary.admission_open,
+                summary.quarantined,
+            );
+            gate.cleanup_receipt_journal_files();
+        }
+        Ok(())
     }
 
     /// Flushes the post-Mixin snapshot after the ungated M3 startup server stopped normally.
@@ -5339,6 +5523,7 @@ impl JavaCallbackRuntime {
             // request was accepted, repeating it is safely idempotent.
             return Ok(());
         }
+        callbacks.start_m3_stop_budget();
         let result = self
             .java_vm
             .attach_current_thread(|environment| -> jni::errors::Result<()> {
@@ -5819,6 +6004,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase4_server_started as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("onM3ServerStopping"),
+                            jni_str!("(Ljava/lang/Object;)V"),
+                            phase4_m3_server_stopping as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onM3StoppedInventoryHandoff"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)V"),
+                            phase4_m3_stopped_inventory_handoff as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onServerStopped"),
                             jni_str!("(Ljava/lang/Object;)V"),
                             phase4_server_stopped as *mut std::ffi::c_void,
@@ -5984,7 +6179,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
-                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -6318,6 +6513,105 @@ extern "system" fn phase4_server_starting<'local>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+extern "system" fn phase4_m3_server_stopping<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("M3 Rust callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let started = !callbacks.m3_server_stopping_seen.swap(true, Ordering::AcqRel);
+            let outcome = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+                .and_then(|()| {
+                    if started
+                        && callbacks.m3_tick_gate.is_some()
+                        && callbacks.server_lifecycle_observed.load(Ordering::Acquire)
+                        && !callbacks.server_stopped.load(Ordering::Acquire)
+                    {
+                        callbacks.start_m3_stop_budget();
+                        println!("RS_FABRIC_M3_SERVER_STOPPING stop_deadline_seconds=30");
+                        Ok(())
+                    } else {
+                        Err("M3 server-stopping callback was repeated or outside the captured lifecycle".into())
+                    }
+                });
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_m3_stopped_inventory_handoff<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("M3 stop handoff has no callback state"),
+                )?;
+                return Ok(());
+            };
+            let outcome = (|| {
+                let (class_name, identity) =
+                    lifecycle_server_details(environment, &bridge, &server)?;
+                callbacks.record_server(class_name, identity)?;
+                let gate = callbacks
+                    .m3_tick_gate
+                    .as_ref()
+                    .ok_or("M3 stop handoff has no tick coordinator")?;
+                let encoded =
+                    jstring_to_rust(environment, &encoded, "M3 stopped inventory receipt")?;
+                let receipt =
+                    crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
+                if std::env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF").as_deref() != Ok("1")
+                    || !callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
+                    || callbacks.server_stopped.load(Ordering::Acquire)
+                    || callbacks.m3_stop_started_at.get().is_none_or(|start| {
+                        start.elapsed() >= crate::m3_receipt_journal::WORLD_SAVE_DEADLINE
+                    })
+                    || gate.failure().is_some()
+                    || gate.granted_ticks() != gate.acknowledged_ticks()
+                    || gate.has_pending_request()
+                    || gate.world_revision() != receipt.revision()
+                    || gate.last_durable_world_commit_receipt().as_ref() != Some(&receipt)
+                {
+                    return Err(
+                        "M3 stop handoff does not match the active durable world receipt".into(),
+                    );
+                }
+                println!(
+                    "RS_FABRIC_M3_STOPPED_INVENTORY_ARTIFACTS_VERIFIED world_id={} revision={}",
+                    receipt.world_id(),
+                    receipt.revision()
+                );
+                callbacks
+                    .m3_stopped_inventory_receipt
+                    .set(receipt)
+                    .map_err(|_| "M3 stopped inventory handoff was repeated".to_owned())
+            })();
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 extern "system" fn phase4_server_stopped<'local>(
     mut unowned_env: EnvUnowned<'local>,
     bridge: JClass<'local>,
@@ -6396,6 +6690,7 @@ extern "system" fn phase4_server_stopped<'local>(
                         }
                     }
                 });
+            callbacks.server_stop_event_verified.store(outcome.is_ok(), Ordering::Release);
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }
@@ -6454,6 +6749,10 @@ extern "system" fn phase4_server_stop_callback_complete<'local>(
             if let Err(message) = &outcome {
                 callbacks.fail(message.clone());
             }
+            callbacks.server_stop_callback_verified.store(
+                outcome.is_ok() && reported_failure.is_none(),
+                Ordering::Release,
+            );
             println!("RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE");
             callbacks
                 .server_stop_callback_complete
@@ -8389,43 +8688,53 @@ extern "system" fn m3_record_world_durable_receipt<'local>(
     _bridge: JClass<'local>,
     server: JObject<'local>,
     encoded_receipt: JString<'local>,
-) -> jboolean {
+) -> JString<'local> {
     unowned_env
-        .with_env(|environment| -> jni::errors::Result<jboolean> {
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
-                return Ok(false);
+                return environment.new_string("");
             };
             let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
                 callbacks.fail("M3 durable receipt arrived with no configured coordinator".into());
-                return Ok(false);
+                return environment.new_string("");
             };
             if server.is_null()
                 || !callbacks.server_started.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
                 callbacks.fail("M3 durable receipt arrived outside the live server lifecycle".into());
-                return Ok(false);
+                return environment.new_string("");
             }
+            use crate::m3_tick_gate::DurableReceiptOutcome;
             let durable = (|| {
                 let encoded = jstring_to_rust(environment, &encoded_receipt, "M3 durable receipt")?;
                 let receipt = crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
                 let revision = receipt.revision();
                 let sequence = receipt.sequence();
-                gate.record_world_durable_receipt(receipt)
+                let outcome = gate.record_world_durable_receipt(receipt)
                     .map_err(|fault| format!("M3 durable receipt rejected: {fault:?}"))?;
-                Ok((sequence, revision))
+                Ok((sequence, revision, outcome, encoded))
             })();
             match durable {
-                Ok((sequence, revision)) => {
+                Ok((sequence, revision, DurableReceiptOutcome::Accepted, encoded)) => {
                     println!(
                         "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} durable_revision={}",
                         gate.durable_world_revision()
                     );
-                    Ok(true)
+                    environment.new_string(format!("RSFM3ACK|1|accepted|{encoded}"))
+                }
+                Ok((sequence, revision, DurableReceiptOutcome::Replayed(original), _)) => {
+                    println!("RS_FABRIC_M3_WORLD_COMMIT_DURABLE_REPLAYED sequence={sequence} revision={revision}");
+                    environment.new_string(format!("RSFM3ACK|1|replayed|{original}"))
+                }
+                Ok((_, revision, DurableReceiptOutcome::SnapshotRefreshRequired { current_revision }, _)) => {
+                    println!("RS_FABRIC_M3_WORLD_COMMIT_ALREADY_COMMITTED revision={revision} current_revision={current_revision} snapshot_refresh_required=true");
+                    callbacks.fail("M3 durable receipt requires a world snapshot refresh before admission".into());
+                    environment.new_string(format!("RSFM3ACK|1|refresh|{current_revision}"))
                 }
                 Err(error) => {
                     callbacks.fail(error);
-                    Ok(false)
+                    environment.new_string("")
                 }
             }
         })
@@ -10340,17 +10649,19 @@ mod m3_chunk_serializer_failure_probe_tests {
             m3_region_write_delay_probe_jvm_options(false, None, None, None, None).unwrap(),
             Vec::<String>::new()
         );
-        assert_eq!(
-            m3_region_write_delay_probe_jvm_options(
-                true,
-                Some("delay"),
-                Some("52000"),
-                Some("/arm"),
-                Some("/active"),
-            )
-            .unwrap(),
-            ["-Drsfabric.m3.regionWriteFaultProbe=true"]
-        );
+        for delay in ["7000", "52000"] {
+            assert_eq!(
+                m3_region_write_delay_probe_jvm_options(
+                    true,
+                    Some("delay"),
+                    Some(delay),
+                    Some("/arm"),
+                    Some("/active"),
+                )
+                .unwrap(),
+                ["-Drsfabric.m3.regionWriteFaultProbe=true"]
+            );
+        }
         assert!(m3_region_write_delay_probe_jvm_options(
             false,
             Some("delay"),

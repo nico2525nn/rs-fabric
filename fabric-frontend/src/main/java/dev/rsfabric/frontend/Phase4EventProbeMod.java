@@ -86,6 +86,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
             ServerLifecycleEvents.SERVER_STARTING.register(Phase4EventProbeMod::preflightStartupWorldIdentity);
         }
         ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::captureServer);
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            ServerLifecycleEvents.SERVER_STOPPING.register(Phase4EventProbeMod::recordM3ServerStopping);
+        }
         ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
 
         if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)
@@ -306,6 +309,10 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 after);
     }
 
+    private static void recordM3ServerStopping(MinecraftServer server) {
+        invokeBridge("m3ServerStopping", new Class<?>[] {Object.class}, server);
+    }
+
     private static void releaseServer(MinecraftServer server) {
         if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
             releaseRejectedStartupServer(server);
@@ -333,6 +340,17 @@ public final class Phase4EventProbeMod implements ModInitializer {
                             "RS_FABRIC_M3_TICK_PHASE_COUNTS world=%d%n",
                             M3TickTransactionApplier.completedWorldPhases()));
             failure = captureStopFailure(failure, () -> M3TickTransactionApplier.serverStopped(server));
+        }
+        if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF"))) {
+            failure = captureStopFailure(failure, () -> {
+                try {
+                    String receipt = M3WorldCommitPersistentState.verifyStoppedInventoryHandoff(server);
+                    invokeBridge("recordM3StoppedInventoryHandoff", new Class<?>[] {Object.class, String.class},
+                            server, receipt);
+                } catch (java.io.IOException error) {
+                    throw new IllegalStateException("M3 stopped inventory handoff could not verify durable files", error);
+                }
+            });
         }
         failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
         failure = captureStopFailure(failure, M3TickTransactionApplier::reportFinalWorldOwnerMap);

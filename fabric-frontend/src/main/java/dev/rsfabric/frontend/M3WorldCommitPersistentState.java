@@ -3021,12 +3021,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || !expected.encode().equals(participant.forcedReceiptRegionFile)) {
             throw new IllegalStateException("M3 participant and region lack matching final force proofs");
         }
-        boolean acknowledged = Boolean.TRUE.equals(invokeBridge(
+        String encoded = expected.toRustWorldCommitReceipt().encode();
+        Object response = invokeBridge(
                 "recordM3WorldDurableReceipt",
                 new Class<?>[] {Object.class, String.class},
                 server,
-                expected.toRustWorldCommitReceipt().encode()));
-        if (!acknowledged) {
+                encoded);
+        if (("RSFM3ACK|1|replayed|" + encoded).equals(response)) {
+            return;
+        }
+        if (response instanceof String status && status.startsWith("RSFM3ACK|1|refresh|")) {
+            throw new IllegalStateException("An already committed M3 revision requires a world snapshot refresh");
+        }
+        if (!("RSFM3ACK|1|accepted|" + encoded).equals(response)) {
             throw new IllegalStateException("Rust rejected the exact-participant M3 world commit receipt");
         }
         // Rust has durably accepted this exact revision. Consume its process-local force
@@ -4070,6 +4077,38 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         BlockState callbackState = chunk.getBlockState(position);
         return blockId.equals(Registries.BLOCK.getId(callbackState.getBlock()).toString())
                 && stateId == Block.STATE_IDS.getRawId(callbackState);
+    }
+
+    /**
+     * Revalidates the stopped offline inventory fixture through the same physical save paths
+     * before the supervisor may reuse its lease for a Full Java launch.
+     */
+    static String verifyStoppedInventoryHandoff(MinecraftServer server) throws IOException {
+        requireServerThread(server, "verify the stopped M3 inventory fixture");
+        Path participantFile = participantPath(server);
+        M3FileSystemDurability.forceFileAndParent(
+                participantFile, M3FileSystemDurability.Artifact.PARTICIPANT);
+        M3WorldCommitPersistentState saved = readPersistedState(participantFile);
+        Snapshot receipt = saved.committedSnapshot();
+        if (receipt == null || receipt.playerInventoryTransition() == null
+                || !saved.encodedPendingReceipt.isEmpty() || !saved.encodedRollbackReceipt.isEmpty()) {
+            throw new IOException("M3 stop handoff requires the committed inventory receipt and empty WAL");
+        }
+        BlockPos position = new BlockPos(receipt.x(), receipt.y(), receipt.z());
+        Path region = M3WorldDimension.regionFile(
+                server, M3WorldDimension.resolve(server, receipt.dimension()), new ChunkPos(position));
+        M3FileSystemDurability.forceFileAndParent(region, M3FileSystemDurability.Artifact.REGION);
+        BlockState block = M3SavedChunkReadback.readBlock(region, position, Registries.BLOCK::containsId);
+        if (!receipt.afterBlockId().equals(Registries.BLOCK.getId(block.getBlock()).toString())
+                || receipt.afterBlockStateId() != Block.STATE_IDS.getRawId(block)) {
+            throw new IOException("M3 stop handoff region did not match its committed receipt");
+        }
+        M3PlayerDataFileReadback.forceAndVerifyTransition(
+                server.getSavePath(WorldSavePath.PLAYERDATA), receipt.playerInventoryTransition());
+        M3FileSystemDurability.forceFileAndParent(
+                server.getSavePath(WorldSavePath.ROOT).resolve("level.dat"),
+                M3FileSystemDurability.Artifact.LEVEL_DATA);
+        return receipt.toRustWorldCommitReceipt().encode();
     }
 
     private static M3WorldCommitPersistentState readPersistedState(MinecraftServer server) {

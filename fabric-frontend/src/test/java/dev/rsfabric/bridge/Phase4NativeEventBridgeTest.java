@@ -329,6 +329,29 @@ final class Phase4NativeEventBridgeTest {
     }
 
     @Test
+    void capturedM3ThreadMustTerminateWithinTheJoinBudget() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        Thread captured = new Thread(() -> {
+            try {
+                release.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }, "M3 join test");
+        captured.start();
+        try {
+            assertFalse(Phase4NativeEventBridge.joinCapturedM3Thread(captured, 1_000_000L));
+            assertTrue(captured.isAlive());
+            assertFalse(Phase4NativeEventBridge.joinCapturedM3Thread(Thread.currentThread(), 1_000_000L));
+            assertFalse(Phase4NativeEventBridge.joinCapturedM3Thread(captured, 0));
+        } finally {
+            release.countDown();
+            captured.join(5_000);
+        }
+        assertTrue(Phase4NativeEventBridge.joinCapturedM3Thread(captured, 1_000_000_000L));
+    }
+
+    @Test
     void capturedServerThreadAffinityUsesThreadIdentityAndRejectsOtherThreads() throws Exception {
         Thread owner = Thread.currentThread();
         assertTrue(Phase4NativeEventBridge.isCurrentThread(owner));

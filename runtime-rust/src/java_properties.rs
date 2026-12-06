@@ -12,6 +12,14 @@ pub struct JavaProperties {
 }
 
 impl JavaProperties {
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    pub(crate) fn contains_all(&self, expected: &Self) -> bool {
+        expected
+            .values
+            .iter()
+            .all(|(key, value)| self.values.get(key) == Some(value))
+    }
+
     pub fn get(&self, key: &str) -> Result<Option<String>, String> {
         self.values
             .get(&key.encode_utf16().collect::<Vec<_>>())
@@ -212,6 +220,21 @@ fn is_property_whitespace(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    #[test]
+    fn m3_handoff_accepts_vanilla_defaults_without_changing_authorized_properties() {
+        let authorized =
+            super::parse_properties(b"online-mode=false\nserver-port=25565\n").unwrap();
+        let normalized = super::parse_properties(
+            b"#Minecraft server properties\nserver-port=25565\nonline-mode=false\nenable-status=true\n",
+        ).unwrap();
+        let changed = super::parse_properties(b"online-mode=true\nserver-port=25565\n").unwrap();
+        let missing = super::parse_properties(b"server-port=25565\n").unwrap();
+        assert!(normalized.contains_all(&authorized));
+        assert!(!changed.contains_all(&authorized));
+        assert!(!missing.contains_all(&authorized));
+    }
+
     use super::parse_properties;
 
     #[test]
