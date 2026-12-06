@@ -109,7 +109,13 @@ def _run_server(
         "RS_FABRIC_JDK17_HOME": str(java_home),
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
     }
-    command = action_smoke._server_command(runtime, fixture, action_once=console_after_break)
+    if console_after_break:
+        command = action_smoke._server_command(runtime, fixture, action_once=True)
+    else:
+        # After a Java-owned handoff the repeat profile forces and verifies the canonical Java
+        # participant at startup; the plain profile would reject it as an unknown owner.
+        command = [str(runtime), "--m3-hybrid-server", str(fixture), "1", "--offline-loopback",
+                   "--rust-player-action-repeat"]
     console_command = None
     with log_path.open("xb") as log:
         process = subprocess.Popen(
