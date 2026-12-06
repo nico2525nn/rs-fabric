@@ -41,6 +41,7 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
             "rsfabric.m3.playerFabricModMutationProbe";
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
     private static final String M3_WORLD_CHUNK_BLOCK_WRITE_MIXIN = "M3WorldChunkBlockWriteGuardMixin";
+    private static final String M3_CHUNK_REGION_BLOCK_WRITE_MIXIN = "M3ChunkRegionBlockWriteGuardMixin";
     private static final String M3_PLAYER_BREAK_CALLBACK_INTEREST_MIXIN =
             "M3PlayerBreakCallbackInterestMixin";
     private static final String M3_PLAYER_BLOCK_BREAK_SCOPE_MIXIN = "M3PlayerBlockBreakScopeMixin";
@@ -204,6 +205,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
             return m3PlayerActionWorldWriteGuardInstalled;
         }
         if (mixinClassName.endsWith(M3_WORLD_CHUNK_BLOCK_WRITE_MIXIN)) {
+            return m3PlayerActionWorldWriteGuardInstalled;
+        }
+        if (mixinClassName.endsWith(M3_CHUNK_REGION_BLOCK_WRITE_MIXIN)) {
             return m3PlayerActionWorldWriteGuardInstalled;
         }
         if (mixinClassName.endsWith(M3_PLAYER_BREAK_CALLBACK_INTEREST_MIXIN)) {

@@ -75,6 +75,19 @@ final class M3WorldProjectionGuard {
         return ACTIVE.get() != null;
     }
 
+    /**
+     * True only while the active projection targets this exact world and position. Neighbor-update
+     * cascades that the same setter body triggers at other cells are not covered by the permit.
+     */
+    static boolean projectionActiveAt(Object world, BlockPos position) {
+        Permit active = ACTIVE.get();
+        return active != null
+                && world != null
+                && active.world == world
+                && position != null
+                && active.position.equals(position);
+    }
+
     static void authorize(
             Object world,
             BlockPos position,

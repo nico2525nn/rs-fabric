@@ -849,6 +849,7 @@ public final class M3PlayerSessionBridge {
         injectedFabricCallbackAfterWriteCrash = false;
         injectedDurableCommitPropertyClear = false;
         pendingActionStart = null;
+        M3WorldCommitPersistentState.abortAllRustWorldCellFlights(null);
         pendingActionCommit = null;
         pendingAirTargetAbortOnly = false;
         pendingJavaFallbackAction = false;
@@ -1192,6 +1193,7 @@ public final class M3PlayerSessionBridge {
         pendingInventoryCallbackTransaction = null;
         observedInventoryCallbackMutations = 0;
         pendingActionStart = null;
+        M3WorldCommitPersistentState.abortAllRustWorldCellFlights(server);
         pendingActionCommit = null;
         pendingJavaFallbackAction = false;
         pendingJavaFallbackReason = null;
@@ -1787,6 +1789,8 @@ public final class M3PlayerSessionBridge {
         }
         pendingRustPlayerActionMutationBaseline = false;
         pendingRustPlayerActionMutationActive = true;
+        M3WorldCommitPersistentState.beginRustWorldCellFlight(
+                server, transaction.idempotencyKey(), transaction.dimension(), transaction.position());
         pendingActionWriteIntent = transaction;
         M3PlayerActionBlockWriteIntent writeIntent = new M3PlayerActionBlockWriteIntent(world, target, false);
         pendingActionBlockWriteIntent = writeIntent;
@@ -2274,6 +2278,10 @@ public final class M3PlayerSessionBridge {
                         rejectPlayerActionWriteIntent(server, "rust-did-not-reserve-world-revision");
                         throw new IllegalStateException("Rust did not reserve the M3 player-action world revision");
                     }
+                    if (rustMutation) {
+                        M3WorldCommitPersistentState.beginRustWorldCellFlight(
+                                server, transaction.idempotencyKey(), transaction.dimension(), transaction.position());
+                    }
                     pendingActionWriteIntent = transaction;
                     pendingActionBlockWriteIntent = null;
                     boolean fabricCallbackResult = "minecraft:gold_block".equals(transaction.resultBlock());
@@ -2373,6 +2381,7 @@ public final class M3PlayerSessionBridge {
                     pendingRustPlayerActionMutationBaseline = false;
                 }
                 pendingActionStart = null;
+                M3WorldCommitPersistentState.abortRustWorldCellFlight(server, pendingActionCommit);
                 pendingActionCommit = null;
                 pendingAirTargetAbortOnly = false;
                 pendingJavaFallbackAction = false;
@@ -2776,7 +2785,7 @@ public final class M3PlayerSessionBridge {
         MinecraftServer server = world == null ? null : world.getServer();
         String dimension = world == null ? "" : M3WorldDimension.id(world);
         M3WorldChunkCellWriteDecision.Verdict verdict = M3WorldChunkCellWriteDecision.decide(
-                M3WorldProjectionGuard.projectionActive(),
+                M3WorldProjectionGuard.projectionActiveAt(world, position),
                 server != null,
                 FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled(),
                 M3WorldDimension.isSupported(dimension),
@@ -3427,6 +3436,12 @@ public final class M3PlayerSessionBridge {
     }
 
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
+        if (server != null && !server.isOnThread()) {
+            // Refusals can arrive from worldgen threads. Every side effect (intent invalidation, the
+            // durable packet gate and its JNI session failure, the stop) belongs to the server thread.
+            server.execute(() -> rejectPlayerActionWriteIntent(server, reason));
+            return;
+        }
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
         if (writeIntent != null) {
             writeIntent.invalidate();
@@ -3445,11 +3460,7 @@ public final class M3PlayerSessionBridge {
             }
             server.stop(false);
         };
-        if (server.isOnThread()) {
-            reject.run();
-        } else {
-            server.execute(reject);
-        }
+        reject.run();
     }
 
     private static String boundedFailureDetail(Throwable error) {
@@ -4838,6 +4849,7 @@ public final class M3PlayerSessionBridge {
             activeCrossTargetActionStarted = false;
             activeCrossTargetActionStopped = false;
             pendingActionStart = null;
+            M3WorldCommitPersistentState.abortAllRustWorldCellFlights(null);
             pendingActionCommit = null;
             pendingJavaFallbackAction = false;
             pendingJavaFallbackReason = null;

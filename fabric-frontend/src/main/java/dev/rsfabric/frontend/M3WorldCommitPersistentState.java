@@ -600,15 +600,28 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     /** First uncommitted intent, retaining the last known disk state across coalesced ticks. */
     private String encodedRollbackReceipt = "";
     /** Rust-owned cells at encodedCommittedReceipt's world revision; empty means incomplete. */
-    private volatile String encodedWorldAuthorityCheckpoint = "";
+    private String encodedWorldAuthorityCheckpoint = "";
     /** Durable provenance for the committed receipt and pending write-ahead intent. */
     private AuthorityOwner committedAuthorityOwner = AuthorityOwner.UNKNOWN;
     private AuthorityOwner pendingAuthorityOwner = AuthorityOwner.UNKNOWN;
     /** Keeps every writer fenced if a Rust-to-Java ownership handoff is incomplete or failed. */
     private volatile boolean authorityHandoffBlocked;
     /** Dimension-qualified cells decoded from the last complete Rust checkpoint for the write guard. */
-    private volatile Set<M3WorldDimension.CellKey> worldAuthorityCells = Set.of();
-    private volatile boolean worldAuthorityCellIndexLoaded;
+    private Set<M3WorldDimension.CellKey> worldAuthorityCells = Set.of();
+    private boolean worldAuthorityCellIndexLoaded;
+    /**
+     * Target cells of admitted Rust actions, keyed by action idempotency key, from the start of the Rust
+     * mutation until its commit or abort (server thread only). An entry leaves this map only after a
+     * checkpoint that covers its cell is published, or when its own action aborts.
+     */
+    private final java.util.Map<UUID, M3WorldDimension.CellKey> worldAuthorityInFlightCells =
+            new java.util.LinkedHashMap<>();
+    /**
+     * Immutable tracked-cell publication read by writes on any thread. Server-thread code replaces the
+     * whole record after every change to the checkpoint, its index, the handoff latch or the in-flight cell.
+     */
+    private volatile M3WorldChunkCellWriteDecision.PublishedWorldCells publishedWorldCells =
+            M3WorldChunkCellWriteDecision.PublishedWorldCells.EMPTY;
     /** In-memory proof that the current pending intent file and directory were forced before chunk I/O. */
     private String forcedIntentReceipt = "";
     /** In-memory proof that the current pending marker region file and directory were forced after chunk I/O. */
@@ -1658,6 +1671,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             // The write-intent guard persisted this downgrade before the setter was allowed.
             state.setWorldAuthorityCheckpoint(server, "");
         }
+        // The checkpoint above is published, so the committed cell is covered without its in-flight entry.
+        state.endCommittedRustWorldCellFlight(pending.idempotencyKey());
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             // The canonical participant file still contains the forced WAL. Publish the final
             // committed receipt only after a worker has forced and verified its separate candidate.
@@ -4342,29 +4357,90 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     /**
      * Membership check for writes that bypass World.setBlockState, including worldgen on non-server
-     * threads. Server-thread callers use the exact refreshed index; other threads use only the
-     * volatile published index and fail closed while it is incomplete.
+     * threads. Every thread reads the single published record, so a checkpoint, its index and an
+     * in-flight Rust action are always observed together. A non-server thread that finds no registered
+     * state throws, which the caller maps to a refusal: registration is not proven for that server yet.
      */
     static boolean isWorldAuthorityCellTrackedFromAnyThread(MinecraftServer server, String dimension, BlockPos position) {
         if (server == null || position == null || !M3WorldDimension.isSupported(dimension)) {
             return false;
         }
         M3WorldCommitPersistentState active = ACTIVE_STATES.get(server);
-        if (active == null && server.isOnThread()) {
+        if (active == null) {
+            if (!server.isOnThread()) {
+                throw new IllegalStateException(
+                        "M3 world-cell state is not registered for an off-thread write");
+            }
             active = state(server);
         }
-        if (active == null) {
-            return false;
-        }
+        M3WorldDimension.CellKey cell = M3WorldDimension.cellKey(dimension, position);
         if (server.isOnThread()) {
-            return active.hasWorldAuthorityCell(server, dimension, position);
+            active.refreshWorldAuthorityCellIndex(server);
         }
-        return M3WorldChunkCellWriteDecision.trackedFromPublishedState(
-                active.authorityHandoffBlocked,
-                active.encodedWorldAuthorityCheckpoint,
-                active.worldAuthorityCellIndexLoaded,
-                active.worldAuthorityCells,
-                M3WorldDimension.cellKey(dimension, position));
+        return active.publishedWorldCells.covers(cell);
+    }
+
+    /** Server thread: an admitted Rust action at this exact cell has started and must stay tracked. */
+    static void beginRustWorldCellFlight(
+            MinecraftServer server, UUID actionKey, String dimension, BlockPos position) {
+        requireServerThread(server, "begin an in-flight M3 Rust world cell");
+        M3WorldCommitPersistentState active = state(server);
+        active.worldAuthorityInFlightCells.put(actionKey, M3WorldDimension.cellKey(dimension, position));
+        active.publishWorldCells();
+    }
+
+    /** Server thread: this action aborted without a commit; drop only its own in-flight entry. */
+    static void abortRustWorldCellFlight(MinecraftServer server, M3PlayerActionTransaction action) {
+        if (server == null || action == null) {
+            return;
+        }
+        requireServerThread(server, "abort an in-flight M3 Rust world cell");
+        M3WorldCommitPersistentState active = ACTIVE_STATES.get(server);
+        if (active != null && active.worldAuthorityInFlightCells.remove(action.idempotencyKey()) != null) {
+            active.publishWorldCells();
+        }
+    }
+
+    /**
+     * Teardown only: the bridge dropped every pending Rust action (session reset or clear). With no server,
+     * the flights of every registered state are dropped.
+     */
+    static void abortAllRustWorldCellFlights(MinecraftServer server) {
+        if (server != null) {
+            requireServerThread(server, "abort all in-flight M3 Rust world cells");
+            M3WorldCommitPersistentState active = ACTIVE_STATES.get(server);
+            if (active != null && !active.worldAuthorityInFlightCells.isEmpty()) {
+                active.worldAuthorityInFlightCells.clear();
+                active.publishWorldCells();
+            }
+            return;
+        }
+        synchronized (ACTIVE_STATES) {
+            for (M3WorldCommitPersistentState active : ACTIVE_STATES.values()) {
+                if (!active.worldAuthorityInFlightCells.isEmpty()) {
+                    active.worldAuthorityInFlightCells.clear();
+                    active.publishWorldCells();
+                }
+            }
+        }
+    }
+
+    /**
+     * Called only after the checkpoint for a durable commit has been set and published. That checkpoint
+     * covers the committed cell, so removing its in-flight entry cannot leave the cell uncovered.
+     */
+    private void endCommittedRustWorldCellFlight(UUID actionKey) {
+        if (worldAuthorityInFlightCells.remove(actionKey) != null) {
+            publishWorldCells();
+        }
+    }
+
+    /** Live probe support: one committed checkpoint cell on the server thread, or null when none is loaded. */
+    static M3WorldDimension.CellKey firstCommittedWorldAuthorityCellForProbe(MinecraftServer server) {
+        requireServerThread(server, "read a committed M3 world authority cell");
+        M3WorldCommitPersistentState active = state(server);
+        active.refreshWorldAuthorityCellIndex(server);
+        return active.worldAuthorityCells.stream().findFirst().orElse(null);
     }
 
     static boolean isWorldAuthorityCellTracked(MinecraftServer server, BlockPos position) {
@@ -4500,6 +4576,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         // readback, or invalidation fails, later setter calls must continue to fail closed even
         // though the active participant may now contain Java ownership and an empty checkpoint.
         authorityHandoffBlocked = true;
+        publishWorldCells();
         try {
             setWorldAuthorityCheckpoint(server, "");
             committedAuthorityOwner = AuthorityOwner.decode(
@@ -4523,8 +4600,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 throw new IllegalStateException("Rust rejected the persisted Java ownership transfer");
             }
             authorityHandoffBlocked = false;
+            publishWorldCells();
         } catch (RuntimeException | LinkageError failure) {
             authorityHandoffBlocked = true;
+            publishWorldCells();
             throw failure;
         }
         System.out.printf(
@@ -4543,9 +4622,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (encoded == null || (!encoded.isEmpty() && !validWorldAuthorityCheckpoint(encoded))) {
             throw new IllegalArgumentException("M3 Rust world authority checkpoint is not bounded ASCII");
         }
+        // Publish the new checkpoint with its index still unloaded: a non-empty checkpoint without an
+        // exact index counts as tracked, so no reader can pair the new checkpoint with old cells.
         encodedWorldAuthorityCheckpoint = encoded;
+        worldAuthorityCells = Set.of();
         worldAuthorityCellIndexLoaded = false;
+        publishWorldCells();
         refreshWorldAuthorityCellIndex(server);
+    }
+
+    /**
+     * Publishes one immutable record of the current tracked-cell state. Called on the server thread after
+     * every change; readers on other threads never see the fields themselves.
+     */
+    void publishWorldCells() {
+        publishedWorldCells = new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                authorityHandoffBlocked,
+                encodedWorldAuthorityCheckpoint,
+                worldAuthorityCellIndexLoaded,
+                worldAuthorityCells,
+                Set.copyOf(worldAuthorityInFlightCells.values()));
     }
 
     private void refreshWorldAuthorityCellIndex(MinecraftServer server) {
@@ -4555,6 +4651,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (encodedWorldAuthorityCheckpoint.isEmpty()) {
             worldAuthorityCells = Set.of();
             worldAuthorityCellIndexLoaded = true;
+            publishWorldCells();
             return;
         }
         Set<M3WorldDimension.CellKey> cells = new HashSet<>();
@@ -4569,6 +4666,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         worldAuthorityCells = Set.copyOf(cells);
         worldAuthorityCellIndexLoaded = true;
+        publishWorldCells();
     }
 
     private static java.util.List<AuthorityCell> describeAuthorityCheckpointCells(
@@ -4969,6 +5067,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 .getPersistentStateManager()
                 .getOrCreate(M3WorldCommitPersistentState::fromNbt, M3WorldCommitPersistentState::new, DATA_ID);
         ACTIVE_STATES.put(server, loaded);
+        loaded.publishWorldCells();
+        // Register the exact checkpoint index before any off-thread write can ask about it. A failure here
+        // leaves the index unloaded, which counts as tracked; the next server-thread use reports the error.
+        try {
+            loaded.refreshWorldAuthorityCellIndex(server);
+        } catch (RuntimeException | LinkageError failure) {
+            loaded.publishWorldCells();
+        }
         return loaded;
     }
 
@@ -5236,6 +5342,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 encodedWorldAuthorityCheckpoint = "";
                 worldAuthorityCellIndexLoaded = false;
                 worldAuthorityCells = Set.of();
+                publishWorldCells();
             }
             Snapshot recovered = recoveredSnapshot;
             System.out.printf(
