@@ -2662,3 +2662,6 @@ mod tests {
         assert!(j3.summary().quarantined);
     }
 }
+
+#[cfg(test)]
+mod bridge_contract_tests;
