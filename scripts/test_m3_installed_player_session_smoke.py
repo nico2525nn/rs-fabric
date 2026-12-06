@@ -5897,9 +5897,17 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 f"RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED generation=2 owner=1 frame_bytes=11",
                 "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 owner=1 "
                 "packet_sequence=1 frame_bytes=11",
+                "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation=1 "
+                "reason=unmatched-start-expired runtime=running",
+                "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 dropped_java_frames=0 "
+                "dropped_java_bytes=0 dropped_rust_frames=0 dropped_rust_bytes=0",
+                "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 "
+                "reason=session-closed-before-commit-dispatch",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=1",
                 "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=2",
-                "PHASE4_SMOKE_FAILED M3 player-action START expired before a matching completion packet",
+                f"PHASE4_SMOKE_FAILED M3 Rust player-action transaction rejected generation=2 "
+                f"uuid={second_uuid}: M3 player-action exceeded its configured operation limit; "
+                "M3 server shutdown=saved-and-stopped",
             )
         )
         client_rows = []
@@ -5960,7 +5968,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(1, result["deferredStart"]["packetSequence"])
         self.assertEqual(11, result["deferredStart"]["frameBytes"])
         self.assertIn(
-            "M3 player-action START expired before a matching completion packet",
+            "M3 player-action exceeded its configured operation limit",
             result["deadlineFailure"],
         )
         self.assertFalse(result["worldMutationReceiptIssued"])
