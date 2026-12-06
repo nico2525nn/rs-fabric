@@ -130,6 +130,7 @@ fn main() {
     #[cfg(feature = "jvm-callback")]
     let (java_callback, phase4_harness) =
         start_optional_java_runtime(&command).unwrap_or_else(|error| {
+            rs_fabric_runtime::java_bridge::cleanup_m3_receipt_journal_global();
             eprintln!("JVM callback startup failed: {error}");
             std::process::exit(1);
         });
@@ -214,6 +215,7 @@ fn main() {
         if let Err(error) = run_result {
             phase4_m3_player_session_failure(runtime, error);
         }
+        attest_clean_m3_server_stop(runtime);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -287,6 +289,21 @@ fn main() {
         if let Err(error) = player_session_result {
             phase4_m3_player_session_failure(runtime, error);
         }
+        #[cfg(target_os = "linux")]
+        if env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF").as_deref() == Ok("1") {
+            let RuntimeCommand::M3InstalledPlayerSession {
+                server_directory, ..
+            } = &command
+            else {
+                unreachable!("Full Java stop handoff requires an installed M3 fixture");
+            };
+            drop(app);
+            match runtime.handoff_stopped_inventory_fixture_to_full_java(server_directory) {
+                Ok(LaunchOutcome::FullJava { exit_code, .. }) => std::process::exit(exit_code),
+                Err(error) => phase4_smoke_failure(error),
+            }
+        }
+        attest_clean_m3_server_stop(runtime);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -521,6 +538,11 @@ fn validate_m3_test_probe_environment(
         "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
     const PARTICIPANT_DURABILITY_DELAY_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS";
+    const INVENTORY_LIFECYCLE_PROBES: [&str; 3] = [
+        "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY",
+        "RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD",
+        "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF",
+    ];
     const PARTICIPANT_FORCE_FAILURE_ENVIRONMENT: &str =
         "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE";
     const PARTICIPANT_FORCE_FAILURE_BOUNDARIES: [&str; 3] = [
@@ -647,6 +669,14 @@ fn validate_m3_test_probe_environment(
             return Err(format!(
                 "{PARTICIPANT_DURABILITY_DELAY_ENVIRONMENT} must be a canonical millisecond value from 1 to 120000"
             ));
+        }
+        if allows_offline_inventory_durability_probes
+            && INVENTORY_LIFECYCLE_PROBES.contains(&name.as_str())
+        {
+            if value == "1" {
+                continue;
+            }
+            return Err(format!("{name} must be 1 when configured"));
         }
         if allows_offline_inventory_durability_probes
             && name == PARTICIPANT_FORCE_FAILURE_ENVIRONMENT
@@ -3682,7 +3712,20 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
 }
 
 #[cfg(feature = "jvm-callback")]
+fn attest_clean_m3_server_stop(runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime) {
+    let fault = runtime
+        .m3_tick_gate_failure()
+        .unwrap_or_else(|error| phase4_smoke_failure(error));
+    if fault.is_none() && runtime.phase4_failure().is_none() {
+        runtime
+            .join_stopped_m3_server_thread()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
 fn phase4_smoke_failure(message: String) -> ! {
+    rs_fabric_runtime::java_bridge::cleanup_m3_receipt_journal_global();
     eprintln!("PHASE4_SMOKE_FAILED {message}");
     std::process::exit(1)
 }
@@ -3694,6 +3737,17 @@ fn phase4_m3_player_session_failure(
 ) -> ! {
     const GRACEFUL_STOP_TIMEOUT: Duration =
         rs_fabric_runtime::m3_player_transport::M3_SERVER_STOP_TIMEOUT;
+    use rs_fabric_runtime::{
+        m3_receipt_journal::WORLD_SAVE_DEADLINE, tick_authority::TickGateFault,
+    };
+    let transaction_expired = matches!(
+        runtime.m3_tick_gate_failure(),
+        Ok(Some(
+            TickGateFault::TransactionCallbackDeadlineExpired
+                | TickGateFault::TransactionSaveDeadlineExpired
+        ))
+    );
+    let stop_deadline = transaction_expired.then(|| Instant::now() + WORLD_SAVE_DEADLINE);
     let mut shutdown_detail = None;
 
     let shutdown = if runtime.phase4_server_stopped() {
@@ -3746,6 +3800,19 @@ fn phase4_m3_player_session_failure(
                 }
             }
 
+            if runtime
+                .m3_server_stop_deadline()
+                .into_iter()
+                .chain(stop_deadline)
+                .any(|deadline| Instant::now() >= deadline)
+            {
+                break if transaction_expired {
+                    "transaction-timeout-shutdown-incomplete"
+                } else {
+                    "server-stop-deadline-expired"
+                };
+            }
+
             if Instant::now() >= wait_notice_deadline {
                 eprintln!(
                     "RS_FABRIC_M3_ERROR_SHUTDOWN_STILL_WAITING lifecycle_observed={} startup_or_server_alive={} stop_request_accepted={} detail={:?}",
@@ -3774,6 +3841,7 @@ fn phase4_m3_player_session_failure(
         shutdown_detail,
         observation_flush,
     );
+    runtime.cleanup_m3_receipt_journal();
     phase4_smoke_failure(format!(
         "{message}; M3 server shutdown={shutdown}, acknowledged_ticks={acknowledged_ticks:?}, stop_error={shutdown_detail:?}, observation_error={observation_flush:?}"
     ));
@@ -5768,6 +5836,25 @@ mod tests {
             [(DELAY_ENVIRONMENT.to_string(), "5000".to_string())]
         )
         .is_err());
+    }
+
+    #[test]
+    fn installed_m3_inventory_lifecycle_probes_are_exactly_scoped() {
+        for name in [
+            "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY",
+            "RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD",
+            "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF",
+        ] {
+            let probe = |value: &str| [(name.to_owned(), value.to_owned())];
+            let inventory_mode = M3InstalledPlayerSessionMode::OfflineDurableInventoryCallback;
+            assert!(validate_m3_test_probe_environment(inventory_mode, probe("1")).is_ok());
+            assert!(validate_m3_test_probe_environment(inventory_mode, probe("true")).is_err());
+            assert!(validate_m3_test_probe_environment(
+                M3InstalledPlayerSessionMode::TransportOnly,
+                probe("1"),
+            )
+            .is_err());
+        }
     }
 
     #[test]

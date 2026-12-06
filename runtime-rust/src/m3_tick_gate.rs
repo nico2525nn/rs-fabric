@@ -10,6 +10,11 @@ use uuid::Uuid;
 use crate::{
     m3_player_action::M3PlayerActionWorldExpectation,
     m3_playerdata::M3PlayerDataReadbackReceipt,
+    m3_receipt_journal::{
+        JournalAdmission, JournalFault, JournalLookup, M3ReceiptJournal, M3ReceiptJournalRequest,
+        M3ReceiptJournalSummary, PendingDeadline, CROSS_LANGUAGE_CALLBACK_DEADLINE,
+        TICK_PERMIT_DEADLINE,
+    },
     m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint,
     m3_world_commit::M3WorldCommitReceipt,
     m3_world_mutation::M3WorldBlockAuthority,
@@ -64,6 +69,7 @@ struct GateState<'world> {
     startup_java_owned_world_baseline: bool,
     last_durable_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_durable_world_revision: u64,
+    receipt_journal: Option<M3ReceiptJournal>,
     world_block_authority: M3WorldBlockAuthority,
     registered_player_action: Option<M3PlayerActionWorldExpectation>,
     registered_player_action_after_tick_sequence: Option<u64>,
@@ -100,6 +106,13 @@ struct RustPlayerStonePlacementMutationInput {
 enum RustPlayerActionWorldMutationInput {
     GlassBreak(RustPlayerGlassBreakMutationInput),
     StonePlacement(RustPlayerStonePlacementMutationInput),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DurableReceiptOutcome {
+    Accepted,
+    Replayed(String),
+    SnapshotRefreshRequired { current_revision: u64 },
 }
 
 /// Cross-thread mailbox for the opt-in M3 world-authority integration.
@@ -190,7 +203,7 @@ struct WorldTimeAuthorityState {
 
 impl<'world> M3TickGate<'world> {
     pub fn new(world_authority: &'world WorldAuthorityLease) -> Result<Self, TickCoordinatorError> {
-        Self::new_with_input_mode(world_authority, M3TickInputMode::MarkerFixture)
+        Self::new_with_input_mode(world_authority, M3TickInputMode::MarkerFixture, false)
     }
 
     /// Creates the M3 gate for a Java-owned world. Rust still controls the
@@ -199,14 +212,14 @@ impl<'world> M3TickGate<'world> {
     pub fn new_java_world_authority(
         world_authority: &'world WorldAuthorityLease,
     ) -> Result<Self, TickCoordinatorError> {
-        Self::new_with_input_mode(world_authority, M3TickInputMode::JavaWorldEmpty)
+        Self::new_with_input_mode(world_authority, M3TickInputMode::JavaWorldEmpty, false)
     }
 
     /// Creates an opt-in gate that assigns only the pinned Overworld time transition to Rust.
     pub fn new_rust_world_time_authority(
         world_authority: &'world WorldAuthorityLease,
     ) -> Result<Self, TickCoordinatorError> {
-        Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)
+        Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime, false)
     }
 
     /// Creates the persistent installed-server profile whose Rust time authority is enabled only
@@ -214,7 +227,8 @@ impl<'world> M3TickGate<'world> {
     pub fn new_profiled_rust_world_time_authority(
         world_authority: &'world WorldAuthorityLease,
     ) -> Result<Self, TickCoordinatorError> {
-        let mut gate = Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)?;
+        let mut gate =
+            Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime, false)?;
         gate.require_runtime_world_time_transform_evidence = true;
         Ok(gate)
     }
@@ -235,9 +249,7 @@ impl<'world> M3TickGate<'world> {
     pub fn new_rust_world_time_player_commit_authority(
         world_authority: &'world WorldAuthorityLease,
     ) -> Result<Self, TickCoordinatorError> {
-        let mut gate = Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)?;
-        gate.require_player_action_world_commit = true;
-        Ok(gate)
+        Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime, true)
     }
 
     /// Creates a durable Rust-time gate that may restore the saved Rust-owned
@@ -264,18 +276,36 @@ impl<'world> M3TickGate<'world> {
     fn new_with_input_mode(
         world_authority: &'world WorldAuthorityLease,
         input_mode: M3TickInputMode,
+        require_player_action_world_commit: bool,
     ) -> Result<Self, TickCoordinatorError> {
+        let coordinator =
+            TickPermitCoordinator::new(world_authority, M3_TICK_GATE_PROTOCOL_VERSION)?;
+        let receipt_journal =
+            if input_mode == M3TickInputMode::MarkerFixture || require_player_action_world_commit {
+                let epoch = coordinator
+                    .epoch()
+                    .ok_or(TickCoordinatorError::Fault(TickGateFault::InvalidEpoch))?;
+                Some(
+                    M3ReceiptJournal::new(
+                        world_authority.world_id(),
+                        epoch,
+                        M3_TICK_GATE_PROTOCOL_VERSION,
+                    )
+                    .map_err(|_| {
+                        TickCoordinatorError::Fault(TickGateFault::InvalidWorldCommitReceipt)
+                    })?,
+                )
+            } else {
+                None
+            };
         Ok(Self {
             input_mode,
-            require_player_action_world_commit: false,
+            require_player_action_world_commit,
             require_rust_player_action_world_mutation: false,
             require_runtime_world_time_transform_evidence: false,
             allow_startup_world_authority_restore: false,
             state: Mutex::new(GateState {
-                coordinator: TickPermitCoordinator::new(
-                    world_authority,
-                    M3_TICK_GATE_PROTOCOL_VERSION,
-                )?,
+                coordinator,
                 marker_position: None,
                 pending_request: None,
                 pending_loaded_worlds: None,
@@ -303,6 +333,7 @@ impl<'world> M3TickGate<'world> {
                 startup_java_owned_world_baseline: false,
                 last_durable_world_commit_receipt: None,
                 last_durable_world_revision: 0,
+                receipt_journal,
                 world_block_authority: M3WorldBlockAuthority::default(),
                 registered_player_action: None,
                 registered_player_action_after_tick_sequence: None,
@@ -403,6 +434,9 @@ impl<'world> M3TickGate<'world> {
             }
         };
         let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())
+            .ok()?;
+        self.reject_tick_during_save(&mut state).ok()?;
         let rust_world_time_admitted = if self.input_mode != M3TickInputMode::RustWorldTime {
             false
         } else if !self.require_runtime_world_time_transform_evidence {
@@ -475,14 +509,70 @@ impl<'world> M3TickGate<'world> {
         }
     }
 
+    /// The supervisor checks this even when the Java tick fence has stopped making requests.
+    pub fn check_transaction_deadline(&self) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())
+    }
+
+    #[cfg(test)]
+    fn check_transaction_deadline_at(&self, now: Instant) -> Result<(), TickGateFault> {
+        self.check_transaction_deadline_locked(&mut lock_state(&self.state), now)
+    }
+
+    fn check_transaction_deadline_locked(
+        &self,
+        state: &mut GateState<'_>,
+        now: Instant,
+    ) -> Result<(), TickGateFault> {
+        let expired = state
+            .receipt_journal
+            .as_ref()
+            .and_then(|journal| journal.expired_pending_deadline(now));
+        let Some((deadline, revision)) = expired else {
+            return Ok(());
+        };
+        let fault = match deadline {
+            PendingDeadline::Callback => TickGateFault::TransactionCallbackDeadlineExpired,
+            PendingDeadline::Save => TickGateFault::TransactionSaveDeadlineExpired,
+        };
+        fail_gate(state, fault);
+        let summary = state.required_receipt_journal().summary();
+        eprintln!(
+            "RS_FABRIC_M3_TRANSACTION_DEADLINE_EXPIRED fault={fault:?} revision={revision} committed_high_water={} retained_records={} admission_open={} quarantined={}",
+            summary.committed_high_water,
+            summary.retained_records,
+            summary.admission_open,
+            summary.quarantined,
+        );
+        self.wake.notify_all();
+        Err(fault)
+    }
+
+    fn reject_tick_during_save(&self, state: &mut GateState<'_>) -> Result<(), TickGateFault> {
+        if state
+            .receipt_journal
+            .as_ref()
+            .is_some_and(M3ReceiptJournal::save_pending)
+        {
+            let fault = TickGateFault::TickRequestedDuringTransactionSave;
+            fail_gate(state, fault);
+            self.wake.notify_all();
+            return Err(fault);
+        }
+        Ok(())
+    }
+
     /// Services one real Minecraft request with the selected bounded input
     /// batch, validated against the request identity before it reaches the
     /// coordinator.
     pub fn service_pending_request(&self) -> Result<bool, TickGateFault> {
         let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())?;
         let Some(request) = state.pending_request else {
             return Ok(false);
         };
+        self.reject_tick_during_save(&mut state)?;
         if state.response.is_some() {
             return Ok(false);
         }
@@ -695,18 +785,37 @@ impl<'world> M3TickGate<'world> {
     pub fn register_player_action_world_expectation(
         &self,
         expectation: M3PlayerActionWorldExpectation,
-    ) -> Result<(), TickGateFault> {
+    ) -> Result<bool, TickGateFault> {
         let mut state = lock_state(&self.state);
-        let valid = state.coordinator.is_admitted()
+        self.check_transaction_deadline_locked(&mut state, Instant::now())?;
+        let valid_identity = state.coordinator.is_admitted()
             && expectation.world_id() == state.coordinator.world_id()
             && state.coordinator.epoch() == Some(expectation.epoch())
-            && Instant::now() < expectation.deadline()
-            && state.registered_player_action.is_none()
-            && state.active_player_action.is_none();
-        if !valid {
+            && Instant::now() < expectation.deadline();
+        let slot_used =
+            state.registered_player_action.is_some() || state.active_player_action.is_some();
+        if !valid_identity || (slot_used && !self.require_player_action_world_commit) {
             fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
+        }
+
+        if self.require_player_action_world_commit {
+            if slot_used {
+                return Ok(false);
+            }
+            match state
+                .required_receipt_journal_mut()
+                .prepare_next_batch_capacity()
+            {
+                Ok(true) => {}
+                Ok(false) => return Ok(false),
+                Err(_) => {
+                    fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                    self.wake.notify_all();
+                    return Err(TickGateFault::InvalidWorldCommitReceipt);
+                }
+            }
         }
         state.registered_player_action_after_tick_sequence = Some(
             state
@@ -715,7 +824,7 @@ impl<'world> M3TickGate<'world> {
                 .map_or(state.acknowledged_ticks, |permit| permit.sequence()),
         );
         state.registered_player_action = Some(expectation);
-        Ok(())
+        Ok(true)
     }
 
     /// Binds the dispatched STOP operation to the currently active Java tick.
@@ -911,6 +1020,46 @@ impl<'world> M3TickGate<'world> {
         } else {
             0
         };
+        if commit_revision != 0 {
+            let now = Instant::now();
+            let (protocol_version, permit_world_id, permit_epoch, permit_key, input_bytes) = {
+                let permit = state
+                    .permit
+                    .as_ref()
+                    .expect("valid active tick has a permit");
+                (
+                    permit.protocol_version(),
+                    permit.world_id(),
+                    permit.epoch(),
+                    permit.idempotency_key(),
+                    permit.input_batch().to_vec(),
+                )
+            };
+            let reservation = state
+                .required_receipt_journal_mut()
+                .admit_or_replay_with_clock(
+                    M3ReceiptJournalRequest {
+                        protocol_version,
+                        world_id: permit_world_id,
+                        epoch: permit_epoch,
+                        sequence: commit_revision,
+                        idempotency_key: permit_key,
+                        operation_count: 1,
+                        object_handles: &[],
+                        encoded_request: &input_bytes,
+                        on_owner_thread: true,
+                        permit_deadline: now + TICK_PERMIT_DEADLINE,
+                        callback_deadline: now + CROSS_LANGUAGE_CALLBACK_DEADLINE,
+                    },
+                    |_| true,
+                    Instant::now,
+                );
+            if !matches!(reservation, Ok(JournalAdmission::Reserved { .. })) {
+                fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                self.wake.notify_all();
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+        }
         if let Some(input) = mutation_input.as_ref() {
             let tick_idempotency_key = state
                 .permit
@@ -1962,6 +2111,47 @@ impl<'world> M3TickGate<'world> {
 
         match result {
             Ok(receipt) => {
+                if self.input_mode == M3TickInputMode::MarkerFixture {
+                    let now = Instant::now();
+                    let (protocol_version, input_bytes) = {
+                        let permit = state
+                            .permit
+                            .as_ref()
+                            .expect("valid active tick has a permit");
+                        (permit.protocol_version(), permit.input_batch().to_vec())
+                    };
+                    let reservation = state
+                        .required_receipt_journal_mut()
+                        .admit_or_replay_with_clock(
+                            M3ReceiptJournalRequest {
+                                protocol_version,
+                                world_id: receipt.world_id(),
+                                epoch: receipt.epoch(),
+                                sequence: receipt.revision(),
+                                idempotency_key: receipt.idempotency_key(),
+                                operation_count: 1,
+                                object_handles: &[],
+                                encoded_request: &input_bytes,
+                                on_owner_thread: true,
+                                permit_deadline: now + TICK_PERMIT_DEADLINE,
+                                callback_deadline: now + CROSS_LANGUAGE_CALLBACK_DEADLINE,
+                            },
+                            |_| true,
+                            || now,
+                        );
+                    if !matches!(reservation, Ok(JournalAdmission::Reserved { .. })) {
+                        fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                        self.wake.notify_all();
+                        return Err(TickGateFault::InvalidWorldCommitReceipt);
+                    }
+                } else if !state
+                    .required_receipt_journal()
+                    .has_pending(receipt.revision(), receipt.idempotency_key())
+                {
+                    fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                    self.wake.notify_all();
+                    return Err(TickGateFault::InvalidWorldCommitReceipt);
+                }
                 let rust_mutation = state.active_player_action.as_ref().is_some_and(|active| {
                     active.tick_sequence == sequence && active.rust_world_mutation
                 });
@@ -2089,6 +2279,15 @@ impl<'world> M3TickGate<'world> {
                     .world_block_authority
                     .restore_durable_baseline(&receipt)
             })
+            .is_err()
+        {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        if state
+            .required_receipt_journal_mut()
+            .restore_baseline_high_water(receipt.revision())
             .is_err()
         {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
@@ -2286,8 +2485,9 @@ impl<'world> M3TickGate<'world> {
     pub fn record_world_durable_receipt(
         &self,
         receipt: M3WorldCommitReceipt,
-    ) -> Result<(), TickGateFault> {
+    ) -> Result<DurableReceiptOutcome, TickGateFault> {
         let mut state = lock_state(&self.state);
+        self.check_transaction_deadline_locked(&mut state, Instant::now())?;
         let result = (|| {
             if !self.supports_durable_world_commits()
                 || !state.coordinator.is_admitted()
@@ -2295,16 +2495,44 @@ impl<'world> M3TickGate<'world> {
             {
                 return Err(TickGateFault::InvalidWorldCommitReceipt);
             }
-            if state.last_durable_world_revision == receipt.revision()
-                && state.last_durable_world_commit_receipt.as_ref() == Some(&receipt)
-            {
-                return Ok(());
+            if state.coordinator.epoch() != Some(receipt.epoch()) {
+                return Err(TickGateFault::StaleEpoch);
+            }
+            if receipt.revision() <= state.last_durable_world_revision {
+                let journal = state.required_receipt_journal();
+                return match journal.lookup_committed(
+                    receipt.world_id(),
+                    receipt.epoch(),
+                    receipt.revision(),
+                    receipt.idempotency_key(),
+                ) {
+                    Ok(JournalLookup::RetainedReceipt {
+                        revision,
+                        receipt_bytes,
+                        ..
+                    }) if revision == receipt.revision()
+                        && receipt_bytes == receipt.encode_persisted().as_bytes() =>
+                    {
+                        String::from_utf8(receipt_bytes)
+                            .map(DurableReceiptOutcome::Replayed)
+                            .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)
+                    }
+                    Ok(JournalLookup::AlreadyCommitted {
+                        current_revision, ..
+                    }) => Ok(DurableReceiptOutcome::SnapshotRefreshRequired { current_revision }),
+                    Err(JournalFault::StaleEpoch) => Err(TickGateFault::StaleEpoch),
+                    _ => Err(TickGateFault::InvalidWorldCommitReceipt),
+                };
             }
             if state.last_world_revision != receipt.revision()
                 || state.last_world_commit_receipt.as_ref() != Some(&receipt)
-                || receipt.revision() <= state.last_durable_world_revision
             {
                 return Err(TickGateFault::WorldCommitRevisionMismatch);
+            }
+            if self.input_mode == M3TickInputMode::MarkerFixture
+                && !receipt_matches_journal(state.required_receipt_journal(), &receipt)
+            {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
             }
             let callback_playerdata_required = state.last_world_commit_requires_playerdata;
             if callback_playerdata_required
@@ -2322,23 +2550,57 @@ impl<'world> M3TickGate<'world> {
             if self.require_rust_player_action_world_mutation
                 && state
                     .world_block_authority
-                    .record_durable_receipt(&receipt)
+                    .validate_durable_receipt(&receipt)
                     .is_err()
             {
                 return Err(TickGateFault::InvalidWorldCommitReceipt);
             }
-            Ok(())
+            if self.require_player_action_world_commit {
+                let encoded = receipt.encode_persisted();
+                state
+                    .required_receipt_journal_mut()
+                    .commit_pending(
+                        receipt.world_id(),
+                        receipt.epoch(),
+                        receipt.revision(),
+                        receipt.idempotency_key(),
+                        receipt.revision(),
+                        encoded.as_bytes(),
+                        true,
+                    )
+                    .map_err(|fault| match fault {
+                        JournalFault::DeadlineExpired => {
+                            TickGateFault::TransactionSaveDeadlineExpired
+                        }
+                        _ => TickGateFault::InvalidWorldCommitReceipt,
+                    })?;
+            }
+            Ok(DurableReceiptOutcome::Accepted)
         })();
         match result {
-            Ok(()) => {
-                if receipt.revision() > state.last_durable_world_revision {
-                    state.last_durable_world_revision = receipt.revision();
-                    state.last_durable_world_commit_receipt = Some(receipt);
-                    state.last_playerdata_readback_receipt = None;
-                    state.last_world_commit_requires_playerdata = false;
+            Ok(DurableReceiptOutcome::Accepted) => {
+                if self.require_rust_player_action_world_mutation {
+                    state
+                        .world_block_authority
+                        .publish_durable_receipt(&receipt);
                 }
-                Ok(())
+                state.last_durable_world_revision = receipt.revision();
+                state.last_durable_world_commit_receipt = Some(receipt);
+                state.last_playerdata_readback_receipt = None;
+                state.last_world_commit_requires_playerdata = false;
+                Ok(DurableReceiptOutcome::Accepted)
             }
+            Ok(outcome @ DurableReceiptOutcome::SnapshotRefreshRequired { .. }) => {
+                // An old mutating callback cannot resume until the caller has
+                // reconciled its snapshot. Keep the read-only lookup separate.
+                fail_gate(
+                    &mut state,
+                    TickGateFault::WorldCommitSnapshotRefreshRequired,
+                );
+                self.wake.notify_all();
+                Ok(outcome)
+            }
+            Ok(outcome @ DurableReceiptOutcome::Replayed(_)) => Ok(outcome),
             Err(fault) => {
                 fail_gate(&mut state, fault);
                 self.wake.notify_all();
@@ -2459,6 +2721,12 @@ impl<'world> M3TickGate<'world> {
     ) -> bool {
         let mut state = lock_state(&self.state);
         let now = now();
+        if self
+            .check_transaction_deadline_locked(&mut state, now)
+            .is_err()
+        {
+            return false;
+        }
         let Some(permit) = state.permit.as_ref() else {
             return false;
         };
@@ -2565,11 +2833,32 @@ impl<'world> M3TickGate<'world> {
             }
         }
         let epoch = permit.epoch();
+        if player_action_commit_required {
+            let receipt = state
+                .pending_world_commit_receipt
+                .as_ref()
+                .expect("required world commit receipt was checked before tick acknowledgement");
+            let revision = receipt.revision();
+            let key = receipt.idempotency_key();
+            if state
+                .required_receipt_journal_mut()
+                .begin_save(revision, key, now)
+                .is_err()
+            {
+                fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                state.permit = None;
+                state.tick_started = false;
+                state.transaction_taken = false;
+                self.wake.notify_all();
+                return false;
+            }
+        }
         if state
             .coordinator
             .acknowledge(epoch, sequence, tick_counter_after)
             .is_err()
         {
+            state.close_receipt_journal();
             state.permit = None;
             return false;
         }
@@ -2585,6 +2874,28 @@ impl<'world> M3TickGate<'world> {
                 .pending_world_commit_receipt
                 .take()
                 .expect("required world commit receipt was checked before tick acknowledgement");
+            if self.input_mode == M3TickInputMode::MarkerFixture {
+                let encoded_receipt = receipt.encode_persisted();
+                if state
+                    .required_receipt_journal_mut()
+                    .commit_pending_with_clock(
+                        receipt.world_id(),
+                        receipt.epoch(),
+                        receipt.revision(),
+                        receipt.idempotency_key(),
+                        receipt.revision(),
+                        encoded_receipt.as_bytes(),
+                        true,
+                        || now,
+                    )
+                    .is_err()
+                {
+                    fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                    state.active_player_action = None;
+                    self.wake.notify_all();
+                    return false;
+                }
+            }
             state.last_world_commit_requires_playerdata =
                 state.last_world_snapshot.as_ref().is_some_and(|snapshot| {
                     snapshot.sequence() == receipt.sequence()
@@ -2608,6 +2919,7 @@ impl<'world> M3TickGate<'world> {
     pub fn close_after_server_stop(&self) -> bool {
         let mut state = lock_state(&self.state);
         let clean = state.coordinator.close_cleanly();
+        state.close_receipt_journal();
         if !clean {
             state.pending_request = None;
             state.pending_loaded_worlds = None;
@@ -2633,6 +2945,38 @@ impl<'world> M3TickGate<'world> {
         clean
     }
 
+    pub fn lookup_committed_receipt_in_journal(
+        &self,
+        epoch: Uuid,
+        revision_sequence: u64,
+        idempotency_key: Uuid,
+    ) -> Result<JournalLookup, JournalFault> {
+        let state = lock_state(&self.state);
+        state
+            .receipt_journal
+            .as_ref()
+            .ok_or(JournalFault::AdmissionClosed)?
+            .lookup_committed(
+                state.coordinator.world_id(),
+                epoch,
+                revision_sequence,
+                idempotency_key,
+            )
+    }
+
+    pub fn receipt_journal_summary(&self) -> Option<M3ReceiptJournalSummary> {
+        lock_state(&self.state)
+            .receipt_journal
+            .as_ref()
+            .map(M3ReceiptJournal::summary)
+    }
+
+    pub fn cleanup_receipt_journal_files(&self) {
+        if let Some(journal) = lock_state(&self.state).receipt_journal.as_mut() {
+            journal.cleanup_files();
+        }
+    }
+
     pub fn acknowledged_ticks(&self) -> u64 {
         lock_state(&self.state).acknowledged_ticks
     }
@@ -2655,10 +2999,54 @@ impl<'world> M3TickGate<'world> {
     }
 }
 
+impl GateState<'_> {
+    fn required_receipt_journal(&self) -> &M3ReceiptJournal {
+        self.receipt_journal
+            .as_ref()
+            .expect("durable profile has a receipt journal")
+    }
+
+    fn required_receipt_journal_mut(&mut self) -> &mut M3ReceiptJournal {
+        self.receipt_journal
+            .as_mut()
+            .expect("durable profile has a receipt journal")
+    }
+
+    fn close_receipt_journal(&mut self) {
+        if let Some(journal) = self.receipt_journal.as_mut() {
+            journal.close_admission(false);
+        }
+    }
+}
+
+fn receipt_matches_journal(journal: &M3ReceiptJournal, receipt: &M3WorldCommitReceipt) -> bool {
+    match journal.lookup_committed(
+        receipt.world_id(),
+        receipt.epoch(),
+        receipt.revision(),
+        receipt.idempotency_key(),
+    ) {
+        Ok(JournalLookup::RetainedReceipt {
+            revision,
+            receipt_bytes,
+            ..
+        }) => {
+            revision == receipt.revision() && receipt_bytes == receipt.encode_persisted().as_bytes()
+        }
+        Ok(JournalLookup::AlreadyCommitted {
+            sequence,
+            current_revision,
+            ..
+        }) => sequence == receipt.revision() && current_revision >= receipt.revision(),
+        _ => false,
+    }
+}
+
 fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
     let had_pending_request = state.pending_request.take().is_some();
     state.pending_loaded_worlds = None;
     state.coordinator.fail_with(fault);
+    state.close_receipt_journal();
     state.pending_world_commit_revision = None;
     if had_pending_request {
         state.response = Some(None);
@@ -3694,35 +4082,30 @@ mod tests {
     }
 
     #[test]
-    fn callback_playerdata_commit_cannot_be_overwritten_by_a_later_world_snapshot() {
+    fn callback_playerdata_commit_blocks_new_ticks_until_saved() {
         let directory = TestDirectory::new("m3-callback-playerdata-pending-snapshot");
         let prepared =
             prepare_world_root(&directory, "m3-callback-playerdata-pending-snapshot").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
-        let (_, _) = prepare_inventory_callback_commit(&gate);
-        let sequence = begin_rust_world_time_tick_with_counter(&gate, 1);
+        prepare_inventory_callback_commit(&gate);
+        assert_eq!(gate.service_pending_request(), Ok(false));
+        assert_eq!(gate.failure(), None);
 
         assert_eq!(
-            gate.record_world_snapshot_at(
-                sequence,
-                7,
-                Uuid::from_u128(5),
-                "minecraft:overworld".into(),
-                0,
-                64,
-                0,
-                "minecraft:glass".into(),
-                21,
-                None,
-                Instant::now(),
-            ),
-            Err(TickGateFault::PreviousPlayerDataCommitNotDurable)
+            gate.request_and_wait_with_world_snapshot(1, "RSFW|1|1|minecraft:overworld"),
+            None
         );
         assert_eq!(
             gate.failure(),
-            Some(TickGateFault::PreviousPlayerDataCommitNotDurable)
+            Some(TickGateFault::TickRequestedDuringTransactionSave)
         );
+        assert_eq!(gate.granted_ticks(), 1);
+        assert_eq!(gate.acknowledged_ticks(), 1);
+        assert_eq!(gate.durable_world_revision(), 0);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert!(summary.quarantined);
+        assert!(!summary.admission_open);
     }
 
     #[test]
@@ -4260,6 +4643,12 @@ mod tests {
             .unwrap();
         assert_eq!(gate.world_revision(), 2);
         assert_eq!(gate.durable_world_revision(), 2);
+        let first_encoded = first_receipt.encode_persisted();
+        assert_eq!(
+            gate.record_world_durable_receipt(first_receipt),
+            Ok(super::DurableReceiptOutcome::Replayed(first_encoded))
+        );
+        assert_eq!(gate.durable_world_revision(), 2);
         assert_eq!(gate.last_world_commit_receipt(), Some(second_receipt));
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());
@@ -4297,30 +4686,20 @@ mod tests {
         let second_position = (31, 70, -12);
         let second_expectation =
             observe_player_action_pair(&mut tracker, player_uuid, second_position, 35, 36);
-        gate.register_player_action_world_expectation(second_expectation.clone())
-            .unwrap();
-        let sequence = begin_rust_world_time_tick_with_counter(&gate, 1);
         assert_eq!(
-            gate.observe_player_action_start(
-                sequence,
-                M3PlayerActionStartObservation {
-                    world_id: gate.world_id(),
-                    epoch: gate.epoch().unwrap(),
-                    operation_sequence: second_expectation.operation_sequence(),
-                    idempotency_key: second_expectation.idempotency_key(),
-                    session_generation: 7,
-                    player_uuid,
-                    dimension: "minecraft:overworld".into(),
-                    position: second_position,
-                    start_packet_sequence: second_expectation.start_packet_sequence(),
-                    result_block_id: "minecraft:air".into(),
-                    block_id: "minecraft:glass".into(),
-                    block_state_id: 21,
-                },
-            ),
-            Err(TickGateFault::InvalidWorldSnapshot)
+            gate.register_player_action_world_expectation(second_expectation),
+            Ok(false)
         );
-        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
+        assert_eq!(gate.failure(), None);
+        assert_eq!(
+            gate.request_and_wait_with_world_snapshot(1, "RSFW|1|1|minecraft:overworld"),
+            None
+        );
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::TickRequestedDuringTransactionSave)
+        );
+        assert_eq!(gate.granted_ticks(), 1);
         assert_eq!(gate.world_revision(), 1);
         assert_eq!(gate.durable_world_revision(), 0);
     }
@@ -5004,7 +5383,6 @@ mod tests {
         assert_eq!(gate.world_revision(), 40);
         assert_eq!(gate.initial_world_revision(), 40);
         assert_eq!(gate.durable_world_revision(), 40);
-        gate.record_world_durable_receipt(baseline.clone()).unwrap();
 
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
@@ -6694,6 +7072,345 @@ mod tests {
         );
         assert_eq!(gate.failure(), Some(TickGateFault::InvalidMarkerPosition));
 
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn player_action_commit_records_bounded_journal_handles_duplicate_durable_and_rejects_stale_epoch(
+    ) {
+        use crate::m3_receipt_journal::{JournalFault, JournalLookup};
+
+        let directory = TestDirectory::new("m3-tick-gate-journal-commit");
+        let prepared = prepare_world_root(&directory, "m3-journal-commit").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let (epoch, revision, tx_idempotency_key, _) = acknowledge_journal_player_action(&gate);
+
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(receipt.idempotency_key(), tx_idempotency_key);
+        assert_eq!(
+            gate.lookup_committed_receipt_in_journal(epoch, revision, tx_idempotency_key),
+            Ok(JournalLookup::InFlight { sequence: revision })
+        );
+        assert_eq!(
+            gate.receipt_journal_summary().unwrap().committed_high_water,
+            0
+        );
+        gate.record_world_durable_receipt(receipt.clone()).unwrap();
+        assert_eq!(
+            gate.lookup_committed_receipt_in_journal(epoch, revision, tx_idempotency_key),
+            Ok(JournalLookup::RetainedReceipt {
+                sequence: revision,
+                revision: receipt.revision(),
+                receipt_bytes: receipt.encode_persisted().into_bytes(),
+            })
+        );
+        assert_eq!(
+            gate.lookup_committed_receipt_in_journal(epoch, revision, Uuid::new_v4()),
+            Err(JournalFault::IdempotencyKeyMismatch)
+        );
+        assert_eq!(
+            gate.lookup_committed_receipt_in_journal(Uuid::new_v4(), revision, tx_idempotency_key),
+            Err(JournalFault::StaleEpoch)
+        );
+
+        gate.record_world_durable_receipt(receipt).unwrap();
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert_eq!(summary.committed_high_water, revision);
+        assert_eq!(summary.current_revision, 1);
+        assert_eq!(summary.retained_records, 1);
+        assert!(!summary.quarantined);
+        assert!(gate.close_after_server_stop());
+
+        gate.cleanup_receipt_journal_files();
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn journal_io_failure_does_not_publish_a_durable_player_receipt() {
+        let directory = TestDirectory::new("m3-tick-gate-journal-io-failure");
+        let prepared = prepare_world_root(&directory, "m3-journal-io-failure").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        acknowledge_journal_player_action(&gate);
+        assert_eq!(gate.acknowledged_ticks(), 1);
+
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        gate.cleanup_receipt_journal_files();
+        assert_eq!(
+            gate.record_world_durable_receipt(receipt),
+            Err(TickGateFault::InvalidWorldCommitReceipt)
+        );
+        assert_eq!(gate.durable_world_revision(), 0);
+        assert!(gate.last_durable_world_commit_receipt().is_none());
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert_eq!(summary.committed_high_water, 0);
+        assert!(!summary.admission_open);
+        assert!(summary.quarantined);
+    }
+
+    #[test]
+    fn durable_player_action_is_backpressured_before_dispatch_until_save_finishes() {
+        let directory = TestDirectory::new("m3-tick-gate-journal-dispatch-backpressure");
+        let prepared = prepare_world_root(&directory, "m3-journal-dispatch-backpressure").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        acknowledge_journal_player_action(&gate);
+        let (next, _, _) = player_action_expectation(&gate);
+        assert_eq!(
+            gate.register_player_action_world_expectation(next.clone()),
+            Ok(false)
+        );
+        assert_eq!(gate.failure(), None);
+        assert_eq!(
+            gate.receipt_journal_summary().unwrap().backpressure_events,
+            1
+        );
+
+        gate.record_world_durable_receipt(gate.last_world_commit_receipt().unwrap())
+            .unwrap();
+        assert_eq!(
+            gate.register_player_action_world_expectation(next),
+            Ok(true)
+        );
+        assert_eq!(gate.durable_world_revision(), 1);
+    }
+
+    #[test]
+    fn profiles_without_durable_world_actions_do_not_open_a_journal() {
+        let directory = TestDirectory::new("m3-tick-gate-without-journal");
+        let prepared = prepare_world_root(&directory, "m3-without-journal").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        for gate in [
+            M3TickGate::new_java_world_authority(&authority).unwrap(),
+            M3TickGate::new_rust_world_time_authority(&authority).unwrap(),
+            M3TickGate::new_profiled_rust_world_time_authority(&authority).unwrap(),
+        ] {
+            assert!(gate.receipt_journal_summary().is_none());
+            assert!(gate.close_after_server_stop());
+        }
+    }
+
+    #[test]
+    fn supervisor_expires_a_stalled_save_without_a_java_tick_or_receipt() {
+        let directory = TestDirectory::new("m3-tick-gate-journal-save-timeout");
+        let prepared = prepare_world_root(&directory, "m3-journal-save-timeout").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let (_, _, _, save_started_at) = acknowledge_journal_player_action(&gate);
+        let deadline = save_started_at + crate::m3_receipt_journal::WORLD_SAVE_DEADLINE;
+        assert!(!gate.has_pending_request());
+        assert_eq!(
+            gate.check_transaction_deadline_at(deadline - Duration::from_nanos(1)),
+            Ok(())
+        );
+        assert!(gate.epoch().is_some());
+        assert_eq!(
+            gate.check_transaction_deadline_at(deadline),
+            Err(TickGateFault::TransactionSaveDeadlineExpired)
+        );
+        assert!(gate.epoch().is_none());
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        assert!(gate.record_world_durable_receipt(receipt).is_err());
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::TransactionSaveDeadlineExpired)
+        );
+        assert_eq!(gate.granted_ticks(), 1);
+        assert_eq!(gate.acknowledged_ticks(), 1);
+        assert_eq!(gate.durable_world_revision(), 0);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert_eq!(summary.retained_records, 0);
+        assert!(summary.quarantined);
+    }
+
+    fn acknowledge_journal_player_action(gate: &M3TickGate<'_>) -> (Uuid, u64, Uuid, Instant) {
+        let (expectation, player_uuid, position) = player_action_expectation(gate);
+        gate.register_player_action_world_expectation(expectation.clone())
+            .unwrap();
+        let epoch = gate.epoch().unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(gate, 0);
+        gate.observe_player_action_start(
+            sequence,
+            M3PlayerActionStartObservation {
+                world_id: gate.world_id(),
+                epoch,
+                operation_sequence: expectation.operation_sequence(),
+                idempotency_key: expectation.idempotency_key(),
+                session_generation: 7,
+                player_uuid,
+                dimension: "minecraft:overworld".into(),
+                position,
+                start_packet_sequence: expectation.start_packet_sequence(),
+                result_block_id: "minecraft:air".into(),
+                block_id: "minecraft:glass".into(),
+                block_state_id: 21,
+            },
+        )
+        .unwrap();
+        let revision = gate
+            .begin_rust_player_action_world_mutation(
+                sequence,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                7,
+                player_uuid,
+                position,
+                expectation.start_packet_sequence(),
+                expectation.completion_packet_sequence(),
+                "minecraft:glass".into(),
+                21,
+                true,
+                true,
+                true,
+                0,
+            )
+            .unwrap();
+        assert_eq!(revision, 1);
+        let tx_idempotency_key = gate.active_transaction_idempotency_key(sequence).unwrap();
+        assert_eq!(
+            gate.lookup_committed_receipt_in_journal(epoch, revision, tx_idempotency_key),
+            Ok(crate::m3_receipt_journal::JournalLookup::InFlight { sequence: revision })
+        );
+
+        gate.authorize_rust_player_action_world_write(
+            sequence,
+            gate.world_id(),
+            epoch,
+            "minecraft:overworld",
+            position,
+            "minecraft:glass",
+            21,
+            "minecraft:air",
+            0,
+        )
+        .unwrap();
+        record_player_action_snapshot_at(
+            gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+        )
+        .unwrap();
+        gate.record_world_commit_receipt(
+            sequence,
+            revision,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        complete_test_rust_world_time_tick(gate, sequence);
+        let save_started_at = Instant::now();
+        assert!(gate.acknowledge_tick_at(sequence, 1, save_started_at));
+
+        (epoch, revision, tx_idempotency_key, save_started_at)
+    }
+
+    #[test]
+    fn restored_baseline_sets_journal_already_committed_high_water() {
+        use crate::m3_receipt_journal::JournalLookup;
+
+        let directory = TestDirectory::new("m3-tick-gate-journal-baseline");
+        let prepared = prepare_world_root(&directory, "m3-journal-baseline").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new(&authority).unwrap();
+        register_test_marker(&gate);
+        let epoch = gate.epoch().unwrap();
+
+        let baseline = M3WorldCommitReceipt::new(
+            authority.world_id(),
+            Uuid::from_u128(30),
+            Uuid::from_u128(31),
+            240,
+            40,
+            "minecraft:overworld".into(),
+            TEST_MARKER_POSITION.0,
+            TEST_MARKER_POSITION.1,
+            TEST_MARKER_POSITION.2,
+            "minecraft:glass".into(),
+            519,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        gate.restore_world_commit_baseline(baseline.clone())
+            .unwrap();
+
+        assert_eq!(
+            gate.lookup_committed_receipt_in_journal(epoch, 40, Uuid::from_u128(31)),
+            Ok(JournalLookup::AlreadyCommitted {
+                sequence: 40,
+                current_revision: 40,
+                snapshot_refresh_required: true,
+            })
+        );
+        let aged_out = M3WorldCommitReceipt::new(
+            authority.world_id(),
+            epoch,
+            Uuid::from_u128(22),
+            239,
+            39,
+            "minecraft:overworld".into(),
+            TEST_MARKER_POSITION.0,
+            TEST_MARKER_POSITION.1,
+            TEST_MARKER_POSITION.2,
+            "minecraft:glass".into(),
+            519,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            gate.record_world_durable_receipt(aged_out),
+            Ok(super::DurableReceiptOutcome::SnapshotRefreshRequired {
+                current_revision: 40
+            })
+        );
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::WorldCommitSnapshotRefreshRequired)
+        );
+        assert!(gate.epoch().is_none());
+        assert_eq!(gate.granted_ticks(), 0);
+        assert_eq!(gate.durable_world_revision(), 40);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert_eq!(summary.committed_high_water, 40);
+        assert_eq!(summary.current_revision, 40);
+        assert_eq!(summary.retained_records, 0);
+
+        assert!(!summary.admission_open);
+
+        let restarted = M3TickGate::new(&authority).unwrap();
+        register_test_marker(&restarted);
+        restarted
+            .restore_world_commit_baseline(baseline.clone())
+            .unwrap();
+        assert_eq!(
+            restarted.record_world_durable_receipt(baseline),
+            Err(TickGateFault::StaleEpoch)
+        );
+        assert_eq!(restarted.failure(), Some(TickGateFault::StaleEpoch));
+        assert_eq!(restarted.durable_world_revision(), 40);
+        assert_eq!(
+            restarted
+                .receipt_journal_summary()
+                .unwrap()
+                .retained_records,
+            0
+        );
+        drop(restarted);
+
+        gate.cleanup_receipt_journal_files();
         drop(gate);
         drop(authority);
     }

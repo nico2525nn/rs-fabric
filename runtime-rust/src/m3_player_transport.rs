@@ -1189,10 +1189,20 @@ fn run_on_app_profile(
     let mut listening_address = None;
 
     loop {
+        runtime.m3_check_transaction_deadline()?;
         let server_stopped = runtime.phase4_server_stopped();
         // Sample pending finalization before reading the callback failure.
         // Finalization publishes the failure before clearing this pending state.
         let stop_finalization_pending = server_stopped && runtime.phase4_server_stop_pending();
+        if (!server_stopped || stop_finalization_pending)
+            && runtime
+                .m3_server_stop_deadline()
+                .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(
+                "M3 stop did not finish its Fabric lifecycle within the 30-second deadline".into(),
+            );
+        }
         if let Some(failure) = runtime.phase4_failure() {
             if !expected_playerdata_receipt_rejection
                 || failure != EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE
@@ -3495,7 +3505,17 @@ fn transfer_rust_packets_to_java_generation(
             break;
         };
         if let Some(expectation) = packet.action_world_expectation.as_ref() {
-            runtime.m3_register_player_action_world_expectation(expectation)?;
+            if !runtime.m3_register_player_action_world_expectation(expectation)? {
+                let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+                let active = state.active.get_mut(&generation).ok_or_else(|| {
+                    format!("M3 backpressured player-session generation {generation} disappeared")
+                })?;
+                let frame_bytes = packet.frame.len();
+                active.inbound_bytes += frame_bytes;
+                active.inbound_to_java.push_front(packet);
+                state.inbound_bytes += frame_bytes;
+                break;
+            }
         }
         if !runtime.m3_send_player_packet_with_action_permit(
             generation,
