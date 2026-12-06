@@ -190,14 +190,16 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             raise ValueError("console run did not report exactly one blocked Java time write")
         if acknowledged is None or acknowledged < 1:
             raise ValueError("console run did not report acknowledged Rust time ticks")
-        # Rust advances Time and DayTime by exactly one per acknowledged tick; the refused write
-        # and its unacknowledged tick must not appear in the saved clock.
-        expected = (before_console["Time"] + acknowledged, before_console["DayTime"] + acknowledged)
-        if (after_console["Time"], after_console["DayTime"]) != expected:
+        # Rust advances Time and DayTime by exactly one per acknowledged tick. The quarantined
+        # shutdown skips unacknowledged saves, so the durable clock is some earlier acknowledged
+        # prefix of the run. It must advance in lockstep and must not include the refused write.
+        saved_ticks = after_console["Time"] - before_console["Time"]
+        if not 0 <= saved_ticks <= acknowledged:
             raise ValueError(
-                f"saved clock {after_console} does not equal the {acknowledged} acknowledged Rust transitions "
-                f"from {before_console}"
+                f"saved clock {after_console} is outside the {acknowledged} acknowledged Rust transitions"
             )
+        if after_console["DayTime"] - before_console["DayTime"] != saved_ticks:
+            raise ValueError(f"saved Time and DayTime advanced out of lockstep: {after_console}")
         if after_console["DayTime"] >= before_console["DayTime"] + 6000:
             raise ValueError("saved day time includes the refused console write")
         transitions = console["appliedTransitions"]
@@ -222,6 +224,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "timeBeforeConsole": before_console,
             "timeAfterConsole": after_console,
             "acknowledgedRustTicks": acknowledged,
+            "savedRustTicks": saved_ticks,
             "lastLoggedRustTransition": last,
             "console": console,
             "restart": restart,
