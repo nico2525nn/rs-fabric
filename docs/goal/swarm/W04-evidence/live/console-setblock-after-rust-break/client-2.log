@@ -1,3 +1,0 @@
-STATUS_OK version=1.20.1 protocol=763
-BLOCK_STATE_IN_CHUNK_RECEIVED position=(-10, 70, -2) state_id=1 chunk=(-1, -1) observations=1
-LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-9.5, 69.0, -5.5) compression=0/compressed_packets=0 keepalive=1

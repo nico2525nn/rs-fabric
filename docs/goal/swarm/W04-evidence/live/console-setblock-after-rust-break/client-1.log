@@ -1,5 +1,0 @@
-STATUS_OK version=1.20.1 protocol=763
-M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(-10, 70, -2) state_id=519 ray_entry_distance=3.500000 candidate_update_count=1 source=block-update
-M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=0
-M3_PLAYER_BLOCK_BREAK_OK position=(-10, 70, -2) glass_update=True initial_state_id=519 unpaired_abort_sent=True acknowledged_abort_handoff=False start_ack=True stop_ack=True sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=327
-LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=69 spawn=(-9.5, 69.0, -5.5) compression=0/compressed_packets=0 keepalive=1
