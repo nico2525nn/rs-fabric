@@ -126,7 +126,7 @@ proptest! {
                     drained.sort_unstable();
                     expected.sort_unstable();
                     prop_assert_eq!(drained, expected);
-                    retired.extend(live_order.drain(..));
+                    retired.append(&mut live_order);
                     prop_assert!(table.is_empty());
                 }
             }
