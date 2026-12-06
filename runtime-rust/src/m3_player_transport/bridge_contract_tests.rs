@@ -407,7 +407,7 @@ fn run_queue(ops: Vec<QueueOp>) -> Result<(), TestCaseError> {
             QueueOp::Promote => {
                 let deferred_before: usize = state.active.values().map(|s| s.inbound_bytes).sum();
                 promote_deferred_inbound_at(&mut state, Instant::now())
-                    .map_err(|error| TestCaseError::fail(error))?;
+                    .map_err(TestCaseError::fail)?;
                 let deferred_after: usize = state.active.values().map(|s| s.inbound_bytes).sum();
                 // Promotion relocates bytes between queues but never creates or drops them.
                 prop_assert_eq!(deferred_before, deferred_after);
