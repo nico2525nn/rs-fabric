@@ -279,18 +279,34 @@ def classify_phase1(case, records, smoke_exit, log_text):
     return "PHASE1-FAIL-CLOSED", "fault fired; phase 1 failed closed; restart verdict pending", checks
 
 
-def final_verdict(phase1_status, restart, readback_block, readback_items):
-    """PASS only when the restart started without failure markers and the readback is the
-    prior durable state (failed intent discarded). Promotion is REVIEW, not PASS, because
-    fail-closed evidence alone does not show that the promoted data was durable."""
+def durable_before_fault(log_text, markers):
+    """True when every marker was logged before the first injected-fault line."""
+    lines = log_text.splitlines()
+    fault = next((number for number, line in enumerate(lines) if SHIM_INJECTED_MARKER in line), None)
+    if fault is None:
+        return False
+    before = "\n".join(lines[:fault])
+    return all(marker in before for marker in markers)
+
+
+def final_verdict(phase1_status, restart, readback_block, readback_items, promotion_justified=False):
+    """PASS: the restart started without failure markers and the readback is the prior
+    durable state (failed intent discarded).
+
+    PASS-PROMOTED: the readback is the promoted state AND the promoted data was already
+    durable before the injected fault (region forced and, for inventory, playerdata forced).
+    Recovery promoting exactly that data is the correct WAL outcome; the receipt was still
+    withheld in phase 1.
+
+    Any other promoted state, or an unexplained state, is FAIL."""
     if phase1_status != "PHASE1-FAIL-CLOSED":
         return phase1_status
     if not restart["started"] or restart["failure_markers"]:
         return "FAIL"
     if readback_block == PRIOR_BLOCK and readback_items == 0:
         return "PASS"
-    if readback_block == PROMOTED_BLOCK:
-        return "REVIEW-PROMOTED"
+    if readback_block == PROMOTED_BLOCK and promotion_justified:
+        return "PASS-PROMOTED"
     return "FAIL"
 
 
@@ -548,10 +564,19 @@ def run_case(args, case):
         readback["promoted_check"] = promoted
         if promoted["exit"] == 0:
             readback_block, readback_items = PROMOTED_BLOCK, 1
-    case.checks.update(
-        {"restart": restart, "readback": readback, "readback_block": readback_block, "readback_diamonds": readback_items}
+    promotion_justified = readback_block == PROMOTED_BLOCK and durable_before_fault(
+        runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED")
     )
-    case.status = final_verdict(phase1_status, restart, readback_block, readback_items)
+    case.checks.update(
+        {
+            "restart": restart,
+            "readback": readback,
+            "readback_block": readback_block,
+            "readback_diamonds": readback_items,
+            "promotion_justified": promotion_justified,
+        }
+    )
+    case.status = final_verdict(phase1_status, restart, readback_block, readback_items, promotion_justified)
     case.reason = (
         f"{reason}; restart started={restart['started']} failure_markers={restart['failure_markers']} "
         f"readback_block={readback_block} diamonds={readback_items}"
@@ -597,7 +622,12 @@ def main(argv=None):
     selected = [find_case(cases, case_id) for case_id in args.case] if args.case else cases
     results = []
     for case in selected:
-        done = run_case(args, case)
+        try:
+            done = run_case(args, case)
+        except Exception as error:  # one case must not stop the matrix; record it instead
+            case.status = "ERROR"
+            case.reason = f"{type(error).__name__}: {error}"
+            done = case
         results.append(asdict(done))
         print(f"{done.case_id}\t{done.status}\t{done.reason}", flush=True)
     (args.run_root / "matrix-results.json").write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
