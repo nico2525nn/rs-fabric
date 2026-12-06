@@ -10,7 +10,7 @@ from the saved world. The action profile, artifact pins and client helpers are s
 m3-persistent-rust-player-action-smoke.py.
 
 --write direct-chunk-probe replaces the console write with the env-gated WorldChunk probe
-(RS_FABRIC_M3_DIRECT_CHUNK_WRITE_PROBE=1). It runs one direct WorldChunk.setBlockState on the first
+(RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE=1). It runs one direct WorldChunk.setBlockState on the first
 committed Rust cell, the path worldgen reaches through WrapperProtoChunk. The guard must refuse it
 through the mixin target: the probe returns null, exactly one REFUSE_TRACKED_CELL line is logged, the
 server stops with a non-zero exit, and a fresh process reads the Rust Air cell.
@@ -46,7 +46,7 @@ time_smoke = action_smoke.time_smoke
 
 STONE_STATE_ID = 1
 AIR_STATE_ID = 0
-PROBE_ENV = "RS_FABRIC_M3_DIRECT_CHUNK_WRITE_PROBE"
+PROBE_ENV = "RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE"
 PROBE_MARKER = "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED"
 DIRECT_REFUSAL_MARKER = "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED"
 HANDOFF_MARKER = "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK"

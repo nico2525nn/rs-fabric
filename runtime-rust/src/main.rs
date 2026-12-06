@@ -4410,6 +4410,9 @@ fn validate_m3_hybrid_environment(
         "participant-directory",
         "participant-published-directory",
     ];
+    // Live probe for the direct WorldChunk write guard. Admitted only with the offline loopback
+    // once fixture; the Java probe is also inert unless the durable Rust-mutation fixture is active.
+    const DIRECT_CHUNK_WRITE_PROBE: &str = "RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE";
     let variables = variables.into_iter().collect::<Vec<_>>();
     if variables
         .iter()
@@ -4443,6 +4446,14 @@ fn validate_m3_hybrid_environment(
             }
             return Err(format!(
                 "--m3-hybrid-server accepts {PARTICIPANT_FORCE_FAILURE}=participant-file, participant-directory, or participant-published-directory only with --offline-loopback --rust-player-action-once"
+            ));
+        }
+        if name == DIRECT_CHUNK_WRITE_PROBE {
+            if offline_loopback && rust_player_action_once && value == "1" {
+                continue;
+            }
+            return Err(format!(
+                "--m3-hybrid-server accepts {DIRECT_CHUNK_WRITE_PROBE}=1 only with --offline-loopback --rust-player-action-once"
             ));
         }
         if name.starts_with("RS_FABRIC_") && !ALLOWED_RS_FABRIC_VARIABLES.contains(&name.as_str()) {
@@ -4678,6 +4689,35 @@ mod tests {
             .unwrap_err()
             .contains("--rust-player-action-once"));
         }
+    }
+
+    #[test]
+    fn direct_chunk_write_probe_is_admitted_only_by_the_offline_once_fixture() {
+        let probe = "RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE";
+        let variable = |value: &str| [(probe.to_string(), value.to_string())];
+
+        assert!(validate_m3_hybrid_environment(variable("1"), true, true).is_ok());
+        for (offline, once, value) in [
+            (true, false, "1"),
+            (false, true, "1"),
+            (true, true, "0"),
+            (true, true, ""),
+        ] {
+            let error = validate_m3_hybrid_environment(variable(value), offline, once).unwrap_err();
+            assert!(error.contains(probe), "{error}");
+        }
+        // The one admitted name does not open the allowlist for other unknown RS_FABRIC_* variables.
+        let unknown = [(
+            "RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE_EXTRA".to_string(),
+            "1".to_string(),
+        )];
+        assert!(validate_m3_hybrid_environment(unknown, true, true)
+            .unwrap_err()
+            .contains("unsupported profile, probe, and fault environment variable"));
+        let other = [("RS_FABRIC_M3_UNREVIEWED_PROBE".to_string(), "1".to_string())];
+        assert!(validate_m3_hybrid_environment(other, true, true)
+            .unwrap_err()
+            .contains("unsupported profile, probe, and fault environment variable"));
     }
 
     #[test]
