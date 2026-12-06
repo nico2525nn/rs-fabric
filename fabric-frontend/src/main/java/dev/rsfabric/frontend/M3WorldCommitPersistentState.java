@@ -600,15 +600,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     /** First uncommitted intent, retaining the last known disk state across coalesced ticks. */
     private String encodedRollbackReceipt = "";
     /** Rust-owned cells at encodedCommittedReceipt's world revision; empty means incomplete. */
-    private String encodedWorldAuthorityCheckpoint = "";
+    private volatile String encodedWorldAuthorityCheckpoint = "";
     /** Durable provenance for the committed receipt and pending write-ahead intent. */
     private AuthorityOwner committedAuthorityOwner = AuthorityOwner.UNKNOWN;
     private AuthorityOwner pendingAuthorityOwner = AuthorityOwner.UNKNOWN;
     /** Keeps every writer fenced if a Rust-to-Java ownership handoff is incomplete or failed. */
     private volatile boolean authorityHandoffBlocked;
     /** Dimension-qualified cells decoded from the last complete Rust checkpoint for the write guard. */
-    private Set<M3WorldDimension.CellKey> worldAuthorityCells = Set.of();
-    private boolean worldAuthorityCellIndexLoaded;
+    private volatile Set<M3WorldDimension.CellKey> worldAuthorityCells = Set.of();
+    private volatile boolean worldAuthorityCellIndexLoaded;
     /** In-memory proof that the current pending intent file and directory were forced before chunk I/O. */
     private String forcedIntentReceipt = "";
     /** In-memory proof that the current pending marker region file and directory were forced after chunk I/O. */
@@ -4338,6 +4338,33 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return AuthorityOwner.RUST.persistedValue.equals(committedOwner)
                 && encodedCheckpoint != null
                 && !encodedCheckpoint.isEmpty();
+    }
+
+    /**
+     * Membership check for writes that bypass World.setBlockState, including worldgen on non-server
+     * threads. Server-thread callers use the exact refreshed index; other threads use only the
+     * volatile published index and fail closed while it is incomplete.
+     */
+    static boolean isWorldAuthorityCellTrackedFromAnyThread(MinecraftServer server, String dimension, BlockPos position) {
+        if (server == null || position == null || !M3WorldDimension.isSupported(dimension)) {
+            return false;
+        }
+        M3WorldCommitPersistentState active = ACTIVE_STATES.get(server);
+        if (active == null && server.isOnThread()) {
+            active = state(server);
+        }
+        if (active == null) {
+            return false;
+        }
+        if (server.isOnThread()) {
+            return active.hasWorldAuthorityCell(server, dimension, position);
+        }
+        return M3WorldChunkCellWriteDecision.trackedFromPublishedState(
+                active.authorityHandoffBlocked,
+                active.encodedWorldAuthorityCheckpoint,
+                active.worldAuthorityCellIndexLoaded,
+                active.worldAuthorityCells,
+                M3WorldDimension.cellKey(dimension, position));
     }
 
     static boolean isWorldAuthorityCellTracked(MinecraftServer server, BlockPos position) {
