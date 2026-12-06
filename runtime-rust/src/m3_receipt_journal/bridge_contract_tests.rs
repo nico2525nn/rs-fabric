@@ -660,3 +660,78 @@ proptest! {
         run(ops)?;
     }
 }
+
+/// Deterministic companion to the random model: sequential commits under the same byte
+/// budget must evict and compact, and the retained replays must still be exact.
+#[test]
+fn sequential_commits_under_byte_pressure_evict_compact_and_keep_exact_replay() {
+    let directory = TestDirectory::new("m3-journal-compaction-replay");
+    let mut journal = M3ReceiptJournal::with_limits(
+        directory.path(),
+        WORLD,
+        EPOCH,
+        M3_TRANSACTION_PROTOCOL_VERSION,
+        TEST_RETAINED_RECORDS,
+        TEST_JOURNAL_BYTES,
+    )
+    .expect("test journal opens");
+    let now = Instant::now();
+    let mut committed = Vec::new();
+    for sequence in 1..=12_u64 {
+        let key = Uuid::from_u128(0x1000 + u128::from(sequence));
+        let receipt = vec![sequence as u8; 40 + sequence as usize];
+        let admission = journal
+            .admit_or_replay_with_clock(request(sequence, key, true, now), |_| true, || now)
+            .expect("admission");
+        assert!(
+            matches!(admission, JournalAdmission::Reserved { .. }),
+            "{admission:?}"
+        );
+        journal.begin_save(sequence, key, now).expect("save begins");
+        journal
+            .commit_pending_with_clock(
+                WORLD,
+                EPOCH,
+                sequence,
+                key,
+                sequence,
+                &receipt,
+                true,
+                || now,
+            )
+            .expect("commit");
+        committed.push((sequence, key, receipt));
+    }
+
+    let summary = journal.summary();
+    assert!(
+        summary.evicted_records > 0,
+        "byte budget must evict: {summary:?}"
+    );
+    assert!(
+        summary.compactions > 0,
+        "eviction must compact in place: {summary:?}"
+    );
+    assert!(summary.physical_bytes <= TEST_JOURNAL_BYTES);
+    assert_eq!(summary.committed_high_water, 12);
+
+    for (sequence, key, receipt) in committed.iter().rev().take(TEST_RETAINED_RECORDS) {
+        match journal
+            .lookup_committed(WORLD, EPOCH, *sequence, *key)
+            .expect("lookup")
+        {
+            JournalLookup::RetainedReceipt {
+                sequence: found,
+                receipt_bytes,
+                ..
+            } => {
+                assert_eq!(found, *sequence);
+                assert_eq!(
+                    &receipt_bytes, receipt,
+                    "replay after compaction must be exact"
+                );
+            }
+            other => panic!("retained receipt expected for sequence {sequence}, got {other:?}"),
+        }
+    }
+}
