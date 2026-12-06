@@ -1,6 +1,6 @@
 //! Deterministic fault-injection matrix for the M3 epoch receipt journal (test builds only).
 //!
-//! Every OS call at a durability cut point (`JournalCut`) can be forced to fail with ENOSPC,
+//! Every OS call at a cut point (`JournalCut`) can be forced to fail with ENOSPC,
 //! EIO, EACCES, a short transfer, or a crash. Each case then checks the fail-closed contract:
 //!
 //! - a failed append or compaction is never reported committed;
@@ -30,7 +30,7 @@ use super::{
     M3ReceiptJournalRequest, M3ReceiptJournalSummary, CROSS_LANGUAGE_CALLBACK_DEADLINE,
     JOURNAL_MAGIC, M3_TRANSACTION_PROTOCOL_VERSION, MAX_ENCODED_TRANSACTION_BYTES,
     MAX_JOURNAL_RESERVATION_BYTES, MAX_RECEIPT_JOURNAL_BYTES, RECORD_FRAMING_BYTES,
-    RECORD_HEADER_BYTES, RECORD_TRAILER_BYTES, TICK_PERMIT_DEADLINE,
+    RECORD_HEADER_BYTES, RECORD_TRAILER_BYTES, TICK_PERMIT_DEADLINE, WORLD_SAVE_DEADLINE,
 };
 use crate::test_support::TestDirectory;
 
@@ -134,16 +134,14 @@ const ALL_FAULTS: [InjectedFault; 5] = [
     InjectedFault::Crash,
 ];
 
-const ALL_CUTS: [JournalCut; 10] = [
+const ALL_CUTS: [JournalCut; 8] = [
     JournalCut::Create,
     JournalCut::UnlinkEpochFile,
     JournalCut::AppendWrite,
-    JournalCut::AppendSync,
     JournalCut::ReplayRead,
     JournalCut::CompactRead,
     JournalCut::CompactWrite,
     JournalCut::CompactTruncate,
-    JournalCut::CompactSync,
     JournalCut::CleanupUnlink,
 ];
 
@@ -235,12 +233,14 @@ fn admit(
     )
 }
 
+/// Commit as the tick gate does: move the reservation into its save phase, then commit.
 fn commit(
     journal: &mut M3ReceiptJournal,
     sequence: u64,
     body: &[u8],
     now: Instant,
 ) -> Result<(), JournalFault> {
+    journal.begin_save(sequence, key_for(sequence), now)?;
     journal
         .commit_pending_with_clock(
             world_id(),
@@ -503,14 +503,13 @@ fn append_case(cut: JournalCut, fault: InjectedFault) {
     assert!(after_bytes.len() as u64 <= MAX_RECEIPT_JOURNAL_BYTES);
     assert!(max_extent() <= MAX_RECEIPT_JOURNAL_BYTES);
 
-    // Frame 4 is the only one a fault can leave. It is complete only when the write finished and
-    // only the sync failed. Every other shape is torn or absent and must not be accepted.
+    // No injected fault lets a failed append leave frame 4 whole: ENOSPC/EIO/EACCES write nothing
+    // and a short transfer or crash leaves half a frame. Torn or absent shapes must not be accepted.
     let accepted = scan_frames(&after_bytes);
-    let expected_frames = if cut == JournalCut::AppendSync { 4 } else { 3 };
     assert_eq!(
         accepted.len(),
-        expected_frames,
-        "scanner must accept exactly the whole frames"
+        3,
+        "scanner must accept exactly the three whole durable frames"
     );
     for (index, frame) in accepted.iter().enumerate() {
         let sequence = index as u64 + 1;
@@ -711,7 +710,7 @@ fn fault_matrix_journal_cut_points_fail_closed_for_every_fault() {
                         continue;
                     }
                 }
-                JournalCut::AppendWrite | JournalCut::AppendSync => append_case(cut, fault),
+                JournalCut::AppendWrite => append_case(cut, fault),
                 JournalCut::ReplayRead => {
                     replay_admit_case(fault);
                     replay_lookup_case(fault);
@@ -721,17 +720,15 @@ fn fault_matrix_journal_cut_points_fail_closed_for_every_fault() {
                     compaction_case(cut, fault, 0);
                     compaction_case(cut, fault, 1);
                 }
-                JournalCut::CompactTruncate | JournalCut::CompactSync => {
-                    compaction_case(cut, fault, 0)
-                }
+                JournalCut::CompactTruncate => compaction_case(cut, fault, 0),
                 JournalCut::CleanupUnlink => cleanup_case(fault),
             }
             cases += 1;
             reset_extent();
         }
     }
-    // 40 non-short-transfer pairs plus 4 short-transfer pairs; non-unix has no unlink cut.
-    let expected = if cfg!(unix) { 44 } else { 40 };
+    // 32 non-short-transfer pairs plus 4 short-transfer pairs; non-unix has no unlink cut.
+    let expected = if cfg!(unix) { 36 } else { 32 };
     assert_eq!(
         cases, expected,
         "every applicable (cut, fault) pair must run"
@@ -740,9 +737,9 @@ fn fault_matrix_journal_cut_points_fail_closed_for_every_fault() {
 }
 
 #[test]
-fn post_sync_deadline_frame_is_durable_but_not_reported_committed() {
+fn post_write_deadline_frame_is_whole_but_not_reported_committed() {
     let _guard = PlanGuard;
-    let dir = TestDirectory::new("m3-journal-post-sync-deadline");
+    let dir = TestDirectory::new("m3-journal-post-write-deadline");
     let now = Instant::now();
     let mut journal = new_journal(dir.path(), MAX_RECEIPT_JOURNAL_BYTES);
     let durable = durable_prefix(&mut journal, 3, now);
@@ -753,16 +750,19 @@ fn post_sync_deadline_frame_is_durable_but_not_reported_committed() {
         Ok(JournalAdmission::Reserved { sequence: 4, .. })
     ));
 
-    // The first clock read precedes the write. The second, after sync, is past the deadline.
+    // The first clock read precedes the write. The second, after the write, is past the deadline.
     let mut reads = 0_u32;
     let late = || {
         reads += 1;
         if reads == 1 {
             now
         } else {
-            now + CROSS_LANGUAGE_CALLBACK_DEADLINE + Duration::from_millis(1)
+            now + WORLD_SAVE_DEADLINE + Duration::from_millis(1)
         }
     };
+    journal
+        .begin_save(4, key_for(4), now)
+        .expect("save phase must begin before the commit under test");
     let outcome = journal.commit_pending_with_clock(
         world_id(),
         epoch_id(),
@@ -932,7 +932,7 @@ fn compaction_never_exceeds_the_real_sixty_four_mib_cap() {
 /// Deterministic randomized sequence: admissions, commits, replays, and crash-like faults in
 /// random order, checked after every step against a reference model.
 /// Checks that the epoch file holds only whole frames of committed receipts, or the one
-/// in-flight frame that a sync fault may leave complete.
+/// in-flight frame a failed commit may have left complete.
 fn check_epoch_file(path: &Path, committed: &[Committed], in_flight: Option<&Committed>) {
     for frame in scan_frames(&fs::read(path).unwrap()) {
         let known = committed
@@ -968,13 +968,11 @@ fn random_sequence(seed: u64, steps: usize) -> (u64, u64, u64, u64) {
     let mut restarts = 0_u64;
     let mut executed = 0_u64;
 
-    const COMMIT_CUTS: [JournalCut; 6] = [
+    const COMMIT_CUTS: [JournalCut; 4] = [
         JournalCut::AppendWrite,
-        JournalCut::AppendSync,
         JournalCut::CompactRead,
         JournalCut::CompactWrite,
         JournalCut::CompactTruncate,
-        JournalCut::CompactSync,
     ];
 
     for _step in 0..steps {
