@@ -260,6 +260,20 @@ class VerdictTest(unittest.TestCase):
         )
         self.assertEqual(matrix.final_verdict("NOT-RUN", ok, matrix.PRIOR_BLOCK, 0), "NOT-RUN")
 
+    def test_durable_before_fault_also_recognises_the_sigkill_marker(self):
+        # Regression: a SIGKILL case logs SHIM_SIGKILL, not SHIM_INJECTED. The promoted-state
+        # precondition must still find the markers logged before the kill.
+        log = "\n".join(
+            [
+                "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1",
+                "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED sequence=374",
+                "RS_FABRIC_OS_FAULT_SHIM_SIGKILL",
+            ]
+        )
+        self.assertTrue(
+            matrix.durable_before_fault(log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED"))
+        )
+
     def test_durable_before_fault_requires_the_marker_ahead_of_the_injected_line(self):
         before = "RS_FABRIC_M3_REGION_WRITE_FORCED\nRS_FABRIC_OS_FAULT_SHIM_INJECTED\n"
         after = "RS_FABRIC_OS_FAULT_SHIM_INJECTED\nRS_FABRIC_M3_REGION_WRITE_FORCED\n"
