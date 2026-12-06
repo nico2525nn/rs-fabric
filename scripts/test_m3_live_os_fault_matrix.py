@@ -211,11 +211,34 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(status, "PHASE1-FAIL-CLOSED")
 
     def test_durable_receipt_after_the_fault_is_a_failure(self):
-        log = "\n".join([trace_line(1, "write", "eio", REGION), "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=2"])
+        log = "\n".join(
+            [
+                trace_line(1, "write", "eio", REGION),
+                "RS_FABRIC_OS_FAULT_SHIM_INJECTED",
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=2",
+            ]
+        )
         records = matrix.parse_trace(log)
         status, _, checks = matrix.classify_phase1(self.case("eio"), records, 1, log)
         self.assertEqual(status, "FAIL")
         self.assertFalse(checks["no_durable_receipt_after_fault"])
+
+    def test_receipt_logged_before_the_fault_belongs_to_an_earlier_action(self):
+        # Regression: the receipt for the earlier, successful action (sequence 373) precedes the
+        # injected fault in the runtime log. It must not be counted against the faulted action.
+        log = "\n".join(
+            [
+                "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=373 revision=1",
+                trace_line(1, "write", "eacces", REGION),
+                "RS_FABRIC_OS_FAULT_SHIM_INJECTED",
+                "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=1 durable_receipt=false",
+            ]
+        )
+        records = matrix.parse_trace(log)
+        status, _, checks = matrix.classify_phase1(self.case("eacces"), records, 1, log)
+        self.assertEqual(status, "PHASE1-FAIL-CLOSED")
+        self.assertTrue(checks["fault_line_located"])
+        self.assertTrue(checks["no_durable_receipt_after_fault"])
 
     def test_final_verdict_passes_only_for_the_prior_state_after_a_clean_restart(self):
         ok = {"started": True, "failure_markers": []}
