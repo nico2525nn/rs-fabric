@@ -931,16 +931,42 @@ fn compaction_never_exceeds_the_real_sixty_four_mib_cap() {
 
 /// Deterministic randomized sequence: admissions, commits, replays, and crash-like faults in
 /// random order, checked after every step against a reference model.
-fn random_sequence(seed: u64, steps: usize) -> (u64, u64, u64) {
+/// Checks that the epoch file holds only whole frames of committed receipts, or the one
+/// in-flight frame that a sync fault may leave complete.
+fn check_epoch_file(path: &Path, committed: &[Committed], in_flight: Option<&Committed>) {
+    for frame in scan_frames(&fs::read(path).unwrap()) {
+        let known = committed
+            .iter()
+            .find(|c| c.sequence == frame.sequence)
+            .map(|c| c.body.clone())
+            .or_else(|| {
+                in_flight
+                    .filter(|c| c.sequence == frame.sequence)
+                    .map(|c| c.body.clone())
+            });
+        assert_eq!(
+            known.as_deref(),
+            Some(frame.body.as_slice()),
+            "disk frame {frame:?} was not a committed or in-flight receipt"
+        );
+    }
+}
+
+/// Runs random operations against one directory. A quarantine ends an epoch like a crash:
+/// the test checks the file, then opens a fresh epoch and continues against an empty model.
+/// Returns (faults armed, faults fired, epochs ended by quarantine, steps actually executed).
+fn random_sequence(seed: u64, steps: usize) -> (u64, u64, u64, u64) {
     let dir = TestDirectory::new(&format!("m3-journal-fault-random-{seed}").to_lowercase());
     let now = Instant::now();
     let mut rng = SplitMix64(seed);
     let mut journal = new_journal(dir.path(), COMPACTION_CAP);
-    let path = journal_path(&journal);
+    let mut path = journal_path(&journal);
     let mut committed: Vec<Committed> = Vec::new();
     let mut in_flight: Option<Committed> = None;
     let mut faults_fired = 0_u64;
     let mut faults_armed = 0_u64;
+    let mut restarts = 0_u64;
+    let mut executed = 0_u64;
 
     const COMMIT_CUTS: [JournalCut; 6] = [
         JournalCut::AppendWrite,
@@ -953,8 +979,16 @@ fn random_sequence(seed: u64, steps: usize) -> (u64, u64, u64) {
 
     for _step in 0..steps {
         if journal.summary().quarantined {
-            break;
+            // The epoch is over. Check what it left on disk, then reopen as a restart would.
+            check_epoch_file(&path, &committed, in_flight.as_ref());
+            restarts += 1;
+            let ended = std::mem::replace(&mut journal, new_journal(dir.path(), COMPACTION_CAP));
+            drop(ended);
+            path = journal_path(&journal);
+            committed.clear();
+            in_flight = None;
         }
+        executed += 1;
         let next = committed.last().map_or(1, |c| c.sequence + 1);
         match rng.below(10) {
             0..=5 => {
@@ -1065,29 +1099,10 @@ fn random_sequence(seed: u64, steps: usize) -> (u64, u64, u64) {
         assert!(fs::metadata(&path).unwrap().len() <= COMPACTION_CAP);
     }
 
-    // Whatever is on disk now is whole frames of committed receipts, or the one in-flight frame
-    // that a sync fault may leave complete.
-    for frame in scan_frames(&fs::read(&path).unwrap()) {
-        let known = committed
-            .iter()
-            .find(|c| c.sequence == frame.sequence)
-            .map(|c| c.body.clone())
-            .or_else(|| {
-                in_flight
-                    .as_ref()
-                    .filter(|c| c.sequence == frame.sequence)
-                    .map(|c| c.body.clone())
-            });
-        assert_eq!(
-            known.as_deref(),
-            Some(frame.body.as_slice()),
-            "disk frame {frame:?} was not a committed or in-flight receipt"
-        );
-    }
-    let quarantined = u64::from(journal.summary().quarantined);
+    check_epoch_file(&path, &committed, in_flight.as_ref());
     drop(journal);
     take_fired();
-    (faults_armed, faults_fired, quarantined)
+    (faults_armed, faults_fired, restarts, executed)
 }
 
 fn random_body(sequence: u64, len: usize, salt: u64) -> Vec<u8> {
@@ -1127,20 +1142,26 @@ fn randomized_sequences_with_fixed_seeds_hold_the_contract() {
     let _guard = PlanGuard;
     let mut total_armed = 0;
     let mut total_fired = 0;
-    let mut total_quarantined = 0;
+    let mut total_restarts = 0;
+    let mut total_steps = 0;
     for seed in CI_SEEDS {
         reset_extent();
-        let (armed, fired, quarantined) = random_sequence(seed, CI_STEPS);
+        let (armed, fired, restarts, executed) = random_sequence(seed, CI_STEPS);
         total_armed += armed;
         total_fired += fired;
-        total_quarantined += quarantined;
+        total_restarts += restarts;
+        total_steps += executed;
     }
     assert!(
         total_fired > 0,
         "the fixed seed set must fire at least one fault"
     );
+    assert_eq!(
+        total_steps,
+        CI_SEEDS.clone().count() as u64 * CI_STEPS as u64
+    );
     eprintln!(
-        "randomized fixed seeds: {} seeds x {CI_STEPS} steps, {total_armed} armed, {total_fired} fired, {total_quarantined} quarantined",
+        "randomized fixed seeds: {} seeds, {total_steps} steps executed, {total_armed} armed, {total_fired} fired, {total_restarts} epoch restarts",
         CI_SEEDS.clone().count()
     );
 }
@@ -1162,18 +1183,20 @@ fn randomized_sequences_long_run_when_enabled_by_env() {
     let mut steps = 0_u64;
     let mut armed = 0_u64;
     let mut fired = 0_u64;
+    let mut restarts = 0_u64;
     let mut seed = 1_000_u64;
     while started.elapsed() < budget {
         reset_extent();
-        let (a, f, _) = random_sequence(seed, 400);
+        let (a, f, r, executed) = random_sequence(seed, 400);
         armed += a;
         fired += f;
+        restarts += r;
+        steps += executed;
         seeds += 1;
-        steps += 400;
         seed += 1;
     }
     eprintln!(
-        "randomized long run: {seeds} seeds, {steps} steps, {armed} armed, {fired} fired, {:?} elapsed",
+        "randomized long run: {seeds} seeds, {steps} steps executed, {armed} armed, {fired} fired, {restarts} epoch restarts, {:?} elapsed",
         started.elapsed()
     );
     assert!(fired > 0);
