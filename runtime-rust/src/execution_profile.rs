@@ -60,9 +60,9 @@ use crate::{
 };
 
 const PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256: &str =
-    "dd83253c8e86d48b1c0de5272ae36f51323c2a9b16a425e67eb6fc2de8bce326";
+    "cf1d5267a98ed5fe29e4fa8f024854e6ff2435bc71d53e9af8c68cafe970b105";
 const PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256: &str =
-    "ace91a45a0dfa603703a0c1fc72a66eb6235a89fdb449964efed12ec306e0483";
+    "980d48439d765693afdd1351464bfc9e8387d88d77a7a072d9281aafdc2a5c46";
 const PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256: &str =
     "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c";
 const PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256: &str =
@@ -395,9 +395,9 @@ fn is_pinned_m3_persistent_rust_time_profile(
         && fabric_api.byte_length == 2_137_232
         && fabric_api.sha256 == "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
         && rs_fabric_frontend.relative_path == "rs-fabric-frontend-0.1.0.jar"
-        && rs_fabric_frontend.byte_length == 545_406
+        && rs_fabric_frontend.byte_length == 546_879
         && rs_fabric_frontend.sha256
-            == "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+            == "98b1a60b3022a26bd8242506f2e4c651d85ba409b0f3383ed0317d28572ceb9f"
         && fingerprint.digest == PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256
         && classpath_profile_sha256 == PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256
         && observer_agent_sha256 == PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256
@@ -501,6 +501,10 @@ pub(crate) struct M3EmbeddedFabricLaunch {
 
 #[cfg(feature = "jvm-callback")]
 pub(crate) struct M3EmbeddedFabricLaunchLifetime {
+    #[cfg(target_os = "linux")]
+    handoff_properties: Vec<u8>,
+    #[cfg(target_os = "linux")]
+    handoff_modpack_fingerprint: String,
     #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
     _artifact_snapshot: LaunchArtifactSnapshot,
     #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
@@ -933,14 +937,16 @@ fn inspect_m3_embedded_fabric_installation_linux(
         expected_server_port,
         java_online_mode,
         expected_server_properties_sha256,
-        authorized_server_properties_input: resolved.authorized_server_properties_input,
+        authorized_server_properties_input: resolved.authorized_server_properties_input.clone(),
         rust_overworld_time_profile_admitted,
-        modpack_fingerprint,
+        modpack_fingerprint: modpack_fingerprint.clone(),
         classpath_profile_sha256: resolved.classpath_profile_sha256,
         observer_agent_sha256: resolved.observer_agent_sha256,
         world_authority_native_agent_sha256: native_agent_sha256.to_owned(),
         server_jar_sha256: server_jar_sha256.to_owned(),
         lifetime: M3EmbeddedFabricLaunchLifetime {
+            handoff_properties: resolved.authorized_server_properties_input,
+            handoff_modpack_fingerprint: modpack_fingerprint,
             _artifact_snapshot: artifact_snapshot,
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
         },
@@ -2848,11 +2854,40 @@ fn run_full_java(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
         return Err("FULL_JAVA child lifetime guard currently requires Linux".into());
     }
     #[cfg(target_os = "linux")]
-    run_full_java_linux(resolved)
+    run_full_java_linux(resolved, None)
+}
+
+#[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+pub(crate) fn run_full_java_on_retained_m3_world(
+    installed_directory: &Path,
+    retained: &WorldAuthorityLease,
+    embedded_launch: &M3EmbeddedFabricLaunchLifetime,
+) -> Result<LaunchOutcome, String> {
+    let resolved = resolve_launch(installed_directory)?;
+    if resolved.config.launch_kind != LaunchKind::FabricInstaller
+        || resolved.game_directory.join(&resolved.world_name) != retained.world_root()
+    {
+        return Err("Full Java selection does not resolve to the retained M3 world root".into());
+    }
+    let expected = parse_properties(&embedded_launch.handoff_properties)?;
+    let effective = parse_properties(&resolved.authorized_server_properties_input)?;
+    if !effective.contains_all(&expected)
+        || resolved.fingerprint.as_ref().is_none_or(|fingerprint| {
+            fingerprint.digest != embedded_launch.handoff_modpack_fingerprint
+        })
+    {
+        return Err(
+            "Full Java handoff properties or Modpack differ from the stopped M3 profile".into(),
+        );
+    }
+    run_full_java_linux(resolved, Some(retained))
 }
 
 #[cfg(target_os = "linux")]
-fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
+fn run_full_java_linux(
+    resolved: ResolvedLaunch,
+    retained: Option<&WorldAuthorityLease>,
+) -> Result<LaunchOutcome, String> {
     let java_executable = java17_executable()?;
     let native_agent = resolved
         .world_authority_native_agent_path
@@ -2894,8 +2929,18 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         artifact_snapshot.native_agent(),
         std::env::var_os("TMPDIR").map(PathBuf::from),
     )?;
-    let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
-    let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
+    let world_authority = if let Some(retained) = retained {
+        retained.verify_visible_path()?;
+        let handoff = retained.prepare_child_handoff()?;
+        WorldAuthorityLease::inherit_from_descriptor(
+            handoff.descriptor_number(),
+            retained.world_root().to_path_buf(),
+            retained.world_id(),
+        )?
+    } else {
+        let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
+        WorldAuthorityLease::acquire_prepared(prepared_world)?
+    };
     run_full_java_linux_with_authority(
         resolved,
         &java_executable,
@@ -5797,8 +5842,8 @@ mod tests {
                 },
                 ModFileFingerprint {
                     relative_path: "rs-fabric-frontend-0.1.0.jar".into(),
-                    byte_length: 545_406,
-                    sha256: "3cd4c740c1dee954ef81b8d14ec7f77b53b435130c825eea7bc3f93b3c117d4d"
+                    byte_length: 546_879,
+                    sha256: "98b1a60b3022a26bd8242506f2e4c651d85ba409b0f3383ed0317d28572ceb9f"
                         .into(),
                 },
             ],

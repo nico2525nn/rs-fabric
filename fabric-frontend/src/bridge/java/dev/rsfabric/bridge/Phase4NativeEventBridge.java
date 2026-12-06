@@ -42,6 +42,9 @@ public final class Phase4NativeEventBridge {
     private static final String MINECRAFT_SERVER_THREAD_NAME = "Server thread";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
+    private static final AtomicReference<Object> M3_STOP_COMPLETION_SERVER = new AtomicReference<>();
+    private static final AtomicReference<Thread> M3_STOPPED_SERVER_THREAD = new AtomicReference<>();
+    private static final long M3_MAX_THREAD_JOIN_NANOS = 30_000_000_000L;
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
     private static final AtomicReference<JavaObjectMaterializer> JAVA_OBJECT_MATERIALIZER =
             new AtomicReference<>();
@@ -61,6 +64,10 @@ public final class Phase4NativeEventBridge {
     public static native void onServerStarted(Object server);
 
     public static native void onServerStarting(Object server);
+
+    private static native void onM3ServerStopping(Object server);
+
+    private static native void onM3StoppedInventoryHandoff(Object server, String receipt);
 
     public static native void onServerStopped(Object server);
 
@@ -261,7 +268,7 @@ public final class Phase4NativeEventBridge {
 
     private static native String nativeM3WorldId(Object server);
 
-    private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
+    private static native String nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
             Object server,
@@ -1395,12 +1402,14 @@ public final class Phase4NativeEventBridge {
     }
 
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
-    public static boolean recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
-        return m3TickGateEnabled()
+    public static String recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
+        if (m3TickGateEnabled()
                 && m3WorldCommitParticipantAuthorityEnabled()
                 && requireLiveServerThread() == server
-                && canonicalM3PersistenceReceipt(encodedReceipt)
-                && nativeRecordM3WorldDurableReceipt(server, encodedReceipt);
+                && canonicalM3PersistenceReceipt(encodedReceipt)) {
+            return nativeRecordM3WorldDurableReceipt(server, encodedReceipt);
+        }
+        return "";
     }
 
     private static boolean m3WorldCommitParticipantAuthorityEnabled() {
@@ -2043,6 +2052,21 @@ public final class Phase4NativeEventBridge {
         return bind.getAddress().getHostAddress() + ":" + bind.getPort();
     }
 
+    public static void m3ServerStopping(Object server) {
+        if (!m3TickGateEnabled() || SERVER.get() != server || SERVER_THREAD.get() != Thread.currentThread()
+                || serverStopped) {
+            throw new IllegalStateException("M3 stop start did not match the captured server and owner thread");
+        }
+        onM3ServerStopping(server);
+    }
+
+    public static void recordM3StoppedInventoryHandoff(Object server, String receipt) {
+        if (!m3TickGateEnabled() || requireLiveServerThread() != server || !canonicalM3PersistenceReceipt(receipt)) {
+            throw new IllegalStateException("M3 stopped inventory handoff requires the exact captured server receipt");
+        }
+        onM3StoppedInventoryHandoff(server, receipt);
+    }
+
     public static void serverStopped(Object server) {
         if (SERVER.get() != server || SERVER_THREAD.get() != Thread.currentThread() || serverStopped) {
             throw new IllegalStateException("Fabric server stop lifecycle did not match the captured server");
@@ -2052,8 +2076,8 @@ public final class Phase4NativeEventBridge {
         if (!releaseServerReferences(server)) {
             throw new IllegalStateException("Fabric bridge retained or replaced server lifecycle references at stop");
         }
-        // Release Rust lifecycle-owned JNI state only after Java dropped every
-        // static server/session reference.
+        // Release Rust lifecycle-owned JNI state after the Java session references.
+        // The exact server and thread are retained only for completion and join.
         onServerStopped(server);
     }
 
@@ -2062,6 +2086,12 @@ public final class Phase4NativeEventBridge {
         boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
         boolean serverReleased = SERVER.compareAndSet(server, null);
         Thread serverThread = SERVER_THREAD.getAndSet(null);
+        if (m3TickGateEnabled() && serverReleased && serverThread == Thread.currentThread()) {
+            if (!M3_STOPPED_SERVER_THREAD.compareAndSet(null, serverThread)
+                    || !M3_STOP_COMPLETION_SERVER.compareAndSet(null, server)) {
+                throw new IllegalStateException("M3 stop attempted to replace the retained server capture");
+            }
+        }
         if (materializerReleased) {
             System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
         }
@@ -2071,17 +2101,40 @@ public final class Phase4NativeEventBridge {
         return serverReleased && serverThread == Thread.currentThread();
     }
 
+    /** Called by the owning Rust supervisor after the exact Fabric stop callback has completed. */
+    public static boolean joinStoppedM3ServerThread(long timeoutNanos) throws InterruptedException {
+        if (!m3TickGateEnabled() || !serverStopped || SERVER.get() != null
+                || SERVER_THREAD.get() != null || M3_STOP_COMPLETION_SERVER.get() != null) {
+            return false;
+        }
+        Thread stopped = M3_STOPPED_SERVER_THREAD.getAndSet(null);
+        return joinCapturedM3Thread(stopped, timeoutNanos);
+    }
+
+    static boolean joinCapturedM3Thread(Thread captured, long timeoutNanos) throws InterruptedException {
+        if (captured == null || captured == Thread.currentThread()
+                || timeoutNanos <= 0 || timeoutNanos > M3_MAX_THREAD_JOIN_NANOS) {
+            return false;
+        }
+        long started = System.nanoTime();
+        captured.join(timeoutNanos / 1_000_000L, (int) (timeoutNanos % 1_000_000L));
+        return !captured.isAlive() && System.nanoTime() - started < timeoutNanos;
+    }
+
     public static void serverStopCallbackComplete(Object server, String failure) {
         if (SERVER.get() == server && SERVER_THREAD.get() == Thread.currentThread()) {
             releaseServerReferences(server);
         }
-        boolean referencesReleased = SERVER.get() == null
+        boolean completionMatched = !m3TickGateEnabled()
+                || (M3_STOPPED_SERVER_THREAD.get() == Thread.currentThread()
+                        && M3_STOP_COMPLETION_SERVER.compareAndSet(server, null));
+        boolean referencesReleased = completionMatched && SERVER.get() == null
                 && SERVER_THREAD.get() == null
                 && JAVA_OBJECT_MATERIALIZER.get() == null
                 && RUST_EVENT_DISPATCHER.get() == null;
         String completionFailure = failure;
         if (!referencesReleased) {
-            String referenceFailure = "Fabric server-stop completion retained bridge lifecycle references";
+            String referenceFailure = "Fabric server-stop completion did not match the capture and release its lifecycle references";
             completionFailure = completionFailure == null || completionFailure.isBlank()
                     ? referenceFailure
                     : completionFailure + "; " + referenceFailure;
@@ -2161,6 +2214,11 @@ public final class Phase4NativeEventBridge {
         }
         if (Phase4NativeEventBridge.class.getClassLoader() != ClassLoader.getSystemClassLoader()) {
             throw new IllegalStateException("JNI bridge is not defined by the JVM system class loader");
+        }
+        if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF"))) {
+            // The embedded console reader can outlive the Minecraft server thread.
+            // Keep process stdin available to the supervised Full Java child.
+            System.setIn(InputStream.nullInputStream());
         }
         System.out.println("RS_FABRIC_PHASE4_BRIDGE_LOADER system");
         launcherThread = new Thread(() -> {
