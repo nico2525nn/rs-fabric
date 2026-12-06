@@ -614,7 +614,7 @@ struct M3PlayerTransportState {
     inbound_replay_clocks: BTreeMap<u64, DeferredPacketReplayClock>,
     /// Sessions whose unmatched or deferred action expired before any world commit. Each is
     /// disconnected on the next transport pass; the Hybrid runtime itself keeps running.
-    session_rejections: VecDeque<u64>,
+    session_rejections: VecDeque<(u64, &'static str)>,
     completed_sessions: Vec<CompletedSession>,
     completed_session_count: u64,
     player_action_tracker: Option<M3PlayerActionTracker>,
@@ -1481,7 +1481,9 @@ fn run_on_app_profile(
                     .and_then(|tracker| tracker.expire_pending_start(Instant::now()))
                 {
                     // An unmatched START never reached a world commit. Reject only its session.
-                    state.session_rejections.push_back(generation);
+                    state
+                        .session_rejections
+                        .push_back((generation, "unmatched-start-expired"));
                     return None;
                 }
                 state
@@ -3011,7 +3013,9 @@ fn promote_deferred_inbound_at(
                 if let Some(tracker) = state.player_action_tracker.as_mut() {
                     tracker.cancel_uncommitted_session(generation)?;
                 }
-                state.session_rejections.push_back(generation);
+                state
+                    .session_rejections
+                    .push_back((generation, "start-to-completion-exceeded-age"));
                 println!(
                     "RS_FABRIC_M3_ACTION_BACKPRESSURE_REPLAY_EXPIRED generation={generation} reason=start-to-completion-exceeded-age"
                 );
@@ -3572,7 +3576,11 @@ fn transfer_rust_packets_to_java_generation(
                 M3PlayerActionRegistration::SessionRejected => {
                     // The waiting action outlived its age bound. No commit was dispatched, so
                     // only this client is disconnected; the gate and the other sessions keep running.
-                    reject_player_action_session_before_dispatch(app, generation)?;
+                    reject_player_action_session_before_dispatch(
+                        app,
+                        generation,
+                        "expectation-expired-before-dispatch",
+                    )?;
                     break;
                 }
             }
@@ -3618,10 +3626,10 @@ fn drain_session_rejections(app: &mut App) -> Result<(), String> {
             .resource_mut::<M3PlayerTransportState>()
             .session_rejections
             .pop_front();
-        let Some(generation) = next else {
+        let Some((generation, reason)) = next else {
             return Ok(());
         };
-        reject_player_action_session_before_dispatch(app, generation)?;
+        reject_player_action_session_before_dispatch(app, generation, reason)?;
     }
 }
 
@@ -3630,6 +3638,7 @@ fn drain_session_rejections(app: &mut App) -> Result<(), String> {
 fn reject_player_action_session_before_dispatch(
     app: &mut App,
     generation: u64,
+    reason: &'static str,
 ) -> Result<(), String> {
     let client_entity = {
         let state = app.world().resource::<M3PlayerTransportState>();
@@ -3648,7 +3657,7 @@ fn reject_player_action_session_before_dispatch(
             })?
     };
     println!(
-        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation={generation} reason=expectation-expired-before-dispatch runtime=running"
+        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation={generation} reason={reason} runtime=running"
     );
     let mut world = app.world_mut();
     if world.get::<Client>(client_entity).is_some() {
@@ -5315,7 +5324,10 @@ mod tests {
         // The transport no longer halts for a waiting pair that outlived its age bound. It rejects
         // only that session; its replayed START and deferred completion are not dispatched.
         assert!(state.failure.is_none());
-        assert_eq!(state.session_rejections, VecDeque::from([2]));
+        assert_eq!(
+            state.session_rejections,
+            VecDeque::from([(2, "start-to-completion-exceeded-age")])
+        );
         assert!(state.deferred_inbound.is_empty());
         assert!(
             state.active[&2].inbound_to_java.is_empty()
