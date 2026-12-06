@@ -6271,7 +6271,7 @@ def verify_offline_playerdata_force_boundary_action_identity(
         rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
         + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
         + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
-        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"expected=minecraft:glass result=minecraft:air state_id=0 "
         + r"vanilla_handler=true server_thread=true durable=false",
         one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ", "Java action commit"),
@@ -6687,7 +6687,7 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
         + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
         + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
-        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"expected=minecraft:glass result=minecraft:air state_id=0 "
         + r"vanilla_handler=true server_thread=true durable=false",
         one("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ", "Java action commit"),
@@ -6946,7 +6946,7 @@ def verify_offline_playerdata_force_before_region_crash(
         rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
         + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
         + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
-        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"expected=minecraft:glass result=minecraft:air state_id=0 "
         + r"vanilla_handler=true server_thread=true durable=false",
         one("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ", "Java action commit"),
@@ -9506,7 +9506,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid_pattern}) "
         + rf"epoch=({uuid_pattern}) operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
         + rf"generation=(\d+) uuid=({uuid_pattern}) dimension=minecraft:overworld "
-        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"expected=minecraft:glass result=minecraft:air state_id=0 "
         + r"vanilla_handler=true server_thread=true durable=false",
         commits[0],

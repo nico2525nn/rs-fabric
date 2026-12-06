@@ -4271,6 +4271,28 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 ),
             )
 
+    def test_region_force_failure_accepts_mutable_block_pos_rendering_of_the_committed_action(self):
+        # Java may render the same exact cell as BlockPos$Mutable (class_2339) on the force-failure path.
+        output, client_output = offline_durable_inventory_callback_action_evidence(
+            region_force_failure_boundary="region-file"
+        )
+        committed_mutable = output.replace("position=class_2338{", "position=class_2339{")
+        self.assertIn("TRANSACTION_COMMITTED", committed_mutable)
+        self.assertIn("position=class_2339{x=", committed_mutable)
+        action = smoke.verify_offline_playerdata_force_boundary_action_identity(
+            committed_mutable,
+            client_output,
+            region_force_failure_boundary="region-file",
+        )
+        self.assertIsInstance(action, dict)
+        # Only the exact BlockPos renderings are accepted; an unrelated class name still fails closed.
+        with self.assertRaisesRegex(RuntimeError, "malformed snapshot, Java action"):
+            smoke.verify_offline_playerdata_force_boundary_action_identity(
+                output.replace("position=class_2338{", "position=class_2340{", 1),
+                client_output,
+                region_force_failure_boundary="region-file",
+            )
+
     def test_offline_playerdata_file_force_failure_withholds_receipts_and_recovers_same_player(self):
         output, client_output = offline_durable_inventory_callback_action_evidence(
             playerdata_file_force_failure=True
