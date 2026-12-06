@@ -108,6 +108,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 }
                 M3_START_TICKS.incrementAndGet();
             });
+            M3DirectChunkWriteProbe.register();
             if (Boolean.getBoolean(M3_WORLD_TIME_CALLBACK_WRITE_PROBE_PROPERTY)) {
                 ServerTickEvents.START_SERVER_TICK.register(Phase4EventProbeMod::probeRustWorldTimeCallbackWrite);
             }

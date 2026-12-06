@@ -56,18 +56,67 @@ final class M3WorldChunkCellWriteDecisionTest {
     }
 
     @Test
-    void publishedStateIsConservativeOffThread() {
+    void publishedRecordCoversCheckpointIndexHandoffAndInFlightCellsTogether() {
         M3WorldDimension.CellKey tracked = M3WorldDimension.cellKey(
                 "minecraft:overworld", new BlockPos(100, -60, 102));
         M3WorldDimension.CellKey other = M3WorldDimension.cellKey(
                 "minecraft:overworld", new BlockPos(100, -60, 103));
-        Set<M3WorldDimension.CellKey> cells = Set.of(tracked);
+        M3WorldChunkCellWriteDecision.PublishedWorldCells loaded =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                        false, "checkpoint", true, Set.of(tracked), Set.of());
+        M3WorldChunkCellWriteDecision.PublishedWorldCells unloaded =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                        false, "checkpoint", false, Set.of(), Set.of());
+        M3WorldChunkCellWriteDecision.PublishedWorldCells inFlight =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                        false, "", true, Set.of(), Set.of(tracked));
 
-        assertFalse(M3WorldChunkCellWriteDecision.trackedFromPublishedState(false, "", true, Set.of(), tracked));
-        assertFalse(M3WorldChunkCellWriteDecision.trackedFromPublishedState(false, null, true, Set.of(), tracked));
-        assertTrue(M3WorldChunkCellWriteDecision.trackedFromPublishedState(true, "", true, Set.of(), other));
-        assertTrue(M3WorldChunkCellWriteDecision.trackedFromPublishedState(false, "checkpoint", false, Set.of(), other));
-        assertTrue(M3WorldChunkCellWriteDecision.trackedFromPublishedState(false, "checkpoint", true, cells, tracked));
-        assertFalse(M3WorldChunkCellWriteDecision.trackedFromPublishedState(false, "checkpoint", true, cells, other));
+        assertFalse(M3WorldChunkCellWriteDecision.PublishedWorldCells.EMPTY.covers(tracked));
+        assertTrue(loaded.covers(tracked));
+        assertFalse(loaded.covers(other));
+        // A new checkpoint whose exact index is not yet loaded must fail closed, never pair with old cells.
+        assertTrue(unloaded.covers(other));
+        // A first-touch cell is covered from the start of its Rust action, before any checkpoint exists.
+        assertTrue(inFlight.covers(tracked));
+        assertFalse(inFlight.covers(other));
+        assertTrue(new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                true, "", true, Set.of(), Set.of()).covers(other));
+    }
+
+    @Test
+    void committedCellStaysCoveredThroughEveryPublicationOfTheCommit() {
+        M3WorldDimension.CellKey cell = M3WorldDimension.cellKey(
+                "minecraft:overworld", new BlockPos(-10, 70, -2));
+        // Start: in flight, no checkpoint. Durable commit publishes the checkpoint with the cell while the
+        // in-flight entry is still present. Only then does the in-flight entry leave.
+        M3WorldChunkCellWriteDecision.PublishedWorldCells start =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(false, "", true, Set.of(), Set.of(cell));
+        M3WorldChunkCellWriteDecision.PublishedWorldCells checkpointPublished =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                        false, "checkpoint", true, Set.of(cell), Set.of(cell));
+        M3WorldChunkCellWriteDecision.PublishedWorldCells committed =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(
+                        false, "checkpoint", true, Set.of(cell), Set.of());
+
+        assertTrue(start.covers(cell));
+        assertTrue(checkpointPublished.covers(cell));
+        assertTrue(committed.covers(cell));
+    }
+
+    @Test
+    void abortedFirstTouchCellIsUntrackedAfterItsOwnFlightEnds() {
+        M3WorldDimension.CellKey cell = M3WorldDimension.cellKey(
+                "minecraft:overworld", new BlockPos(-10, 70, -2));
+        M3WorldChunkCellWriteDecision.PublishedWorldCells aborted =
+                new M3WorldChunkCellWriteDecision.PublishedWorldCells(false, "", true, Set.of(), Set.of());
+
+        assertFalse(aborted.covers(cell));
+    }
+
+    @Test
+    void unregisteredOffThreadLookupIsRefusedNotAllowed() {
+        assertEquals(UNVERIFIABLE, M3WorldChunkCellWriteDecision.decide(false, true, true, true, () -> {
+            throw new IllegalStateException("M3 world-cell state is not registered for an off-thread write");
+        }));
     }
 }

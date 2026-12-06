@@ -148,4 +148,36 @@ final class M3WorldProjectionGuardTest {
                         () -> M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
                                 world, position, state, 3, 512)));
     }
+
+    @Test
+    void projectionAllowanceIsScopedToThePermitWorldAndExactCell() {
+        Object world = new Object();
+        BlockPos position = new BlockPos(5, 70, -3);
+        BlockPos neighbor = new BlockPos(5, 71, -3);
+        Object state = new Object();
+        AtomicInteger checks = new AtomicInteger();
+
+        M3WorldProjectionGuard.authorize(
+                world, position, state, 3, 512, M3WorldProjectionGuard.Phase.VANILLA_BREAK);
+        M3WorldProjectionGuard.project(
+                world,
+                position,
+                state,
+                3,
+                512,
+                () -> false,
+                () -> {
+                    assertTrue(M3WorldProjectionGuard.projectionActiveAt(world, position));
+                    assertFalse(M3WorldProjectionGuard.projectionActiveAt(world, neighbor));
+                    assertFalse(M3WorldProjectionGuard.projectionActiveAt(new Object(), position));
+                    assertFalse(M3WorldProjectionGuard.projectionActiveAt(world, null));
+                    checks.incrementAndGet();
+                    assertTrue(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                            world, position, state, 3, 512));
+                    return true;
+                });
+
+        assertEquals(1, checks.get());
+        assertFalse(M3WorldProjectionGuard.projectionActiveAt(world, position));
+    }
 }
