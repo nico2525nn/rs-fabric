@@ -1,0 +1,43 @@
+[package]
+name = "rs-fabric-runtime-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Coverage-guided libFuzzer targets for the M3 Rust/Java boundary decoders.
+# Excluded from `default-members`, so `cargo test --locked -p rs-fabric-runtime`
+# and CI do not build it. Run with `cargo +nightly fuzz run <target>`.
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+rs-fabric-runtime = { path = "../runtime-rust" }
+
+[[bin]]
+name = "readiness_stream"
+path = "fuzz_targets/readiness_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "object_handle"
+path = "fuzz_targets/object_handle.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "world_commit_receipt"
+path = "fuzz_targets/world_commit_receipt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "loaded_world_snapshot"
+path = "fuzz_targets/loaded_world_snapshot.rs"
+test = false
+doc = false
+bench = false
