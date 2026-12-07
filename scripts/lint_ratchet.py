@@ -31,6 +31,7 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 Counts = dict[str, dict[str, int]]
 
@@ -38,6 +39,10 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "lint-baseline.json"
 REQUIREMENTS = ROOT / "scripts" / "lint-requirements.txt"
 RUST_TOOLCHAIN = "1.98.1"
+# Default-warn rustc lint groups; `--force-warn warnings` is rejected by rustc (E0602).
+DEFAULT_FORCED = ("unused", "deprecated", "nonstandard_style", "unused_must_use", "clippy::all")
+INDIRECT_CONFIG = re.compile(r"^\s*(?:extend|plugins)\s*=", re.MULTILINE)
+LINT_ENV = re.compile(r"RUSTFLAGS$|^CLIPPY_CONF_DIR$|WRAPPER$|^RUSTC$|^CLIPPY_DRIVER")
 MYPY_CODE = re.compile(r": error: .*\[([a-z-]+)\]$")
 PY_SUPPRESSIONS = {
     "type-ignore": re.compile(r"#\s*type:\s*ignore"),
@@ -86,29 +91,42 @@ def check_environment() -> None:
     wanted = {"ruff": pins["ruff"], "mypy": pins["mypy"], "rustc": RUST_TOOLCHAIN}
     if found != wanted:
         raise ToolError(f"lint tool versions {found} differ from the pins {wanted}")
-    flags = {name: os.environ[name] for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if os.environ.get(name)}
+    flags = sorted(name for name, value in os.environ.items() if value and LINT_ENV.search(name))
     if flags:
-        raise ToolError(f"unset {sorted(flags)}: rustflags can silence lints outside the counted config")
+        raise ToolError(f"unset {flags}: they can change lints outside the counted config")
+    outside = [p for parent in ROOT.parents for p in (parent / ".cargo" / "config", parent / ".cargo" / "config.toml")]
+    if found_outside := [str(path) for path in outside if path.exists()]:
+        raise ToolError(f"cargo config outside the repository can change lints: {found_outside}")
 
 
-def configured_clippy_lints() -> list[str]:
+def forced_lints() -> list[str]:
+    """Every lint whose sites must count even when allowed or expected in source."""
     manifest = tomllib.loads((ROOT / "runtime-rust" / "Cargo.toml").read_text(encoding="utf-8"))
-    return ["clippy::all", *(f"clippy::{name}" for name in manifest["lints"]["clippy"])]
+    lints = manifest.get("lints", {})
+    if not isinstance(lints.get("clippy"), dict) or not isinstance(lints.get("rust"), dict):
+        raise ToolError("runtime-rust/Cargo.toml must define [lints.rust] and [lints.clippy] tables directly")
+    return [*DEFAULT_FORCED, *lints["rust"], *(f"clippy::{name}" for name in lints["clippy"])]
 
 
 def clippy_counts() -> Counter[str]:
-    force = [flag for lint in configured_clippy_lints() for flag in ("--force-warn", lint)]
+    force = [flag for lint in forced_lints() for flag in ("--force-warn", lint)]
     out = _run([
         "cargo", "clippy", "--locked", "-p", "rs-fabric-runtime", "--features", "jvm-callback",
         "--all-targets", "--message-format=json", "--", *force,
     ])  # fmt: skip
-    seen: set[tuple[str, str]] = set()
-    for line in out.splitlines():
-        message = json.loads(line)
-        diagnostic = message.get("message") if message.get("reason") == "compiler-message" else None
-        if diagnostic and diagnostic["level"] == "warning" and diagnostic.get("code"):
-            seen.add((diagnostic["code"]["code"], diagnostic["rendered"]))
-    return Counter(code for code, _ in seen)
+    keys = {diagnostic_key(json.loads(line)) for line in out.splitlines()}
+    return Counter(key[0] for key in keys if key is not None)
+
+
+def diagnostic_key(message: dict[str, Any]) -> tuple[str, str, int, int, str] | None:
+    """One key per warning site: lib and test builds report the same site with different notes."""
+    diagnostic = message.get("message") if message.get("reason") == "compiler-message" else None
+    if not diagnostic or diagnostic["level"] != "warning" or not diagnostic.get("code"):
+        return None
+    span: dict[str, Any] = next(
+        (s for s in diagnostic["spans"] if s["is_primary"]), {"file_name": "", "byte_start": 0, "byte_end": 0}
+    )
+    return (diagnostic["code"]["code"], span["file_name"], span["byte_start"], span["byte_end"], diagnostic["message"])
 
 
 def ruff_counts() -> Counter[str]:
@@ -141,6 +159,8 @@ def config_hash() -> Counter[str]:
         if name not in CONFIG_NAMES or (name.startswith("config") and Path(path).parent.name != ".cargo"):
             continue
         content: object = (ROOT / path).read_text(encoding="utf-8")
+        if INDIRECT_CONFIG.search(str(content)):
+            raise ToolError(f"{path}: `extend`/`plugins` pull lint config from files the hash cannot follow")
         if name in LINT_TABLES:
             document = tomllib.loads(str(content))
             content = [_lookup(document, keys) for keys in LINT_TABLES[name]]
@@ -156,11 +176,11 @@ def _lookup(document: dict[str, object], keys: tuple[str, ...]) -> object:
 
 
 COLLECTORS: dict[str, Callable[[], Counter[str]]] = {
+    "config": config_hash,  # first: refuses indirect config before the tools read it
     "clippy": clippy_counts,
     "ruff": ruff_counts,
     "mypy": mypy_counts,
     "suppressions": suppression_counts,
-    "config": config_hash,
 }
 
 
@@ -190,6 +210,9 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--update", action="store_true", help="write the current counts as the baseline")
     mode.add_argument("--increase-only", action="store_true", help="fail only when a count rises")
+    parser.add_argument(
+        "--against", type=Path, help="also fail when a count rises above this baseline (the target branch's)"
+    )
     args = parser.parse_args()
     try:
         check_environment()
@@ -202,6 +225,11 @@ def main() -> int:
         return 0
     baseline: Counts = json.loads(BASELINE.read_text(encoding="utf-8"))
     changes = diff(baseline, current, increase_only=args.increase_only)
+    if args.against is not None and args.against.is_file():
+        target: Counts = json.loads(args.against.read_text(encoding="utf-8"))
+        counts_only = {tool: rules for tool, rules in current.items() if tool != "config"}
+        target.pop("config", None)
+        changes += [f"{line} (against {args.against.name})" for line in diff(target, counts_only, increase_only=True)]
     print("\n".join(changes) or "lint counts match the baseline")
     return 1 if changes else 0
 
