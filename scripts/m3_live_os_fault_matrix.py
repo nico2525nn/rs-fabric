@@ -284,8 +284,10 @@ def classify_phase1(case, records, smoke_exit, log_text):
         "fault_line_located": fault_line_of(log_text) is not None,
         "no_durable_receipt_after_fault": not receipt_after_fault(log_text, fired),
     }
+    if not fired and not records:
+        return "NOT-RUN", "harness: phase 1 ended before any counted call (no shim trace); intended call not reached", checks
     if not fired:
-        return "NOT-RUN", "fault never reached: the intended call did not occur in this action", checks
+        return "NOT-RUN", "fault never reached: counted calls occurred but not the intended one in this action", checks
     if not checks["phase1_nonzero_exit"]:
         return "FAIL", "fault fired but phase 1 exited 0", checks
     if not checks["no_durable_receipt_after_fault"]:
