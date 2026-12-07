@@ -33,8 +33,14 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch --depth=1 origin "${{ github.base_ref }}"
-            git show FETCH_HEAD:lint-baseline.json > "$RUNNER_TEMP/target-baseline.json" || true
-            python3 -I scripts/lint_ratchet.py --against "$RUNNER_TEMP/target-baseline.json"
+            target="$RUNNER_TEMP/target-baseline.json"
+            if git cat-file -e FETCH_HEAD:lint-baseline.json 2>/dev/null; then
+              git show FETCH_HEAD:lint-baseline.json > "$target"
+              python3 -I scripts/lint_ratchet.py --against "$target"
+            else
+              echo "target branch has no lint-baseline.json yet; comparing with this branch's baseline only"
+              python3 -I scripts/lint_ratchet.py
+            fi
           else
             python3 -I scripts/lint_ratchet.py --increase-only
           fi
