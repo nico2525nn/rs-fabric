@@ -781,6 +781,51 @@ def rescore_matrix(args, cases):
     return rows
 
 
+def run_control(args, mode):
+    """A no-fault control. `nofault` runs without any shim; `inert` loads the shim with a count-only
+    configuration that never fires. Both run the inventory profile to its committed state, restart
+    with no shim, and read back the action cell, which must show the committed state (air, one diamond)."""
+    directory = args.run_root / "cases" / f"control.{mode}"
+    directory.mkdir(parents=True, exist_ok=True)
+    trace = directory / "trace.log"
+    state = directory / "state.bin"
+    state.unlink(missing_ok=True)
+    trace.unlink(missing_ok=True)
+    if mode == "nofault":
+        environment = {k: v for k, v in os.environ.items()
+                       if not k.startswith("RS_FABRIC_OS_FAULT_") and k != "LD_PRELOAD"}
+    else:
+        environment = shim_environment(
+            os.environ,
+            shim=args.run_root / "m3_os_fault_shim.so",
+            pattern=union_pattern(),
+            ops=("open", "write", "fsync", "rename"),
+            kind="count",
+            nth=1,
+            scope="once",
+            state_path=state,
+            trace_path=trace,
+        )
+    before = evidence_names(args)
+    code = run_under_slot(smoke_command(args, "inventory"), environment, directory / "smoke.log", args.timeout)
+    evidence = new_evidence(args, before)
+    result = {"mode": mode, "smoke_exit": code, "evidence": evidence}
+    if evidence is None:
+        result.update({"status": "FAIL-CONTROL", "reason": "no evidence directory"})
+    else:
+        log_text = read_text(args.run_root / "smoke-cache" / "evidence" / evidence / "action-runtime.log")
+        position = action_position(log_text, 1)
+        fixture = args.run_root / "smoke-cache" / "fixtures" / evidence
+        restart = restart_under_slot(args, fixture, directory)
+        cell = probe_action_cell(fixture / f"rs-fabric-m3-{evidence}", position) if position else None
+        matches = bool(cell) and cell["block"] == PROMOTED_BLOCK and cell["diamonds"] == 1
+        ok = matches and restart["started"] and not restart["failure_markers"]
+        result.update({"restart": restart, "position": list(position) if position else None, "cell": cell,
+                       "status": "PASS-CONTROL" if ok else "FAIL-CONTROL"})
+    (directory / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    return result
+
+
 def build_arg_parser():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run-root", type=Path, default=DEFAULT_RUN_ROOT)
@@ -795,6 +840,7 @@ def build_arg_parser():
     group.add_argument("--case", action="append", metavar="CASE_ID")
     group.add_argument("--matrix", action="store_true")
     group.add_argument("--rescore", action="store_true", help="re-derive verdicts from stored evidence")
+    group.add_argument("--control", choices=("nofault", "inert"), help="no-fault control run (live)")
     group.add_argument("--restart-internal", nargs=2, metavar=("FIXTURE", "DIRECTORY"), help=argparse.SUPPRESS)
     return parser
 
@@ -815,6 +861,10 @@ def main(argv=None):
     if args.calibrate:
         result = run_calibration(args, args.calibrate)
         print(json.dumps({"profile": args.calibrate, "windows": result["windows"]}, indent=2))
+        return 0
+    if args.control:
+        result = run_control(args, args.control)
+        print(f"control.{args.control}\t{result['status']}\t{result.get('reason', '')} cell={result.get('cell')}")
         return 0
     if args.rescore:
         for row in rescore_matrix(args, cases):
