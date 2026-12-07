@@ -46,6 +46,21 @@ class PatternTest(unittest.TestCase):
         self.assertEqual(ratchet._lookup(document, ("tool", "ruff")), {"line-length": 1})
         self.assertIsNone(ratchet._lookup(document, ("tool", "mypy")))
 
+    def test_one_site_with_and_without_a_note_is_one_key(self) -> None:
+        def message(rendered: str) -> dict[str, object]:
+            span = {"is_primary": True, "file_name": "a.rs", "byte_start": 5, "byte_end": 9}
+            diagnostic = {"level": "warning", "code": {"code": "clippy::x"}, "message": "m", "rendered": rendered}
+            return {"reason": "compiler-message", "message": {**diagnostic, "spans": [span]}}
+
+        keys = {ratchet.diagnostic_key(message("w")), ratchet.diagnostic_key(message("w\n= note: force-warn"))}
+        self.assertEqual(keys, {("clippy::x", "a.rs", 5, 9, "m")})
+        self.assertIsNone(ratchet.diagnostic_key({"reason": "build-finished"}))
+
+    def test_indirect_config_is_detected(self) -> None:
+        self.assertIsNotNone(ratchet.INDIRECT_CONFIG.search('[tool.ruff]\nextend = "base.toml"'))
+        self.assertIsNotNone(ratchet.INDIRECT_CONFIG.search("[mypy]\nplugins = x"))
+        self.assertIsNone(ratchet.INDIRECT_CONFIG.search('extend-select = ["E"]'))
+
     def test_mypy_code_is_extracted(self) -> None:
         match = ratchet.MYPY_CODE.search("scripts/a.py:3: error: Missing return type  [no-untyped-def]")
         self.assertIsNotNone(match)
