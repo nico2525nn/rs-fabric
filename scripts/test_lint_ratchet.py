@@ -63,6 +63,12 @@ class PatternTest(unittest.TestCase):
         self.assertTrue(ratchet.follows_other_files("mypy.ini", "[mypy]\nplugins = x"))
         self.assertFalse(ratchet.follows_other_files("pyproject.toml", '[tool.ruff.lint]\nextend-select = ["E"]'))
         self.assertFalse(ratchet.follows_other_files("pyproject.toml", '[tool.coverage.run]\nplugins = ["x"]'))
+        self.assertTrue(ratchet.follows_other_files("config.toml", 'include = ["extra.toml"]'))
+        self.assertFalse(ratchet.follows_other_files("config.toml", "[build]\njobs = 4"))
+
+    def test_msrv_attribute_is_counted(self) -> None:
+        text = '#[clippy::msrv = "1.30.0"]\nfn f() {}\n#![clippy :: msrv = "1.40"]'
+        self.assertEqual(len(ratchet.RUST_MSRV_ATTRIBUTE.findall(text)), 2)
 
     def test_macro_call_sites_are_distinct_keys(self) -> None:
         def message(call_start: int) -> dict[str, object]:
