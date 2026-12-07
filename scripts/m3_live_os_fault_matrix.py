@@ -660,9 +660,12 @@ def rescore_matrix(args, cases):
             case.nth = window["first_nth"]
             case = rescore_case(args, case_directory, case)
             (case_directory / "result.json").write_text(json.dumps(asdict(case), indent=2, sort_keys=True) + "\n")
-        else:
+        elif case_directory.is_dir():
             case.status = "INCOMPLETE"
-            case.reason = "no result recorded (run interrupted or not reached)"
+            case.reason = "started but no result recorded (run interrupted)"
+        else:
+            case.status = "NOT-STARTED"
+            case.reason = "not reached: the matrix run was paused before this case"
         rows.append(asdict(case))
     (args.run_root / "matrix-results.json").write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
     return rows
