@@ -19087,7 +19087,16 @@ def main():
         }
         recorded_logs = [
             value
-            for value in (locals().get("output"), locals().get("client_output"))
+            for value in (
+                locals().get(name)
+                for name in (
+                    "output",
+                    "client_output",
+                    "reload_output",
+                    "reload_client_output",
+                    "reconnect_client_output",
+                )
+            )
             if value
         ]
         assert_recorded_markers_present(report["markers"], recorded_logs)
