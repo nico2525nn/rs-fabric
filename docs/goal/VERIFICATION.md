@@ -1,3 +1,135 @@
+<a id="m3-pr471-tick-callback-audit"></a>
+## M3 tick and callback contract audit, opt-in trace and checker (PR #471, W05) — 2026-12-07
+
+PR #471 squash-merged as `41e4f476485406247df85f1d0b4dc5b2e439c997` on `main` `6c15f2d2`. Its merged tree `e3ad002aaa5fdc6d1b955bb3e53211b5aa13d4fc` is the branch head `2ae60f65bc83b007559a49e627d8670b6efc1de4`, rebased onto `6c15f2d2`. The independent review (Claude Opus 5.5 High) scored the earlier head `27adfb4e` MERGEABLE with minor findings, listed in [BLOCKERS](BLOCKERS.md#m3-pr471-472-473-blocker). No production behaviour changed. The only runtime edit is a diagnostic line, `RS_FABRIC_RUST_FIXED_TICK_CLOCK_INSTALLED`, in `runtime-rust/src/main.rs`. [Swarm log](swarm/W05.md)
+
+Contract, from source (W05 §1). The 50 ms Rust permit scheduler is the only permit issuer. Java's HEAD gate waits for the permit. Fabric `START_SERVER_TICK` opens the grant, the per-world ticks follow, `END_SERVER_TICK` closes them, and tick `RETURN` acknowledges. The Rust `tick.rs` fixed clock is not installed in the Hybrid run; the audit checks that its marker is absent.
+
+Opt-in trace. `fabric-frontend/src/m3ticktracemod/` builds a separate jar, `rs-fabric-m3-tick-trace-mod.jar` (`m3TickTraceModJar`). The pinned frontend, bridge, agent and two-mod fingerprint are unchanged. It is enabled by marker files in the disposable fixture (`rs-fabric-m3-tick-trace.enabled`, plus `.scenario` for the fixed scenario), not by environment variables.
+
+Checker. `scripts/m3-tick-callback-trace-audit.py` fails closed on sequence gaps, GRANT/ACK mismatch, callbacks outside a grant, world ticks that are missing, duplicated or reordered, a tick counter that does not advance by one per grant, world time or entity age that moves outside a grant or by more than one, chunk events that repeat a state, a Rust fixed-clock marker, and unmet coverage. Unit tests: `scripts/test_m3_tick_callback_trace_audit.py`, 31 tests. The reviewer mutated a real 19.9 MB trace in 13 ways (duplicate, reorder, out-of-grant, skip, sequence, time and counter), and every mutation was rejected.
+
+Live run 7, plain profile: `scripts/m3-tick-callback-live-trace.py --profile plain --hold-seconds 300 --reconnect-after 150`, pinned frontend `98b1a60b`, offline Protocol 763 client.
+
+| Check | Result |
+|---|---|
+| Admitted grants | 5,919; one GRANT and one ACK each |
+| Dimensions | `minecraft:overworld`, `the_end`, `the_nether`: 5,919 START and END each, once per grant, in GRANT order |
+| Callbacks outside a grant | none (no `grant=0` events; no fixed-clock marker) |
+| World time | +1 per grant per dimension (17,757 checks); unchanged between grants |
+| Chunks | 530 loads and 530 unloads; no chunk reloaded |
+| Players | two joins and two disconnects (client reconnected at about 150 s) |
+| Coverage | Overworld scheduled ticks: 200 fluid, 3 block; block-entity passes 1,194 (Overworld), 300 (End), 300 (Nether); entity ticks 1,770; random-tick chunk passes 118,200 |
+| Audit verdict | **REJECTED for coverage**: `scenario_chunk_loaded` = 1, want 2. All invariant checks passed. |
+
+The audit JSON is committed at [`swarm/evidence/w05/run-7-plain-hybrid-audit.json`](swarm/evidence/w05/run-7-plain-hybrid-audit.json). The 19.9 MB raw log stays local at `/home/nico/.cache/rs-fabric-swarm/runs/W05/evidence/tick-callback-20261206T132835Z/`. The pinned repeat profile was not run: the trace jar is a third mod, and the fingerprint check at `execution_profile.rs:381` accepts exactly two.
+
+Verification (orchestrator, recorded in the swarm registry; command output was not saved to a log):
+
+| Gate | Result |
+|---|---|
+| `cargo test --locked -p rs-fabric-runtime` at `215516d9` on `b18d6a79` | lib 391 passed |
+| `cargo test --locked --features jvm-callback` at the same head | passed (exact count not recorded) |
+| CI clippy (`-D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn`) | exit 0 |
+| Python `unittest discover` | 923 OK |
+
+Independent review, at `27adfb4e`: default 387 / 35 / 0 / 1 / 1; jvm-callback 499 / 66 / 1 / 0 / 1; Gradle 71 suites, 543 tests, 0 failures, `m3TickTraceModJar` built; frontend jar `98b1a60b` matches the pin; Python 919 OK.
+
+Scope of the merged tree. Between `215516d9` and `2ae60f65` the only changes are #472's files. Between `6c15f2d2` and `2ae60f65` the only changes are the 15 #471 files, all insertions. The merged tree itself was not re-run as a whole.
+
+Limits:
+- Chunk reload is not observed live. Only the unload half is observed.
+- No run drove dimension travel. The trace records `PLAYER_WORLD_CHANGE`, but nothing triggered it.
+- The grant ordinal is a count. Its link to the Rust permit sequence is inferred from the gate, not recorded in the trace.
+- Entity ticking is checked by progress bounds only, not by proof that each entity ticked each grant.
+- The pinned repeat profile is not traced. Options are: accept plain-profile traces, approve a new fingerprint pin, or add a hook to the pinned frontend. Both pin options change an acceptance condition. The choice is pending.
+
+Ledger SHA check (2026-12-07). The ledgers cite `8ac365f6` (#466) and `9fab793f` (#467), which match `main`. The pre-rewrite SHAs `7813f736`, `f7416acc` and `da854b9b` do not appear in STATUS, VERIFICATION, BLOCKERS or M3_AUTHORITY. On 2026-12-06 the #466, #467 and #468 squash commits were recreated message-only, with Claude co-author trailers removed and trees unchanged. The new SHAs are `8ac365f6`, `9fab793f` and `08680692`, and the ledger SHA fix is `dd0a6d67`.
+
+---
+
+<a id="m3-pr472-bridge-property-fuzz-tests"></a>
+## M3 bridge property, model and fuzz tests with no production change (PR #472, W06) — 2026-12-07
+
+PR #472 squash-merged as `6c15f2d2ab27a0afa2311263f69d36e2fd69afc5` on `main` `b18d6a79`. Its merged tree `e197c36f5494de1e1019595681e17f92c269bc73` equals the orchestrator-verified head `79a03f69`. The independent review rated the earlier head `20bcefee` NOT MERGEABLE alone. It conflicted semantically with #473: the journal model did not expect `SaveNotBegun`. The orchestrator added the one-line model arm `Some(pending) if !pending.saved => Some(JournalFault::SaveNotBegun)` and corrected W06 §4 (G1 and G2). The change touches tests, a fuzz workspace and that one model line only; no production code changed.
+
+Coverage added (W06 §1–2, [swarm log](swarm/W06.md)):
+- `tests/bridge_contract_object_handles.rs`: 4 properties for object-handle acceptance, stale and alias handling, and table drain.
+- `tests/bridge_contract_readiness.rs`: 11 tests for the readiness stream.
+- World commit (`m3_world_commit/bridge_contract_tests.rs`): 6 properties covering exact round trip, every strict prefix, every single-character change caught by the checksum, and foreign or oversize inputs.
+- Transport (`m3_player_transport/bridge_contract_tests.rs`): 13 tests for bounded queues and ordering.
+- Journal (`m3_receipt_journal/bridge_contract_tests.rs`): reference-model and property tests, including the `SaveNotBegun` arm.
+- Mutation check: dropping the aggregate inbound byte accounting in `enqueue_inbound_packet` makes `bounded_queues_keep_their_counters_and_order_under_random_interleavings` fail. The file was restored afterwards.
+
+Fuzzing (`fuzz/`, excluded from `default-members`; `cargo +nightly-2026-10-06 fuzz run <target> -- -max_total_time=960`):
+
+| Target | Executions | Exit |
+|---|---|---|
+| `readiness_stream` | 56,947,174 | 0 |
+| `object_handle` | 120,971,912 | 0 |
+| `world_commit_receipt` | 235,506,796 | 0 |
+| `loaded_world_snapshot` | 186,511,513 | 0 |
+| Total | 599,937,395 | no crash; `fuzz/artifacts/` empty |
+
+These runs used the tree before the one-line model fix. None of the four fuzz targets uses the journal model that the fix changed.
+
+Verification (orchestrator, recorded in the swarm registry; command output was not saved to a log), at `79a03f69`:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all -- --check` | OK |
+| `cargo test --locked -p rs-fabric-runtime` | lib 399 passed / 1 ignored |
+| `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | lib 524 passed / 2 ignored |
+| CI clippy (`-D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn`) | exit 0 |
+| Python `unittest discover` | 892 OK |
+
+Limits:
+- No live Minecraft or JVM runs. The JNI `extern "system"` entries are not exercised.
+- Off-thread JNI is covered only by the journal's `on_owner_thread` flag and the model's `OffOwnerThread` case.
+- Java-side parsers and encoders for rows 4, 6, 7 and 8 were not run.
+- Fuzzing is bounded to 16 minutes per target. Handle generation exhaustion was not exercised.
+- Journal dedup window eviction (G3) is the designed bound. It is documented, not changed.
+
+---
+
+<a id="m3-pr473-journal-digest-save-order-hardening"></a>
+## M3 receipt-journal request digest, save order, unlinked-file fsync and join-skip hardening (PR #473, W11H) — 2026-12-07
+
+PR #473 squash-merged as `b18d6a79060c3992d65a1f1d842a27dd13508ba3` on `main` `dd0a6d67`. Its merged tree `204216fe4e1b0819bb82812d64649f9567a23af9` equals the independently reviewed head `e8ce8fc6`. That head is the live-run code head `c0b6ea01` plus `docs/goal/swarm/W11H.md` only. The review verdict was MERGEABLE with no blocker or important finding. Its minor findings are listed in [BLOCKERS](BLOCKERS.md#m3-pr471-472-473-blocker).
+
+Changes ([W11H evidence](swarm/W11H.md)):
+- **Request digest binding.** A duplicate `(sequence, key)` with different request bytes fails with `JournalFault::RequestDigestMismatch`, closing admission without replay. The SHA-256 digest is kept in memory. The on-disk frame format is unchanged.
+- **Save order.** `commit_pending` rejects a commit still in the callback phase with `JournalFault::SaveNotBegun`; the epoch is quarantined with no append. The MarkerFixture acknowledgement now calls `begin_save` at the same clock reading. The production tick path already did this.
+- **`sync_data` removed.** The append and compaction paths no longer call it. The epoch file is process-local, unlinked on unix, and never read by a later epoch. `AppendSync` and `CompactSync` cut points are removed. The unix fault matrix goes from 44 pairs to 36 (non-unix 40 to 32).
+- **Join-skip marker.** When a fault-injection mode returns `Ok` without joining, the runtime prints `RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOIN_SKIPPED reason=… stop_proof=incomplete server_thread_joined=false`. `scripts/m3-full-java-same-lease-handoff-check.py` rejects any run that prints it.
+- **Live-check path.** `scripts/test_m3_receipt_journal_live_check.py` no longer assumes the checkout location.
+
+Verification (W11H, code head `c0b6ea01`):
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | OK |
+| `cargo test --locked -p rs-fabric-runtime` | lib 391 passed / 1 ignored; other targets 35, 0, 1, 1 passed |
+| `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | lib 503 passed / 2 ignored; other targets 70, 1, 0, 1 passed |
+| CI clippy (same flags) | exit 0 |
+| Fault matrix, `--nocapture` | 36 (cut, fault) pairs passed; 8 matrix tests; randomized: 12 seeds, 1,920 steps, 526 armed, 213 fired, 211 epoch restarts |
+| `test_m3_receipt_journal_live_check.py` | 10 tests OK |
+| `test_m3_full_java_same_lease_handoff_check.py` | 10 tests OK |
+| CI smoke selection (`test_phase4_smoke.py`) and `py_compile` | 208 tests OK |
+| Gradle | not run; no Java source changed |
+
+Independent review at `e8ce8fc6`: default 391 / 35 / 0 / 1 / 1; jvm-callback 503 / 70 / 1 / 0 / 1; Python 892 OK. The reviewer confirmed the `sync_data` removal is safe and that the matrix removes exactly eight sync pairs.
+
+Live evidence (clean stop): `scripts/m3-installed-player-session-smoke.py --player-durable-inventory-callback-and-reload` at `c0b6ea01`, under `live-slot.sh` slot 2. Result: EXIT=0, `M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK`. Both runtime logs contain `RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOINED server_stopped=true still_alive=false` and `RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED`, and neither contains the skipped-join marker. Evidence id `71b1edb95be64152b23442bff207aabd`; the copied result is `runs/W11H/live-clean-stop-result.json` in the swarm cache.
+
+Limits:
+- The skipped-join marker is covered by unit tests only. No fault-injected stop was run live, and the handoff verifier was not shown to refuse such a run.
+- `scripts/m3-receipt-journal-live-check.py` and `scripts/m3-full-java-same-lease-handoff-check.py` were not rerun on a stable head.
+- Power loss or page-cache loss is not modelled. The process-local journal file is never recovered.
+- The live MarkerFixture path after the `begin_save` addition is covered by offline unit tests only.
+
+---
+
 <a id="m3-pr466-journal-world-fault-matrix"></a>
 ## M3 receipt journal and world-commit fault matrix (PR #466, W02) — 2026-12-06
 

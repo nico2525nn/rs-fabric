@@ -1,4 +1,10 @@
-## Latest status — receipt journal, deadlines and backpressure integrated — 2026-12-06
+## Latest status — tick audit, bridge tests and journal hardening merged — 2026-12-07
+
+M3 remains **Critical/Open**. Three PRs merged after independent strict review (Claude Opus 5.5 High). PR #473 hardened the receipt journal: a duplicate admission must match its request digest, a commit requires the save phase first, the unlinked journal file no longer calls `sync_data`, and a skipped server-thread join prints an explicit marker (`main` `b18d6a79`). PR #472 added bridge property, model and fuzz tests with no production change; four fuzz targets ran about 600 million executions without a crash (`main` `6c15f2d2`). PR #471 defined the M3 tick and callback contract and added an opt-in trace and a checker. Its one live plain-profile run covered 5,919 admitted grants across three dimensions with no invariant violation, but the audit refused the run for coverage: no chunk reload, no dimension travel and no pinned repeat profile (`main` `41e4f476`). None of these closes M3 Exit. [Tick audit](VERIFICATION.md#m3-pr471-tick-callback-audit) · [Bridge tests](VERIFICATION.md#m3-pr472-bridge-property-fuzz-tests) · [Journal hardening](VERIFICATION.md#m3-pr473-journal-digest-save-order-hardening) · [Open follow-ups](BLOCKERS.md#m3-pr471-472-473-blocker) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
+## Previous status — receipt journal, deadlines and backpressure integrated — 2026-12-06
 
 M3 remains **Critical/Open**. PR #467 integrated a bounded M3 receipt journal, transaction save deadlines, backpressure and exact durable replay (`main` `9fab793f`). PR #466 added a deterministic journal and world-commit fault matrix (`main` `8ac365f6`). PR #467 was verified with Rust, Gradle and Python tests and offline Protocol 763 live fixtures; PR #466 with Rust tests only. Neither closes M3 Exit. [Integration verification](VERIFICATION.md#m3-pr467-receipt-journal-integration) · [Fault matrix](VERIFICATION.md#m3-pr466-journal-world-fault-matrix) · [Open follow-ups](BLOCKERS.md#m3-receipt-journal-integration-blocker) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
 
