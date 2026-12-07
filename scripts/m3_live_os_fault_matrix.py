@@ -667,7 +667,13 @@ def probe_action_cell(world, position):
         # leaves only vanilla's temporary file), so the inventory state is empty.
         diamonds, player_file = 0, "absent"
     else:
-        diamonds = reader.read_playerdata(world, PLAYER_UUID)["itemCounts"].get("minecraft:diamond", 0)
+        # Parse the canonical file directly: vanilla temporaries may sit beside it, and the
+        # directory-level reader refuses any extra .dat file.
+        import gzip
+
+        root = reader.parse_root_compound(gzip.decompress(canonical_player.read_bytes()))
+        diamonds = sum(item.get("Count", 0) for item in root.get("Inventory", [])
+                       if item.get("id") == "minecraft:diamond")
         player_file = "present"
     return {"status": chunk.get("Status"), "block": block, "diamonds": diamonds,
             "player_file": player_file, "position": list(position)}
