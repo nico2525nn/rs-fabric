@@ -4368,6 +4368,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         M3WorldCommitPersistentState active = ACTIVE_STATES.get(server);
         if (active == null) {
             if (!server.isOnThread()) {
+                // Fresh worlds generate spawn chunks during level creation, before any server-thread
+                // registration. A checkpoint exists only in the participant file, and every write to it goes
+                // through a registered state, so a missing file proves that no cell is tracked yet.
+                if (!participantFileMayExist(participantPath(server))) {
+                    return false;
+                }
                 throw new IllegalStateException(
                         "M3 world-cell state is not registered for an off-thread write");
             }
@@ -5105,6 +5111,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 readPersistedState(path);
             }
             PREFLIGHTED_SERVERS.put(server, Boolean.TRUE);
+        }
+    }
+
+    /** Off-thread-safe existence check; an unreadable path counts as present, which fails closed. */
+    static boolean participantFileMayExist(Path participantFile) {
+        try {
+            return Files.exists(participantFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || Files.isSymbolicLink(participantFile);
+        } catch (SecurityException error) {
+            return true;
         }
     }
 
