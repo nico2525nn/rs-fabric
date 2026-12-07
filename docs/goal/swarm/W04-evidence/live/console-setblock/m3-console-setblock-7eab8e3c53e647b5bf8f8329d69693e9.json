@@ -1,51 +1,51 @@
 {
   "artifactSha256": {
     "bridge": "522025db91d643926b24d6731e7f5089e1f50b23fe23282e9b16783722fcbac6",
-    "frontend": "0b14b676a23cad4e94635fc90cc982c734f20d7fcae09fe75acbc22548b6f531",
+    "frontend": "ed408c9d98bccd9d0549cd0f072d385ce099d81da920bedc604cbfbb6b06ee2a",
     "observerAgent": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
     "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
   },
   "audioUsed": false,
-  "consoleCommand": "setblock -9 71 5 minecraft:stone",
+  "consoleCommand": "setblock -10 69 -4 minecraft:stone",
   "consoleRun": {
     "exitCode": 0,
-    "logSha256": "2961f4722cb87002b294fe1fc5eb738aa70cdd4b73cad02da21b6d9b079f63ef"
+    "logSha256": "24c1798acc4aac45aa2fbfa1add0efe662fd1185953b050dd2bc01f6552ea680"
   },
   "displayUsed": false,
   "fixtureRemoved": true,
   "handoffLine": "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=1 reason=tracked-cell-java-write participant_readback=true rust_map_invalidated=true before_write=true",
-  "rawLogDirectory": "m3-console-setblock-f61cac1657ac48d79d626a415873a7e3",
+  "rawLogDirectory": "m3-console-setblock-7eab8e3c53e647b5bf8f8329d69693e9",
   "readbackRun": {
     "chunkBlockStates": [
       {
         "chunk": [
           -1,
-          0
+          -1
         ],
-        "packetBodySha256": "5b2c469527dd95585a2b8838d434326cc7d73716b3c3b4309776b994d5f8005e",
+        "packetBodySha256": "7a1d8824335bb21b10fbeb2eadf023c5819971a3d04029afd143393010aff283",
         "position": [
-          -9,
-          71,
-          5
+          -10,
+          69,
+          -4
         ],
         "stateId": 1
       }
     ],
     "exitCode": 0,
-    "logSha256": "2480fe91116bcb80c9fe7ffb9b76e99c1eb21ae46c5bb244261dba6c22101d0d"
+    "logSha256": "948b6019d4feeaef5219b81ff5f665c104b9b054c3e46ae9165d93f35a830313"
   },
   "result": "passed",
   "rustActionCell": {
     "action": {
-      "epoch": "44b767aa-f425-48f6-a68f-a852374bf153",
-      "javaAcks": 426,
-      "javaServerTicks": 426,
+      "epoch": "4fc1094a-3616-44f1-a0c5-f3dd1f03c201",
+      "javaAcks": 355,
+      "javaServerTicks": 355,
       "javaTimeFallbackTicks": {
-        "minecraft:the_end": 426,
-        "minecraft:the_nether": 426
+        "minecraft:the_end": 355,
+        "minecraft:the_nether": 355
       },
-      "javaWorldDomainTicks": 1278,
-      "modpackFingerprintSha256": "1e1cd43bf2d58fbf5f7c4ef9b5252d1e68514dcaa34c47969c6b6846aab6cdaf",
+      "javaWorldDomainTicks": 1065,
+      "modpackFingerprintSha256": "11fcea24940b3fadbf51145158263abe48527847f4fdcacb5640e60ce9726d75",
       "owners": {
         "minecraft:overworld": {
           "javaMask": 2043,
@@ -61,21 +61,21 @@
         }
       },
       "position": [
-        -9,
-        71,
-        5
+        -10,
+        69,
+        -4
       ],
-      "rustGrants": 426,
-      "rustOverworldTimeTicks": 426,
+      "rustGrants": 355,
+      "rustOverworldTimeTicks": 355,
       "worldId": "f59eb009-77d6-44d0-9cc2-9914409b64f4"
     },
     "position": [
-      -9,
-      71,
-      5
+      -10,
+      69,
+      -4
     ]
   },
   "schemaVersion": 1,
-  "sourceRevision": "0cb7d694a89b11bf480b2b14e25ae888569b602a",
+  "sourceRevision": "e1ac08163e49deed6eedcc151b675fa1efe67ea6",
   "writeMode": "console-setblock"
 }
