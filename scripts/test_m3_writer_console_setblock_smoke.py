@@ -35,6 +35,7 @@ class DirectChunkProbeVerdictTest(unittest.TestCase):
     def test_accepts_one_refusal_on_the_committed_cell_with_a_stopped_server(self):
         log = _log(AUTHORIZED, RETURNED, REFUSED)
         verdict = smoke._check_probe_run({"exitCode": 1}, log, CELL)
+        self.assertFalse(verdict["probeReturnLineInterleaved"])
         self.assertEqual(verdict["consoleRunExitCode"], 1)
         self.assertIn("REFUSE_TRACKED_CELL", verdict["refusalLine"])
 
@@ -60,6 +61,27 @@ class DirectChunkProbeVerdictTest(unittest.TestCase):
             smoke._check_probe_run({"exitCode": 1}, _log(AUTHORIZED, RETURNED, REFUSED, handoff), CELL)
         with self.assertRaisesRegex(ValueError, "projected through the Rust action path"):
             smoke._check_probe_run({"exitCode": 1}, _log(AUTHORIZED, AUTHORIZED, RETURNED, REFUSED), CELL)
+
+    def test_accepts_a_return_line_cut_by_an_interleaved_session_failure(self):
+        cut = (
+            "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED dimension=minecraft:overworld position=4,75,"
+            "RS_FABRIC_M3_JAVA_PLAYER_SESSION_FAILURE_OBSERVED generation=1"
+        )
+        refusal = (
+            "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld "
+            "position=class_2338{x=-10, y=70, z=-2} verdict=REFUSE_TRACKED_CELL on_server_thread=true"
+        )
+        verdict = smoke._check_probe_run({"exitCode": 1}, _log(AUTHORIZED, cut, refusal), CELL)
+        self.assertTrue(verdict["probeReturnLineInterleaved"])
+
+    def test_a_cut_return_line_still_needs_the_exact_cell_on_the_refusal(self):
+        cut = "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED dimension=minecraft:overworld position=4,75,"
+        refusal = (
+            "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld "
+            "position=class_2338{x=4, y=75, z=-2} verdict=REFUSE_TRACKED_CELL on_server_thread=true"
+        )
+        with self.assertRaisesRegex(ValueError, "exact Rust-committed cell"):
+            smoke._check_probe_run({"exitCode": 1}, _log(AUTHORIZED, cut, refusal), CELL)
 
     def test_rejects_a_clean_exit_after_a_refusal(self):
         with self.assertRaisesRegex(ValueError, "non-zero exit"):

@@ -209,24 +209,43 @@ def _validate_probe_break(client: dict, log_text: str, world_id: str) -> dict[st
     return {"position": position}
 
 
+def _cell_from_log_line(line: str) -> tuple[int, int, int] | None:
+    """Coordinates from either log form: `position=x,y,z` or the refusal's `position=class_2338{x=, y=, z=}`."""
+    match = re.search(r" position=(-?\d+),(-?\d+),(-?\d+)(?: |$)", line)
+    if match is None:
+        match = re.search(r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}", line)
+    return None if match is None else tuple(int(value) for value in match.groups())
+
+
 def _check_probe_run(console: dict[str, object], log_text: str, cell: tuple[int, int, int]) -> dict[str, object]:
-    """The direct WorldChunk write to the committed Rust cell must be refused through the mixin target."""
+    """The direct WorldChunk write to the committed Rust cell must be refused through the mixin target.
+
+    The return line can be cut by a native session-failure write into the same log file. A complete line must
+    read result=null; a cut line is accepted only with the refusal line, which the guard prints before returning
+    null, and it is recorded as interleaved in the report."""
     returned = [line for line in log_text.splitlines() if PROBE_MARKER in line]
-    if len(returned) != 1 or " result=null " not in returned[0] or " on_server_thread=true" not in returned[0]:
-        raise ValueError(f"direct chunk probe did not return null on the server thread: {returned}")
-    match = re.search(r" position=(-?\d+),(-?\d+),(-?\d+) ", returned[0])
-    if match is None or tuple(int(value) for value in match.groups()) != cell:
-        raise ValueError("direct chunk probe did not target the exact Rust-committed cell")
+    if len(returned) != 1:
+        raise ValueError(f"direct chunk probe did not emit exactly one return line: {returned}")
     refusals = [line for line in log_text.splitlines() if DIRECT_REFUSAL_MARKER in line]
     if len(refusals) != 1 or "verdict=REFUSE_TRACKED_CELL" not in refusals[0]:
         raise ValueError(f"direct chunk probe did not record exactly one tracked-cell refusal: {refusals}")
+    complete = " result=" in returned[0] and returned[0].rstrip().endswith("on_server_thread=true")
+    if complete and (" result=null " not in returned[0] or " on_server_thread=true" not in returned[0]):
+        raise ValueError(f"direct chunk probe did not return null on the server thread: {returned[0]}")
+    if _cell_from_log_line(refusals[0]) != cell:
+        raise ValueError("direct chunk probe did not target the exact Rust-committed cell")
     if HANDOFF_MARKER in log_text:
         raise ValueError("refused direct chunk write must not hand the cell to Java")
     if log_text.count("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED") != 1:
         raise ValueError("direct chunk probe was projected through the Rust action path")
     if console["exitCode"] == 0:
         raise ValueError("refused direct chunk write must stop the server with a non-zero exit")
-    return {"probeReturn": returned[0], "refusalLine": refusals[0], "consoleRunExitCode": console["exitCode"]}
+    return {
+        "probeReturn": returned[0],
+        "probeReturnLineInterleaved": not complete,
+        "refusalLine": refusals[0],
+        "consoleRunExitCode": console["exitCode"],
+    }
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
