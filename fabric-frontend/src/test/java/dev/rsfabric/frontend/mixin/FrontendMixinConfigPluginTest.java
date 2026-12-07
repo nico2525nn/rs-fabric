@@ -296,6 +296,9 @@ final class FrontendMixinConfigPluginTest {
             assertTrue(plugin.shouldApplyMixin(
                     "net.minecraft.world.ChunkRegion",
                     "dev.rsfabric.frontend.mixin.M3ChunkRegionBlockWriteGuardMixin"));
+            assertTrue(plugin.shouldApplyMixin(
+                    "net.minecraft.server.MinecraftServer",
+                    "dev.rsfabric.frontend.mixin.M3SpawnPreparationRegistrationMixin"));
 
             System.clearProperty(durableProperty);
             System.setProperty(tickGateProperty, "true");

@@ -114,6 +114,17 @@ final class M3WorldChunkCellWriteDecisionTest {
     }
 
     @Test
+    void registeredSpawnPreparationWritesAreAllowedWhenNoCellIsTracked() {
+        M3WorldDimension.CellKey cell = M3WorldDimension.cellKey(
+                "minecraft:overworld", new BlockPos(0, 64, 0));
+        // Registration publishes an empty checkpoint before worldgen runs, so feature writes into a
+        // fresh world are judged against an empty tracked set instead of being refused as unregistered.
+        assertEquals(ALLOW, M3WorldChunkCellWriteDecision.decide(
+                false, true, true, true,
+                () -> M3WorldChunkCellWriteDecision.PublishedWorldCells.EMPTY.covers(cell)));
+    }
+
+    @Test
     void unregisteredOffThreadLookupIsRefusedNotAllowed() {
         assertEquals(UNVERIFIABLE, M3WorldChunkCellWriteDecision.decide(false, true, true, true, () -> {
             throw new IllegalStateException("M3 world-cell state is not registered for an off-thread write");
