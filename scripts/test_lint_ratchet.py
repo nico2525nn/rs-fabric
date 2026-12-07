@@ -69,6 +69,9 @@ class PatternTest(unittest.TestCase):
     def test_msrv_attribute_is_counted(self) -> None:
         text = '#[clippy::msrv = "1.30.0"]\nfn f() {}\n#![clippy :: msrv = "1.40"]'
         self.assertEqual(len(ratchet.RUST_MSRV_ATTRIBUTE.findall(text)), 2)
+        attribute_forms = '#[cfg_attr(all(), clippy::msrv = "1.0")]\n#![cfg_attr(not(test),clippy::\n msrv="1")]'
+        self.assertEqual(len(ratchet.RUST_MSRV_ATTRIBUTE.findall(attribute_forms)), 2)
+        self.assertEqual(ratchet.RUST_MSRV_ATTRIBUTE.findall("// see clippy::msrv in the docs"), [])
 
     def test_macro_call_sites_are_distinct_keys(self) -> None:
         def message(call_start: int) -> dict[str, object]:
