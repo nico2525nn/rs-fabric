@@ -19,15 +19,16 @@ import sys
 import time
 import uuid
 
+import rs_events
 
-FRONTEND_SHA256 = "782990a0ec8dfe71510fbe12854dd065ead75b9066c2073844e4f1627e9c0518"
+
+FRONTEND_SHA256 = "2a489238ae9bf7a059e457e55e6a0a68b3ae33bb8731afafbaa739973bc82243"
 BRIDGE_SHA256 = "522025db91d643926b24d6731e7f5089e1f50b23fe23282e9b16783722fcbac6"
-RUST_TIME_PROFILE_SHA256 = "42d0530121ad1cdc1433fd57e6990b4c325beb12561ad5ec76ae5315083a00c7"
+RUST_TIME_PROFILE_SHA256 = "8c79847fe5b55b3c0b98150fef50988b0ab1f0b18281e619d727172cf87b14da"
 CLASSPATH_PROFILE_SHA256 = "980d48439d765693afdd1351464bfc9e8387d88d77a7a072d9281aafdc2a5c46"
-OBSERVER_AGENT_SHA256 = "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
+OBSERVER_AGENT_SHA256 = "59e3aa320b390fc08b2e3be0f50399ef3ac289be9079d705b04804906c82d28e"
 WORLD_AUTHORITY_AGENT_SHA256 = "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
 SERVER_JAR_SHA256 = "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
-TIME_TRANSFORM_EVIDENCE_SHA256 = "abb53ac3b24cb8fffc3cf091bea2f1c0149b54f5fc7fcd0ba5f6892fb02ab9c0"
 MAX_LEVEL_DAT_BYTES = 16 * 1024 * 1024
 SOURCE_STATUS_PATHS = ("Cargo.toml", "Cargo.lock", "fabric-frontend", "runtime-rust", "scripts")
 
@@ -209,130 +210,57 @@ def wait_for_log_marker(log_path: Path, marker: str, process: subprocess.Popen[b
     raise TimeoutError(f"runtime did not emit {marker!r}; log={log_path}")
 
 
-def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
+OVERWORLD = "minecraft:overworld"
+EXPECTED_AUTHORITY = rs_events.HybridTimeAuthority(
+    rust_time_profile_admitted=True, modpack_fingerprint_sha256=RUST_TIME_PROFILE_SHA256,
+    classpath_profile_sha256=CLASSPATH_PROFILE_SHA256, observer_agent_sha256=OBSERVER_AGENT_SHA256,
+    world_authority_native_agent_sha256=WORLD_AUTHORITY_AGENT_SHA256, server_jar_sha256=SERVER_JAR_SHA256,
+)
+EXPECTED_OWNERS = rs_events.WorldOwnerFinalMap(
+    rust_masks={OVERWORLD: 4, "minecraft:the_nether": 0, "minecraft:the_end": 0},
+    java_masks={OVERWORLD: 2043, "minecraft:the_nether": 2047, "minecraft:the_end": 2047},
+)
+
+
+def validate_run(run: rs_events.Run, exit_code: int) -> dict[str, object]:
+    log_text, events = run.console, run.events
     if exit_code != 0:
         raise ValueError(f"persistent server exited with {exit_code}")
     if "All dimensions are saved" not in log_text:
         raise ValueError("persistent server did not complete the Java save path")
-    profile_rows = [
-        line for line in log_text.splitlines() if "RS_FABRIC_M3_HYBRID_PROFILE " in line
-    ]
-    profile = re.fullmatch(
-        r"RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world "
-        r"authority=single-per-domain rust-overworld-time=profile-gated "
-        r"java-other-domains=java-unless-admitted rust-transport=valence "
-        r"max_active_sessions=1 bind=127\.0\.0\.1:\d+",
-        profile_rows[0] if len(profile_rows) == 1 else "",
-    )
-    authority_rows = [
-        line
-        for line in log_text.splitlines()
-        if "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY " in line
-    ]
-    authority = re.fullmatch(
-        r"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time=(runtime_pending|java_fallback) "
-        r"modpack_fingerprint_sha256=([0-9a-f]{64}) classpath_profile_sha256=([0-9a-f]{64}) "
-        r"observer_agent_sha256=([0-9a-f]{64}) world_authority_native_agent_sha256=([0-9a-f]{64}) "
-        r"server_jar_sha256=([0-9a-f]{64})",
-        authority_rows[0] if len(authority_rows) == 1 else "",
-    )
-    transform_rows = [
-        line for line in log_text.splitlines() if "RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION " in line
-    ]
-    transform = re.fullmatch(
-        r"RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION state=verified class_sha256=[0-9a-f]{64} "
-        rf"semantic_evidence_sha256={TIME_TRANSFORM_EVIDENCE_SHA256} observed_methods=(?:[1-9]\d*)",
-        transform_rows[0] if len(transform_rows) == 1 else "",
-    )
-    runtime_admission_rows = [
-        line for line in log_text.splitlines() if "RS_FABRIC_M3_RUNTIME_TIME_ADMISSION " in line
-    ]
-    runtime_admission = re.fullmatch(
-        r"RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode=rust evidence_verified=true",
-        runtime_admission_rows[0] if len(runtime_admission_rows) == 1 else "",
-    )
-    if (
-        profile is None
-        or authority is None
-        or authority.group(1) != "runtime_pending"
-        or authority.group(2) != RUST_TIME_PROFILE_SHA256
-        or authority.group(3) != CLASSPATH_PROFILE_SHA256
-        or authority.group(4) != OBSERVER_AGENT_SHA256
-        or authority.group(5) != WORLD_AUTHORITY_AGENT_SHA256
-        or authority.group(6) != SERVER_JAR_SHA256
-        or transform is None
-        or runtime_admission is None
-    ):
+    authority = rs_events.one(events, rs_events.HybridTimeAuthority)
+    admission = rs_events.one(events, rs_events.RuntimeTimeAdmission)
+    if authority != EXPECTED_AUTHORITY or not admission.evidence_verified:
         raise ValueError("persistent server did not start the exact split-domain profile with admitted post-Mixin evidence")
     tick = re.search(
         r"RS_FABRIC_M3_TICK_GATE_COMPLETE [^\n]*rust_grants=(\d+) java_acks=(\d+) failure=None",
         log_text,
     )
-    summary_rows = [
-        line
-        for line in log_text.splitlines()
-        if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
-    ]
-    summary = re.fullmatch(
-        r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(0|[1-9]\d*) "
-        r"domain_world_ticks=(0|[1-9]\d*) domain_server_ticks=(0|[1-9]\d*) "
-        r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=(.*)",
-        summary_rows[0] if len(summary_rows) == 1 else "",
-    )
-    owner_line = re.search(r"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=(\d+) assignments=([^\n]+)", log_text)
-    if tick is None or summary is None or owner_line is None:
-        raise ValueError("persistent server omitted tick, world-time, or final owner evidence")
+    if tick is None:
+        raise ValueError("persistent server omitted tick-gate evidence")
     grants, acknowledgements = (int(value) for value in tick.groups())
-    rust_time_ticks, domain_world_ticks, domain_server_ticks = (
-        int(value) for value in summary.groups()[:3]
-    )
-    dimensions = int(owner_line.group(1))
-    owners = {}
-    for assignment in owner_line.group(2).split("|"):
-        dimension, rust_mask, java_mask = assignment.split(",")
-        owners[dimension] = {"rustMask": int(rust_mask), "javaMask": int(java_mask)}
-    expected = {
-        "minecraft:overworld": {"rustMask": 4, "javaMask": 2043},
-        "minecraft:the_nether": {"rustMask": 0, "javaMask": 2047},
-        "minecraft:the_end": {"rustMask": 0, "javaMask": 2047},
-    }
-    if dimensions != len(expected) or owners != expected:
+    summary = rs_events.one(events, rs_events.WorldTimeSummary)
+    owners = rs_events.one(events, rs_events.WorldOwnerFinalMap)
+    if owners != EXPECTED_OWNERS:
         raise ValueError(f"persistent world owner map differs from the one-domain policy: {owners}")
-    fallback_ticks: dict[str, int] = {}
-    encoded_fallback = summary.group(4)
-    if encoded_fallback:
-        for entry in encoded_fallback.split("|"):
-            fallback = re.fullmatch(r"([a-z0-9_.-]+:[a-z0-9_./-]+)=(0|[1-9]\d*)", entry)
-            if fallback is None or fallback.group(1) in fallback_ticks:
-                raise ValueError("persistent server emitted malformed Java time-fallback counts")
-            fallback_ticks[fallback.group(1)] = int(fallback.group(2))
     expected_fallback_ticks = {
-        dimension: domain_server_ticks
-        for dimension in owners
-        if dimension != "minecraft:overworld"
+        dimension: summary.domain_server_ticks for dimension in owners.rust_masks if dimension != OVERWORLD
     }
-    if (
-        grants < 20
-        or grants != acknowledgements
-        or grants != rust_time_ticks
-        or grants != domain_server_ticks
-    ):
+    if not 20 <= grants == acknowledgements == summary.rust_time_ticks == summary.domain_server_ticks:
         raise ValueError("Rust grants, Java ACKs, and exactly-once Overworld time ticks did not match")
-    if domain_world_ticks != domain_server_ticks * dimensions:
+    if summary.domain_world_ticks != summary.domain_server_ticks * len(owners.rust_masks):
         raise ValueError("Java world-domain tick count did not match every loaded dimension per server tick")
-    if fallback_ticks != expected_fallback_ticks:
-        raise ValueError(
-            f"Java time fallback counts differ from the Java-owned dimensions: {fallback_ticks}"
-        )
+    if summary.java_time_fallback_ticks != expected_fallback_ticks:
+        raise ValueError(f"Java time fallback counts differ from the Java-owned dimensions: {summary}")
     return {
         "rustGrants": grants,
         "javaAcks": acknowledgements,
-        "rustOverworldTimeTicks": rust_time_ticks,
-        "javaWorldDomainTicks": domain_world_ticks,
-        "javaServerTicks": domain_server_ticks,
-        "owners": owners,
-        "javaTimeFallbackTicks": fallback_ticks,
-        "modpackFingerprintSha256": authority.group(2),
+        "rustOverworldTimeTicks": summary.rust_time_ticks,
+        "javaWorldDomainTicks": summary.domain_world_ticks,
+        "javaServerTicks": summary.domain_server_ticks,
+        "owners": {"rustMasks": owners.rust_masks, "javaMasks": owners.java_masks},
+        "javaTimeFallbackTicks": summary.java_time_fallback_ticks,
+        "modpackFingerprintSha256": authority.modpack_fingerprint_sha256,
     }
 
 
@@ -361,6 +289,7 @@ def run_server(
         "RS_FABRIC_JDK17_HOME": str(java_home),
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
     }
+    rs_events.attach(environment, log_path)
     Path(environment["TMPDIR"]).mkdir(exist_ok=True)
     with log_path.open("xb") as log:
         process = subprocess.Popen(
@@ -396,8 +325,12 @@ def run_server(
                         os.killpg(process.pid, signal.SIGKILL)
                         process.wait(timeout=5)
             raise
-    log_text = log_path.read_text(encoding="utf-8", errors="replace")
-    return {**validate_run(log_text, exit_code), "log": log_path.name, "logSha256": sha256(log_path)}
+    return {
+        **validate_run(rs_events.Run.from_log(log_path), exit_code),
+        "log": log_path.name,
+        "logSha256": sha256(log_path),
+        "eventsSha256": sha256(rs_events.path_for(log_path)),
+    }
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:

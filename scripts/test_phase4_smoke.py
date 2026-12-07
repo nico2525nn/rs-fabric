@@ -1,3 +1,4 @@
+import dataclasses
 import gzip
 import hashlib
 import importlib.util
@@ -80,13 +81,11 @@ parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 parse_m3_java_world_tick_summary = smoke_module.parse_m3_java_world_tick_summary
 parse_m3_world_owner_map_admitted = smoke_module.parse_m3_world_owner_map_admitted
 parse_m3_world_owner_map_summary = smoke_module.parse_m3_world_owner_map_summary
-parse_m3_world_owner_final_map = smoke_module.parse_m3_world_owner_final_map
 m3_world_owner_map_evidence_matches = smoke_module.m3_world_owner_map_evidence_matches
 parse_m3_world_domain_summary = smoke_module.parse_m3_world_domain_summary
 m3_world_domain_evidence_matches = smoke_module.m3_world_domain_evidence_matches
 parse_m3_world_dispatch_summary = smoke_module.parse_m3_world_dispatch_summary
 m3_world_dispatch_evidence_matches = smoke_module.m3_world_dispatch_evidence_matches
-parse_m3_rust_world_time_summary = smoke_module.parse_m3_rust_world_time_summary
 m3_rust_world_time_evidence_matches = smoke_module.m3_rust_world_time_evidence_matches
 m3_rust_world_time_mode_sequence_supported = smoke_module.m3_rust_world_time_mode_sequence_supported
 m3_player_action_durable_transport_ready = smoke_module.m3_player_action_durable_transport_ready
@@ -6261,84 +6260,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
-    def test_m3_rust_world_time_summary_requires_canonical_dimension_fallback_counts(self):
-        line = (
-            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=2 domain_world_ticks=6 "
-            "domain_server_ticks=2 all_other_domain_masks=java marker_block_writes=0 "
-            "java_time_fallback_ticks=minecraft:the_end=2|minecraft:the_nether=2"
-        )
-        self.assertEqual(
-            (
-                2,
-                6,
-                2,
-                {"minecraft:the_end": 2, "minecraft:the_nether": 2},
-            ),
-            parse_m3_rust_world_time_summary(line),
-        )
-        self.assertIsNone(parse_m3_rust_world_time_summary(line.replace("=2|minecraft:the_nether", "=02|minecraft:the_nether")))
-        self.assertIsNone(parse_m3_rust_world_time_summary(line + "|minecraft:the_end=2"))
-        self.assertIsNone(parse_m3_rust_world_time_summary(line.replace("marker_block_writes=0", "marker_block_writes=1")))
-
     def test_m3_rust_world_time_evidence_requires_exact_overworld_owner_and_java_fallback(self):
         dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
-        final_owner_map = (
-            "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 "
-            "assignments=minecraft:overworld,4,2043|minecraft:the_end,0,2047|"
-            "minecraft:the_nether,0,2047"
+        events = smoke_module.rs_events
+        summary = events.WorldTimeSummary(2, 6, 2, {"minecraft:the_end": 2, "minecraft:the_nether": 2})
+        final_map = events.WorldOwnerFinalMap(
+            {"minecraft:overworld": 4, "minecraft:the_end": 0, "minecraft:the_nether": 0},
+            {"minecraft:overworld": 2043, "minecraft:the_end": 2047, "minecraft:the_nether": 2047},
         )
         lines = [
             m3_world_dispatch_expected_line(dimensions),
-            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=2 domain_world_ticks=6 "
-            "domain_server_ticks=2 all_other_domain_masks=java marker_block_writes=0 "
-            "java_time_fallback_ticks=minecraft:the_end=2|minecraft:the_nether=2",
             "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=4 java_mask=2043",
             "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
             "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
-            final_owner_map,
             "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
             "should_tick_time=true game_before=0 game_after=1 day_before=0 day_after=1 "
             "daylight_cycle=true owner=rust java_commit_adapter=true",
         ]
+        stream = [summary, final_map]
 
-        self.assertTrue(m3_rust_world_time_evidence_matches(lines, 2))
-        self.assertEqual(
-            {
-                "minecraft:overworld": (4, 2043),
-                "minecraft:the_end": (0, 2047),
-                "minecraft:the_nether": (0, 2047),
-            },
-            parse_m3_world_owner_final_map(final_owner_map),
+        self.assertTrue(m3_rust_world_time_evidence_matches(lines, stream, 2))
+        java_owned = dataclasses.replace(final_map, rust_masks=dict.fromkeys(final_map.rust_masks, 0))
+        short_fallback = dataclasses.replace(
+            summary, java_time_fallback_ticks={"minecraft:the_end": 2, "minecraft:the_nether": 1}
         )
-        self.assertFalse(
-            m3_rust_world_time_evidence_matches(
-                [
-                    line.replace("assignments=minecraft:overworld,4,2043", "assignments=minecraft:overworld,0,2047")
-                    if line == final_owner_map
-                    else line
-                    for line in lines
-                ],
-                2,
+        for broken_stream in ([summary, java_owned], [short_fallback, final_map], [summary], stream + [summary]):
+            self.assertFalse(m3_rust_world_time_evidence_matches(lines, broken_stream, 2))
+        for old, new in (("rust_mask=4", "rust_mask=0"), ("day_after=1", "day_after=2")):
+            self.assertFalse(
+                m3_rust_world_time_evidence_matches([entry.replace(old, new) for entry in lines], stream, 2)
             )
-        )
-        self.assertFalse(
-            m3_rust_world_time_evidence_matches(
-                [entry.replace("minecraft:the_nether=2", "minecraft:the_nether=1") for entry in lines],
-                2,
-            )
-        )
-        self.assertFalse(
-            m3_rust_world_time_evidence_matches(
-                [entry.replace("rust_mask=4", "rust_mask=0") for entry in lines],
-                2,
-            )
-        )
-        self.assertFalse(
-            m3_rust_world_time_evidence_matches(
-                [entry.replace("day_after=1", "day_after=2") for entry in lines],
-                2,
-            )
-        )
 
     def test_m3_world_domain_summary_parses_all_dimensions_and_optional_phase_counts(self):
         dimensions = {

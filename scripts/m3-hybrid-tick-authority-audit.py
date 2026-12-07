@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit one pinned live M3 run for co-observed Hybrid ticking and player action."""
+"""Audit one pinned live M3 run (archived, pre-event-stream log format) for Hybrid ticking and player action."""
 
 from __future__ import annotations
 

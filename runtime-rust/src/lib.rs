@@ -2,6 +2,7 @@ mod bounded_io;
 pub mod contamination;
 pub mod create_kinetics;
 pub mod event_dispatch;
+pub mod event_stream;
 pub mod execution_profile;
 #[cfg(feature = "jvm-callback")]
 pub mod java_bridge;
