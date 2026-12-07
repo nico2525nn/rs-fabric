@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "rsfabric_m3_tick_trace",
+  "version": "0.1.0",
+  "name": "RS-Fabric M3 Tick Callback Trace",
+  "description": "Separate test-only Mod that records M3 tick grants and Fabric tick callbacks. Inert unless the fixture enables it.",
+  "environment": "server",
+  "mixins": [
+    "rs-fabric-m3-tick-trace.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "dev.rsfabric.m3ticktrace.M3TickTraceMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.20.1",
+    "fabric-api": "*",
+    "rs_fabric_frontend_probe": "*",
+    "java": ">=17"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.rsfabric.m3ticktrace.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "MinecraftServerTickTraceMixin",
+    "ServerWorldTickTraceMixin",
+    "EntityAgeAccessor",
+    "ServerWorldPropertiesAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "refmap": "m3TickTraceMod-rs-fabric-frontend.refmap.json"
+}

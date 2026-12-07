@@ -407,6 +407,8 @@ fn main() {
 }
 
 fn install_fixed_tick_schedule(app: &mut App) {
+    // Trace audits use this marker to prove the basic fixed clock never shares the M3 tick domain.
+    println!("RS_FABRIC_RUST_FIXED_TICK_CLOCK_INSTALLED");
     app.insert_resource(FixedTickClock::default())
         .insert_resource(GuardedEventDispatcher::default())
         .add_event::<RuntimeTick>()

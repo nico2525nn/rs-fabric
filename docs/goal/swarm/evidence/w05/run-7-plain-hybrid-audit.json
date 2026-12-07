@@ -1,0 +1,79 @@
+{
+  "chunkReloadObserved": false,
+  "diagnostic": "Written by hand from the checker functions after the runner's coverage gate refused the run; the runner now writes this shape itself.",
+  "dimensionTravelDriven": false,
+  "entityAge": {
+    "ticked": 1176,
+    "unchangedWithinGrant": 4725
+  },
+  "failure": "required coverage was not observed: scenario_chunk_loaded observed 1 < 2",
+  "grants": 5919,
+  "invariantsPassed": [
+    "sequence is gap-free and in order",
+    "each grant has one GRANT, one START/END_SERVER_TICK, one START/END_WORLD_TICK per granted dimension in GRANT order, one ACK_REQUEST and one ACK",
+    "no server or world tick callback happens outside an admitted grant",
+    "the tick counter advances exactly once per grant with no skipped or duplicate grant",
+    "world time advances exactly once per grant per dimension and never between grants",
+    "entity age never moves between grants and moves at most once per grant",
+    "chunk load and unload alternate per chunk (no duplicate load or unload)",
+    "the Rust basic fixed tick clock marker is absent from this run"
+  ],
+  "lastTickCounter": 5919,
+  "logBytes": 19905665,
+  "logSha256": "5336b7f7b5d0d86456eea922908bc462e52d83a083f4091b72d6482c2f528073",
+  "perWorldCounters": {
+    "minecraft:overworld": {
+      "block_entity_passes": 1194,
+      "end": 5919,
+      "entity_ticks": 1770,
+      "random_chunks": 118200,
+      "scheduled_block": 3,
+      "scheduled_fluid": 200,
+      "start": 5919
+    },
+    "minecraft:the_end": {
+      "block_entity_passes": 300,
+      "end": 5919,
+      "entity_ticks": 0,
+      "random_chunks": 0,
+      "scheduled_block": 0,
+      "scheduled_fluid": 0,
+      "start": 5919
+    },
+    "minecraft:the_nether": {
+      "block_entity_passes": 300,
+      "end": 5919,
+      "entity_ticks": 0,
+      "random_chunks": 0,
+      "scheduled_block": 0,
+      "scheduled_fluid": 0,
+      "start": 5919
+    }
+  },
+  "pinnedRepeatProfileRunnable": false,
+  "profile": "m3-hybrid-server 1 --offline-loopback (plain; no repeat flags)",
+  "result": "failed",
+  "rustFixedTickClockInstalled": false,
+  "totals": {
+    "chunk_load": 530,
+    "chunk_unload": 530,
+    "entity_age_ticked": 1176,
+    "entity_age_unchanged": 4725,
+    "entity_load": 3,
+    "entity_load_cow": 1,
+    "entity_load_item": 1,
+    "entity_unload": 3,
+    "entity_unload_cow": 1,
+    "entity_unload_item": 1,
+    "player_disconnect": 2,
+    "player_join": 2,
+    "scenario:blocks_entities_fluid": 1,
+    "scenario:chunk_ticket_add": 1,
+    "scenario:chunk_ticket_readd": 1,
+    "scenario:chunk_ticket_remove": 1,
+    "scenario_chunk_loaded": 1,
+    "scenario_chunk_unloaded": 1,
+    "scenario_steps": 4,
+    "time_advanced": 17757
+  }
+}
