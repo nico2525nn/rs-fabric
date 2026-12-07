@@ -47,7 +47,7 @@ NOT_FORCEABLE = frozenset({
     "warnings", "tail-call-track-caller", "default-overrides-default-fields", "test-unstable-lint",
 })  # fmt: skip
 # `#[clippy::msrv]` switches MSRV-gated clippy lints off, which --force-warn cannot override.
-RUST_MSRV_ATTRIBUTE = re.compile(r"#!?\s*\[[^\]]*?\bclippy\s*::\s*msrv")
+RUST_MSRV_ATTRIBUTE = re.compile(r"^(?![ \t]*//)[^\n]*?\bclippy\s*::\s*(?:r#)?msrv", re.MULTILINE)
 LINT_ENV = re.compile(r"RUSTFLAGS$|^CLIPPY_CONF_DIR$|WRAPPER$|RUSTC$|^CLIPPY_DRIVER")
 MYPY_CODE = re.compile(r": error: .*\[([a-z-]+)\]$")
 PY_SUPPRESSIONS = {
