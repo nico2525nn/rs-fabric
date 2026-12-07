@@ -29,4 +29,10 @@ jobs:
           python-version: '3.12'
       - run: pip install -r scripts/lint-requirements.txt
       - run: python3 -m unittest scripts.test_lint_ratchet
-      - run: python3 scripts/lint_ratchet.py
+      - name: Ratchet (pull requests must record improvements; main only fails on rises)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/lint_ratchet.py
+          else
+            python3 scripts/lint_ratchet.py --increase-only
+          fi
