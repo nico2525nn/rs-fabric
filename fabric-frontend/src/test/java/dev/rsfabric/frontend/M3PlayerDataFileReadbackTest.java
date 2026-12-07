@@ -77,6 +77,42 @@ final class M3PlayerDataFileReadbackTest {
     }
 
     @Test
+    void neverSavedPlayerDiscardsTheWalIntentAndLeavesNoFileBehind(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        Path playerFile = playerDataDirectory.resolve(PLAYER_UUID + ".dat");
+
+        M3PlayerDataFileReadback.reconcileCallbackTransition(playerDataDirectory, playerInventoryTransition(), false);
+
+        assertFalse(Files.exists(playerFile), "the absent prior state must stay absent");
+    }
+
+    @Test
+    void neverSavedPlayerCannotBePromotedWithoutItsReplacementFile(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+
+        assertThrows(IOException.class, () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, playerInventoryTransition(), true));
+    }
+
+    @Test
+    void neverSavedPlayerDiscardIsRefusedWhileAnUnverifiedTemporaryStillExists(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+        NbtIo.writeCompressed(playerData(PLAYER_UUID, inventory()), playerDataDirectory
+                .resolve(PLAYER_UUID + "-123456789.dat").toFile());
+
+        assertThrows(IOException.class, () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, playerInventoryTransition(), false));
+    }
+
+    @Test
+    void absentPlayerFileIsRefusedWhenTheRecordedBeforeStateIsNotEmpty(@TempDir Path directory) throws Exception {
+        Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
+
+        assertThrows(IOException.class, () -> M3PlayerDataFileReadback.reconcileCallbackTransition(
+                playerDataDirectory, placementInventoryTransition(), false));
+    }
+
+    @Test
     void placementWALRecoveryRestoresExactlyOneStoneBeforeStateAndEmptyCommittedState(@TempDir Path directory)
             throws Exception {
         Path playerDataDirectory = Files.createDirectory(directory.resolve("playerdata"));
