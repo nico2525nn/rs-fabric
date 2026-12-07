@@ -456,20 +456,6 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
-    phase11Mod {
-        java.srcDir 'src/phase11mod/java'
-        resources.srcDir 'src/phase11mod/resources'
-        compileClasspath += sourceSets.main.output
-        compileClasspath += sourceSets.main.compileClasspath
-        compileClasspath += sourceSets.bridge.output
-        compileClasspath += sourceSets.phase10Mod.output
-        compileClasspath += sourceSets.phase10Mod.compileClasspath
-        runtimeClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.runtimeClasspath
-        runtimeClasspath += sourceSets.bridge.output
-        runtimeClasspath += sourceSets.phase10Mod.output
-        runtimeClasspath += sourceSets.phase10Mod.runtimeClasspath
-    }
     m3TickTraceMod {
         java.srcDir 'src/m3ticktracemod/java'
         resources.srcDir 'src/m3ticktracemod/resources'
@@ -550,13 +536,6 @@ tasks.register('phase10CreateSpatialProbeModJar', Jar) {
     archiveFileName = 'rs-fabric-phase10-create-spatial-probe-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.phase10Mod.output
-}
-
-tasks.register('phase11CreateHotspotProbeModJar', Jar) {
-    dependsOn tasks.named('phase11ModClasses'), tasks.named('phase10CreateSpatialProbeModJar')
-    archiveFileName = 'rs-fabric-phase11-create-hotspot-probe-mod.jar'
-    destinationDirectory = layout.buildDirectory.dir('libs')
-    from sourceSets.phase11Mod.output
 }
 
 tasks.register('m3TickTraceModUnmappedJar', Jar) {
