@@ -260,6 +260,19 @@ class VerdictTest(unittest.TestCase):
         )
         self.assertEqual(matrix.final_verdict("NOT-RUN", ok, matrix.PRIOR_BLOCK, 0), "NOT-RUN")
 
+    def test_action_position_is_per_action_not_the_first_break(self):
+        # Regression: the sequential profile breaks a neighbouring cell for action 2.
+        log = "\n".join(
+            [
+                "RS_FABRIC_M3_JAVA_PLAYER_ACTION action=START_DESTROY_BLOCK sequence=2 position=class_2338{x=22, y=65, z=22}",
+                "RS_FABRIC_M3_JAVA_PLAYER_ACTION action=STOP_DESTROY_BLOCK sequence=3 position=class_2338{x=22, y=65, z=22}",
+                "RS_FABRIC_M3_JAVA_PLAYER_ACTION action=START_DESTROY_BLOCK sequence=5 position=class_2338{x=22, y=65, z=23}",
+            ]
+        )
+        self.assertEqual(matrix.action_position(log, 1), (22, 65, 22))
+        self.assertEqual(matrix.action_position(log, 2), (22, 65, 23))
+        self.assertIsNone(matrix.action_position(log, 3))
+
     def test_durable_before_fault_also_recognises_the_sigkill_marker(self):
         # Regression: a SIGKILL case logs SHIM_SIGKILL, not SHIM_INJECTED. The promoted-state
         # precondition must still find the markers logged before the kill.

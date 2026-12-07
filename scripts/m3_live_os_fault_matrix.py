@@ -600,6 +600,75 @@ def run_case(args, case):
     return case
 
 
+ACTION_POSITION_PATTERN = re.compile(
+    r"START_DESTROY_BLOCK.*?position=class_\d+\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}"
+)
+RECOVERY_PATTERN = re.compile(r"INTENT_RECOVERED outcome=(\w+).*?(?:before=(\S+))?.*?(?:after=(\S+))?$", re.M)
+
+
+def action_position(log_text, action=1):
+    """The cell broken by durable action `action` (1-based), from the Java START_DESTROY_BLOCK
+    markers. Each action breaks its own cell (the sequential profile breaks a neighbour for
+    action 2), so the readback must use the action's own distinct position."""
+    seen = []
+    for match in ACTION_POSITION_PATTERN.finditer(log_text):
+        position = tuple(int(value) for value in match.groups())
+        if position not in seen:
+            seen.append(position)
+    return seen[action - 1] if len(seen) >= action else None
+
+
+def expected_outcome(log_text):
+    """(outcome, before_block, after_block) from the restart's WORLD_COMMIT_INTENT_RECOVERED line.
+    With no pending intent the expected state is the prior durable state."""
+    for line in log_text.splitlines():
+        if "INTENT_RECOVERED outcome=" in line:
+            outcome = re.search(r"outcome=(\w+)", line).group(1)
+            before = re.search(r" before=(\S+)", line)
+            after = re.search(r" after=(\S+)", line)
+            return outcome, (before.group(1) if before else PRIOR_BLOCK), (after.group(1) if after else PROMOTED_BLOCK)
+    return "none", PRIOR_BLOCK, PROMOTED_BLOCK
+
+
+def probe_action_cell(world, position):
+    """Block and chunk status at a cell, reading the chunk NBT directly. The status gate is
+    bypassed on purpose: the reported status is evidence, not a reason to refuse the read."""
+    import importlib.util as importlib_util
+
+    spec = importlib_util.spec_from_file_location("m3_readback_probe", READBACK)
+    reader = importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    x, y, z = position
+    region = world / "region" / f"r.{x >> 9}.{z >> 9}.mca"
+    chunk = reader.read_chunk_nbt(region, x >> 4, z >> 4)
+    if chunk is None:
+        return {"status": None, "block": None, "error": "chunk absent"}
+    section = [item for item in chunk.get("sections", []) if item.get("Y") == (y >> 4)]
+    if len(section) != 1:
+        return {"status": chunk.get("Status"), "block": None, "error": "section missing"}
+    states = section[0].get("block_states") or {}
+    palette = states.get("palette") or []
+    if len(palette) == 1:
+        block = palette[0].get("Name")
+    else:
+        bits = max(4, (len(palette) - 1).bit_length())
+        per_long = 64 // bits
+        index = ((y & 15) * 16 + (z & 15)) * 16 + (x & 15)
+        long_index, slot = divmod(index, per_long)
+        word = states["data"][long_index] & 0xFFFFFFFFFFFFFFFF
+        block = palette[(word >> (slot * bits)) & ((1 << bits) - 1)].get("Name")
+    try:
+        diamonds = reader.read_playerdata(world, PLAYER_UUID)["itemCounts"].get("minecraft:diamond", 0)
+        player_file = "present"
+    except ValueError as error:
+        if "playerdata files are []" not in str(error):
+            raise
+        # No player file at all: the player had never been saved, so the inventory is empty.
+        diamonds, player_file = 0, "absent"
+    return {"status": chunk.get("Status"), "block": block, "diamonds": diamonds,
+            "player_file": player_file, "position": list(position)}
+
+
 def rescore_case(args, case_directory, case):
     """Re-derive one completed case's verdict from its stored evidence. No live run."""
     trace_text = read_text(case_directory / "trace.log")
@@ -618,24 +687,52 @@ def rescore_case(args, case_directory, case):
         case.status = phase1_status
         return case
     restart = previous["checks"]["restart"]
-    readback_block = previous["checks"].get("readback_block")
-    readback_items = previous["checks"].get("readback_diamonds")
-    promotion_justified = readback_block == PROMOTED_BLOCK and durable_before_fault(
-        runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED")
-    )
-    checks.update(
-        {
-            "restart": restart,
-            "readback": previous["checks"].get("readback"),
-            "readback_block": readback_block,
-            "readback_diamonds": readback_items,
-            "promotion_justified": promotion_justified,
-        }
-    )
-    case.status = final_verdict(phase1_status, restart, readback_block, readback_items, promotion_justified)
+    restart_log = read_text(case_directory / "restart-runtime.log")
+    outcome, before, after = expected_outcome(restart_log)
+    position = action_position(runtime_log, case.action) or action_position(restart_log, case.action)
+    world = args.run_root / "smoke-cache" / "fixtures" / (evidence or "") / f"rs-fabric-m3-{evidence}"
+    promotion_justified = False
+    cell = None
+    error = None
+    if position is None:
+        error = "no START_DESTROY_BLOCK position in logs"
+    elif not world.is_dir():
+        error = f"world directory missing: {world}"
+    else:
+        try:
+            cell = probe_action_cell(world, position)
+        except Exception as probe_error:  # the verdict records the probe failure, it does not hide it
+            error = f"probe error: {type(probe_error).__name__}: {str(probe_error)[:160]}"
+    checks = {"restart": restart, "outcome": outcome, "position": list(position) if position else None,
+              "expected_block": after if outcome == "promoted" else before, "cell": cell, "probe_error": error}
+    if error is None and cell is not None:
+        expected_block = after if outcome == "promoted" else before
+        # Each earlier durable break gave one diamond; this action adds one only when promoted.
+        earlier_durable = case.action - 1
+        expected_diamonds = earlier_durable + (1 if outcome == "promoted" else 0)
+        promotion_justified = outcome == "promoted" and durable_before_fault(
+            runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED")
+        )
+        matches = cell["block"] == expected_block and cell["diamonds"] == expected_diamonds
+        checks["matches_expected"] = matches
+        if restart["failure_markers"] or not restart["started"]:
+            case.status = "FAIL"
+        elif matches and outcome == "discarded":
+            case.status = "PASS"
+        elif matches and outcome == "promoted" and promotion_justified:
+            case.status = "PASS-PROMOTED"
+        else:
+            case.status = "FAIL"
+    else:
+        case.status = "FAIL"
+    checks["promotion_justified"] = promotion_justified
+    checks.update({"readback_block": cell["block"] if cell else None,
+                   "readback_diamonds": cell["diamonds"] if cell else None})
+    case.checks = {**case.checks, **checks}
     case.reason = (
         f"{reason}; restart started={restart['started']} failure_markers={restart['failure_markers']} "
-        f"readback_block={readback_block} diamonds={readback_items}"
+        f"outcome={outcome} cell={position} block={cell and cell['block']} "
+        f"status={cell and cell['status']} diamonds={cell and cell['diamonds']} error={error}"
     )
     return case
 
