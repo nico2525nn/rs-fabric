@@ -190,6 +190,25 @@ def _run_server(
     }
 
 
+def _validate_probe_break(client: dict, log_text: str, world_id: str) -> dict[str, object]:
+    action = client.get("playerAction")
+    position = action.get("position") if isinstance(action, dict) else None
+    updates = action.get("postStopBlockUpdates") if isinstance(action, dict) else None
+    if (
+        not isinstance(position, list)
+        or len(position) != 3
+        or any(not isinstance(value, int) or isinstance(value, bool) for value in position)
+        or action.get("finalStateId") != 0
+        or not isinstance(updates, list)
+        or not any(update.get("position") == position and update.get("stateId") == 0
+                   for update in updates if isinstance(update, dict))
+    ):
+        raise ValueError("probe client did not observe the exact Rust Air update on the action cell")
+    if f"world_id={world_id} " not in log_text or "committed_high_water=1 " not in log_text:
+        raise ValueError("probe run did not record the durable Rust break for this world")
+    return {"position": position}
+
+
 def _check_probe_run(console: dict[str, object], log_text: str, cell: tuple[int, int, int]) -> dict[str, object]:
     """The direct WorldChunk write to the committed Rust cell must be refused through the mixin target."""
     returned = [line for line in log_text.splitlines() if PROBE_MARKER in line]
@@ -251,12 +270,17 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             console_after_break=not probe, probe_after_break=probe,
         )
         identity = json.loads(identity_path.read_text(encoding="utf-8"))["world_id"]
-        action = action_smoke.validate_action_run(
-            console["log"].read_text(encoding="utf-8", errors="replace"), console["client"], identity,
-            quarantined_exit_code=console["exitCode"] if probe else None,
-        )
-        x, y, z = action["position"]
         log_text = console["log"].read_text(encoding="utf-8", errors="replace")
+        if probe:
+            # The probe stop is a session failure after the durable receipt, so the server never reaches the
+            # tick-gate completion that the full action validator requires. Validate the durable break itself:
+            # the client's exact Air update, the world identity on the intent markers, and the committed journal.
+            action = _validate_probe_break(console["client"], log_text, identity)
+        else:
+            action = action_smoke.validate_action_run(
+                log_text, console["client"], identity, quarantined_exit_code=None,
+            )
+        x, y, z = action["position"]
         if probe:
             report_probe = _check_probe_run(console, log_text, (x, y, z))
             readback_state_id = AIR_STATE_ID
