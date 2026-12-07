@@ -1,14 +1,35 @@
+<a id="m3-pr471-472-473-blocker"></a>
+## Latest B-M3 update — tick audit, bridge tests and journal hardening — 2026-12-07
+
+B-M3 remains **Critical/Open**. PR #473 (`b18d6a79`), PR #472 (`6c15f2d2`) and PR #471 (`41e4f476`) merged after independent review (Claude Opus 5.5 High). They add journal hardening, bridge tests and a tick-callback audit. None closes M3 Exit. From the previous list, items 3 and 6 are resolved by PR #473 and item 4 now has a skipped-join marker, with live verification still open. Items 1, 2, 5 and 7 remain open. New open items:
+
+1. **#471 chunk reload.** The live plain-profile trace (run 7, 5,919 grants) was refused for coverage: `scenario_chunk_loaded` = 1, so the reload half of the unload/reload requirement is unproven.
+2. **#471 dimension travel.** The trace records `PLAYER_WORLD_CHANGE`, but no run drove a dimension change.
+3. **#471 pinned profile.** The pinned repeat profile was not traced: the trace mod is a third mod, and the modpack fingerprint pins exactly two mods. Decision needed: (a) accept plain-profile traces as evidence, (b) approve a new fingerprint pin, or (c) add a trace hook to the pinned frontend, which also changes the pin ([decision note](swarm/W05.md#7-process-notes-and-decisions-for-the-orchestrator)).
+4. **#471 checker minors (reviewer).** The checker does not cross-check the Rust grant count (`rust_grants=5919` is in the log). The fixed-clock check is effectively vacuous on the `--m3-hybrid-server` path. The docstrings in `scripts/m3-tick-callback-trace-audit.py` (line 4) and `scripts/m3-tick-callback-live-trace.py` (line 7) say the trace is enabled by an environment variable, but activation uses marker files. `runtime-rust/src/main.rs` line 411 adds a diagnostic `println!`, which is a stdout change with no behaviour change. `docs/goal/swarm/W05.md` has a stale base reference.
+5. **#471 grant identity and entity ticks.** The grant ordinal is a count, not the Rust permit sequence. Entity-tick correctness is checked by progress bounds only.
+6. **#471 final tree.** Verification ran at `215516d9`, before #472 was in the base. The merged tree `e3ad002a` was not re-run as a whole. The only difference from `6c15f2d2` is the 15 #471 files, which are insertions only.
+7. **#473 join-skip live verification.** The skipped-join marker is covered by unit tests only. No fault-injected stop was run live, and the Full Java handoff verifier was not shown to refuse such a run.
+8. **#473 live checks not rerun.** `scripts/m3-receipt-journal-live-check.py` and `scripts/m3-full-java-same-lease-handoff-check.py` were not rerun on a stable head; no matching build record or release directory was produced.
+9. **#472 bridge scope.** No live runs. Java-side parsers for rows 4, 6, 7 and 8 are untested. Off-thread JNI is covered only by a flag and a model case. Fuzzing is bounded to 16 minutes per target. The journal dedup window eviction bound (G3) is documented, not changed.
+
+Not proven: chunk reload, dimension travel and the pinned repeat profile under the trace; live join-skip behaviour; journal power loss or page-cache loss; production (non-test) Full Java handoff; exhaustive zero-double-writer; online authentication, real clients and mod compatibility. The general single tick/session M3 exit is not proven.
+
+[Tick audit](VERIFICATION.md#m3-pr471-tick-callback-audit) · [Bridge tests](VERIFICATION.md#m3-pr472-bridge-property-fuzz-tests) · [Journal hardening](VERIFICATION.md#m3-pr473-journal-digest-save-order-hardening) · [M3 acceptance matrix](M3_AUTHORITY.md#current-m3-exit-evidence)
+
+---
+
 <a id="m3-receipt-journal-integration-blocker"></a>
-## Latest B-M3 update — receipt journal, deadlines and backpressure integration — 2026-12-06
+## Previous B-M3 update — receipt journal, deadlines and backpressure integration — 2026-12-06
 
 B-M3 remains **Critical/Open**. PR #467 (`9fab793f`) and PR #466 (`8ac365f6`) add bounded receipt-journal, save-deadline, backpressure, handoff and fault-matrix evidence on offline Protocol 763 fixtures and Rust/Gradle tests. They do not close M3 Exit. The independent review (Claude Opus 5.5 High) found no blocker or important issues. Its minor findings are open and were not fixed:
 
 1. Reported by the review, not reproduced: a START held by backpressure past its world-expectation deadline may fail the whole tick gate (`register_player_action_world_expectation`, `runtime-rust/src/m3_tick_gate.rs`, ~line 789). For a durable STOP the expectation deadline runs 30 s from the STOP (`m3_player_action.rs`), not 2 s from the START, so the 2 s trigger described in the review does not hold. A live two-actor run with a 7 s save did not halt. A pre-dispatch expectation expiry should still reject only the owning session instead of halting Hybrid.
 2. Owner-thread checks are hard-coded `true` in production (`m3_tick_gate.rs`, ~lines 1052 and 2566). Thread confinement relies on Java `requireLiveServerThread()` and the gate mutex.
-3. `sync_data` on an unlinked journal file runs under the gate mutex (`m3_receipt_journal.rs`, ~lines 245 and 767). It adds latency without durability.
-4. In fault-injection modes that return `Ok`, `attest_clean_m3_server_stop` skips the server-thread join without a marker (`runtime-rust/src/main.rs`, ~line 3715).
+3. `sync_data` on an unlinked journal file runs under the gate mutex (`m3_receipt_journal.rs`, ~lines 245 and 767). It adds latency without durability. **Resolved by PR #473 (`b18d6a79`): `sync_data` is removed; see the latest update.**
+4. In fault-injection modes that return `Ok`, `attest_clean_m3_server_stop` skips the server-thread join without a marker (`runtime-rust/src/main.rs`, ~line 3715). **Marker added by PR #473; live verification is open.**
 5. During the test-only Full Java handoff (`RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1`), the parent JVM stays alive holding the lease. Nothing checks that its Fabric or mod threads never write the world.
-6. `scripts/test_m3_receipt_journal_live_check.py` (~line 170) fails when the repository lives under `/tmp`.
+6. `scripts/test_m3_receipt_journal_live_check.py` (~line 170) fails when the repository lives under `/tmp`. **Resolved by PR #473.**
 7. The Java participant stage write and `Files.move` atomic move have no fault tests (W02 J1, J3).
 
 Not proven: restart recovery after a deadline expiry with the region written but not ACKed; backpressure waits longer than the 30 s expectation deadline; power loss or page-cache loss; production (non-test) Full Java handoff; exhaustive zero-double-writer; online authentication, real clients and mod compatibility. The general single tick/session M3 exit is not proven.
