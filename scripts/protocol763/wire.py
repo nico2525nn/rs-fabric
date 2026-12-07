@@ -88,7 +88,7 @@ class Reader:
 
     def take(self, count: int, what: str = "field") -> bytes:
         if count < 0 or self.offset + count > len(self.data):
-            raise ValueError(f"truncated Protocol 763 {what}")
+            raise ValueError(f"Protocol 763 {what} exceeds its enclosing packet")
         self.offset += count
         return bytes(self.data[self.offset - count : self.offset])
 
