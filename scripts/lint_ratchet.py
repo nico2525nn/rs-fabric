@@ -21,6 +21,7 @@ A tool that cannot run, or exits with an unexpected code, stops the ratchet with
 from __future__ import annotations
 
 import argparse
+import configparser
 import hashlib
 import json
 import os
@@ -40,9 +41,13 @@ BASELINE = ROOT / "lint-baseline.json"
 REQUIREMENTS = ROOT / "scripts" / "lint-requirements.txt"
 RUST_TOOLCHAIN = "1.98.1"
 # Default-warn rustc lint groups; `--force-warn warnings` is rejected by rustc (E0602).
-DEFAULT_FORCED = ("unused", "deprecated", "nonstandard_style", "unused_must_use", "clippy::all")
-INDIRECT_CONFIG = re.compile(r"^\s*(?:extend|plugins)\s*=", re.MULTILINE)
-LINT_ENV = re.compile(r"RUSTFLAGS$|^CLIPPY_CONF_DIR$|WRAPPER$|^RUSTC$|^CLIPPY_DRIVER")
+# rustc rejects `--force-warn warnings` (E0602), so every warn/deny-by-default lint is listed from
+# `rustc -W help`. The others listed here are feature-gated on stable 1.98.1 (naming them only
+# yields `unknown_lints`); re-check this set when the pinned toolchain changes.
+NOT_FORCEABLE = frozenset({
+    "warnings", "tail-call-track-caller", "default-overrides-default-fields", "test-unstable-lint",
+})  # fmt: skip
+LINT_ENV = re.compile(r"RUSTFLAGS$|^CLIPPY_CONF_DIR$|WRAPPER$|RUSTC$|^CLIPPY_DRIVER")
 MYPY_CODE = re.compile(r": error: .*\[([a-z-]+)\]$")
 PY_SUPPRESSIONS = {
     "type-ignore": re.compile(r"#\s*type:\s*ignore"),
@@ -94,7 +99,9 @@ def check_environment() -> None:
     flags = sorted(name for name, value in os.environ.items() if value and LINT_ENV.search(name))
     if flags:
         raise ToolError(f"unset {flags}: they can change lints outside the counted config")
-    outside = [p for parent in ROOT.parents for p in (parent / ".cargo" / "config", parent / ".cargo" / "config.toml")]
+    cargo_home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    homes = [parent / ".cargo" for parent in ROOT.parents] + [cargo_home]
+    outside = [home / name for home in homes for name in ("config", "config.toml")]
     if found_outside := [str(path) for path in outside if path.exists()]:
         raise ToolError(f"cargo config outside the repository can change lints: {found_outside}")
 
@@ -105,7 +112,14 @@ def forced_lints() -> list[str]:
     lints = manifest.get("lints", {})
     if not isinstance(lints.get("clippy"), dict) or not isinstance(lints.get("rust"), dict):
         raise ToolError("runtime-rust/Cargo.toml must define [lints.rust] and [lints.clippy] tables directly")
-    return [*DEFAULT_FORCED, *lints["rust"], *(f"clippy::{name}" for name in lints["clippy"])]
+    return [*default_rustc_lints(), *lints["rust"], "clippy::all", *(f"clippy::{name}" for name in lints["clippy"])]
+
+
+def default_rustc_lints() -> list[str]:
+    """Every rustc lint that warns or denies by default, from the pinned toolchain's own table."""
+    table = _run(["rustc", "-W", "help"]).split("Lint checks provided by rustc:")[1].split("Lint groups")[0]
+    rows = (line.split() for line in table.splitlines())
+    return [row[0] for row in rows if len(row) > 1 and row[1] in {"warn", "deny"} and row[0] not in NOT_FORCEABLE]
 
 
 def clippy_counts() -> Counter[str]:
@@ -118,15 +132,25 @@ def clippy_counts() -> Counter[str]:
     return Counter(key[0] for key in keys if key is not None)
 
 
-def diagnostic_key(message: dict[str, Any]) -> tuple[str, str, int, int, str] | None:
-    """One key per warning site: lib and test builds report the same site with different notes."""
+def diagnostic_key(message: dict[str, Any]) -> tuple[str, str, int, int, str, tuple[object, ...]] | None:
+    """One key per warning site: lib and test builds report the same site with different notes,
+    and a site inside a macro is keyed by its chain of call sites."""
     diagnostic = message.get("message") if message.get("reason") == "compiler-message" else None
     if not diagnostic or diagnostic["level"] != "warning" or not diagnostic.get("code"):
         return None
     span: dict[str, Any] = next(
         (s for s in diagnostic["spans"] if s["is_primary"]), {"file_name": "", "byte_start": 0, "byte_end": 0}
     )
-    return (diagnostic["code"]["code"], span["file_name"], span["byte_start"], span["byte_end"], diagnostic["message"])
+    code, message_text = diagnostic["code"]["code"], diagnostic["message"]
+    return (code, span["file_name"], span["byte_start"], span["byte_end"], message_text, _call_sites(span))
+
+
+def _call_sites(span: dict[str, Any]) -> tuple[object, ...]:
+    expansion = span.get("expansion")
+    if not expansion:
+        return ()
+    call = expansion["span"]
+    return ((call["file_name"], call["byte_start"]), *_call_sites(call))
 
 
 def ruff_counts() -> Counter[str]:
@@ -159,13 +183,26 @@ def config_hash() -> Counter[str]:
         if name not in CONFIG_NAMES or (name.startswith("config") and Path(path).parent.name != ".cargo"):
             continue
         content: object = (ROOT / path).read_text(encoding="utf-8")
-        if INDIRECT_CONFIG.search(str(content)):
+        if follows_other_files(name, str(content)):
             raise ToolError(f"{path}: `extend`/`plugins` pull lint config from files the hash cannot follow")
         if name in LINT_TABLES:
             document = tomllib.loads(str(content))
             content = [_lookup(document, keys) for keys in LINT_TABLES[name]]
         digest.update(json.dumps([path, content], sort_keys=True).encode())
     return Counter({digest.hexdigest()[:16]: 1})
+
+
+def follows_other_files(name: str, text: str) -> bool:
+    """ruff `extend` and mypy `plugins` read code or config the hash does not cover."""
+    if name.endswith((".ini", ".cfg")):
+        parser = configparser.ConfigParser()
+        parser.read_string(text)
+        return parser.has_option("mypy", "plugins")
+    if not name.endswith(".toml") or name == "Cargo.toml":
+        return False
+    document = tomllib.loads(text)
+    keys = [("extend",), ("tool", "ruff", "extend"), ("tool", "mypy", "plugins")]
+    return any(_lookup(document, key) is not None for key in keys if name != "pyproject.toml" or len(key) > 1)
 
 
 def _lookup(document: dict[str, object], keys: tuple[str, ...]) -> object:
@@ -228,7 +265,8 @@ def main() -> int:
     if args.against is not None and args.against.is_file():
         target: Counts = json.loads(args.against.read_text(encoding="utf-8"))
         counts_only = {tool: rules for tool, rules in current.items() if tool != "config"}
-        target.pop("config", None)
+        if target.pop("config", None) != current["config"]:
+            print(f"NOTE: lint configuration differs from {args.against.name}; review the config diff")
         changes += [f"{line} (against {args.against.name})" for line in diff(target, counts_only, increase_only=True)]
     print("\n".join(changes) or "lint counts match the baseline")
     return 1 if changes else 0

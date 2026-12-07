@@ -53,13 +53,31 @@ class PatternTest(unittest.TestCase):
             return {"reason": "compiler-message", "message": {**diagnostic, "spans": [span]}}
 
         keys = {ratchet.diagnostic_key(message("w")), ratchet.diagnostic_key(message("w\n= note: force-warn"))}
-        self.assertEqual(keys, {("clippy::x", "a.rs", 5, 9, "m")})
+        self.assertEqual(keys, {("clippy::x", "a.rs", 5, 9, "m", ())})
         self.assertIsNone(ratchet.diagnostic_key({"reason": "build-finished"}))
 
     def test_indirect_config_is_detected(self) -> None:
-        self.assertIsNotNone(ratchet.INDIRECT_CONFIG.search('[tool.ruff]\nextend = "base.toml"'))
-        self.assertIsNotNone(ratchet.INDIRECT_CONFIG.search("[mypy]\nplugins = x"))
-        self.assertIsNone(ratchet.INDIRECT_CONFIG.search('extend-select = ["E"]'))
+        self.assertTrue(ratchet.follows_other_files("pyproject.toml", '[tool.ruff]\nextend = "base.toml"'))
+        self.assertTrue(ratchet.follows_other_files("pyproject.toml", '[tool]\nruff.extend = "base.toml"'))
+        self.assertTrue(ratchet.follows_other_files("ruff.toml", 'extend = "base.toml"'))
+        self.assertTrue(ratchet.follows_other_files("mypy.ini", "[mypy]\nplugins = x"))
+        self.assertFalse(ratchet.follows_other_files("pyproject.toml", '[tool.ruff.lint]\nextend-select = ["E"]'))
+        self.assertFalse(ratchet.follows_other_files("pyproject.toml", '[tool.coverage.run]\nplugins = ["x"]'))
+
+    def test_macro_call_sites_are_distinct_keys(self) -> None:
+        def message(call_start: int) -> dict[str, object]:
+            call = {"file_name": "b.rs", "byte_start": call_start, "byte_end": call_start + 1, "expansion": None}
+            span = {
+                "is_primary": True,
+                "file_name": "a.rs",
+                "byte_start": 5,
+                "byte_end": 9,
+                "expansion": {"span": call},
+            }
+            diagnostic = {"level": "warning", "code": {"code": "unused_variables"}, "message": "m", "rendered": ""}
+            return {"reason": "compiler-message", "message": {**diagnostic, "spans": [span]}}
+
+        self.assertNotEqual(ratchet.diagnostic_key(message(1)), ratchet.diagnostic_key(message(50)))
 
     def test_mypy_code_is_extracted(self) -> None:
         match = ratchet.MYPY_CODE.search("scripts/a.py:3: error: Missing return type  [no-untyped-def]")
