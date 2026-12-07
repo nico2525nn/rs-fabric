@@ -4435,6 +4435,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
+    /**
+     * Server thread, before spawn preparation: registers this server's tracked-cell state so that off-thread
+     * worldgen writes are judged against the persisted checkpoint instead of hitting the unregistered refusal.
+     */
+    static void registerBeforeSpawnPreparation(MinecraftServer server) {
+        requireServerThread(server, "register M3 world-cell state before spawn preparation");
+        state(server);
+    }
+
     /** Live probe support: one committed checkpoint cell on the server thread, or null when none is loaded. */
     static M3WorldDimension.CellKey firstCommittedWorldAuthorityCellForProbe(MinecraftServer server) {
         requireServerThread(server, "read a committed M3 world authority cell");
@@ -5066,8 +5075,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         M3WorldCommitPersistentState loaded = server.getOverworld()
                 .getPersistentStateManager()
                 .getOrCreate(M3WorldCommitPersistentState::fromNbt, M3WorldCommitPersistentState::new, DATA_ID);
-        ACTIVE_STATES.put(server, loaded);
+        // Publish before registration becomes visible to off-thread readers. A reader that finds the state
+        // must never see the field initializer's empty record.
         loaded.publishWorldCells();
+        ACTIVE_STATES.put(server, loaded);
         // Register the exact checkpoint index before any off-thread write can ask about it. A failure here
         // leaves the index unloaded, which counts as tracked; the next server-thread use reports the error.
         try {

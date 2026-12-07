@@ -439,6 +439,14 @@ public final class M3PlayerSessionBridge {
      * Services only Vanilla's protocol keepalive while durable commit I/O holds the world tick.
      * Player movement, actions, and all other client frames remain queued for the next admitted tick.
      */
+    /**
+     * Called from the spawn-preparation mixin on the server thread, before any spawn worldgen. Registers the
+     * tracked-cell state so that worldgen writes on worker threads are judged, not refused as unregistered.
+     */
+    public static void registerWorldCellStateBeforeSpawnPreparation(MinecraftServer server) {
+        M3WorldCommitPersistentState.registerBeforeSpawnPreparation(server);
+    }
+
     public static void serviceKeepAliveWhileWorldTickDeferred(MinecraftServer server) {
         if (server == null || !server.isOnThread()) {
             throw new IllegalStateException("M3 durable-commit keepalive requires the server thread");
@@ -3435,11 +3443,20 @@ public final class M3PlayerSessionBridge {
         return pendingJavaFallbackReason;
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean OFF_THREAD_REJECTION_QUEUED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
         if (server != null && !server.isOnThread()) {
             // Refusals can arrive from worldgen threads. Every side effect (intent invalidation, the
             // durable packet gate and its JNI session failure, the stop) belongs to the server thread.
-            server.execute(() -> rejectPlayerActionWriteIntent(server, reason));
+            // Coalesce: one queued rejection is enough, because the first one stops the server.
+            if (OFF_THREAD_REJECTION_QUEUED.compareAndSet(false, true)) {
+                server.execute(() -> {
+                    OFF_THREAD_REJECTION_QUEUED.set(false);
+                    rejectPlayerActionWriteIntent(server, reason);
+                });
+            }
             return;
         }
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
@@ -3523,15 +3540,20 @@ public final class M3PlayerSessionBridge {
         pendingDurableOutboundTransaction = null;
         pendingDurableOutboundCandidate = null;
         long generation = transaction != null ? transaction.sessionGeneration() : boundGeneration;
-        if (transaction == null && candidate == null) {
+        boolean gatePending = transaction != null || candidate != null;
+        if (!gatePending && generation <= 0) {
             return;
         }
+        // A refusal after a durable receipt has no pending gate, but the session must still fail: otherwise the
+        // runtime sees a clean stop and exits 0 while the world saves were fenced.
         try {
             if (generation > 0) {
                 invoke(
                         FAIL_SESSION,
                         generation,
-                        "durable player-action outbound gate rejected: " + reason);
+                        gatePending
+                                ? "durable player-action outbound gate rejected: " + reason
+                                : "M3 world write refused: " + reason);
             } else {
                 throw new IllegalStateException("pending durable packet gate has no session generation");
             }
