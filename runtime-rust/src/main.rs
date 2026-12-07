@@ -3711,15 +3711,95 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// Prefix of the stop marker printed when the captured server thread is not joined.
+#[cfg(feature = "jvm-callback")]
+const M3_SERVER_THREAD_JOIN_SKIPPED_MARKER: &str =
+    "RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOIN_SKIPPED";
+
+/// Why the clean-stop attestation skips the captured server-thread join, or `None` when the
+/// join must run. A skipped join is never silent: its reason is printed as a marker.
+#[cfg(feature = "jvm-callback")]
+fn m3_server_thread_join_skip_reason(
+    tick_gate_fault: Option<rs_fabric_runtime::tick_authority::TickGateFault>,
+    phase4_failure_recorded: bool,
+) -> Option<String> {
+    match (tick_gate_fault, phase4_failure_recorded) {
+        (None, false) => None,
+        (Some(fault), false) => Some(format!("tick_gate_fault={fault:?}")),
+        (None, true) => Some("phase4_failure_recorded".to_owned()),
+        (Some(fault), true) => Some(format!("tick_gate_fault={fault:?} phase4_failure_recorded")),
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn m3_server_thread_join_skipped_line(reason: &str) -> String {
+    format!(
+        "{M3_SERVER_THREAD_JOIN_SKIPPED_MARKER} reason={reason} \
+         stop_proof=incomplete server_thread_joined=false"
+    )
+}
+
 #[cfg(feature = "jvm-callback")]
 fn attest_clean_m3_server_stop(runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime) {
     let fault = runtime
         .m3_tick_gate_failure()
         .unwrap_or_else(|error| phase4_smoke_failure(error));
-    if fault.is_none() && runtime.phase4_failure().is_none() {
-        runtime
+    let phase4_failure_recorded = runtime.phase4_failure().is_some();
+    match m3_server_thread_join_skip_reason(fault, phase4_failure_recorded) {
+        None => runtime
             .join_stopped_m3_server_thread()
-            .unwrap_or_else(|error| phase4_smoke_failure(error));
+            .unwrap_or_else(|error| phase4_smoke_failure(error)),
+        Some(reason) => println!("{}", m3_server_thread_join_skipped_line(&reason)),
+    }
+}
+
+#[cfg(all(test, feature = "jvm-callback"))]
+mod m3_server_thread_join_skip_tests {
+    use rs_fabric_runtime::tick_authority::TickGateFault;
+
+    use super::{
+        m3_server_thread_join_skip_reason, m3_server_thread_join_skipped_line,
+        M3_SERVER_THREAD_JOIN_SKIPPED_MARKER,
+    };
+
+    #[test]
+    fn clean_stop_runs_the_join_and_skips_nothing() {
+        assert_eq!(m3_server_thread_join_skip_reason(None, false), None);
+    }
+
+    #[test]
+    fn fault_injected_stop_skips_the_join_with_the_gate_fault_as_reason() {
+        let reason = m3_server_thread_join_skip_reason(
+            Some(TickGateFault::InvalidWorldCommitReceipt),
+            false,
+        )
+        .expect("a failed tick gate must skip the join");
+        assert_eq!(reason, "tick_gate_fault=InvalidWorldCommitReceipt");
+        let line = m3_server_thread_join_skipped_line(&reason);
+        assert_eq!(
+            line,
+            "RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOIN_SKIPPED reason=tick_gate_fault=InvalidWorldCommitReceipt stop_proof=incomplete server_thread_joined=false"
+        );
+    }
+
+    #[test]
+    fn recorded_phase4_failure_alone_skips_the_join_with_its_own_reason() {
+        assert_eq!(
+            m3_server_thread_join_skip_reason(None, true).as_deref(),
+            Some("phase4_failure_recorded")
+        );
+        assert_eq!(
+            m3_server_thread_join_skip_reason(Some(TickGateFault::InvalidWorldCommitReceipt), true)
+                .as_deref(),
+            Some("tick_gate_fault=InvalidWorldCommitReceipt phase4_failure_recorded")
+        );
+    }
+
+    #[test]
+    fn skip_marker_is_distinct_from_the_joined_marker_the_verifiers_order() {
+        let line = m3_server_thread_join_skipped_line("phase4_failure_recorded");
+        assert!(line.starts_with(M3_SERVER_THREAD_JOIN_SKIPPED_MARKER));
+        assert!(!line.contains("RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOINED "));
     }
 }
 
