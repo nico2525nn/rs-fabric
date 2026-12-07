@@ -544,6 +544,15 @@ def _marker_payloads(runtime_output, marker):
     ]
 
 
+def assert_recorded_markers_present(markers, logs):
+    """Refuse to write result.json with a marker that none of this run's logs contains."""
+    missing = [marker for marker in markers if not any(marker in log for log in logs)]
+    if missing:
+        raise RuntimeError(
+            "result.json would record markers absent from this run's logs: " + ", ".join(missing)
+        )
+
+
 def _marker_lines(runtime_output, marker):
     return [
         line[line.index(marker):]
@@ -18667,10 +18676,14 @@ def main():
                         "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED ",
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
-                        RUST_PLAYER_CLOSE_REQUEST_ACCEPTED,
                         RUST_PLAYER_OPENED,
                         RUST_PLAYER_BOUND,
-                        "M3 player-action START expired before a matching completion packet",
+                        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation=1 "
+                        "reason=unmatched-start-expired runtime=running",
+                        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 ",
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 "
+                        "reason=session-closed-before-commit-dispatch",
+                        "M3 player-action exceeded its configured operation limit",
                         "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP",
                     ]
                     if concurrent_action_start_timeout_profile
@@ -19072,6 +19085,12 @@ def main():
                 else "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"
             ),
         }
+        recorded_logs = [
+            value
+            for value in (locals().get("output"), locals().get("client_output"))
+            if value
+        ]
+        assert_recorded_markers_present(report["markers"], recorded_logs)
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (
