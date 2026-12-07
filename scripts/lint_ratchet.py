@@ -47,7 +47,7 @@ NOT_FORCEABLE = frozenset({
     "warnings", "tail-call-track-caller", "default-overrides-default-fields", "test-unstable-lint",
 })  # fmt: skip
 # `#[clippy::msrv]` switches MSRV-gated clippy lints off, which --force-warn cannot override.
-RUST_MSRV_ATTRIBUTE = re.compile(r"clippy\s*::\s*msrv")
+RUST_MSRV_ATTRIBUTE = re.compile(r"^(?![ \t]*//)[^\n]*?\bclippy\s*::\s*(?:r#)?msrv", re.MULTILINE)
 LINT_ENV = re.compile(r"RUSTFLAGS$|^CLIPPY_CONF_DIR$|WRAPPER$|RUSTC$|^CLIPPY_DRIVER")
 MYPY_CODE = re.compile(r": error: .*\[([a-z-]+)\]$")
 PY_SUPPRESSIONS = {
@@ -61,7 +61,13 @@ CONFIG_NAMES = frozenset({
     "mypy.ini", ".mypy.ini", "setup.cfg", "pyproject.toml", "config", "config.toml",
 })  # fmt: skip
 LINT_TABLES = {
-    "Cargo.toml": (("lints",), ("workspace", "lints")),
+    # rust-version sets clippy's MSRV like #[clippy::msrv] does, so it is lint configuration too.
+    "Cargo.toml": (
+        ("lints",),
+        ("workspace", "lints"),
+        ("package", "rust-version"),
+        ("workspace", "package", "rust-version"),
+    ),
     "pyproject.toml": (("tool", "ruff"), ("tool", "mypy")),
 }
 
