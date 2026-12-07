@@ -199,10 +199,12 @@ class VerdictTest(unittest.TestCase):
         status, _, _ = matrix.classify_phase1(self.case("eio"), [], 1, "")
         self.assertEqual(status, "NOT-RUN")
 
-    def test_a_fired_fault_with_a_successful_phase1_is_a_failure(self):
+    def test_a_fired_fault_with_a_successful_phase1_is_absorbed_not_a_pass(self):
+        # The code under test absorbed the injected error (for example a vanilla retry). That is
+        # recorded as ABSORBED: M3 did not fail closed, and it is never counted as a PASS.
         records = matrix.parse_trace(trace_line(1, "write", "eio", REGION))
         status, _, checks = matrix.classify_phase1(self.case("eio"), records, 0, "RS_FABRIC_OS_FAULT_SHIM_INJECTED")
-        self.assertEqual(status, "FAIL")
+        self.assertEqual(status, "ABSORBED")
         self.assertFalse(checks["phase1_nonzero_exit"])
 
     def test_a_fired_fault_with_failed_phase1_is_fail_closed_pending_restart(self):
