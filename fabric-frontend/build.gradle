@@ -470,6 +470,12 @@ sourceSets {
         runtimeClasspath += sourceSets.phase10Mod.output
         runtimeClasspath += sourceSets.phase10Mod.runtimeClasspath
     }
+    m3TickTraceMod {
+        java.srcDir 'src/m3ticktracemod/java'
+        resources.srcDir 'src/m3ticktracemod/resources'
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.compileClasspath
+    }
     m3InventoryMod {
         java.srcDir 'src/m3inventorymod/java'
         resources.srcDir 'src/m3inventorymod/resources'
@@ -551,6 +557,25 @@ tasks.register('phase11CreateHotspotProbeModJar', Jar) {
     archiveFileName = 'rs-fabric-phase11-create-hotspot-probe-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.phase11Mod.output
+}
+
+tasks.register('m3TickTraceModUnmappedJar', Jar) {
+    dependsOn tasks.named('m3TickTraceModClasses')
+    archiveFileName = 'rs-fabric-m3-tick-trace-mod-unmapped.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.m3TickTraceMod.output
+}
+
+tasks.register('m3TickTraceModJar', net.fabricmc.loom.task.RemapJarTask) {
+    dependsOn tasks.named('m3TickTraceModUnmappedJar')
+    inputFile.set(tasks.named('m3TickTraceModUnmappedJar').flatMap { it.archiveFile })
+    archiveFileName = 'rs-fabric-m3-tick-trace-mod.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    classpath.from(sourceSets.m3TickTraceMod.compileClasspath)
+    sourceNamespace.set('named')
+    targetNamespace.set('intermediary')
+    useMixinAP.set(false)
+    addNestedDependencies.set(false)
 }
 
 tasks.register('m3InventoryCallbackProbeModUnmappedJar', Jar) {
