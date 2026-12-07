@@ -24,6 +24,7 @@ import uuid
 import zlib
 
 from create_artifact import CREATE_FILE, CREATE_SHA512, sha512
+import rs_events
 
 
 EXPECTED_CLASS = "net/minecraft/server/MinecraftServer"
@@ -9066,53 +9067,29 @@ def parse_m3_java_world_tick_summary(line):
     return no_op_ticks, world_phases, block_writes, (x, y, z)
 
 
-def parse_m3_rust_world_time_summary(line):
-    line = _m3_world_dispatch_marker(line)
-    if line is None:
-        return None
-    match = re.fullmatch(
-        r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(0|[1-9]\d*) "
-        r"domain_world_ticks=(0|[1-9]\d*) domain_server_ticks=(0|[1-9]\d*) "
-        r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=(.*)",
-        line,
-    )
-    if not match:
-        return None
-    rust_ticks, world_ticks, server_ticks = map(int, match.groups()[:3])
-    fallback_ticks = {}
-    encoded_fallback = match.group(4)
-    if encoded_fallback:
-        for entry in encoded_fallback.split("|"):
-            fallback = re.fullmatch(r"([a-z0-9_.-]+:[a-z0-9_./-]+)=(0|[1-9]\d*)", entry)
-            if not fallback or fallback.group(1) in fallback_ticks:
-                return None
-            fallback_ticks[fallback.group(1)] = int(fallback.group(2))
-    return rust_ticks, world_ticks, server_ticks, fallback_ticks
-
-
-def m3_rust_world_time_evidence_matches(lines, expected_ticks):
+def m3_rust_world_time_evidence_matches(lines, events, expected_ticks):
     """Require Rust time only on Overworld and actual vanilla fallback in every other loaded world."""
     captured_dimensions = m3_world_dispatch_dimensions(lines)
-    if captured_dimensions is None or "minecraft:overworld" not in captured_dimensions:
+    summaries = [event for event in events if isinstance(event, rs_events.WorldTimeSummary)]
+    final_owner_maps = [event for event in events if isinstance(event, rs_events.WorldOwnerFinalMap)]
+    if (
+        captured_dimensions is None
+        or "minecraft:overworld" not in captured_dimensions
+        or len(summaries) != 1
+        or len(final_owner_maps) != 1
+    ):
         return False
-    summaries = [
-        parse_m3_rust_world_time_summary(line)
-        for line in lines
-        if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
-    ]
-    if len(summaries) != 1 or summaries[0] is None:
-        return False
-    rust_ticks, world_ticks, server_ticks, fallback_ticks = summaries[0]
+    summary = summaries[0]
     expected_fallback = {
         dimension: expected_ticks
         for dimension in captured_dimensions
         if dimension != "minecraft:overworld"
     }
     if (
-        rust_ticks != expected_ticks
-        or world_ticks != expected_ticks * len(captured_dimensions)
-        or server_ticks != expected_ticks
-        or fallback_ticks != expected_fallback
+        summary.rust_time_ticks != expected_ticks
+        or summary.domain_world_ticks != expected_ticks * len(captured_dimensions)
+        or summary.domain_server_ticks != expected_ticks
+        or summary.java_time_fallback_ticks != expected_fallback
     ):
         return False
 
@@ -9136,14 +9113,11 @@ def m3_rust_world_time_evidence_matches(lines, expected_ticks):
         if not match or match.group(1) in assignments:
             return False
         assignments[match.group(1)] = (int(match.group(2)), int(match.group(3)))
-    if assignments != expected_masks:
-        return False
-    final_owner_maps = [
-        parse_m3_world_owner_final_map(line)
-        for line in lines
-        if "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP " in line
-    ]
-    if len(final_owner_maps) != 1 or final_owner_maps[0] != expected_masks:
+    expected_final_map = rs_events.WorldOwnerFinalMap(
+        rust_masks={dimension: rust for dimension, (rust, _) in expected_masks.items()},
+        java_masks={dimension: java for dimension, (_, java) in expected_masks.items()},
+    )
+    if assignments != expected_masks or final_owner_maps[0] != expected_final_map:
         return False
 
     first_time_transition = [
@@ -9221,34 +9195,6 @@ def parse_m3_world_owner_map_summary(line):
     if rust_mask != 0 or java_mask != (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1:
         return None
     return owner_map_ticks, rust_mask, java_mask
-
-
-def parse_m3_world_owner_final_map(line):
-    line = _m3_world_dispatch_marker(line)
-    if line is None:
-        return None
-    match = re.fullmatch(
-        r"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=(0|[1-9]\d*) assignments=(.+)",
-        line,
-    )
-    if not match:
-        return None
-    expected_count = int(match.group(1))
-    assignments = {}
-    for entry in match.group(2).split("|"):
-        fields = entry.split(",")
-        if (
-            len(fields) != 3
-            or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", fields[0])
-            or fields[0] in assignments
-            or not re.fullmatch(r"0|[1-9]\d*", fields[1])
-            or not re.fullmatch(r"0|[1-9]\d*", fields[2])
-        ):
-            return None
-        assignments[fields[0]] = (int(fields[1]), int(fields[2]))
-    if expected_count != len(assignments) or expected_count == 0 or expected_count > 256:
-        return None
-    return assignments
 
 
 def m3_world_owner_map_evidence_matches(lines, expected_ticks, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
@@ -11810,6 +11756,8 @@ def launch_scenario(
             "RS_FABRIC_M3_CONCURRENT_SESSION_ENV required_sessions=2 max_active_sessions=2",
             flush=True,
         )
+    events_path = run_directory / f"rs-fabric-events-{uuid.uuid4().hex}.jsonl"
+    environment[rs_events.ENV] = str(events_path)
     process = subprocess.Popen(
         [str(runtime_binary)],
         cwd=run_directory,
@@ -12079,6 +12027,7 @@ def launch_scenario(
                 f"custom={custom_world_identity}, default={default_world_identity}"
             )
         competing_environment = environment.copy()
+        competing_environment.pop(rs_events.ENV)
         competing_environment["RS_FABRIC_BIND"] = f"127.0.0.1:{free_loopback_port()}"
         competing_runtime = subprocess.run(
             [str(runtime_binary)],
@@ -15482,7 +15431,9 @@ def launch_scenario(
                     )
                 print("M3_NON_DURABLE_NO_RECEIPT_STARTUP_VERIFIED before_first_tick=true", flush=True)
             if mode != "m3-tick-gate-deny" and rust_world_time_domain:
-                owner_map_evidence_matches = m3_rust_world_time_evidence_matches(seen, java_acks)
+                owner_map_evidence_matches = m3_rust_world_time_evidence_matches(
+                    seen, rs_events.read(events_path, combined), java_acks
+                )
                 world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
                 world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
                 if (
@@ -20276,15 +20227,9 @@ def launch_scenario(
             )
         loaded_times = observations["loaded"]
         saved_times = observations["saved"]
-        rust_time_summaries = [
-            parse_m3_rust_world_time_summary(line)
-            for line in seen
-            if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
-        ]
         if m3_rust_world_time_persistence_phase == "seed":
-            if len(rust_time_summaries) != 1 or rust_time_summaries[0] is None:
-                raise AssertionError("M3 Rust world-time persistence seed has no unique Rust tick summary")
-            rust_time_ticks = rust_time_summaries[0][0]
+            events = rs_events.read(events_path, combined)
+            rust_time_ticks = rs_events.one(events, rs_events.WorldTimeSummary).rust_time_ticks
             if rust_time_ticks < 40 or any(
                 after - before != rust_time_ticks
                 for before, after in zip(loaded_times, saved_times)

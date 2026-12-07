@@ -24,6 +24,8 @@ import tempfile
 import time
 from unittest.mock import patch
 
+import rs_events
+
 
 def load_smoke():
     path = Path(__file__).with_name("m3-persistent-rust-player-action-smoke.py")
@@ -149,6 +151,7 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
     command = [str(args.runtime), "--m3-hybrid-server", str(fixture), "1", "--offline-loopback",
                "--rust-player-action-repeat-with-fabric-after"]
     log_path = directory / f"{label}-server.log"
+    rs_events.attach(env, log_path)
     with log_path.open("xb") as log, (directory / f"{label}-client.log").open("x") as client_log:
         server = subprocess.Popen(command, cwd=fixture, env=env, stdin=subprocess.PIPE, stdout=log,
                                   stderr=subprocess.STDOUT, start_new_session=True)
@@ -169,7 +172,7 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
         finally:
             if server.poll() is None:
                 action_smoke._stop(server, args.timeout)
-    return log_path.read_text(encoding="utf-8", errors="replace"), {
+    return rs_events.Run.from_log(log_path), {
         "exit": exit_code, "client": client, "serverLogSha256": time_smoke.sha256(log_path),
     }
 
@@ -229,7 +232,8 @@ def fixture_commit_starts(log):
     return starts
 
 
-def prove_cross_cell(log, first, restart_log, restart):
+def prove_cross_cell(cross_run, first, restart_run, restart):
+    log, restart_log = cross_run.console, restart_run.console
     receipt = re.search(
         rf"^{SECOND_RECEIPT}"
         rf"idempotency_key=(?P<key>{UUID}) world_sequence=(?P<sequence>[1-9]\d*) "
@@ -267,8 +271,8 @@ def prove_cross_cell(log, first, restart_log, restart):
         (FIRST, GOLD), (SECOND, GOLD)
     }:
         raise ValueError("restart did not read both Gold blocks")
-    first["ticks"] = time_smoke.validate_run(log, first["exit"])
-    restart["ticks"] = time_smoke.validate_run(restart_log, restart["exit"])
+    first["ticks"] = time_smoke.validate_run(cross_run, first["exit"])
+    restart["ticks"] = time_smoke.validate_run(restart_run, restart["exit"])
 
 
 def prove_same_cell(log, run):
@@ -334,11 +338,11 @@ def main():
     for name, fixture, target in (("crossCell", positive, FIRST), ("sameCell", negative, SECOND)):
         shutil.copytree(template, fixture)
         pack_hashes[name] = install_datapack(fixture, world_name, target)
-    cross_log, cross = run_server(args, positive, directory, "cross-cell")
-    restart_log, restart = run_server(args, positive, directory, "cross-cell-restart", readback=True)
-    prove_cross_cell(cross_log, cross, restart_log, restart)
-    same_log, same = run_server(args, negative, directory, "same-cell", expect_rejection=True)
-    prove_same_cell(same_log, same)
+    cross_run, cross = run_server(args, positive, directory, "cross-cell")
+    restart_run, restart = run_server(args, positive, directory, "cross-cell-restart", readback=True)
+    prove_cross_cell(cross_run, cross, restart_run, restart)
+    same_run, same = run_server(args, negative, directory, "same-cell", expect_rejection=True)
+    prove_same_cell(same_run.console, same)
     if capture_provenance(repository, args.runtime) != provenance:
         raise ValueError("source revision, source tree, or runtime digest changed during the test")
     report = {

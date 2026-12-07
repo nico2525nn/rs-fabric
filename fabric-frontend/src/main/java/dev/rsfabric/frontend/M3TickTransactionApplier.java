@@ -4304,23 +4304,11 @@ public final class M3TickTransactionApplier {
         }
         if (Boolean.getBoolean(JAVA_WORLD_AUTHORITY)) {
             if (M3RuntimeProfileAdmission.isRustWorldTimeEnabled()) {
-                System.out.printf(
-                        "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=%d domain_world_ticks=%d "
-                                + "domain_server_ticks=%d all_other_domain_masks=java marker_block_writes=0 "
-                                + "java_time_fallback_ticks=%s%n",
-                        RUST_WORLD_TIME_DOMAIN_TICKS.get(),
-                        JAVA_WORLD_DOMAIN_WORLD_TICKS,
-                        JAVA_WORLD_DISPATCH_SERVER_TICKS,
-                        JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.entrySet().stream()
-                                .map(entry -> entry.getKey() + "=" + entry.getValue())
-                                .collect(java.util.stream.Collectors.joining("|")));
-                for (M3WorldOwnership.Assignment assignment : FIRST_WORLD_OWNER_ASSIGNMENTS.values()) {
-                    System.out.printf(
-                            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=%s rust_mask=%d java_mask=%d%n",
-                            assignment.dimensionId(),
-                            assignment.rustOwnedMask(),
-                            assignment.javaOwnedMask());
-                }
+                RsFabricEvents.emit("WorldTimeSummary", Map.of(
+                        "rust_time_ticks", RUST_WORLD_TIME_DOMAIN_TICKS.get(),
+                        "domain_world_ticks", JAVA_WORLD_DOMAIN_WORLD_TICKS,
+                        "domain_server_ticks", JAVA_WORLD_DISPATCH_SERVER_TICKS,
+                        "java_time_fallback_ticks", Map.copyOf(JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION)));
                 reportWorldDomainCounts();
                 reportWorldDispatchCounts();
                 return;
@@ -4358,15 +4346,13 @@ public final class M3TickTransactionApplier {
         if (FIRST_WORLD_OWNER_ASSIGNMENTS.isEmpty()) {
             throw new IllegalStateException("M3 Rust world-time run stopped without an admitted owner map");
         }
-        String assignments = FIRST_WORLD_OWNER_ASSIGNMENTS.values().stream()
-                .map(assignment -> assignment.dimensionId()
-                        + "," + assignment.rustOwnedMask()
-                        + "," + assignment.javaOwnedMask())
-                .collect(java.util.stream.Collectors.joining("|"));
-        System.out.println(
-                "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions="
-                        + FIRST_WORLD_OWNER_ASSIGNMENTS.size()
-                        + " assignments=" + assignments);
+        Map<String, Integer> rustMasks = new TreeMap<>();
+        Map<String, Integer> javaMasks = new TreeMap<>();
+        FIRST_WORLD_OWNER_ASSIGNMENTS.forEach((dimension, assignment) -> {
+            rustMasks.put(dimension, assignment.rustOwnedMask());
+            javaMasks.put(dimension, assignment.javaOwnedMask());
+        });
+        RsFabricEvents.emit("WorldOwnerFinalMap", Map.of("rust_masks", rustMasks, "java_masks", javaMasks));
     }
 
     private static void reportWorldDomainCounts() {

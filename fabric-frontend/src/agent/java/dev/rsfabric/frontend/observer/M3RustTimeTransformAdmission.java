@@ -75,11 +75,5 @@ final class M3RustTimeTransformAdmission {
         } else {
             System.clearProperty(M3RuntimeProfileAdmission.TIME_TRANSFORM_EVIDENCE_PROPERTY);
         }
-        System.err.printf(
-                "RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION state=%s class_sha256=%s semantic_evidence_sha256=%s observed_methods=%d%n",
-                admitted ? "verified" : "java_fallback",
-                observation.sha256(),
-                admitted ? evidence : "none",
-                observation.observedMixinMethods().size());
     }
 }

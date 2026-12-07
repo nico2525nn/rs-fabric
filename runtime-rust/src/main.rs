@@ -63,6 +63,7 @@ const M3_TEST_CONCURRENT_ACTION_START_OVERLAP_ENV: &str =
     "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
 
 fn main() {
+    rs_fabric_runtime::event_stream::emit(&rs_fabric_runtime::event_stream::Event::RuntimeStarted);
     let command = selected_runtime_command().unwrap_or_else(|error| {
         eprintln!("runtime launch selection failed: {error}");
         std::process::exit(2);
@@ -4018,10 +4019,6 @@ fn preflight_m3_player_session(
         })?;
         let network = m3_hybrid_network_settings(&bind, *offline_loopback)?;
         ensure_m3_hybrid_network_bind_available(network.address)?;
-        println!(
-            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=profile-gated java-other-domains=java-unless-admitted rust-transport=valence max_active_sessions={max_active_sessions} bind={}",
-            network.address
-        );
         if *offline_loopback {
             println!(
                 "RS_FABRIC_M3_HYBRID_AUTH_PROFILE mode=offline-loopback-test bind={}",
@@ -4408,6 +4405,7 @@ fn validate_m3_hybrid_environment(
         "RS_FABRIC_BIND",
         "RS_FABRIC_JDK17_HOME",
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR",
+        rs_fabric_runtime::event_stream::EVENTS_ENV,
     ];
     const REGION_FORCE_FAILURE: &str = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     const REGION_FORCE_FAILURE_BOUNDARIES: &[&str] = &["region-file", "region-directory"];
