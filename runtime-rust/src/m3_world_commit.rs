@@ -415,3 +415,6 @@ mod tests {
         .is_err());
     }
 }
+
+#[cfg(test)]
+mod bridge_contract_tests;
