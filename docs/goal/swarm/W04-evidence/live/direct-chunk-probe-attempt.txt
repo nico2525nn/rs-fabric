@@ -1,7 +1,0 @@
-Attempt: scripts/m3-writer-console-setblock-smoke.py --write direct-chunk-probe (sourceRevision 0cb7d694).
-Result: NOT RUN. The server refused to start before the JVM:
-  "--m3-hybrid-server rejects unsupported profile, probe, and fault environment variable
-   RS_FABRIC_M3_DIRECT_CHUNK_WRITE_PROBE; unset it before startup"
-(runtime-rust/src/main.rs:4376: RS_FABRIC_* variables outside ALLOWED_RS_FABRIC_VARIABLES are rejected.)
-So the live direct WorldChunk REFUSE through the mixin target is NOT proven by any run in this PR.
-Raw log: runs/W04B/evidence/direct-chunk-probe/*/server-1.log (not committed).
