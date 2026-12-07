@@ -1,24 +1,22 @@
-Every live attempt for the final tree (paths under runs/W04B, outside git; raw logs listed in RAW_LOG_MANIFEST.txt).
+Every live attempt on the final line of work. Raw logs are under runs/W04B (not in git); RAW_LOG_MANIFEST.txt lists their hashes.
 
-Source revisions: 6236d894 (runtime, jar ed408c9d…, all four non-probe runs) and e1ac0816 (adds only the probe
-break validation in scripts/m3-writer-console-setblock-smoke.py; the runtime and jar are identical).
+FINAL PASS (committed reports in this directory): source cb44e31b; frontend jar 9c850ca0… (561,402 bytes); bridge jar b0e058d3… (118,051 bytes); runtime rebuilt from cb44e31b;
+  pinned-rust-time              PASS  evidence-final-r6/pinned-time/
+  console-time                  PASS  evidence-final-r6/console-time/
+  persistent-rust-player-action PASS  evidence-final-r6/persistent-action/
+  console-setblock              PASS  evidence-final-r6/console-setblock/
+  direct-chunk-probe            PASS  evidence-final-r6/direct-chunk-probe/   (console exit 1; restart readback Air)
 
-PASS (committed report in this directory):
-  pinned-rust-time               6236d894  evidence-final/pinned-time/                     m3-rust-time-482ff5d9…
-  console-time                   6236d894  evidence-final/console-time/                    m3-console-time-4c675f51…
-  persistent-rust-player-action  6236d894  evidence-final/persistent-action/               m3-persistent-rust-action-8a691c24…
-  console-setblock               e1ac0816  evidence-rerun2/console-setblock/               m3-console-setblock-7eab8e3c…
-  direct-chunk-probe             e1ac0816  evidence-probe-attempt2/                        m3-direct-chunk-probe-1c5c905a…
-
-FAIL (kept for history, not committed as results):
-  console-setblock   6236d894  evidence-final/console-setblock/m3-console-setblock-ce124d97…
-      Client harness picked a state-112 block at (-5,73,11) as the break target instead of the server's glass target
-      (-5,73,10). Harness target discovery, not a guard refusal (no refusal line in the server log).
-  direct-chunk-probe 6236d894 evidence-final/direct-chunk-probe/m3-direct-chunk-probe-8e18280f…
-      Probe refused correctly (REFUSE_TRACKED_CELL, exit non-zero, session failed after the durable receipt).
-      The runner then failed its own check, which required tick-gate evidence a refused stop never prints.
-      Fixed in e1ac0816 (validates the durable break directly, keeps the refusal and exit checks).
-  direct-chunk-probe e1ac0816 evidence-rerun2/direct-chunk-probe/m3-direct-chunk-probe-c4beab23…
-      Same client target-discovery mismatch as above (target (-4,73,10)).
-  direct-chunk-probe e1ac0816 evidence-probe-attempt1/m3-direct-chunk-probe-83b316ed…
-      Same client target-discovery mismatch.
+EARLIER ROUNDS (not committed as results; kept for history):
+  r3  source 6236d894 / e1ac0816 (jar ed408c9d…):
+      pinned-time, console-time, persistent-action PASS; console-setblock FAIL (client target discovery);
+      direct-chunk-probe refusal logged, but the runner rejected a return line cut by an interleaved native write
+      (fixed in 99eb9773).
+  r4  source 99eb9773 (jar ed408c9d…):
+      four runs PASS; direct-chunk-probe refused and returned null, but the runtime exited 0 because the session was
+      already closed and no failure reached Rust (fixed in 16f6844d by recording the refusal on the stop completion).
+  r5  source b8ca64cb (jar 9c850ca0…, bridge b0e058d3…):
+      all five FAIL: the classpath profile digest covers the bridge jar, so the stale pin 980d4843… made the time
+      authority fall back to Java (rust_overworld_time=java_fallback). Fixed in cb44e31b.
+  Client target-discovery flake (r3, r4 and r6 retries): the client picks the first ray hit, which can be a solid block
+  in front of the server's glass target. Harness issue, not a guard result.
