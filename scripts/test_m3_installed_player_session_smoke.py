@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for exact installed M3 player-action evidence correlation."""
 
+import dataclasses
 import importlib.util
 import hashlib
 import json
@@ -12,6 +13,8 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+
+import rs_events
 
 
 SCRIPT = Path(__file__).with_name("m3-installed-player-session-smoke.py")
@@ -2164,23 +2167,28 @@ def rust_time_world_ownership_evidence(ticks=5, active_player_dimension="minecra
             "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
             "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
             "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=3 native_time_dimensions=minecraft:overworld",
-            f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={ticks} "
-            f"domain_world_ticks={ticks * 3} domain_server_ticks={ticks} "
-            "all_other_domain_masks=java marker_block_writes=0 "
-            f"java_time_fallback_ticks=minecraft:the_end={ticks}|minecraft:the_nether={ticks}",
-            f"RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
-            f"RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_end rust_mask=0 java_mask=2047",
-            f"RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
             f"RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks={ticks} "
             f"world_ticks={ticks * 3} dimension_domain_counts={domain_counts}",
             f"RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks={ticks} "
             f"world_ticks={ticks * 3} dimension_counts={dimension_counts}",
-            "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 assignments="
-            "minecraft:overworld,4,2043|minecraft:the_end,0,2047|minecraft:the_nether,0,2047",
             "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
             f"rust_grants={ticks} java_acks={ticks} failure=None driver=rust-tick-permit-scheduler",
         )
     )
+
+
+RUST_TIME_OWNERS = rs_events.WorldOwnerFinalMap(
+    {"minecraft:overworld": 4, "minecraft:the_end": 0, "minecraft:the_nether": 0},
+    {"minecraft:overworld": 2043, "minecraft:the_end": 2047, "minecraft:the_nether": 2047},
+)
+
+
+def rust_time_summary(ticks: int) -> rs_events.WorldTimeSummary:
+    return rs_events.WorldTimeSummary(ticks, ticks * 3, ticks, {"minecraft:the_end": ticks, "minecraft:the_nether": ticks})
+
+
+def rust_time_world_ownership_events(ticks: int = 5) -> list[rs_events.Event]:
+    return [rust_time_summary(ticks), RUST_TIME_OWNERS]
 
 
 def interrupted_rust_time_world_ownership_evidence(ticks=373):
@@ -2191,7 +2199,7 @@ def interrupted_rust_time_world_ownership_evidence(ticks=373):
     ]
     summary_index = next(
         index for index, line in enumerate(lines)
-        if line.startswith("RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ")
+        if line.startswith("RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY ")
     )
     lines[summary_index:summary_index] = [
         f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={PLAYER_UUID} username=M3Installed",
@@ -2868,7 +2876,9 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
     def test_rust_overworld_time_ownership_accepts_the_exact_three_dimension_contract(self):
         evidence = rust_time_world_ownership_evidence(ticks=5)
 
-        result = smoke.verify_m3_world_domain_ownership(evidence, label="fixture")
+        result = smoke.verify_m3_world_domain_ownership(
+            rs_events.Run(evidence, rust_time_world_ownership_events(5)), label="fixture"
+        )
 
         self.assertEqual("java-per-domain", result["worldAuthority"])
         self.assertEqual("rust-overworld-java-other-dimensions", result["worldTimeAuthority"])
@@ -2890,7 +2900,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
 
         result = smoke.verify_m3_world_domain_ownership(
-            evidence,
+            rs_events.Run(evidence, rust_time_world_ownership_events(550)),
             label="Nether player fixture",
             active_player_dimension="minecraft:the_nether",
         )
@@ -2927,7 +2937,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         }
 
         result = smoke.verify_m3_world_domain_ownership(
-            evidence,
+            rs_events.Run(evidence, rust_time_world_ownership_events(475)),
             label="dimension-travel world activity fixture",
             active_player_dimension="minecraft:the_end",
             dimension_travel_activity=activity,
@@ -2938,7 +2948,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         divergent = evidence.replace("minecraft:the_nether/entities=386", "minecraft:the_nether/entities=385")
         with self.assertRaisesRegex(RuntimeError, "domain counts diverged"):
             smoke.verify_m3_world_domain_ownership(
-                divergent,
+                rs_events.Run(divergent, rust_time_world_ownership_events(475)),
                 label="dimension-travel domain count mismatch",
                 active_player_dimension="minecraft:the_end",
                 dimension_travel_activity=activity,
@@ -2946,7 +2956,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "minecraft:the_nether activity intervals are invalid"):
             smoke.verify_m3_world_domain_ownership(
-                evidence,
+                rs_events.Run(evidence, rust_time_world_ownership_events(475)),
                 label="dimension-travel overlapping activity intervals",
                 active_player_dimension="minecraft:the_end",
                 dimension_travel_activity={
@@ -2962,7 +2972,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         evidence = interrupted_rust_time_world_ownership_evidence()
 
         result = smoke.verify_m3_world_domain_ownership(
-            evidence,
+            rs_events.Run(evidence, rust_time_world_ownership_events(373)),
             label="late callback failure fixture",
             interrupted_action_failure=True,
         )
@@ -2974,75 +2984,58 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "interrupted Rust-owned world time"):
             smoke.verify_m3_world_domain_ownership(
-                evidence.replace("native_time_dimensions=minecraft:overworld", "native_time_dimensions=minecraft:the_end"),
+                rs_events.Run(
+                    evidence.replace("native_time_dimensions=minecraft:overworld", "native_time_dimensions=minecraft:the_end"),
+                    rust_time_world_ownership_events(373),
+                ),
                 label="wrong interrupted time owner",
                 interrupted_action_failure=True,
             )
 
         with self.assertRaisesRegex(RuntimeError, "interrupted Rust-owned world time"):
             smoke.verify_m3_world_domain_ownership(
-                evidence + "\n" + "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=373 java_acks=373 failure=None",
+                rs_events.Run(
+                    evidence + "\n" + "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants=373 java_acks=373 failure=None",
+                    rust_time_world_ownership_events(373),
+                ),
                 label="interrupted profile that completed unexpectedly",
                 interrupted_action_failure=True,
             )
 
     def test_rust_overworld_time_ownership_rejects_incomplete_or_divergent_receipts(self):
         evidence = rust_time_world_ownership_evidence(ticks=5)
-        lines = evidence.splitlines()
-        nether_row = next(
-            line for line in lines
-            if line.startswith("RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_nether ")
-        )
-        without_nether = "\n".join(line for line in lines if line != nether_row) + "\n"
-        malformed = (
-            (
-                "wrong Overworld owner mask",
-                evidence.replace(
-                    "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
-                    "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=0 java_mask=2047",
-                    1,
-                ),
-                "diverged",
-            ),
-            ("missing dimension", without_nether, "diverged"),
-            ("duplicate dimension", evidence + nether_row + "\n", "malformed or duplicate"),
+        summary, owners = rust_time_summary(5), RUST_TIME_OWNERS
+        without_nether = {dimension: mask for dimension, mask in owners.rust_masks.items() if "nether" not in dimension}
+        malformed: tuple[tuple[str, str, list[rs_events.Event]], ...] = (
+            ("wrong Overworld owner mask", evidence, [summary, dataclasses.replace(owners, rust_masks={**owners.rust_masks, "minecraft:overworld": 0})]),
+            ("missing dimension", evidence, [summary, dataclasses.replace(owners, rust_masks=without_nether)]),
+            ("duplicate final map", evidence, [summary, owners, owners]),
+            ("missing summary", evidence, [owners]),
             (
                 "wrong world-domain count",
                 evidence.replace("minecraft:overworld/time=5", "minecraft:overworld/time=4", 1),
-                "diverged",
+                [summary, owners],
             ),
             (
                 "wrong Java fallback count",
-                evidence.replace("minecraft:the_end=5|minecraft:the_nether=5", "minecraft:the_end=4|minecraft:the_nether=5", 1),
-                "diverged",
+                evidence,
+                [dataclasses.replace(summary, java_time_fallback_ticks={"minecraft:the_end": 4, "minecraft:the_nether": 5}), owners],
             ),
             (
                 "wrong dispatch count",
-                evidence.replace(
-                    "dimension_counts=minecraft:overworld=5",
-                    "dimension_counts=minecraft:overworld=4",
-                    1,
-                ),
-                "diverged",
+                evidence.replace("dimension_counts=minecraft:overworld=5", "dimension_counts=minecraft:overworld=4", 1),
+                [summary, owners],
             ),
-            (
-                "wrong final owner map",
-                evidence.replace("minecraft:overworld,4,2043", "minecraft:overworld,4,2047", 1),
-                "diverged",
-            ),
+            ("wrong final owner map", evidence, [summary, dataclasses.replace(owners, java_masks={**owners.java_masks, "minecraft:overworld": 2047})]),
         )
-        for label, output, expected_error in malformed:
-            with self.subTest(label=label):
-                with self.assertRaisesRegex(RuntimeError, expected_error):
-                    smoke.verify_m3_world_domain_ownership(output, label="fixture")
+        for label, output, stream in malformed:
+            with self.subTest(label=label), self.assertRaisesRegex(RuntimeError, "diverged"):
+                smoke.verify_m3_world_domain_ownership(rs_events.Run(output, stream), label="fixture")
 
     def test_java_owned_world_time_requires_a_zero_rust_mask_summary(self):
         java_only_rows = (
-            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY ",
-            "RS_FABRIC_M3_WORLD_OWNER_FINAL ",
             "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY ",
             "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY ",
-            "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP ",
         )
         for world_time_owner_field in (" world_time_owner=java", ""):
             with self.subTest(world_time_owner_field=world_time_owner_field):
@@ -3055,9 +3048,13 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 ) + "\nRS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=5 " \
                     "rust_owned_domain_mask=0 java_owned_domain_mask=2047\n"
 
-                result = smoke.verify_m3_world_domain_ownership(evidence, label="fixture")
+                result = smoke.verify_m3_world_domain_ownership(rs_events.Run(evidence, []), label="fixture")
 
                 self.assertEqual("java", result["worldAuthority"])
+                with self.assertRaisesRegex(RuntimeError, "Java-owned world-domain map"):
+                    smoke.verify_m3_world_domain_ownership(
+                        rs_events.Run(evidence, rust_time_world_ownership_events(5)), label="fixture"
+                    )
                 self.assertEqual("java", result["worldTimeAuthority"])
                 self.assertEqual(5, result["ticks"])
 
@@ -5765,7 +5762,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertEqual(0, result["acceptedReceiptCount"])
         self.assertFalse(result["worldMutationReceiptIssued"])
         ownership = smoke.verify_m3_fail_closed_java_world_authority(
-            runtime_output,
+            rs_events.Run(runtime_output, []),
             label="duplicate-start unit fixture",
         )
         self.assertEqual(WORLD_ID, ownership["worldId"])
@@ -5782,14 +5779,14 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             if not row.startswith("RS_FABRIC_M3_PLAYER_ACTION_INTENT ")
         )
         reload_ownership = smoke.verify_m3_fail_closed_java_world_authority(
-            reload_like_output,
+            rs_events.Run(reload_like_output, []),
             label="duplicate-start reload fixture",
             require_action_start=False,
         )
         self.assertEqual(WORLD_ID, reload_ownership["worldId"])
         with self.assertRaisesRegex(RuntimeError, "reload must not contain a player action START"):
             smoke.verify_m3_fail_closed_java_world_authority(
-                runtime_output,
+                rs_events.Run(runtime_output, []),
                 label="duplicate-start reload fixture with unexpected action",
                 require_action_start=False,
             )
@@ -5808,16 +5805,16 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         late_owner_map_rows.insert(action_intent_index + 1, admitted_row)
         with self.assertRaisesRegex(RuntimeError, "must precede player session and action START"):
             smoke.verify_m3_fail_closed_java_world_authority(
-                "\n".join(late_owner_map_rows),
+                rs_events.Run("\n".join(late_owner_map_rows), []),
                 label="duplicate-start unit fixture with late owner-map admission",
             )
         with self.assertRaisesRegex(RuntimeError, "non-Java world-domain owner assignment"):
             smoke.verify_m3_fail_closed_java_world_authority(
-                runtime_output.replace(
+                rs_events.Run(runtime_output.replace(
                     "dimension=minecraft:overworld rust_mask=0 java_mask=2047",
                     "dimension=minecraft:overworld rust_mask=1 java_mask=2046",
                     1,
-                ),
+                ), []),
                 label="duplicate-start unit fixture with a Rust-owned domain",
             )
         report = {
@@ -5954,7 +5951,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         }
 
         result = smoke.verify_concurrent_action_start_timeout_fail_closed(
-            runtime_output,
+            rs_events.Run(runtime_output, []),
             "\n".join(client_rows),
             pair_evidence,
         )
@@ -5974,7 +5971,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         self.assertFalse(result["worldMutationReceiptIssued"])
         self.assertEqual(0, result["acceptedReceiptCount"])
         ownership = smoke.verify_m3_fail_closed_java_world_authority(
-            runtime_output,
+            rs_events.Run(runtime_output, []),
             label="concurrent START unit fixture",
             expected_sessions=2,
             expected_action_intents=1,
@@ -5987,20 +5984,22 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(RuntimeError, "defer the other generation"):
             smoke.verify_concurrent_action_start_timeout_fail_closed(
-                runtime_output.replace(f"\n{start_marker}", ""),
+                rs_events.Run(runtime_output.replace(f"\n{start_marker}", ""), []),
                 "\n".join(client_rows),
                 pair_evidence,
             )
         with self.assertRaisesRegex(RuntimeError, "owner and queued START identities"):
             smoke.verify_concurrent_action_start_timeout_fail_closed(
-                runtime_output.replace(start_marker, start_marker.replace("packet_sequence=1", "packet_sequence=2")),
+                rs_events.Run(
+                    runtime_output.replace(start_marker, start_marker.replace("packet_sequence=1", "packet_sequence=2")), []
+                ),
                 "\n".join(client_rows),
                 pair_evidence,
             )
 
         with self.assertRaisesRegex(RuntimeError, "world mutation"):
             smoke.verify_concurrent_action_start_timeout_fail_closed(
-                runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT}forged=true",
+                rs_events.Run(runtime_output + f"\n{smoke.WORLD_DURABLE_RECEIPT}forged=true", []),
                 "\n".join(client_rows),
                 pair_evidence,
             )

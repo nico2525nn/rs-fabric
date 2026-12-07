@@ -16,6 +16,8 @@ import sys
 import time
 import uuid
 
+import rs_events
+
 
 def _load(name: str, module_name: str):
     path = Path(__file__).with_name(name)
@@ -49,8 +51,9 @@ def _execution_environment_fields() -> dict[str, bool]:
     }
 
 
-def validate_action_run(log: str, client: dict, world_id: str) -> dict[str, object]:
-    summary = time_smoke.validate_run(log, 0)
+def validate_action_run(run: rs_events.Run, client: dict, world_id: str) -> dict[str, object]:
+    log = run.console
+    summary = time_smoke.validate_run(run, 0)
     _one(log, "RS_FABRIC_M3_HYBRID_AUTH_PROFILE mode=offline-loopback-test bind=127.0.0.1:")
     _one(log, "RS_FABRIC_M3_HYBRID_PLAYER_ACTION_PROFILE mode=glass-break-once auth=offline-loopback-test")
     action = client.get("playerAction")
@@ -214,6 +217,7 @@ def run_server(runtime, fixture, artifacts, java_home, run_directory, number, ti
         "RS_FABRIC_JDK17_HOME": str(java_home),
         "RS_FABRIC_RUNTIME_ARTIFACTS_DIR": str(artifacts),
     }
+    rs_events.attach(env, log_path)
     command = _server_command(runtime, fixture, action_once=position is None)
     with log_path.open("xb") as log:
         process = subprocess.Popen(
@@ -230,7 +234,7 @@ def run_server(runtime, fixture, artifacts, java_home, run_directory, number, ti
             raise RuntimeError(f"server run {number} failed (exit={code}, log={log_path}): {error}") from error
         code = _stop(process, timeout)
     log = log_path.read_text(encoding="utf-8", errors="replace")
-    return {"time": time_smoke.validate_run(log, code), "client": client, "log": log_path, "logSha256": time_smoke.sha256(log_path)}
+    return {"time": time_smoke.validate_run(rs_events.Run.from_log(log_path), code), "client": client, "log": log_path, "logSha256": time_smoke.sha256(log_path)}
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
@@ -283,8 +287,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         first = run_server(runtime, fixture, artifacts, java_home, directory, 1, args.timeout, username)
         identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
         identity = json.loads(identity_path.read_text(encoding="utf-8"))["world_id"]
-        first_log = first["log"].read_text(encoding="utf-8", errors="replace")
-        first["action"] = validate_action_run(first_log, first["client"], identity)
+        first["action"] = validate_action_run(rs_events.Run.from_log(first["log"]), first["client"], identity)
         position = first["action"]["position"]
         second = run_server(runtime, fixture, artifacts, java_home, directory, 2, args.timeout, username, position)
         blocks = second["client"].get("chunkBlockStates")

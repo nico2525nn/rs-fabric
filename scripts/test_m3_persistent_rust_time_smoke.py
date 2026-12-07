@@ -1,3 +1,4 @@
+import dataclasses
 import gzip
 import importlib.util
 from pathlib import Path
@@ -5,6 +6,8 @@ import struct
 import subprocess
 import tempfile
 import unittest
+
+import rs_events
 
 
 SCRIPT = Path(__file__).with_name("m3-persistent-rust-time-smoke.py")
@@ -29,51 +32,29 @@ def level_dat(time_value, day_time):
     return gzip.compress(bytes(data))
 
 
-def accepted_log(
-    grants=40,
-    acknowledgements=40,
-    rust_time_ticks=40,
-    owner_masks="4,2043|0,2047|0,2047",
-    world_ticks=120,
-    fallback_ticks="minecraft:the_end=40|minecraft:the_nether=40",
-    time_authority="runtime_pending",
-    transform_state="verified",
-    runtime_admission="rust evidence_verified=true",
-    profile_sha256=smoke.RUST_TIME_PROFILE_SHA256,
-    classpath_profile_sha256=smoke.CLASSPATH_PROFILE_SHA256,
-    observer_agent_sha256=smoke.OBSERVER_AGENT_SHA256,
-    world_authority_agent_sha256=smoke.WORLD_AUTHORITY_AGENT_SHA256,
-    server_jar_sha256=smoke.SERVER_JAR_SHA256,
-):
-    assignments = "|".join(
-        f"{dimension},{masks}"
-        for dimension, masks in zip(
-            ("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"),
-            owner_masks.split("|"),
-        )
-    )
-    return "\n".join(
+SUMMARY = rs_events.WorldTimeSummary(40, 120, 40, {"minecraft:the_end": 40, "minecraft:the_nether": 40})
+
+
+def accepted_run(grants: int = 40, acknowledgements: int = 40) -> rs_events.Run:
+    """One accepted run; tests replace single events with `replaced`."""
+    console = "\n".join(
         (
-            "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain "
-            "rust-overworld-time=profile-gated java-other-domains=java-unless-admitted "
-            "rust-transport=valence max_active_sessions=1 bind=127.0.0.1:40000",
-            f"RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={time_authority} "
-            f"modpack_fingerprint_sha256={profile_sha256} "
-            f"classpath_profile_sha256={classpath_profile_sha256} "
-            f"observer_agent_sha256={observer_agent_sha256} "
-            f"world_authority_native_agent_sha256={world_authority_agent_sha256} "
-            f"server_jar_sha256={server_jar_sha256}",
-            "RS_FABRIC_M3_RUST_TIME_TRANSFORM_ADMISSION "
-            f"state={transform_state} class_sha256={'a' * 64} "
-            f"semantic_evidence_sha256={smoke.TIME_TRANSFORM_EVIDENCE_SHA256 if transform_state == 'verified' else 'none'} "
-            "observed_methods=12",
-            f"RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode={runtime_admission}",
             "All dimensions are saved",
             f"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants={grants} java_acks={acknowledgements} failure=None",
-            f"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks={rust_time_ticks} domain_world_ticks={world_ticks} domain_server_ticks=40 all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks={fallback_ticks}",
-            f"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=3 assignments={assignments}",
         )
     )
+    stream: list[rs_events.Event] = [
+        smoke.EXPECTED_AUTHORITY,
+        rs_events.RuntimeTimeAdmission(evidence_verified=True),
+        SUMMARY,
+        smoke.EXPECTED_OWNERS,
+    ]
+    return rs_events.Run(console, stream)
+
+
+def replaced(event: rs_events.Event) -> rs_events.Run:
+    run = accepted_run()
+    return rs_events.Run(run.console, [event if type(item) is type(event) else item for item in run.events])
 
 
 class CommittedSourceCheckTests(unittest.TestCase):
@@ -156,64 +137,57 @@ class PersistentRustTimeSmokeTests(unittest.TestCase):
                 smoke.read_level_times(path)
 
     def test_accepts_single_rust_time_domain_and_java_owned_remaining_domains(self):
-        result = smoke.validate_run(accepted_log(), 0)
+        result = smoke.validate_run(accepted_run(), 0)
         self.assertEqual(result["rustGrants"], 40)
         self.assertEqual(result["rustOverworldTimeTicks"], 40)
-        self.assertEqual(result["owners"]["minecraft:overworld"], {"rustMask": 4, "javaMask": 2043})
+        self.assertEqual(result["owners"]["rustMasks"]["minecraft:overworld"], 4)
 
     def test_rejects_grant_ack_or_time_tick_mismatch(self):
-        with self.assertRaisesRegex(ValueError, "did not match"):
-            smoke.validate_run(accepted_log(40, 39, 40), 0)
-        with self.assertRaisesRegex(ValueError, "did not match"):
-            smoke.validate_run(accepted_log(40, 40, 39), 0)
+        for run in (accepted_run(40, 39), replaced(dataclasses.replace(SUMMARY, rust_time_ticks=39))):
+            with self.assertRaisesRegex(ValueError, "did not match"):
+                smoke.validate_run(run, 0)
 
     def test_rejects_java_world_domain_tick_mismatch(self):
         with self.assertRaisesRegex(ValueError, "every loaded dimension"):
-            smoke.validate_run(accepted_log(world_ticks=119), 0)
+            smoke.validate_run(replaced(dataclasses.replace(SUMMARY, domain_world_ticks=119)), 0)
 
     def test_rejects_missing_or_mismatched_java_time_fallback_ticks(self):
-        with self.assertRaisesRegex(ValueError, "Java time fallback counts"):
-            smoke.validate_run(accepted_log(fallback_ticks=""), 0)
-        with self.assertRaisesRegex(ValueError, "Java time fallback counts"):
-            smoke.validate_run(
-                accepted_log(fallback_ticks="minecraft:the_end=39|minecraft:the_nether=40"),
-                0,
-            )
+        for fallback in ({}, {"minecraft:the_end": 39, "minecraft:the_nether": 40}):
+            with self.assertRaisesRegex(ValueError, "Java time fallback counts"):
+                smoke.validate_run(replaced(dataclasses.replace(SUMMARY, java_time_fallback_ticks=fallback)), 0)
 
-    def test_rejects_duplicate_world_time_summaries(self):
-        log = accepted_log()
-        summary = next(
-            line for line in log.splitlines() if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
-        )
-        with self.assertRaisesRegex(ValueError, "tick, world-time, or final owner evidence"):
-            smoke.validate_run(log + "\n" + summary, 0)
+    def test_rejects_duplicate_or_missing_events(self):
+        run = accepted_run()
+        for stream in (run.events + [SUMMARY], run.events[:2]):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                smoke.validate_run(rs_events.Run(run.console, stream), 0)
 
     def test_rejects_unadmitted_or_unpinned_rust_time_profile(self):
-        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
-            smoke.validate_run(accepted_log(time_authority="java_fallback"), 0)
-        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
-            smoke.validate_run(accepted_log(profile_sha256="0" * 64), 0)
-        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
-            smoke.validate_run(accepted_log(classpath_profile_sha256="f" * 64), 0)
-        with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
-            smoke.validate_run(accepted_log(observer_agent_sha256="f" * 64), 0)
+        for change in (
+            {"rust_time_profile_admitted": False},
+            {"modpack_fingerprint_sha256": "0" * 64},
+            {"classpath_profile_sha256": "f" * 64},
+            {"observer_agent_sha256": "f" * 64},
+        ):
+            with self.assertRaisesRegex(ValueError, "exact split-domain profile"):
+                smoke.validate_run(replaced(dataclasses.replace(smoke.EXPECTED_AUTHORITY, **change)), 0)
 
-    def test_rejects_missing_or_failed_post_mixin_runtime_evidence(self):
+    def test_rejects_failed_post_mixin_runtime_evidence(self):
         with self.assertRaisesRegex(ValueError, "admitted post-Mixin evidence"):
-            smoke.validate_run(accepted_log(transform_state="java_fallback"), 0)
-        with self.assertRaisesRegex(ValueError, "admitted post-Mixin evidence"):
-            smoke.validate_run(accepted_log(runtime_admission="java_fallback evidence_verified=false"), 0)
+            smoke.validate_run(replaced(rs_events.RuntimeTimeAdmission(evidence_verified=False)), 0)
 
     def test_rejects_java_owned_overworld_time(self):
+        owners = smoke.EXPECTED_OWNERS
         with self.assertRaisesRegex(ValueError, "owner map differs"):
-            smoke.validate_run(accepted_log(owner_masks="0,2047|0,2047|0,2047"), 0)
+            smoke.validate_run(replaced(dataclasses.replace(owners, rust_masks=dict.fromkeys(owners.rust_masks, 0))), 0)
 
     def test_rejects_incomplete_server_save_or_process_failure(self):
         with self.assertRaisesRegex(ValueError, "exited with 1"):
-            smoke.validate_run(accepted_log(), 1)
+            smoke.validate_run(accepted_run(), 1)
+        run = accepted_run()
+        saving = rs_events.Run(run.console.replace("All dimensions are saved", "Saving chunks"), run.events)
         with self.assertRaisesRegex(ValueError, "did not complete"):
-            smoke.validate_run(accepted_log().replace("All dimensions are saved", "Saving chunks"), 0)
-
+            smoke.validate_run(saving, 0)
 
 if __name__ == "__main__":
     unittest.main()

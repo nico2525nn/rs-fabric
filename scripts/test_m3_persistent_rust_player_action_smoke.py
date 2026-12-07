@@ -3,6 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import rs_events
+
 
 SCRIPT = Path(__file__).with_name("m3-persistent-rust-player-action-smoke.py")
 SPEC = importlib.util.spec_from_file_location("m3_persistent_rust_player_action_smoke", SCRIPT)
@@ -22,7 +24,7 @@ POSITION = [1, 64, 2]
 
 
 def accepted_action_log():
-    return time_test.accepted_log() + "\n" + "\n".join(
+    return time_test.accepted_run().console + "\n" + "\n".join(
         (
             "RS_FABRIC_M3_HYBRID_AUTH_PROFILE mode=offline-loopback-test bind=127.0.0.1:40000",
             "RS_FABRIC_M3_HYBRID_PLAYER_ACTION_PROFILE mode=glass-break-once auth=offline-loopback-test",
@@ -35,6 +37,10 @@ def accepted_action_log():
             "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1",
         )
     )
+
+
+def action_run(console: str) -> rs_events.Run:
+    return rs_events.Run(console, time_test.accepted_run().events)
 
 
 def accepted_client():
@@ -90,7 +96,7 @@ class PersistentRustPlayerActionSmokeTests(unittest.TestCase):
         self.assertNotIn("--rust-player-action-once", restart_command)
 
     def test_accepts_one_correlated_rust_glass_break_and_durable_vanilla_write(self):
-        report = smoke.validate_action_run(accepted_action_log(), accepted_client(), WORLD_ID)
+        report = smoke.validate_action_run(action_run(accepted_action_log()), accepted_client(), WORLD_ID)
         self.assertEqual(report["worldId"], WORLD_ID)
         self.assertEqual(report["epoch"], EPOCH)
         self.assertEqual(report["position"], POSITION)
@@ -102,13 +108,13 @@ class PersistentRustPlayerActionSmokeTests(unittest.TestCase):
             "DURABLE_WORLD_RECEIPT_ACCEPTED generation=3 operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000000",
         )
         with self.assertRaisesRegex(ValueError, "did not match the committed action"):
-            smoke.validate_action_run(log, accepted_client(), WORLD_ID)
+            smoke.validate_action_run(action_run(log), accepted_client(), WORLD_ID)
 
     def test_rejects_missing_client_air_update(self):
         client = accepted_client()
         client["playerAction"]["postStopBlockUpdates"] = []
         with self.assertRaisesRegex(ValueError, "immediate Air Block Update"):
-            smoke.validate_action_run(accepted_action_log(), client, WORLD_ID)
+            smoke.validate_action_run(action_run(accepted_action_log()), client, WORLD_ID)
 
 
 if __name__ == "__main__":

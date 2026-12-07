@@ -494,17 +494,10 @@ impl<'world> M3TickGate<'world> {
                         return None;
                     }
                     state.runtime_rust_world_time_admission = Some(transform_evidence_verified);
-                    let rust_world_time_admitted = transform_evidence_verified;
-                    println!(
-                        "RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode={} evidence_verified={}",
-                        if rust_world_time_admitted {
-                            "rust"
-                        } else {
-                            "java_fallback"
-                        },
-                        transform_evidence_verified
-                    );
-                    rust_world_time_admitted
+                    crate::event_stream::emit(&crate::event_stream::Event::RuntimeTimeAdmission {
+                        evidence_verified: transform_evidence_verified,
+                    });
+                    transform_evidence_verified
                 }
             }
         };
