@@ -1,15 +1,15 @@
 {
-  "acknowledgedRustTicks": 200,
+  "acknowledgedRustTicks": 201,
   "artifactSha256": {
-    "bridge": "522025db91d643926b24d6731e7f5089e1f50b23fe23282e9b16783722fcbac6",
-    "frontend": "ed408c9d98bccd9d0549cd0f072d385ce099d81da920bedc604cbfbb6b06ee2a",
+    "bridge": "b0e058d343b389f1fda882763cf6a88f5fe15da5b4d3f494342c82c47a7b1394",
+    "frontend": "9c850ca0e5d527aad23040b7e0094243f52d1d097c02abc32c81943fd86e3613",
     "observerAgent": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c",
-    "runtime": "b90a74c78e775d499d7b0418a577ef2ef7640fe9f64093e28aadcd9bd63299ea",
+    "runtime": "13636bbe4446449f4f322a910730f3ef42fc71bd36f6ef34d4559623529f57a4",
     "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
   },
   "audioUsed": false,
   "console": {
-    "acknowledgedTicks": 200,
+    "acknowledgedTicks": 201,
     "appliedTransitions": [
       {
         "dayAfter": 5802,
@@ -36,9 +36,9 @@
     "blockedMarkers": 1,
     "consoleCommand": "time add 6000",
     "exitCode": 1,
-    "javaWriteBlockedLine": "RS_FABRIC_M3_WORLD_TIME_JAVA_WRITE_BLOCKED sequence=201 field=day_time value=12002 thread=Server thread",
+    "javaWriteBlockedLine": "RS_FABRIC_M3_WORLD_TIME_JAVA_WRITE_BLOCKED sequence=202 field=day_time value=12003 thread=Server thread",
     "log": "server-console.log",
-    "logSha256": "2297f7d707539462e134a0942b82f2899a26f4189d2b5b9478e9956a7fe96303",
+    "logSha256": "7ee9464667f4bf8e1e6ec87b7df9b99ad8b641e00dca6713c758090331276498",
     "setTheTimeMessages": 1
   },
   "consoleCommand": "time add 6000",
@@ -53,18 +53,18 @@
   },
   "minecraft": "1.20.1",
   "protocol": 763,
-  "rawLogDirectory": "m3-console-time-4c675f516a654c36b2ce6ad8b9d6af80",
+  "rawLogDirectory": "m3-console-time-1fa8f32b3b33479ebe4b5383e9e7bfea",
   "restart": {
-    "javaAcks": 58,
-    "javaServerTicks": 58,
+    "javaAcks": 48,
+    "javaServerTicks": 48,
     "javaTimeFallbackTicks": {
-      "minecraft:the_end": 58,
-      "minecraft:the_nether": 58
+      "minecraft:the_end": 48,
+      "minecraft:the_nether": 48
     },
-    "javaWorldDomainTicks": 174,
+    "javaWorldDomainTicks": 144,
     "log": "server-2.log",
-    "logSha256": "069686aafa6b8b54688d4ecfb025a82b4647ca3ee174641261ab3ceda59ade17",
-    "modpackFingerprintSha256": "11fcea24940b3fadbf51145158263abe48527847f4fdcacb5640e60ce9726d75",
+    "logSha256": "96937a755000a4f7451031cd805e33518e0d2add83216026603d907bcda8d013",
+    "modpackFingerprintSha256": "42c2a998e055955fe856a6afe8156c5fc1c2702a43c80d31052e7e6be4f0685d",
     "owners": {
       "minecraft:overworld": {
         "javaMask": 2043,
@@ -79,16 +79,16 @@
         "rustMask": 0
       }
     },
-    "rustGrants": 58,
-    "rustOverworldTimeTicks": 58
+    "rustGrants": 48,
+    "rustOverworldTimeTicks": 48
   },
   "result": "passed",
-  "savedRustTicks": 0,
+  "savedRustTicks": 2,
   "schemaVersion": 1,
-  "sourceRevision": "6236d894cd8490db3b23f92a72469167364a6389",
+  "sourceRevision": "cb44e31b0c499ebbc1a6ccaab77265fdb3c6958f",
   "timeAfterConsole": {
-    "DayTime": 5801,
-    "Time": 5801,
+    "DayTime": 5803,
+    "Time": 5803,
     "doDaylightCycle": true
   },
   "timeBeforeConsole": {
