@@ -6,10 +6,13 @@ import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -632,6 +635,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private transient byte[] pendingReceiptParticipantCandidate;
 
     private M3WorldCommitPersistentState() {}
+
+    /**
+     * The participant file belongs to the M3 atomic publish. Reporting clean keeps vanilla's
+     * PersistentStateManager from rewriting the canonical WAL on any save, including autosave.
+     */
+    @Override
+    public boolean isDirty() {
+        return false;
+    }
 
     private M3WorldCommitPersistentState(
             String encodedCommittedReceipt, String encodedPendingReceipt, String encodedRollbackReceipt) {
@@ -2342,6 +2354,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             synchronized (REJECTED_STARTUP_SERVERS) {
                 REJECTED_STARTUP_SERVERS.put(server, Boolean.TRUE);
             }
+            logStartupRefusalCause(
+                    "preflight",
+                    preflightFailure != null
+                            ? preflightFailure
+                            : new IllegalStateException("participant identity does not match the active world"));
             boolean rejectionRecordedByRuntime = false;
             try {
                 rejectionRecordedByRuntime = Boolean.TRUE.equals(invokeBridge(
@@ -2574,7 +2591,28 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
+    /**
+     * Logs why startup is refused, with the full cause chain. Refusals used to surface only as a
+     * fixed message, so an operator could not tell a torn participant from a missing player file.
+     */
+    static void logStartupRefusalCause(String site, Throwable failure) {
+        StringBuilder chain = new StringBuilder();
+        Throwable current = failure;
+        for (int depth = 0; current != null && depth < 6; depth++) {
+            if (chain.length() > 0) {
+                chain.append(" <- ");
+            }
+            chain.append(current.getClass().getName());
+            if (current.getMessage() != null) {
+                chain.append(": ").append(current.getMessage().replace('\n', ' '));
+            }
+            current = current.getCause();
+        }
+        System.err.printf("RS_FABRIC_M3_STARTUP_REFUSAL_CAUSE site=%s chain=%s%n", site, chain);
+    }
+
     static void rejectStartupAfterWorldLoad(MinecraftServer server, Throwable startupFailure) {
+        logStartupRefusalCause("after-world-load", startupFailure);
         synchronized (REJECTED_STARTUP_SERVERS) {
             REJECTED_STARTUP_SERVERS.put(server, Boolean.TRUE);
         }
@@ -4165,6 +4203,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || !state.encodedRollbackReceipt.isEmpty()) {
             throw new IllegalStateException("M3 final participant candidate is not a cleared committed receipt");
         }
+        return encodeParticipantState(state);
+    }
+
+    /**
+     * The compressed NBT of one participant state in the same layout vanilla's SavedData writer used,
+     * so an existing canonical file stays readable. Intermediate states (pending intents) are valid here.
+     */
+    private static byte[] encodeParticipantState(M3WorldCommitPersistentState state) {
         NbtCompound root = new NbtCompound();
         root.put("data", state.writeNbt(new NbtCompound()));
         NbtHelper.putDataVersion(root);
@@ -4172,11 +4218,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         try {
             NbtIo.writeCompressed(root, output);
         } catch (IOException error) {
-            throw new IllegalStateException("M3 final participant candidate could not be serialized", error);
+            throw new IllegalStateException("M3 participant state could not be serialized", error);
         }
         byte[] encoded = output.toByteArray();
         if (encoded.length == 0 || encoded.length > MAX_PARTICIPANT_FILE_BYTES) {
-            throw new IllegalStateException("M3 final participant candidate exceeds its bounded file size");
+            throw new IllegalStateException("M3 participant state exceeds its bounded file size");
         }
         return encoded;
     }
@@ -4187,8 +4233,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             String expectedCommitted,
             String expectedPending,
             String operation) {
-        state.markDirty();
-        server.getOverworld().getPersistentStateManager().save();
+        // The participant file is written only by the M3 atomic publish below. Vanilla's save would
+        // rewrite this path in place (truncate, then write), so a failed vanilla save could leave the
+        // canonical WAL empty. The state never reports itself dirty to PersistentStateManager.
+        writeParticipantFileAtomically(participantPath(server), encodeParticipantState(state));
         try {
             M3FileSystemDurability.forceFileAndParent(
                     participantPath(server),
@@ -4918,6 +4966,51 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private static Path participantPath(MinecraftServer server) {
         return server.getSavePath(WorldSavePath.ROOT).resolve("data").resolve(DATA_ID + ".dat");
+    }
+
+    /**
+     * Publishes the canonical participant file atomically: stage with CREATE_NEW, write, force the
+     * staged bytes, rename over the canonical name, then the caller forces the file and directory.
+     * A failure before the rename leaves the previous canonical file untouched.
+     */
+    static void writeParticipantFileAtomically(Path target, byte[] candidate) {
+        Path normalized = target.toAbsolutePath().normalize();
+        Path parent = normalized.getParent();
+        if (parent == null
+                || candidate == null
+                || candidate.length == 0
+                || candidate.length > MAX_PARTICIPANT_FILE_BYTES) {
+            throw new IllegalStateException("M3 participant atomic write requires a bounded candidate and parent");
+        }
+        Path staging = parent.resolve(normalized.getFileName() + ".pending-" + UUID.randomUUID() + ".tmp");
+        boolean staged = false;
+        try {
+            Files.createDirectories(parent);
+            try (FileChannel channel = FileChannel.open(
+                    staging,
+                    StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE,
+                    LinkOption.NOFOLLOW_LINKS)) {
+                staged = true;
+                ByteBuffer contents = ByteBuffer.wrap(candidate);
+                while (contents.hasRemaining()) {
+                    channel.write(contents);
+                }
+                channel.force(true);
+            }
+            Files.move(staging, normalized, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            staged = false;
+        } catch (IOException error) {
+            throw new IllegalStateException("M3 participant atomic write failed before publication", error);
+        } finally {
+            if (staged) {
+                try {
+                    Files.deleteIfExists(staging);
+                } catch (IOException ignored) {
+                    // The staging name is unique; a leftover does not affect the canonical file.
+                }
+            }
+        }
     }
 
     private static Path markerRegionPath(MinecraftServer server, ServerWorld world, Chunk chunk) {

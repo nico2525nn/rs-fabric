@@ -299,6 +299,15 @@ def classify_phase1(case, records, smoke_exit, log_text):
     return "PHASE1-FAIL-CLOSED", "fault fired; phase 1 failed closed; restart verdict pending", checks
 
 
+def restart_verified_promotion(restart_log):
+    """A promotion the restart verified itself: recovery forced the region file and read the exact
+    cell back before resolving outcome=promoted. Used when phase 1 could not force the region."""
+    for line in restart_log.splitlines():
+        if "RECOVERY_RESOLVED outcome=promoted" in line:
+            return "region_file_force=true" in line and "participant_readback=true" in line
+    return False
+
+
 def durable_before_fault(log_text, markers):
     """True when every marker was logged before the injected fault (ENOSPC/EIO/EACCES or SIGKILL)."""
     fault = fault_line_of(log_text)
@@ -722,8 +731,9 @@ def rescore_case(args, case_directory, case):
         # actions of the inventory profile: none (it has one action), so expected = promoted ? 1 : 0.
         per_break = 1 if case.profile == "inventory" else 0
         expected_diamonds = per_break if outcome == "promoted" else 0
-        promotion_justified = outcome == "promoted" and durable_before_fault(
-            runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED")
+        promotion_justified = outcome == "promoted" and (
+            durable_before_fault(runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED"))
+            or restart_verified_promotion(restart_log)
         )
         matches = cell["block"] == expected_block and cell["diamonds"] == expected_diamonds
         checks["matches_expected"] = matches
