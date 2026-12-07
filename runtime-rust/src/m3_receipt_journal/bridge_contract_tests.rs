@@ -433,6 +433,7 @@ fn apply_commit(
             Some(pending) if pending.sequence != sequence || pending.key != key => {
                 Some(JournalFault::IdempotencyKeyMismatch)
             }
+            Some(pending) if !pending.saved => Some(JournalFault::SaveNotBegun),
             Some(_) if revision <= model.current_revision() => Some(JournalFault::RevisionMismatch),
             Some(_) => None,
         }
