@@ -2876,20 +2876,25 @@ impl<'world> M3TickGate<'world> {
                 .expect("required world commit receipt was checked before tick acknowledgement");
             if self.input_mode == M3TickInputMode::MarkerFixture {
                 let encoded_receipt = receipt.encode_persisted();
-                if state
-                    .required_receipt_journal_mut()
-                    .commit_pending_with_clock(
-                        receipt.world_id(),
-                        receipt.epoch(),
-                        receipt.revision(),
-                        receipt.idempotency_key(),
-                        receipt.revision(),
-                        encoded_receipt.as_bytes(),
-                        true,
-                        || now,
-                    )
-                    .is_err()
-                {
+                // The journal accepts a commit only after begin_save. The marker fixture has no
+                // separate Java save, so it enters the save phase at this same clock reading and
+                // keeps its single failure path.
+                let journal = state.required_receipt_journal_mut();
+                let committed = journal
+                    .begin_save(receipt.revision(), receipt.idempotency_key(), now)
+                    .and_then(|()| {
+                        journal.commit_pending_with_clock(
+                            receipt.world_id(),
+                            receipt.epoch(),
+                            receipt.revision(),
+                            receipt.idempotency_key(),
+                            receipt.revision(),
+                            encoded_receipt.as_bytes(),
+                            true,
+                            || now,
+                        )
+                    });
+                if committed.is_err() {
                     fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
                     state.active_player_action = None;
                     self.wake.notify_all();

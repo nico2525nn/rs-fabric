@@ -100,7 +100,16 @@ def world_key(world: Path) -> str:
     return f"{os.major(metadata.st_dev):02x}:{os.minor(metadata.st_dev):02x}:{metadata.st_ino}"
 
 
+# Printed by the runtime when the clean-stop attestation skips the captured server-thread join.
+# The handoff proves the stop only with a real join, so a skipped join fails the check.
+SKIPPED_SERVER_THREAD_JOIN_MARKER = "RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOIN_SKIPPED"
+
+
 def assert_markers_ordered(raw: str, markers: tuple[str, ...] = ORDERED_MARKERS) -> None:
+    if SKIPPED_SERVER_THREAD_JOIN_MARKER in raw:
+        raise RuntimeError(
+            "captured M3 server-thread join was skipped; the Full Java handoff has no stop proof"
+        )
     offsets = []
     for marker in markers:
         offset = raw.find(marker)

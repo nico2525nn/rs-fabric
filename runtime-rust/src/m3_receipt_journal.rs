@@ -44,6 +44,11 @@ static NEXT_JOURNAL_NONCE: AtomicU64 = AtomicU64::new(1);
 
 /// Durability cut points of the epoch journal. Each one is a single OS call whose
 /// failure the deterministic fault matrix (`fault_matrix`) can force in test builds.
+///
+/// There is deliberately no `sync_data` cut point. The epoch file is process-local:
+/// on unix it is unlinked right after creation, and no later epoch or process ever
+/// opens it, so an fsync would buy no recovery guarantee and only add latency under
+/// the gate mutex. Recovery relies on Java's persisted participant instead.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum JournalCut {
     /// Exclusive create of the epoch file.
@@ -52,8 +57,6 @@ pub(crate) enum JournalCut {
     UnlinkEpochFile,
     /// Append of one framed record at the current physical end.
     AppendWrite,
-    /// `sync_data` after an append.
-    AppendSync,
     /// Replay read of one retained record.
     ReplayRead,
     /// Compaction read of one retained record before it moves.
@@ -62,8 +65,6 @@ pub(crate) enum JournalCut {
     CompactWrite,
     /// `set_len` that truncates the tail after compaction.
     CompactTruncate,
-    /// `sync_data` after the compaction truncate.
-    CompactSync,
     /// Best-effort unlink during cleanup.
     CleanupUnlink,
 }
@@ -137,13 +138,6 @@ fn journal_write_at(file: &mut File, cut: JournalCut, offset: u64, bytes: &[u8])
     Ok(())
 }
 
-fn journal_sync(file: &File, cut: JournalCut) -> io::Result<()> {
-    match injected(cut) {
-        None => file.sync_data(),
-        Some(fault) => Err(injected_error(fault, cut)),
-    }
-}
-
 /// Positioned read. A short read or crash fills only the first half of `buffer`.
 fn journal_read_exact_at(
     file: &mut File,
@@ -199,6 +193,9 @@ struct DedupIndexEntry {
     body_len: u32,
     body_sha256: [u8; 32],
     frame_sha256: [u8; 32],
+    /// SHA-256 of the admitted request bytes. Binds a duplicate key to the same request.
+    /// In-memory only: the on-disk frame format is unchanged.
+    request_sha256: [u8; 32],
 }
 
 const _: () = assert!(std::mem::size_of::<DedupIndexEntry>() <= MAX_DEDUP_INDEX_ENTRY_BYTES);
@@ -213,6 +210,10 @@ pub enum JournalFault {
     WorldIdentityMismatch,
     StaleEpoch,
     IdempotencyKeyMismatch,
+    /// The same idempotency key (and sequence) arrived with different request bytes.
+    RequestDigestMismatch,
+    /// A commit arrived before `begin_save` moved the reservation into its save phase.
+    SaveNotBegun,
     InvalidOrStaleHandle,
     RequestTooLarge,
     ReceiptTooLarge,
@@ -315,6 +316,7 @@ pub(crate) enum PendingDeadline {
 struct PendingBatch {
     sequence: u64,
     idempotency_key: Uuid,
+    request_sha256: [u8; 32],
     callback_deadline: Instant,
     save_deadline: Option<Instant>,
 }
@@ -620,6 +622,7 @@ impl M3ReceiptJournal {
             self.close_admission(false);
             return Err(JournalFault::BatchOperationLimitExceeded);
         }
+        let request_sha256: [u8; 32] = Sha256::digest(request.encoded_request).into();
         let checked_at = now();
         if checked_at >= request.permit_deadline || checked_at >= request.callback_deadline {
             self.close_admission(false);
@@ -634,6 +637,10 @@ impl M3ReceiptJournal {
             if pending.sequence == request.sequence
                 && pending.idempotency_key == request.idempotency_key
             {
+                if pending.request_sha256 != request_sha256 {
+                    self.close_admission(false);
+                    return Err(JournalFault::RequestDigestMismatch);
+                }
                 self.backpressure_events = self.backpressure_events.saturating_add(1);
                 return Ok(JournalAdmission::Backpressure);
             }
@@ -654,6 +661,12 @@ impl M3ReceiptJournal {
                 self.close_admission(true);
                 return Err(JournalFault::JournalCorrupted);
             };
+            if entry.request_sha256 != request_sha256 {
+                // Same key and sequence but different request bytes: never replay the
+                // original receipt for a request it did not answer.
+                self.close_admission(false);
+                return Err(JournalFault::RequestDigestMismatch);
+            }
             let receipt_bytes = match self.read_verified_entry(&entry) {
                 Ok(bytes) => bytes,
                 Err(fault) => {
@@ -712,6 +725,7 @@ impl M3ReceiptJournal {
         self.pending = Some(PendingBatch {
             sequence: request.sequence,
             idempotency_key: request.idempotency_key,
+            request_sha256,
             callback_deadline: request.callback_deadline,
             save_deadline: None,
         });
@@ -868,6 +882,13 @@ impl M3ReceiptJournal {
             self.close_admission(true);
             return Err(JournalFault::IdempotencyKeyMismatch);
         }
+        // The save phase is the only route to commit: `begin_save` binds the save deadline
+        // after Java acknowledged the applied batch. A commit in the callback phase is an
+        // ordering violation and must never reach the append.
+        if pending.save_deadline.is_none() {
+            self.close_admission(true);
+            return Err(JournalFault::SaveNotBegun);
+        }
         if revision <= self.current_revision {
             self.close_admission(true);
             return Err(JournalFault::RevisionMismatch);
@@ -917,7 +938,6 @@ impl M3ReceiptJournal {
                 self.physical_journal_bytes,
                 &framed_bytes,
             )
-            .and_then(|()| journal_sync(file, JournalCut::AppendSync))
             .is_err()
             {
                 drop(guard);
@@ -941,6 +961,7 @@ impl M3ReceiptJournal {
             body_len: meta.body_len,
             body_sha256: meta.body_sha256,
             frame_sha256: meta.frame_sha256,
+            request_sha256: pending.request_sha256,
         };
         self.retained.push_back(entry);
         self.index_by_key.insert(idempotency_key, sequence);
@@ -1091,7 +1112,6 @@ impl M3ReceiptJournal {
                     .ok_or(JournalFault::JournalCorrupted)?;
             }
             journal_set_len(file, JournalCut::CompactTruncate, next_offset)
-                .and_then(|()| journal_sync(file, JournalCut::CompactSync))
                 .map_err(|_| JournalFault::IoFailure)?;
             Ok(next_offset)
         })();
@@ -1480,6 +1500,225 @@ mod tests {
         }
     }
 
+    /// Moves the reservation into its save phase as the tick gate does after Java acknowledges
+    /// the applied batch, so each test's commit is the only variable under test.
+    fn begin_save_for(journal: &mut M3ReceiptJournal, sequence: u64, key: Uuid, now: Instant) {
+        journal
+            .begin_save(sequence, key, now)
+            .expect("save phase must begin for a reserved batch");
+    }
+
+    #[test]
+    fn duplicate_key_with_different_request_bytes_fails_closed_after_commit() {
+        let dir = TestDirectory::new("m3-journal-digest-committed");
+        let start = Instant::now();
+        let world_id = Uuid::from_u128(0x6100);
+        let epoch = Uuid::from_u128(0x6101);
+        let key = Uuid::from_u128(0x6102);
+        let mut journal = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        assert!(matches!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, key, start, b"request-a"),
+                |_| true,
+                || start,
+            ),
+            Ok(JournalAdmission::Reserved { .. })
+        ));
+        begin_save_for(&mut journal, 1, key, start);
+        journal
+            .commit_pending_with_clock(world_id, epoch, 1, key, 1, b"receipt-a", true, || start)
+            .unwrap();
+
+        // The same request bytes still replay the original receipt.
+        match journal.admit_or_replay_with_clock(
+            test_request(world_id, epoch, 1, key, start, b"request-a"),
+            |_| true,
+            || start,
+        ) {
+            Ok(JournalAdmission::ReplayCommittedReceipt {
+                sequence: 1,
+                receipt_bytes,
+                ..
+            }) => assert_eq!(receipt_bytes, b"receipt-a"),
+            other => panic!("identical request must replay, got {other:?}"),
+        }
+        assert!(journal.summary().admission_open);
+
+        // Same length, different bytes: the digest must reject it, not just the length.
+        assert_eq!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, key, start, b"request-b"),
+                |_| true,
+                || start,
+            ),
+            Err(JournalFault::RequestDigestMismatch)
+        );
+        let summary = journal.summary();
+        assert!(!summary.admission_open);
+        assert!(!summary.quarantined);
+        assert_eq!(summary.committed_high_water, 1);
+        assert_eq!(summary.current_revision, 1);
+        assert_eq!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 2, Uuid::from_u128(0x6103), start, b"next"),
+                |_| true,
+                || start,
+            ),
+            Err(JournalFault::AdmissionClosed)
+        );
+    }
+
+    #[test]
+    fn duplicate_key_with_different_request_bytes_fails_closed_while_in_flight() {
+        let dir = TestDirectory::new("m3-journal-digest-in-flight");
+        let start = Instant::now();
+        let world_id = Uuid::from_u128(0x6200);
+        let epoch = Uuid::from_u128(0x6201);
+        let key = Uuid::from_u128(0x6202);
+        let mut journal = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        assert!(matches!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, key, start, b"request-a"),
+                |_| true,
+                || start,
+            ),
+            Ok(JournalAdmission::Reserved { .. })
+        ));
+
+        // The identical in-flight request is still plain backpressure, not a fault.
+        assert_eq!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, key, start, b"request-a"),
+                |_| true,
+                || start,
+            ),
+            Ok(JournalAdmission::Backpressure)
+        );
+        assert!(journal.summary().admission_open);
+
+        assert_eq!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, key, start, b"request-b"),
+                |_| true,
+                || start,
+            ),
+            Err(JournalFault::RequestDigestMismatch)
+        );
+        let summary = journal.summary();
+        assert!(!summary.admission_open);
+        // Closing an in-flight reservation quarantines the epoch, as every abandoned save does.
+        assert!(summary.quarantined);
+        assert!(!journal.has_any_pending());
+        assert_eq!(summary.committed_high_water, 0);
+    }
+
+    #[test]
+    fn commit_before_begin_save_fails_closed_without_appending() {
+        let dir = TestDirectory::new("m3-journal-commit-before-save");
+        let start = Instant::now();
+        let world_id = Uuid::from_u128(0x6300);
+        let epoch = Uuid::from_u128(0x6301);
+        let key = Uuid::from_u128(0x6302);
+        let mut journal = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        assert!(matches!(
+            journal.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, key, start, b"ok"),
+                |_| true,
+                || start,
+            ),
+            Ok(JournalAdmission::Reserved { .. })
+        ));
+        let before = journal.summary();
+
+        assert_eq!(
+            journal.commit_pending_with_clock(
+                world_id,
+                epoch,
+                1,
+                key,
+                1,
+                b"receipt-before-save",
+                true,
+                || start,
+            ),
+            Err(JournalFault::SaveNotBegun)
+        );
+        let after = journal.summary();
+        assert!(after.quarantined);
+        assert!(!after.admission_open);
+        assert!(!journal.has_any_pending());
+        assert_eq!(after.committed_high_water, before.committed_high_water);
+        assert_eq!(after.current_revision, before.current_revision);
+        assert_eq!(after.physical_bytes, 0, "no frame may reach the epoch file");
+        assert_eq!(after.retained_records, 0);
+    }
+
+    #[test]
+    fn save_phase_is_entered_once_and_commit_follows_it() {
+        let dir = TestDirectory::new("m3-journal-save-order");
+        let start = Instant::now();
+        let world_id = Uuid::from_u128(0x6400);
+        let epoch = Uuid::from_u128(0x6401);
+        let key = Uuid::from_u128(0x6402);
+        let open = |dir: &std::path::Path| {
+            M3ReceiptJournal::new_in_directory(
+                dir,
+                world_id,
+                epoch,
+                M3_TRANSACTION_PROTOCOL_VERSION,
+            )
+            .unwrap()
+        };
+        let reserve = |journal: &mut M3ReceiptJournal| {
+            assert!(matches!(
+                journal.admit_or_replay_with_clock(
+                    test_request(world_id, epoch, 1, key, start, b"ok"),
+                    |_| true,
+                    || start,
+                ),
+                Ok(JournalAdmission::Reserved { .. })
+            ));
+        };
+
+        // A second begin_save for the same batch is an ordering violation, not a retry.
+        let mut twice = open(dir.path());
+        reserve(&mut twice);
+        begin_save_for(&mut twice, 1, key, start);
+        assert_eq!(
+            twice.begin_save(1, key, start),
+            Err(JournalFault::InvalidSequence)
+        );
+        assert!(twice.summary().quarantined);
+
+        // The accepted order: reserve, begin_save, commit.
+        let mut ordered = open(dir.path());
+        reserve(&mut ordered);
+        begin_save_for(&mut ordered, 1, key, start);
+        ordered
+            .commit_pending_with_clock(world_id, epoch, 1, key, 1, b"receipt", true, || start)
+            .unwrap();
+        assert_eq!(ordered.summary().committed_high_water, 1);
+        assert_eq!(ordered.summary().current_revision, 1);
+    }
+
     #[test]
     fn java_save_has_a_separate_deadline_after_callback_completion() {
         let directory = TestDirectory::new("m3-journal-save-deadline");
@@ -1574,6 +1813,7 @@ mod tests {
                 idempotency_key: key1,
             })
         );
+        begin_save_for(&mut journal, 1, key1, now);
         let meta1 = journal
             .commit_pending_with_clock(world_id, epoch, 1, key1, 1, &limit_minus_one, true, || now)
             .unwrap();
@@ -1594,6 +1834,7 @@ mod tests {
                 idempotency_key: key2,
             })
         );
+        begin_save_for(&mut journal, 2, key2, now);
         let meta2 = journal
             .commit_pending_with_clock(world_id, epoch, 2, key2, 2, &limit_exact, true, || now)
             .unwrap();
@@ -1644,6 +1885,7 @@ mod tests {
             ),
             Ok(JournalAdmission::Reserved { .. })
         ));
+        begin_save_for(&mut receipt_limit_journal, 1, r_key, now);
         assert_eq!(
             receipt_limit_journal.commit_pending_with_clock(
                 world_id,
@@ -1703,6 +1945,7 @@ mod tests {
         assert!(journal.summary().admission_open);
         assert_eq!(journal.summary().backpressure_events, 2);
 
+        begin_save_for(&mut journal, 1, key1, now);
         journal
             .commit_pending_with_clock(world_id, epoch, 1, key1, 1, b"receipt-1", true, || now)
             .unwrap();
@@ -1746,6 +1989,7 @@ mod tests {
                 Ok(JournalAdmission::Reserved { .. })
             ));
             let body = format!("receipt-{seq}");
+            begin_save_for(&mut journal, seq, key, now);
             journal
                 .commit_pending_with_clock(
                     world_id,
@@ -1794,6 +2038,7 @@ mod tests {
                 idempotency_key: key_4097,
             })
         );
+        begin_save_for(&mut journal, seq_4097, key_4097, now);
         journal
             .commit_pending_with_clock(
                 world_id,
@@ -1874,6 +2119,7 @@ mod tests {
                 ),
                 Ok(JournalAdmission::Reserved { .. })
             ));
+            begin_save_for(&mut journal, seq, key, now);
             journal
                 .commit_pending_with_clock(world_id, epoch, seq, key, seq, &body, true, || now)
                 .unwrap();
@@ -1908,6 +2154,7 @@ mod tests {
 
         let mut body64 = vec![64_u8; MAX_ENCODED_TRANSACTION_BYTES];
         body64[0..8].copy_from_slice(&64_u64.to_le_bytes());
+        begin_save_for(&mut journal, 64, key64, now);
         journal
             .commit_pending_with_clock(world_id, epoch, 64, key64, 64, &body64, true, || now)
             .unwrap();
@@ -2005,6 +2252,7 @@ mod tests {
             Ok(JournalAdmission::Backpressure)
         );
         assert!(tiny.has_pending(1, key1));
+        begin_save_for(&mut tiny, 1, key1, now);
         tiny.commit_pending_with_clock(world_id, epoch, 1, key1, 1, b"r1", true, || now)
             .unwrap();
 
@@ -2065,9 +2313,17 @@ mod tests {
             ),
             Ok(JournalAdmission::Reserved { .. })
         ));
+        // Callback deadline boundary: -1ns still begins the save phase.
+        assert!(journal
+            .begin_save(
+                1,
+                k1,
+                start + CROSS_LANGUAGE_CALLBACK_DEADLINE - Duration::from_nanos(1)
+            )
+            .is_ok());
         assert!(journal
             .commit_pending_with_clock(world_id, epoch, 1, k1, 1, b"r1", true, || {
-                start + CROSS_LANGUAGE_CALLBACK_DEADLINE - Duration::from_nanos(1)
+                start + WORLD_SAVE_DEADLINE - Duration::from_nanos(1)
             })
             .is_ok());
 
@@ -2114,13 +2370,38 @@ mod tests {
             ),
             Ok(JournalAdmission::Reserved { .. })
         ));
+        // Callback deadline boundary: == fails closed before the save phase begins.
         assert_eq!(
-            g3.commit_pending_with_clock(world_id, epoch, 1, k2, 1, b"r", true, || {
-                start + CROSS_LANGUAGE_CALLBACK_DEADLINE
-            }),
+            g3.begin_save(1, k2, start + CROSS_LANGUAGE_CALLBACK_DEADLINE),
             Err(JournalFault::DeadlineExpired)
         );
         assert!(g3.summary().quarantined);
+
+        // Save deadline boundary for commit: == fails closed and quarantines.
+        let mut g6 = M3ReceiptJournal::new_in_directory(
+            dir.path(),
+            world_id,
+            epoch,
+            M3_TRANSACTION_PROTOCOL_VERSION,
+        )
+        .unwrap();
+        let k3 = Uuid::new_v4();
+        assert!(matches!(
+            g6.admit_or_replay_with_clock(
+                test_request(world_id, epoch, 1, k3, start, b"ok"),
+                |_| true,
+                || start,
+            ),
+            Ok(JournalAdmission::Reserved { .. })
+        ));
+        g6.begin_save(1, k3, start).unwrap();
+        assert_eq!(
+            g6.commit_pending_with_clock(world_id, epoch, 1, k3, 1, b"r", true, || {
+                start + WORLD_SAVE_DEADLINE
+            }),
+            Err(JournalFault::DeadlineExpired)
+        );
+        assert!(g6.summary().quarantined);
 
         let mut g4 = M3ReceiptJournal::new_in_directory(
             dir.path(),
@@ -2208,6 +2489,7 @@ mod tests {
                 || now,
             )
             .unwrap();
+        begin_save_for(&mut journal, 1, owner, now);
         journal
             .commit_pending_with_clock(world_id, epoch, 1, owner, 1, b"receipt", true, || now)
             .unwrap();
@@ -2246,6 +2528,7 @@ mod tests {
                 || now,
             )
             .unwrap();
+        begin_save_for(&mut journal, 1, key, now);
         journal
             .commit_pending_with_clock(world_id, epoch, 1, key, 1, b"receipt", true, || now)
             .unwrap();

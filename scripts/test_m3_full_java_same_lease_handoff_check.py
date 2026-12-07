@@ -57,6 +57,16 @@ class MarkerOrderTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not in the required order"):
             handoff.assert_markers_ordered(self._log(tuple(markers)))
 
+    def test_rejects_a_skipped_server_thread_join_even_when_every_marker_is_present(self) -> None:
+        skipped = (
+            "RS_FABRIC_M3_CAPTURED_SERVER_THREAD_JOIN_SKIPPED "
+            "reason=tick_gate_fault=InvalidWorldCommitReceipt stop_proof=incomplete "
+            "server_thread_joined=false\n"
+        )
+        raw = self._log(handoff.ORDERED_MARKERS) + skipped
+        with self.assertRaisesRegex(RuntimeError, "server-thread join was skipped"):
+            handoff.assert_markers_ordered(raw)
+
 
 class PortWindowTests(unittest.TestCase):
     def test_allocates_only_inside_the_swarm_window_and_skips_busy_ports(self) -> None:
