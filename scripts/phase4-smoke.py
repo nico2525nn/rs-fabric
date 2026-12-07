@@ -392,7 +392,7 @@ def phase4_runtime_mode(
         return M3_STARTUP_AUTHORITY_REJECTION_MODE
     if disabled_authority_startup:
         return M3_STARTUP_AUTHORITY_MODE
-    if mode in ("phase10-restart", "phase11"):
+    if mode == "phase10-restart":
         return "phase10"
     if (
         rust_world_time_callback_write
@@ -11038,7 +11038,7 @@ def launch_scenario(
         run_directory = scenarios / f"{mode}-{uuid.uuid4().hex}"
         java_port = free_loopback_port()
         mode_additional_mod_jars = (
-            list(additional_mod_jars) if mode in ("phase10", "phase11") else []
+            list(additional_mod_jars) if mode == "phase10" else []
         )
         prepare_generated_directory(
             run_directory,
@@ -11061,7 +11061,7 @@ def launch_scenario(
                 f"{m3_player_action_persistence_prepare_seed} directory={run_directory}",
                 flush=True,
             )
-        if mode in ("phase10", "phase11"):
+        if mode == "phase10":
             create_sources = [path for path in additional_mod_jars if path.name == CREATE_FILE]
             if len(create_sources) != 1:
                 raise RuntimeError(
@@ -11362,11 +11362,10 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_PROBE", None)
     if m3_rust_world_time_persistence_phase is not None:
         environment["RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_PROBE"] = "1"
-    environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode in ("phase10", "phase11") else "0"
+    environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode == "phase10" else "0"
     environment["RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE"] = (
-        "1" if mode.startswith("phase10") or mode == "phase11" else "0"
+        "1" if mode.startswith("phase10") else "0"
     )
-    environment["RS_FABRIC_PHASE11_CREATE_HOTSPOT_PROBE"] = "1" if mode == "phase11" else "0"
     if mode == "phase10-restart":
         environment["RS_FABRIC_PHASE10_CREATE_RESTART_PROBE"] = "1"
     else:
@@ -11856,7 +11855,6 @@ def launch_scenario(
         "phase6": "PHASE6_STABLE_HANDLE_OK",
         "phase7": "PHASE7_CONTAMINATION_OK",
         "phase10": "PHASE10_CREATE_TYPE_SPATIAL_OK",
-        "phase11": "PHASE10_CREATE_TYPE_SPATIAL_OK",
         "phase10-restart": "PHASE10_CREATE_TYPE_SPATIAL_OK",
         "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
         "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
@@ -12153,7 +12151,6 @@ def launch_scenario(
             "phase6": "RS_FABRIC_PHASE6_PROTOCOL_READY",
             "phase7": "RS_FABRIC_PHASE7_PROTOCOL_READY",
             "phase10": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
-            "phase11": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase10-restart": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_READY",
@@ -12242,7 +12239,7 @@ def launch_scenario(
         if m3_chunk_serializer_crash or m3_chunk_serializer_queued_crash or m3_chunk_region_write_crash:
             pass
         elif mode in (
-            "tick", "phase5", "phase6", "phase7", "phase10", "phase11", "phase10-restart", "phase8-guard"
+            "tick", "phase5", "phase6", "phase7", "phase10", "phase10-restart", "phase8-guard"
         ):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
@@ -14045,32 +14042,6 @@ def launch_scenario(
                 raise AssertionError(
                     f"{mode} treated stop as terminal before Java reference release and Rust callback cleanup"
                 )
-        if mode == "phase11":
-            if "Calling other JNI functions in the scope of Get/ReleasePrimitiveArrayCritical" in combined:
-                raise AssertionError("Phase 11 used JNI work inside a primitive-array critical section")
-            if "RS_FABRIC_PHASE11_NATIVE_TIMING" in combined:
-                raise AssertionError("Phase 11 native callback added instrumentation to the measured path")
-            benchmark_rows = re.findall(
-                r"RS_FABRIC_PHASE11_CREATE_STRESS_BENCHMARK members=(\d+) create_java_ns=(\d+) "
-                r"java_snapshot_ns=(\d+) rust_snapshot_ns=(\d+) java_kernel_only_ns=(\d+) "
-                r"rust_kernel_only_ns=(\d+) create_over_rust=([0-9.]+) kernel_over_rust=([0-9.]+)",
-                combined,
-            )
-            if [int(row[0]) for row in benchmark_rows] != [64, 1024]:
-                raise AssertionError(f"Phase 11 benchmark rows are incomplete: {benchmark_rows}")
-            if any(any(int(value) <= 0 for value in row[1:6]) for row in benchmark_rows):
-                raise AssertionError(f"Phase 11 reported invalid benchmark timing: {benchmark_rows}")
-            for marker in (
-                "RS_FABRIC_PHASE11_BRIDGE_CLASSLOADER loader=",
-                "RS_FABRIC_PHASE11_STRESS_INPUT_SEMANTICS_OK",
-                "RS_FABRIC_PHASE11_CREATE_NONFINITE_PARITY_OK raw_bits_non_nan=true nan_classification=true "
-                "cases=negative_nan,negative_infinity,positive_zero,negative_zero",
-                "PHASE11_CREATE_STRESS_PARITY_OK sizes=64,1024 native_calls=6676",
-                "RS_FABRIC_PHASE11_CREATE_HOTSPOT_FIXTURE_CLEANED retry_prefix=1",
-                "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
-            ):
-                if marker not in combined:
-                    raise AssertionError(f"Phase 11 runtime proof is missing {marker}")
         if PHASE4_MOD_ID not in combined:
             raise AssertionError(f"Fabric did not load the independent no-op Mod {PHASE4_MOD_ID}")
         if "RS_FABRIC_PHASE4_BRIDGE_LOADER system" not in combined:
@@ -17802,7 +17773,7 @@ def launch_scenario(
                     raise AssertionError("the bridge retained the Phase 7 Fabric materializer after shutdown")
                 if "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=true java_materializer=true" not in combined:
                     raise AssertionError("the system-loaded bridge retained Fabric references after Phase 7")
-            if mode in ("phase10", "phase11"):
+            if mode == "phase10":
                 live_line = next(
                     (line for line in seen if "RS_FABRIC_PHASE10_CREATE_SPATIAL_OK" in line), None
                 )
@@ -20403,10 +20374,8 @@ def selected_smoke_modes(
     include_phase6=False,
     include_phase7=False,
     include_phase10=False,
-    include_phase11=False,
     include_phase8_runtime_guard=False,
     phase10_only=False,
-    phase11_only=False,
     m3_tick_gate=False,
     m3_tick_gate_deny=False,
     m3_rust_player_session=False,
@@ -20492,14 +20461,12 @@ def selected_smoke_modes(
             include_phase6,
             include_phase7,
             include_phase10,
-            include_phase11,
             include_phase8_runtime_guard,
             phase10_only,
-            phase11_only,
         )) or conflicts:
             raise ValueError(
                 "M3 cross-target crash recovery is an isolated scenario; conflicting options: "
-                + ", ".join(conflicts or ("Phase 5–11 selection",))
+                + ", ".join(conflicts or ("Phase 5–10 selection",))
             )
     if m3_rust_world_time_scheduled_event_write:
         conflicts = sorted(
@@ -20509,11 +20476,11 @@ def selected_smoke_modes(
             and enabled
             and name not in ("m3_tick_gate", "m3_rust_world_time_scheduled_event_write")
         )
-        if any((include_phase5, include_phase6, include_phase7, include_phase10, include_phase11,
-                include_phase8_runtime_guard, phase10_only, phase11_only)) or conflicts:
+        if any((include_phase5, include_phase6, include_phase7, include_phase10,
+                include_phase8_runtime_guard, phase10_only)) or conflicts:
             raise ValueError(
                 "scheduled-event world-time callback write is an isolated M3 scenario; conflicting options: "
-                + ", ".join(conflicts or ("Phase 5–11 selection",))
+                + ", ".join(conflicts or ("Phase 5–10 selection",))
             )
     if m3_rust_world_time_unknown_scheduled_event_write:
         conflicts = sorted(
@@ -20523,11 +20490,11 @@ def selected_smoke_modes(
             and enabled
             and name not in ("m3_tick_gate", "m3_rust_world_time_unknown_scheduled_event_write")
         )
-        if any((include_phase5, include_phase6, include_phase7, include_phase10, include_phase11,
-                include_phase8_runtime_guard, phase10_only, phase11_only)) or conflicts:
+        if any((include_phase5, include_phase6, include_phase7, include_phase10,
+                include_phase8_runtime_guard, phase10_only)) or conflicts:
             raise ValueError(
                 "unknown scheduled-event world-time callback write is an isolated M3 scenario; conflicting options: "
-                + ", ".join(conflicts or ("Phase 5–11 selection",))
+                + ", ".join(conflicts or ("Phase 5–10 selection",))
             )
     if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
         raise ValueError("world-time finish-failure and disconnect-save probes are mutually exclusive")
@@ -20619,10 +20586,8 @@ def selected_smoke_modes(
                 include_phase6,
                 include_phase7,
                 include_phase10,
-                include_phase11,
                 include_phase8_runtime_guard,
                 phase10_only,
-                phase11_only,
             )
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
@@ -20816,15 +20781,10 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 cross-target crash recovery runs as an isolated M3 scenario")
         return tuple(modes)
-    if phase11_only:
-        if not include_phase11:
-            raise ValueError("--phase11-only requires --include-phase11")
-        return ("phase11",)
     if phase10_only:
         if not include_phase10:
             raise ValueError("--phase10-only requires --include-phase10")
         return ("phase10", "phase10-restart")
-    include_phase10 = include_phase10 or include_phase11
     include_phase5 = (
         include_phase5 or include_phase6 or include_phase7 or include_phase10 or include_phase8_runtime_guard
     )
@@ -20841,8 +20801,6 @@ def selected_smoke_modes(
     if include_phase10:
         modes.append("phase10")
         modes.append("phase10-restart")
-    if include_phase11:
-        modes.append("phase11")
     if include_phase8_runtime_guard:
         modes.append("phase8-guard")
     return tuple(modes)
@@ -20864,10 +20822,8 @@ def run_smoke(
     include_phase6=False,
     include_phase7=False,
     include_phase10=False,
-    include_phase11=False,
     include_phase8_runtime_guard=False,
     phase10_only=False,
-    phase11_only=False,
     m3_tick_gate=False,
     m3_tick_gate_deny=False,
     m3_rust_player_session=False,
@@ -21066,10 +21022,8 @@ def run_smoke(
         include_phase6,
         include_phase7,
         include_phase10,
-        include_phase11,
         include_phase8_runtime_guard,
         phase10_only,
-        phase11_only,
         m3_tick_gate,
         m3_tick_gate_deny,
         m3_rust_player_session,
@@ -21159,8 +21113,7 @@ def run_smoke(
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
-    include_phase10 = "phase10" in modes or "phase11" in modes
-    include_phase11 = "phase11" in modes
+    include_phase10 = "phase10" in modes
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -21222,8 +21175,6 @@ def run_smoke(
         gradle_command.append("phase5ProbeModJar")
     if include_phase10:
         gradle_command.append("phase10CreateSpatialProbeModJar")
-    if include_phase11:
-        gradle_command.append("phase11CreateHotspotProbeModJar")
     if m3_rust_player_action_unknown_callback_handoff_failure:
         gradle_command.append("m3InventoryCallbackProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
@@ -21279,25 +21230,7 @@ def run_smoke(
         env=environment,
         check=True,
     )
-    if include_phase11:
-        subprocess.run(
-            [
-                "cargo",
-                "build",
-                "--release",
-                "--locked",
-                "--features",
-                "jvm-callback",
-                "-p",
-                "rs-fabric-runtime",
-            ],
-            cwd=repository,
-            env=environment,
-            check=True,
-        )
-
-    runtime_profile = "release" if include_phase11 else "debug"
-    runtime_binary = target_directory / runtime_profile / (
+    runtime_binary = target_directory / "debug" / (
         "rs-fabric-runtime.exe" if os.name == "nt" else "rs-fabric-runtime"
     )
     if not runtime_binary.is_file():
@@ -21337,11 +21270,6 @@ def run_smoke(
             if not path.is_file():
                 raise FileNotFoundError(f"Phase 10 Create probe Mod jar was not produced: {path}")
         additional_mod_jars.extend([create_mod_jar, phase9_mod_jar, phase10_mod_jar])
-    if include_phase11:
-        phase11_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase11-create-hotspot-probe-mod.jar"
-        if not phase11_mod_jar.is_file():
-            raise FileNotFoundError(f"Phase 11 Create probe Mod jar was not produced: {phase11_mod_jar}")
-        additional_mod_jars.append(phase11_mod_jar)
     report_path = frontend / "build" / "phase2-observations.json"
     phase10_run_directory = None
     m3_persistence_run_directory = None
@@ -21895,8 +21823,6 @@ def run_smoke(
             m3_world_commit_worker_failure_run_directory = None
     if include_phase8_runtime_guard:
         print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
-    elif include_phase11:
-        print("PHASE11_CREATE_HOTSPOT_BENCHMARK_AND_PROTOCOL_OK")
     elif include_phase10:
         print("PHASE10_CREATE_TYPE_SPATIAL_CONTAMINATION_AND_PROTOCOL_OK")
     elif include_phase7:
@@ -21986,16 +21912,6 @@ if __name__ == "__main__":
         "--phase10-only",
         action="store_true",
         help="run just the Phase 10 Create lifecycle and restart scenarios after shared build/unit checks",
-    )
-    parser.add_argument(
-        "--include-phase11",
-        action="store_true",
-        help="also run the pinned Create kinetic stress hotspot benchmark against the Rust kernel",
-    )
-    parser.add_argument(
-        "--phase11-only",
-        action="store_true",
-        help="run just the Phase 11 benchmark scenario after shared build and unit checks",
     )
     parser.add_argument(
         "--include-phase8-runtime-guard",
@@ -22430,10 +22346,8 @@ if __name__ == "__main__":
         include_phase6=arguments.include_phase6,
         include_phase7=arguments.include_phase7,
         include_phase10=arguments.include_phase10,
-        include_phase11=arguments.include_phase11 or arguments.phase11_only,
         include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
         phase10_only=arguments.phase10_only,
-        phase11_only=arguments.phase11_only,
         m3_tick_gate=(
             arguments.m3_tick_gate
             or (arguments.m3_rust_world_time_domain and not arguments.m3_player_fabric_mod)

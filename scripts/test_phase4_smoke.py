@@ -8205,20 +8205,6 @@ class SmokeModeSelectionTest(unittest.TestCase):
             selected_smoke_modes(include_phase7=True),
         )
 
-    def test_phase11_includes_all_prior_create_scenarios(self):
-        self.assertEqual(
-            ("noop", "tick", "phase5", "phase6", "phase7", "phase10", "phase10-restart", "phase11"),
-            selected_smoke_modes(include_phase11=True),
-        )
-
-    def test_phase11_only_selects_the_benchmark_scenario(self):
-        self.assertEqual(
-            ("phase11",),
-            selected_smoke_modes(include_phase11=True, phase11_only=True),
-        )
-        with self.assertRaises(ValueError):
-            selected_smoke_modes(phase11_only=True)
-
 
 if __name__ == "__main__":
     unittest.main()
