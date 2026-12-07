@@ -40,13 +40,14 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "lint-baseline.json"
 REQUIREMENTS = ROOT / "scripts" / "lint-requirements.txt"
 RUST_TOOLCHAIN = "1.98.1"
-# Default-warn rustc lint groups; `--force-warn warnings` is rejected by rustc (E0602).
 # rustc rejects `--force-warn warnings` (E0602), so every warn/deny-by-default lint is listed from
 # `rustc -W help`. The others listed here are feature-gated on stable 1.98.1 (naming them only
 # yields `unknown_lints`); re-check this set when the pinned toolchain changes.
 NOT_FORCEABLE = frozenset({
     "warnings", "tail-call-track-caller", "default-overrides-default-fields", "test-unstable-lint",
 })  # fmt: skip
+# `#[clippy::msrv]` switches MSRV-gated clippy lints off, which --force-warn cannot override.
+RUST_MSRV_ATTRIBUTE = re.compile(r"clippy\s*::\s*msrv")
 LINT_ENV = re.compile(r"RUSTFLAGS$|^CLIPPY_CONF_DIR$|WRAPPER$|RUSTC$|^CLIPPY_DRIVER")
 MYPY_CODE = re.compile(r": error: .*\[([a-z-]+)\]$")
 PY_SUPPRESSIONS = {
@@ -172,6 +173,9 @@ def suppression_counts() -> Counter[str]:
         text = (ROOT / path).read_text(encoding="utf-8")
         for name, pattern in PY_SUPPRESSIONS.items():
             counts[f"python:{name}"] += len(pattern.findall(text))
+    for path in tracked("*.rs"):
+        if "/vendor/" not in f"/{path}":
+            counts["rust:clippy-msrv"] += len(RUST_MSRV_ATTRIBUTE.findall((ROOT / path).read_text(encoding="utf-8")))
     return +counts
 
 
@@ -183,26 +187,35 @@ def config_hash() -> Counter[str]:
         if name not in CONFIG_NAMES or (name.startswith("config") and Path(path).parent.name != ".cargo"):
             continue
         content: object = (ROOT / path).read_text(encoding="utf-8")
-        if follows_other_files(name, str(content)):
-            raise ToolError(f"{path}: `extend`/`plugins` pull lint config from files the hash cannot follow")
-        if name in LINT_TABLES:
-            document = tomllib.loads(str(content))
-            content = [_lookup(document, keys) for keys in LINT_TABLES[name]]
+        try:
+            if follows_other_files(name, str(content)):
+                raise ToolError(f"{path}: extend/plugins/include pull in files the hash cannot follow")
+            if name in LINT_TABLES:
+                document = tomllib.loads(str(content))
+                content = [_lookup(document, keys) for keys in LINT_TABLES[name]]
+        except (configparser.Error, tomllib.TOMLDecodeError) as error:
+            raise ToolError(f"{path} could not be parsed: {error}") from error
         digest.update(json.dumps([path, content], sort_keys=True).encode())
     return Counter({digest.hexdigest()[:16]: 1})
 
 
+FOLLOW_KEYS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "pyproject.toml": (("tool", "ruff", "extend"), ("tool", "mypy", "plugins")),
+    "config": (("include",),),
+    "config.toml": (("include",),),
+}
+
+
 def follows_other_files(name: str, text: str) -> bool:
-    """ruff `extend` and mypy `plugins` read code or config the hash does not cover."""
+    """ruff `extend`, mypy `plugins` and cargo `include` read files the hash does not cover."""
     if name.endswith((".ini", ".cfg")):
         parser = configparser.ConfigParser()
         parser.read_string(text)
         return parser.has_option("mypy", "plugins")
-    if not name.endswith(".toml") or name == "Cargo.toml":
+    if name == "Cargo.toml" or not (name.endswith(".toml") or name == "config"):
         return False
     document = tomllib.loads(text)
-    keys = [("extend",), ("tool", "ruff", "extend"), ("tool", "mypy", "plugins")]
-    return any(_lookup(document, key) is not None for key in keys if name != "pyproject.toml" or len(key) > 1)
+    return any(_lookup(document, key) is not None for key in FOLLOW_KEYS.get(name, (("extend",),)))
 
 
 def _lookup(document: dict[str, object], keys: tuple[str, ...]) -> object:
