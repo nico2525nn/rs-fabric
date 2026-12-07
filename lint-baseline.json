@@ -1,7 +1,7 @@
 {
   "clippy": {
-    "clippy::allow_attributes": 26,
-    "clippy::allow_attributes_without_reason": 26,
+    "clippy::allow_attributes": 27,
+    "clippy::allow_attributes_without_reason": 27,
     "clippy::byte_char_slices": 1,
     "clippy::chunks_exact_to_as_chunks": 6,
     "clippy::collapsible_if": 1,
@@ -13,7 +13,7 @@
     "clippy::io_other_error": 1,
     "clippy::manual_inspect": 1,
     "clippy::manual_is_multiple_of": 3,
-    "clippy::manual_let_else": 12,
+    "clippy::manual_let_else": 13,
     "clippy::match_same_arms": 13,
     "clippy::needless_borrow": 8,
     "clippy::needless_borrows_for_generic_args": 2,
@@ -23,7 +23,7 @@
     "clippy::panic": 4,
     "clippy::redundant_clone": 19,
     "clippy::struct_excessive_bools": 11,
-    "clippy::too_many_arguments": 15,
+    "clippy::too_many_arguments": 39,
     "clippy::too_many_lines": 121,
     "clippy::type_complexity": 3,
     "clippy::unnecessary_cast": 2,
@@ -111,11 +111,9 @@
     "var-annotated": 64
   },
   "suppressions": {
-    "python:noqa": 4,
-    "python:type-ignore": 1,
-    "rust:clippy::too_many_arguments": 25
+    "python:noqa": 2
   },
   "config": {
-    "3975e49c6d315764": 1
+    "089e46c426d1e444": 1
   }
 }

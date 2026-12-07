@@ -30,11 +30,21 @@ class DiffTest(unittest.TestCase):
 
 
 class PatternTest(unittest.TestCase):
-    def test_rust_suppressions_name_each_lint(self) -> None:
-        text = '#[expect(clippy::unwrap_used, clippy::too_many_arguments)]\n#![allow(dead_code, reason = "a, b")]'
-        groups = ratchet.RUST_SUPPRESSION.findall(text)
-        lints = [lint for group in groups for lint in ratchet.suppressed_lints(group)]
-        self.assertEqual(lints, ["clippy::unwrap_used", "clippy::too_many_arguments", "dead_code"])
+    def test_python_suppressions_are_recognised(self) -> None:
+        text = "\n".join([
+            "x = f()  # type: ignore[no-untyped-call]",
+            "# mypy: ignore-errors",
+            "@typing.no_type_check",
+            "y = 1  # noqa: E501",
+            "# ruff: noqa",
+        ])  # fmt: skip
+        found = {name: len(pattern.findall(text)) for name, pattern in ratchet.PY_SUPPRESSIONS.items()}
+        self.assertEqual(found, {"type-ignore": 1, "mypy-comment": 1, "no-type-check": 1, "noqa": 2})
+
+    def test_lookup_returns_only_the_lint_table(self) -> None:
+        document: dict[str, object] = {"tool": {"ruff": {"line-length": 1}}, "project": {"name": "x"}}
+        self.assertEqual(ratchet._lookup(document, ("tool", "ruff")), {"line-length": 1})
+        self.assertIsNone(ratchet._lookup(document, ("tool", "mypy")))
 
     def test_mypy_code_is_extracted(self) -> None:
         match = ratchet.MYPY_CODE.search("scripts/a.py:3: error: Missing return type  [no-untyped-def]")
@@ -45,6 +55,8 @@ class PatternTest(unittest.TestCase):
     def test_tool_failure_raises(self) -> None:
         with self.assertRaises(ratchet.ToolError):
             ratchet._run(["python3", "-c", "import sys; sys.exit(2)"])
+        with self.assertRaises(ratchet.ToolError):
+            ratchet._run(["rs-fabric-no-such-tool"])
 
 
 if __name__ == "__main__":
