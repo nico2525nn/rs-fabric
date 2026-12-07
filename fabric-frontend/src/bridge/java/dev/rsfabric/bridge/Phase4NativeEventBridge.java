@@ -2107,6 +2107,29 @@ public final class Phase4NativeEventBridge {
         return !captured.isAlive() && System.nanoTime() - started < timeoutNanos;
     }
 
+    /**
+     * Refusal recorded before a fail-closed stop. A refusal after the durable receipt may find no bound player
+     * session to fail, so the stop itself must carry the failure to the runtime.
+     */
+    private static volatile String M3_REFUSED_STOP_FAILURE;
+
+    public static void recordM3RefusedStopFailure(String failure) {
+        if (failure != null && !failure.isBlank()) {
+            M3_REFUSED_STOP_FAILURE = failure;
+        }
+    }
+
+    /** Pure merge of the stop completion failure with a recorded refusal (both optional). */
+    static String combineStopFailure(String completionFailure, String refusedStopFailure) {
+        if (refusedStopFailure == null || refusedStopFailure.isBlank()) {
+            return completionFailure;
+        }
+        if (completionFailure == null || completionFailure.isBlank()) {
+            return refusedStopFailure;
+        }
+        return completionFailure + "; " + refusedStopFailure;
+    }
+
     public static void serverStopCallbackComplete(Object server, String failure) {
         if (SERVER.get() == server && SERVER_THREAD.get() == Thread.currentThread()) {
             releaseServerReferences(server);
@@ -2118,7 +2141,7 @@ public final class Phase4NativeEventBridge {
                 && SERVER_THREAD.get() == null
                 && JAVA_OBJECT_MATERIALIZER.get() == null
                 && RUST_EVENT_DISPATCHER.get() == null;
-        String completionFailure = failure;
+        String completionFailure = combineStopFailure(failure, M3_REFUSED_STOP_FAILURE);
         if (!referencesReleased) {
             String referenceFailure = "Fabric server-stop completion did not match the capture and release its lifecycle references";
             completionFailure = completionFailure == null || completionFailure.isBlank()

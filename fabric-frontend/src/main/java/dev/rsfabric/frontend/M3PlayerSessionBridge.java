@@ -123,6 +123,8 @@ public final class M3PlayerSessionBridge {
     private static final Method FINISH_CLOSE_AFTER_SERVER_STOP = bridgeMethod(
             "finishM3PlayerSessionCloseAfterServerStop", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
+    private static final Method RECORD_REFUSED_STOP =
+            bridgeMethod("recordM3RefusedStopFailure", String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
     private static final Method TICK_IDEMPOTENCY_KEY = bridgeMethod(
             "m3TickIdempotencyKey", Object.class, long.class);
@@ -3446,6 +3448,17 @@ public final class M3PlayerSessionBridge {
     private static final java.util.concurrent.atomic.AtomicBoolean OFF_THREAD_REJECTION_QUEUED =
             new java.util.concurrent.atomic.AtomicBoolean();
 
+    private static void recordRefusedStop(String reason) {
+        try {
+            invoke(RECORD_REFUSED_STOP, "M3 world write refused after a fail-closed stop: " + reason);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_REFUSED_STOP_RECORD_FAILURE reason=%s mailbox_failure=%s%n",
+                    reason.replace(' ', '_'),
+                    error.getClass().getName());
+        }
+    }
+
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
         if (server != null && !server.isOnThread()) {
             // Refusals can arrive from worldgen threads. Every side effect (intent invalidation, the
@@ -3475,6 +3488,8 @@ public final class M3PlayerSessionBridge {
             if (tickSequence > 0) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, reason);
             }
+            // Record the refusal on the stop itself, so the runtime fails even when no player session is bound.
+            recordRefusedStop(reason);
             server.stop(false);
         };
         reject.run();
