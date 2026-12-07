@@ -707,9 +707,11 @@ def rescore_case(args, case_directory, case):
               "expected_block": after if outcome == "promoted" else before, "cell": cell, "probe_error": error}
     if error is None and cell is not None:
         expected_block = after if outcome == "promoted" else before
-        # Each earlier durable break gave one diamond; this action adds one only when promoted.
-        earlier_durable = case.action - 1
-        expected_diamonds = earlier_durable + (1 if outcome == "promoted" else 0)
+        # Only the inventory-callback profile gives a diamond per durable break (sequential breaks
+        # do not, measured: the sequential calibration world ends with 0 diamonds). Earlier durable
+        # actions of the inventory profile: none (it has one action), so expected = promoted ? 1 : 0.
+        per_break = 1 if case.profile == "inventory" else 0
+        expected_diamonds = per_break if outcome == "promoted" else 0
         promotion_justified = outcome == "promoted" and durable_before_fault(
             runtime_log, ("RS_FABRIC_M3_REGION_WRITE_FORCED", "PLAYERDATA_READBACK_ACCEPTED")
         )
