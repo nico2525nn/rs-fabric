@@ -31,3 +31,24 @@ valence = { git = "https://github.com/valence-rs/valence.git", rev = "c4177cab47
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+# Lints are ratcheted by scripts/lint_ratchet.py against lint-baseline.json:
+# the count per lint may only go down.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+allow_attributes = "warn"
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+too_many_arguments = "warn"
+wildcard_enum_match_arm = "warn"
+needless_pass_by_value = "warn"
+redundant_clone = "warn"
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
