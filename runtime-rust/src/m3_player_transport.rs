@@ -3773,6 +3773,12 @@ fn transfer_java_packets_to_rust_generation(
     if !java_opened || rust_disconnected {
         return Ok(());
     }
+    // A session whose Valence client was removed during this pass is already rejected or
+    // disconnected. Leave its Java output queued: the next pass's handle_rust_disconnect closes the
+    // generation, which clears that queue. Writing toward a removed client would halt the transport.
+    if app.world().get::<Client>(entity).is_none() {
+        return Ok(());
+    }
 
     let queue_is_empty = app
         .world()
@@ -4368,7 +4374,6 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 
 #[cfg(test)]
 mod tests {
-    use super::{handle_rust_disconnect, transfer_java_packets_to_rust};
     use super::{
         close_persistent_sessions_after_java_stop, confirm_action_abort_consumed,
         confirm_player_action_durable_world_receipt, confirm_player_action_world_snapshot,
@@ -4389,6 +4394,7 @@ mod tests {
         PendingJavaPacket, PlayerActionAbortAcknowledgement, MAX_OUTBOUND_BYTES_PER_LOOP,
         MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
+    use super::{handle_rust_disconnect, transfer_java_packets_to_rust};
     use crate::java_bridge::JavaCallbackRuntime;
     use crate::m3_player_action::{
         M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
