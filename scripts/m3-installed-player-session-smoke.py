@@ -544,6 +544,15 @@ def _marker_payloads(runtime_output, marker):
     ]
 
 
+def assert_recorded_markers_present(markers, logs):
+    """Refuse to write result.json with a marker that none of this run's logs contains."""
+    missing = [marker for marker in markers if not any(marker in log for log in logs)]
+    if missing:
+        raise RuntimeError(
+            "result.json would record markers absent from this run's logs: " + ", ".join(missing)
+        )
+
+
 def _marker_lines(runtime_output, marker):
     return [
         line[line.index(marker):]
@@ -5065,6 +5074,57 @@ def verify_duplicate_start_fail_closed_action(output, client_output):
     }
 
 
+def verify_delayed_save_durable_receipt_promotion(output):
+    """Bind the 7 s durable save to the owner's commit and B's held START, with no runtime halt."""
+    region_started = _marker_lines(output, "RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED ")
+    region_completed = _marker_lines(output, "RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED ")
+    participant_started = _marker_lines(output, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_STARTED ")
+    participant_completed = _marker_lines(output, "RS_FABRIC_M3_PARTICIPANT_DURABILITY_DELAY_COMPLETED ")
+    if any(len(rows) != 1 for rows in (region_started, region_completed, participant_started, participant_completed)):
+        raise RuntimeError("delayed-save promotion requires exactly one region and one participant durable save")
+    if (
+        f"delay_ms={M3_REGION_DURABILITY_DELAY_MS} " not in region_started[0]
+        or f"delay_ms={M3_PARTICIPANT_DURABILITY_DELAY_MS} " not in participant_started[0]
+    ):
+        raise RuntimeError("delayed-save promotion did not use the exact configured durability delays")
+    elapsed = int(re.search(r"elapsed_ns=(\d+)", region_completed[0]).group(1))
+    if elapsed < M3_REGION_DURABILITY_DELAY_MS * 1_000_000:
+        raise RuntimeError("delayed region save completed before its configured delay elapsed")
+
+    def offset(marker):
+        matches = [index for index, row in enumerate(output.splitlines()) if row.startswith(marker)]
+        if len(matches) != 1:
+            raise RuntimeError(f"delayed-save promotion needs exactly one marker: {marker.strip()}")
+        return matches[0]
+
+    deferred = offset("RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED generation=2 ")
+    released = offset("RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 reason=durable-world-receipt")
+    if not (
+        deferred < offset("RS_FABRIC_M3_REGION_DURABILITY_DELAY_STARTED ")
+        < offset("RS_FABRIC_M3_REGION_DURABILITY_DELAY_COMPLETED ")
+        < released
+    ):
+        raise RuntimeError("the delayed durable save did not hold B's START until A's exact receipt")
+    forbidden = (
+        "M3 player-action START expired before a matching completion packet",
+        "transaction exceeded its monotonic deadline",
+        "M3 Rust player-action receipt registration failed",
+        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED",
+        "RS_FABRIC_M3_ACTION_BACKPRESSURE_REPLAY_EXPIRED",
+    )
+    observed_forbidden = [marker for marker in forbidden if marker in output]
+    if observed_forbidden:
+        raise RuntimeError(f"delayed-save promotion recorded an action-window failure: {observed_forbidden}")
+    return {
+        "regionWriteDelayMs": M3_REGION_DURABILITY_DELAY_MS,
+        "participantDurabilityDelayMs": M3_PARTICIPANT_DURABILITY_DELAY_MS,
+        "regionDelayElapsedNs": elapsed,
+        "startDeferredBeforeDelayedSave": True,
+        "receiptBeforePromotion": True,
+        "runtimeHalted": False,
+    }
+
+
 def verify_concurrent_action_start_timeout_fail_closed(output, client_output, client_pair_evidence):
     """Bind two unmatched STARTs to bounded queueing and the owner's fail-closed deadline."""
     usernames = ("M3OverlapA", "M3OverlapB")
@@ -5241,27 +5301,41 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
     deferred_start = deferred_start_pattern.fullmatch(
         deferred_start_rows[0] if len(deferred_start_rows) == 1 else ""
     )
+    # The owner's unmatched START expires as a per-session rejection. The runtime keeps running,
+    # the owner's uncommitted action is released, and the queued START is promoted. Its own START
+    # then exceeds this profile's configured one-operation bound and fails closed on that bound.
+    rejection_rows = _marker_lines(output, "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED ")
+    rejection_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation=(\d+) "
+        r"reason=unmatched-start-expired runtime=running"
+    )
+    rejection = [rejection_pattern.fullmatch(row) for row in rejection_rows]
+    owner_release_rows = _marker_lines(output, "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ")
     failure_rows = [
         line
         for line in output.splitlines()
-        if "M3 player-action START expired before a matching completion packet" in line
+        if "M3 player-action exceeded its configured operation limit" in line
     ]
-    close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED ")
+    close_rows = _marker_lines(output, "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ")
     close_generations = [
-        re.fullmatch(r"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation=(\d+)", row)
+        re.match(r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+)", row)
         for row in close_rows
     ]
     if (
         intent is None
         or deferred is None
         or deferred_start is None
+        or len(rejection_rows) != 1
+        or rejection[0] is None
+        or len(owner_release_rows) != 1
         or len(failure_rows) != 1
-        or len(close_generations) != 2
+        or not close_generations
         or any(row is None for row in close_generations)
     ):
         raise RuntimeError(
-            "overlapping unmatched STARTs must emit one owner intent, defer the other generation, expire, and close both sessions"
+            "overlapping unmatched STARTs must emit one owner intent, defer the other generation, reject only the owner's expired START while the runtime keeps running, and fail closed on the configured operation bound"
         )
+    rejected_generation = int(rejection[0].group(1))
 
     owner_generation = int(intent.group(5))
     deferred_generation = int(deferred.group(1))
@@ -5285,8 +5359,8 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
         or deferred_start_generation != deferred_generation
         or deferred_start_owner_generation != owner_generation
         or int(deferred_start.group(4)) <= 0
-        or {row.group(1) for row in close_generations}
-        != {generation for generation, _uuid in opened_identities.values()}
+        or rejected_generation != owner_generation
+        or {int(row.group(1)) for row in close_generations} != {owner_generation}
         or int(intent.group(3)) != 1
         or intent.group(1) != world_id
         or tuple(map(int, intent.groups()[6:9])) != position
@@ -5300,16 +5374,18 @@ def verify_concurrent_action_start_timeout_fail_closed(output, client_output, cl
     deferred_offset = output.index(deferred_rows[0])
     deferred_start_offset = output.index(deferred_start_rows[0])
     failure_offset = output.index(failure_rows[0])
-    close_offsets = [output.index(row) for row in close_rows]
+    rejection_offset = output.index(rejection_rows[0])
+    release_offset = output.index(owner_release_rows[0])
     if (
         max(output.index(row) for row in bound_rows) >= intent_offset
         or intent_offset >= deferred_start_offset
         or deferred_offset >= deferred_start_offset
-        or deferred_start_offset >= min(close_offsets)
-        or max(close_offsets) >= failure_offset
+        or deferred_start_offset >= rejection_offset
+        or rejection_offset >= release_offset
+        or release_offset >= failure_offset
     ):
         raise RuntimeError(
-            "Java binds, owner START, deferred START, accepted session closes, and exact deadline failure summary are out of order"
+            "Java binds, owner START, deferred START, owner rejection, owner release, and the configured operation-bound failure are out of order"
         )
 
     forbidden_markers = (
@@ -15631,6 +15707,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--player-concurrent-action-durable-receipt-delayed-save-promotion-and-reload",
+        action="store_true",
+        help=(
+            "run the durable-receipt promotion pair with the exact region and participant durability forces "
+            f"delayed by {7} seconds, so B's queued START waits behind A's real durable save for longer than "
+            "the two-second action age, then require the same Hybrid runtime to keep running"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-stone-placement-and-reload",
         action="store_true",
         help=(
@@ -15732,6 +15817,11 @@ def main():
         help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
     )
     args = parser.parse_args()
+    if args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload:
+        # The delayed variant is the durable-receipt promotion pair plus exact durability delays.
+        # Setting the base flag lets every existing profile list (client break arguments, mode, and
+        # verifiers) apply unchanged; the delayed flag alone selects the runtime delay environment.
+        args.player_concurrent_action_durable_receipt_promotion_and_reload = True
     if args.inject_partial_vanilla_playerdata_temp_before_reload and not (
         args.online_auth_durable_player_inventory_callback_after_playerdata_force_crash_and_reload
     ):
@@ -15859,6 +15949,7 @@ def main():
         or live_tick_save_delay_profile
         or args.player_concurrent_action_start_promotion_and_reload
         or args.player_concurrent_action_durable_receipt_promotion_and_reload
+        or args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload
     )
     player_break_callback_fallback_profile = (
         args.player_durable_sequential_player_break_callback_fallback_and_reload
@@ -15903,8 +15994,12 @@ def main():
     concurrent_action_start_promotion_profile = (
         args.player_concurrent_action_start_promotion_and_reload
     )
+    delayed_save_durable_receipt_promotion_profile = (
+        args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload
+    )
     concurrent_action_durable_receipt_promotion_profile = (
         args.player_concurrent_action_durable_receipt_promotion_and_reload
+        or delayed_save_durable_receipt_promotion_profile
     )
     concurrent_action_start_overlap_profile = (
         concurrent_action_start_timeout_profile
@@ -16311,6 +16406,14 @@ def main():
                 properties_sha256=java_server_properties_sha256,
             )
         runtime_environment = environment
+        if delayed_save_durable_receipt_promotion_profile:
+            runtime_environment = environment.copy()
+            runtime_environment["RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS"] = str(
+                M3_REGION_DURABILITY_DELAY_MS
+            )
+            runtime_environment["RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS"] = str(
+                M3_PARTICIPANT_DURABILITY_DELAY_MS
+            )
         if live_tick_save_delay_profile:
             runtime_environment = environment.copy()
             runtime_environment["RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY"] = "1"
@@ -17810,6 +17913,9 @@ def main():
             if concurrent_action_start_promotion_profile or concurrent_action_durable_receipt_promotion_profile:
                 if concurrent_action_start_baseline is None or concurrent_action_pair_evidence is None:
                     raise RuntimeError("promoted concurrent START run lacks its durable Glass baseline or pair evidence")
+                if delayed_save_durable_receipt_promotion_profile:
+                    delayed_save_evidence = verify_delayed_save_durable_receipt_promotion(output)
+                    concurrent_action_pair_evidence["delayedSave"] = delayed_save_evidence
                 owner_identity = concurrent_action_pair_evidence["players"]["M3OverlapA"]["identity"]
                 action_owner_identity = concurrent_action_pair_evidence["players"][action_evidence["username"]]["identity"]
                 expected_action_username = (
@@ -18570,10 +18676,14 @@ def main():
                         "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_DEFERRED ",
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
-                        RUST_PLAYER_CLOSE_REQUEST_ACCEPTED,
                         RUST_PLAYER_OPENED,
                         RUST_PLAYER_BOUND,
-                        "M3 player-action START expired before a matching completion packet",
+                        "RS_FABRIC_M3_PLAYER_ACTION_SESSION_REJECTED generation=1 "
+                        "reason=unmatched-start-expired runtime=running",
+                        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 ",
+                        "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED generation=1 "
+                        "reason=session-closed-before-commit-dispatch",
+                        "M3 player-action exceeded its configured operation limit",
                         "M3_PLAYER_BLOCK_BREAK_OVERLAP_FAIL_CLOSED_BEFORE_STOP",
                     ]
                     if concurrent_action_start_timeout_profile
@@ -18975,6 +19085,19 @@ def main():
                 else "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"
             ),
         }
+        run_scope = locals()
+        recorded_logs = [
+            run_scope[name]
+            for name in (
+                "output",
+                "client_output",
+                "reload_output",
+                "reload_client_output",
+                "reconnect_client_output",
+            )
+            if run_scope.get(name)
+        ]
+        assert_recorded_markers_present(report["markers"], recorded_logs)
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         result_marker = (

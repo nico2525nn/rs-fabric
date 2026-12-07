@@ -115,6 +115,18 @@ pub enum DurableReceiptOutcome {
     SnapshotRefreshRequired { current_revision: u64 },
 }
 
+/// Result of offering one Rust-issued player-action expectation to the tick gate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum M3PlayerActionRegistration {
+    /// The expectation is the sole registered action for the next Java tick.
+    Registered,
+    /// The durable journal is busy. The caller keeps the packet queued and retries it unchanged.
+    Backpressured,
+    /// The waiting action expired or changed epoch before dispatch. Only its owning player
+    /// session is rejected; the gate is not failed and no commit was dispatched.
+    SessionRejected,
+}
+
 /// Cross-thread mailbox for the opt-in M3 world-authority integration.
 ///
 /// The Minecraft server thread is the only source of tick requests. Rust grants
@@ -131,6 +143,9 @@ pub struct M3TickGate<'world> {
     allow_startup_world_authority_restore: bool,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
+    /// The Minecraft server thread that owns world mutation and receipt journaling.
+    /// It starts as the constructing thread and is re-captured when the embedded server starts.
+    owner_thread: Mutex<std::thread::ThreadId>,
     #[cfg(feature = "jvm-callback")]
     repeat_action_route: Arc<Mutex<M3RepeatActionRoute>>,
 }
@@ -340,9 +355,30 @@ impl<'world> M3TickGate<'world> {
                 active_player_action: None,
             }),
             wake: Condvar::new(),
+            owner_thread: Mutex::new(std::thread::current().id()),
             #[cfg(feature = "jvm-callback")]
             repeat_action_route: Arc::default(),
         })
+    }
+
+    /// Captures the calling thread as the Minecraft server owner. Called from the
+    /// server-started lifecycle callback, which Fabric runs on the server thread.
+    #[cfg_attr(not(feature = "jvm-callback"), allow(dead_code))]
+    pub(crate) fn capture_owner_thread(&self) {
+        *self
+            .owner_thread
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = std::thread::current().id();
+    }
+
+    /// True only on the captured Minecraft server thread. Journal admission and
+    /// commit fail closed for any other caller.
+    fn on_owner_thread(&self) -> bool {
+        let owner = *self
+            .owner_thread
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        owner == std::thread::current().id()
     }
 
     /// Binds the prepared live-world marker once, before the first tick request.
@@ -782,34 +818,63 @@ impl<'world> M3TickGate<'world> {
     }
 
     /// Registers the exact Rust-issued STOP operation before its packet is handed to Java.
+    ///
+    /// `Ok(true)` makes the expectation the sole registered action; `Ok(false)` keeps it
+    /// queued behind the durable journal. An expectation whose age or identity expired
+    /// while it waited is reported as a per-session rejection, not a gate failure.
     pub fn register_player_action_world_expectation(
         &self,
         expectation: M3PlayerActionWorldExpectation,
     ) -> Result<bool, TickGateFault> {
+        match self.register_player_action_world_expectation_outcome(expectation)? {
+            M3PlayerActionRegistration::Registered => Ok(true),
+            M3PlayerActionRegistration::Backpressured => Ok(false),
+            M3PlayerActionRegistration::SessionRejected => Err(TickGateFault::InvalidWorldSnapshot),
+        }
+    }
+
+    /// Like `register_player_action_world_expectation`, but reports an expired waiting
+    /// expectation as `SessionRejected` while the gate stays healthy. Only a world,
+    /// admission, or slot invariant violation fails the gate.
+    pub fn register_player_action_world_expectation_outcome(
+        &self,
+        expectation: M3PlayerActionWorldExpectation,
+    ) -> Result<M3PlayerActionRegistration, TickGateFault> {
         let mut state = lock_state(&self.state);
         self.check_transaction_deadline_locked(&mut state, Instant::now())?;
-        let valid_identity = state.coordinator.is_admitted()
-            && expectation.world_id() == state.coordinator.world_id()
-            && state.coordinator.epoch() == Some(expectation.epoch())
-            && Instant::now() < expectation.deadline();
+        let admitted_world = state.coordinator.is_admitted()
+            && expectation.world_id() == state.coordinator.world_id();
         let slot_used =
             state.registered_player_action.is_some() || state.active_player_action.is_some();
-        if !valid_identity || (slot_used && !self.require_player_action_world_commit) {
+        if !admitted_world || (slot_used && !self.require_player_action_world_commit) {
             fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
         }
+        // The epoch can change only through a coordinator restart, and the expectation deadline is
+        // the STOP's world-receipt deadline: MAX_PLAYER_ACTION_WORLD_RECEIPT_AGE from the STOP's
+        // observation (the replayed time for a deferred STOP) in the durable configuration. It is
+        // not the START's MAX_PLAYER_ACTION_AGE bound, which is enforced before the STOP is observed.
+        // Both are properties of the waiting client action, so the owning session is rejected and
+        // the gate keeps running. The caller must then cancel the tracker's receipt state for that
+        // session, or its expired pending receipt fails the next deadline check.
+        // This check precedes the journal capacity check so a held expectation is never retried
+        // after it expired.
+        let epoch_matches = state.coordinator.epoch() == Some(expectation.epoch());
+        if !epoch_matches || Instant::now() >= expectation.deadline() {
+            return Ok(M3PlayerActionRegistration::SessionRejected);
+        }
 
         if self.require_player_action_world_commit {
             if slot_used {
-                return Ok(false);
+                return Ok(M3PlayerActionRegistration::Backpressured);
             }
             match state
                 .required_receipt_journal_mut()
                 .prepare_next_batch_capacity()
             {
                 Ok(true) => {}
-                Ok(false) => return Ok(false),
+                Ok(false) => return Ok(M3PlayerActionRegistration::Backpressured),
                 Err(_) => {
                     fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
                     self.wake.notify_all();
@@ -824,7 +889,7 @@ impl<'world> M3TickGate<'world> {
                 .map_or(state.acknowledged_ticks, |permit| permit.sequence()),
         );
         state.registered_player_action = Some(expectation);
-        Ok(true)
+        Ok(M3PlayerActionRegistration::Registered)
     }
 
     /// Binds the dispatched STOP operation to the currently active Java tick.
@@ -952,6 +1017,7 @@ impl<'world> M3TickGate<'world> {
         completion_packet_sequence: u32,
         mutation_input: Option<RustPlayerActionWorldMutationInput>,
     ) -> Result<u64, TickGateFault> {
+        let on_owner_thread = self.on_owner_thread();
         let mut state = lock_state(&self.state);
         let valid_tick = state.coordinator.is_admitted()
             && state.tick_started
@@ -1047,11 +1113,13 @@ impl<'world> M3TickGate<'world> {
                         operation_count: 1,
                         object_handles: &[],
                         encoded_request: &input_bytes,
-                        on_owner_thread: true,
+                        on_owner_thread,
                         permit_deadline: now + TICK_PERMIT_DEADLINE,
                         callback_deadline: now + CROSS_LANGUAGE_CALLBACK_DEADLINE,
                     },
-                    |_| true,
+                    // No object handles are passed on this path, so the validator is never
+                    // consulted; any handle that ever appears here is rejected.
+                    |_| false,
                     Instant::now,
                 );
             if !matches!(reservation, Ok(JournalAdmission::Reserved { .. })) {
@@ -2019,6 +2087,7 @@ impl<'world> M3TickGate<'world> {
         after_block_id: String,
         after_block_state_id: i32,
     ) -> Result<(), TickGateFault> {
+        let on_owner_thread = self.on_owner_thread();
         let mut state = lock_state(&self.state);
         let result = (|| {
             let marker_fixture = self.input_mode == M3TickInputMode::MarkerFixture;
@@ -2132,11 +2201,11 @@ impl<'world> M3TickGate<'world> {
                                 operation_count: 1,
                                 object_handles: &[],
                                 encoded_request: &input_bytes,
-                                on_owner_thread: true,
+                                on_owner_thread,
                                 permit_deadline: now + TICK_PERMIT_DEADLINE,
                                 callback_deadline: now + CROSS_LANGUAGE_CALLBACK_DEADLINE,
                             },
-                            |_| true,
+                            |_| false,
                             || now,
                         );
                     if !matches!(reservation, Ok(JournalAdmission::Reserved { .. })) {
@@ -2486,6 +2555,7 @@ impl<'world> M3TickGate<'world> {
         &self,
         receipt: M3WorldCommitReceipt,
     ) -> Result<DurableReceiptOutcome, TickGateFault> {
+        let on_owner_thread = self.on_owner_thread();
         let mut state = lock_state(&self.state);
         self.check_transaction_deadline_locked(&mut state, Instant::now())?;
         let result = (|| {
@@ -2566,7 +2636,7 @@ impl<'world> M3TickGate<'world> {
                         receipt.idempotency_key(),
                         receipt.revision(),
                         encoded.as_bytes(),
-                        true,
+                        on_owner_thread,
                     )
                     .map_err(|fault| match fault {
                         JournalFault::DeadlineExpired => {
@@ -2879,6 +2949,7 @@ impl<'world> M3TickGate<'world> {
                 // The journal accepts a commit only after begin_save. The marker fixture has no
                 // separate Java save, so it enters the save phase at this same clock reading and
                 // keeps its single failure path.
+                let on_owner_thread = self.on_owner_thread();
                 let journal = state.required_receipt_journal_mut();
                 let committed = journal
                     .begin_save(receipt.revision(), receipt.idempotency_key(), now)
@@ -2890,7 +2961,7 @@ impl<'world> M3TickGate<'world> {
                             receipt.idempotency_key(),
                             receipt.revision(),
                             encoded_receipt.as_bytes(),
-                            true,
+                            on_owner_thread,
                             || now,
                         )
                     });
@@ -3175,7 +3246,7 @@ mod tests {
         world_authority::{prepare_world_root, WorldAuthorityLease},
     };
 
-    use super::{lock_state, M3TickGate};
+    use super::{lock_state, M3PlayerActionRegistration, M3TickGate};
     use valence::protocol::{
         packets::play::PlayerInteractBlockC2s,
         packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
@@ -7181,6 +7252,145 @@ mod tests {
             Ok(true)
         );
         assert_eq!(gate.durable_world_revision(), 1);
+    }
+
+    #[test]
+    fn waiting_action_within_its_age_bound_registers_after_the_durable_save() {
+        let directory = TestDirectory::new("m3-tick-gate-waiting-action-within-age");
+        let prepared = prepare_world_root(&directory, "m3-waiting-action-within-age").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        acknowledge_journal_player_action(&gate);
+        let (next, _, _) = player_action_expectation(&gate);
+        assert_eq!(
+            gate.register_player_action_world_expectation_outcome(next.clone()),
+            Ok(M3PlayerActionRegistration::Backpressured)
+        );
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        gate.record_world_durable_receipt(receipt).unwrap();
+        assert_eq!(
+            gate.register_player_action_world_expectation_outcome(next),
+            Ok(M3PlayerActionRegistration::Registered)
+        );
+        assert_eq!(gate.failure(), None);
+    }
+
+    #[test]
+    fn waiting_action_past_its_age_bound_is_rejected_for_its_session_without_failing_the_gate() {
+        // The save outlives the 2 s action age. The waiting expectation is rejected whether or not the
+        // cell still matches it, because the gate never re-validates a stale expectation.
+        let directory = TestDirectory::new("m3-tick-gate-waiting-action-expired");
+        let prepared = prepare_world_root(&directory, "m3-waiting-action-expired").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        acknowledge_journal_player_action(&gate);
+        let (next, _, _) = player_action_expectation(&gate);
+        assert_eq!(
+            gate.register_player_action_world_expectation_outcome(next.clone()),
+            Ok(M3PlayerActionRegistration::Backpressured)
+        );
+        std::thread::sleep(
+            crate::m3_player_action::MAX_PLAYER_ACTION_AGE + Duration::from_millis(200),
+        );
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        gate.record_world_durable_receipt(receipt).unwrap();
+
+        assert_eq!(
+            gate.register_player_action_world_expectation_outcome(next.clone()),
+            Ok(M3PlayerActionRegistration::SessionRejected)
+        );
+        assert_eq!(
+            gate.register_player_action_world_expectation(next),
+            Err(TickGateFault::InvalidWorldSnapshot)
+        );
+        assert_eq!(gate.failure(), None);
+        assert_eq!(gate.durable_world_revision(), 1);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert!(summary.admission_open);
+        assert!(!summary.quarantined);
+    }
+
+    #[test]
+    fn waiting_action_from_another_epoch_is_rejected_without_failing_the_gate() {
+        let directory = TestDirectory::new("m3-tick-gate-waiting-action-epoch");
+        let prepared = prepare_world_root(&directory, "m3-waiting-action-epoch").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let mut tracker = M3PlayerActionTracker::new(
+            gate.world_id(),
+            Uuid::from_u128(0xE0C4),
+            M3PlayerActionResult::Air,
+        )
+        .unwrap();
+        let stale =
+            observe_player_action_pair(&mut tracker, Uuid::from_u128(5), (-16, 70, 32), 33, 34);
+        assert_eq!(
+            gate.register_player_action_world_expectation_outcome(stale),
+            Ok(M3PlayerActionRegistration::SessionRejected)
+        );
+        assert_eq!(gate.failure(), None);
+    }
+
+    #[test]
+    fn waiting_action_for_a_different_world_still_fails_the_gate_closed() {
+        let directory = TestDirectory::new("m3-tick-gate-waiting-action-world");
+        let prepared = prepare_world_root(&directory, "m3-waiting-action-world").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let mut tracker = M3PlayerActionTracker::new(
+            Uuid::from_u128(0x0BAD),
+            gate.epoch().unwrap(),
+            M3PlayerActionResult::Air,
+        )
+        .unwrap();
+        let foreign =
+            observe_player_action_pair(&mut tracker, Uuid::from_u128(5), (-16, 70, 32), 33, 34);
+        assert_eq!(
+            gate.register_player_action_world_expectation_outcome(foreign),
+            Err(TickGateFault::InvalidWorldSnapshot)
+        );
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
+    }
+
+    #[test]
+    fn journal_commit_off_the_captured_server_thread_closes_admission() {
+        let directory = TestDirectory::new("m3-tick-gate-off-owner-receipt");
+        let prepared = prepare_world_root(&directory, "m3-off-owner-receipt").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        acknowledge_journal_player_action(&gate);
+        let receipt = gate.last_world_commit_receipt().unwrap();
+
+        // The test thread is the constructing (owner) thread. A receipt from any other thread
+        // must not commit the pending batch.
+        let off_owner = std::thread::scope(|scope| {
+            scope
+                .spawn(|| gate.record_world_durable_receipt(receipt.clone()))
+                .join()
+                .unwrap()
+        });
+        assert!(off_owner.is_err());
+        assert_eq!(gate.durable_world_revision(), 0);
+        let summary = gate.receipt_journal_summary().unwrap();
+        assert!(!summary.admission_open);
+
+        // The owner thread alone can still commit once it is re-captured on this thread.
+        assert!(gate.on_owner_thread());
+    }
+
+    #[test]
+    fn server_owner_capture_moves_journal_authority_to_the_captured_thread() {
+        let directory = TestDirectory::new("m3-tick-gate-owner-capture");
+        let prepared = prepare_world_root(&directory, "m3-owner-capture").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        assert!(gate.on_owner_thread());
+        std::thread::scope(|scope| {
+            scope.spawn(|| gate.capture_owner_thread()).join().unwrap();
+        });
+        assert!(!gate.on_owner_thread());
+        gate.capture_owner_thread();
+        assert!(gate.on_owner_thread());
     }
 
     #[test]
