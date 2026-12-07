@@ -33,7 +33,7 @@ valence = { git = "https://github.com/valence-rs/valence.git", rev = "c4177cab47
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 # Lints are ratcheted by scripts/lint_ratchet.py against lint-baseline.json:
-# the count per lint may only go down.
+# the count per lint (and per suppression) may only go down.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 
@@ -43,11 +43,17 @@ expect_used = "warn"
 panic = "warn"
 todo = "warn"
 unimplemented = "warn"
+unreachable = "warn"
 allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 too_many_lines = "warn"
-cognitive_complexity = "warn"
-too_many_arguments = "warn"
+excessive_nesting = "warn"
 wildcard_enum_match_arm = "warn"
+match_wildcard_for_single_variants = "warn"
+match_same_arms = "warn"
+manual_let_else = "warn"
+redundant_else = "warn"
+needless_continue = "warn"
 needless_pass_by_value = "warn"
 redundant_clone = "warn"
 fn_params_excessive_bools = "warn"
