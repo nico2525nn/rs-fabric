@@ -161,6 +161,18 @@ class PersistentRustTimeSmokeTests(unittest.TestCase):
         self.assertEqual(result["rustOverworldTimeTicks"], 40)
         self.assertEqual(result["owners"]["minecraft:overworld"], {"rustMask": 4, "javaMask": 2043})
 
+    def test_quarantined_stop_requires_nonzero_exit_and_skipped_save(self):
+        quarantined = accepted_log().replace(
+            "All dimensions are saved", smoke.QUARANTINED_SAVE_MARKER + "sequence=1 flush=true"
+        )
+        self.assertEqual(smoke.validate_run(quarantined, 1, quarantined_stop=True)["rustGrants"], 40)
+        with self.assertRaisesRegex(ValueError, "must exit non-zero"):
+            smoke.validate_run(quarantined, 0, quarantined_stop=True)
+        with self.assertRaisesRegex(ValueError, "must skip the Java save path"):
+            smoke.validate_run(accepted_log(), 1, quarantined_stop=True)
+        with self.assertRaisesRegex(ValueError, "exited with 1"):
+            smoke.validate_run(quarantined, 1)
+
     def test_rejects_grant_ack_or_time_tick_mismatch(self):
         with self.assertRaisesRegex(ValueError, "did not match"):
             smoke.validate_run(accepted_log(40, 39, 40), 0)
