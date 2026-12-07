@@ -1,0 +1,49 @@
+name: lint-ratchet
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ratchet:
+    name: Lint counts may only go down
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: clippy
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install -r scripts/lint-requirements.txt
+      - run: python3 -I scripts/test_lint_ratchet.py
+      - name: Ratchet (pull requests must record improvements; main only fails on rises)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --depth=1 origin "$BASE_REF"
+            target="$RUNNER_TEMP/target-baseline.json"
+            if git cat-file -e FETCH_HEAD:lint-baseline.json 2>/dev/null; then
+              git show FETCH_HEAD:lint-baseline.json > "$target"
+              python3 -I scripts/lint_ratchet.py --against "$target"
+            else
+              echo "target branch has no lint-baseline.json yet; comparing with this branch's baseline only"
+              python3 -I scripts/lint_ratchet.py
+            fi
+          else
+            python3 -I scripts/lint_ratchet.py --increase-only
+          fi
