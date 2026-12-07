@@ -644,6 +644,31 @@ impl M3PlayerActionTracker {
         Ok(Some(permit))
     }
 
+    /// Expires only an unmatched START, which no world commit has been dispatched for. The
+    /// owning player session is rejected by the caller; the tracker itself stays usable.
+    pub(crate) fn expire_pending_start(&mut self, now: Instant) -> Option<u64> {
+        if self.failed {
+            return None;
+        }
+        let expired = self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| now >= pending.deadline);
+        if !expired {
+            return None;
+        }
+        let generation = self.pending.take()?.session_generation;
+        Some(generation)
+    }
+
+    /// Whether an unmatched START has outlived its age bound at `now`, and if so its session.
+    pub(crate) fn pending_start_expired_at(&self, now: Instant) -> Option<u64> {
+        self.pending
+            .as_ref()
+            .filter(|pending| now >= pending.deadline)
+            .map(|pending| pending.session_generation)
+    }
+
     pub fn check_deadline(&mut self, now: Instant) -> Result<(), String> {
         if self
             .pending
@@ -1850,6 +1875,51 @@ mod tests {
         tracker
             .confirm_world_snapshot(&snapshot)
             .expect("a timely gate receipt must not expire while transport is scheduled later");
+    }
+
+    #[test]
+    fn unmatched_start_expiry_is_session_scoped_and_leaves_the_tracker_usable() {
+        let now = Instant::now();
+        let position = BlockPos::new(1, 70, 2);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                Uuid::from_u128(3),
+                packet(PlayerAction::StartDestroyBlock, position, 10),
+                now,
+            )
+            .unwrap();
+        assert_eq!(
+            tracker.pending_start_expired_at(now + MAX_PLAYER_ACTION_AGE - Duration::from_nanos(1)),
+            None
+        );
+        assert_eq!(
+            tracker.pending_start_expired_at(now + MAX_PLAYER_ACTION_AGE),
+            Some(7)
+        );
+
+        // The owning session is named, its START is cleared, and no tracker-wide failure is set.
+        assert_eq!(
+            tracker.expire_pending_start(now + MAX_PLAYER_ACTION_AGE),
+            Some(7)
+        );
+        assert!(tracker.check_deadline(now + MAX_PLAYER_ACTION_AGE).is_ok());
+        assert!(tracker
+            .observe(
+                8,
+                Uuid::from_u128(4),
+                packet(PlayerAction::StartDestroyBlock, position, 11),
+                now + MAX_PLAYER_ACTION_AGE + Duration::from_millis(1),
+            )
+            .unwrap()
+            .is_some());
     }
 
     #[test]
