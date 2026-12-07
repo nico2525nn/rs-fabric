@@ -30,9 +30,12 @@ jobs:
       - run: pip install -r scripts/lint-requirements.txt
       - run: python3 -I scripts/test_lint_ratchet.py
       - name: Ratchet (pull requests must record improvements; main only fails on rises)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch --depth=1 origin "${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --depth=1 origin "$BASE_REF"
             target="$RUNNER_TEMP/target-baseline.json"
             if git cat-file -e FETCH_HEAD:lint-baseline.json 2>/dev/null; then
               git show FETCH_HEAD:lint-baseline.json > "$target"
