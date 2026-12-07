@@ -48,8 +48,15 @@ def _execution_environment_fields() -> dict[str, bool]:
     }
 
 
-def validate_action_run(log: str, client: dict, world_id: str) -> dict[str, object]:
-    summary = time_smoke.validate_run(log, 0)
+def validate_action_run(
+    log: str, client: dict, world_id: str, *, quarantined_exit_code: int | None = None
+) -> dict[str, object]:
+    """quarantined_exit_code: the run is expected to stop fail-closed after the durable action."""
+    summary = (
+        time_smoke.validate_run(log, 0)
+        if quarantined_exit_code is None
+        else time_smoke.validate_run(log, quarantined_exit_code, quarantined_stop=True)
+    )
     _one(log, "RS_FABRIC_M3_HYBRID_AUTH_PROFILE mode=offline-loopback-test bind=127.0.0.1:")
     _one(log, "RS_FABRIC_M3_HYBRID_PLAYER_ACTION_PROFILE mode=glass-break-once auth=offline-loopback-test")
     action = client.get("playerAction")

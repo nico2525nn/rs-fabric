@@ -252,7 +252,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         )
         identity = json.loads(identity_path.read_text(encoding="utf-8"))["world_id"]
         action = action_smoke.validate_action_run(
-            console["log"].read_text(encoding="utf-8", errors="replace"), console["client"], identity
+            console["log"].read_text(encoding="utf-8", errors="replace"), console["client"], identity,
+            quarantined_exit_code=console["exitCode"] if probe else None,
         )
         x, y, z = action["position"]
         log_text = console["log"].read_text(encoding="utf-8", errors="replace")
