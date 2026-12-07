@@ -41,8 +41,8 @@ bridge exactly once, validates its response in Rust, and keeps the VM handle as
 a runtime resource. The standalone callback jar has no Fabric or Minecraft
 dependencies; the next phase adds Mod/event dispatch.
 
-Run the full build, unit test, callback and protocol smoke from the repository
-root with the Java and Gradle paths on persistent storage:
+Run the unit tests from the repository root with the Java and Gradle paths on
+persistent storage:
 
 ```sh
 export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
@@ -51,17 +51,7 @@ export GRADLE_USER_HOME=/path/on/persistent-storage/gradle-home
 export TMPDIR=/path/on/persistent-storage/tmp
 cargo test --workspace --locked
 cargo test --workspace --locked --features jvm-callback
-python3 scripts/phase3-smoke.py
 ```
-
-The smoke runner builds the Java bridge jar, launches the actual Rust server
-with the optional callback enabled, verifies the Java 17 round trip, then checks
-protocol 763 status/login, compression, Keep Alive, and all 49 expected chunks.
-`RS_FABRIC_GRADLE_JDK_HOME` is the build host JVM; the callback still embeds the
-separate Java 17 runtime selected by `RS_FABRIC_JDK17_HOME`. The smoke runner
-sets the Java 17 shared-library search path only for the Rust child process.
-It also enables `-Xcheck:jni` for the live callback check; normal runtime calls
-do not pay that diagnostic overhead.
 
 To run the optional callback directly after `bridgeJar` has produced the jar,
 set `RS_FABRIC_JVM_CALLBACK_JAR` to its path and start the feature-enabled

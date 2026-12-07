@@ -40,7 +40,7 @@ public final class PostMixinObserverAgent {
     private static final String PREFIXES_PROPERTY = "rsfabric.observer.includePrefixes";
     private static final String PROBE_CLASS_PROPERTY = "rsfabric.observer.probeClass";
     private static final String MARKER_PROPERTY = "rsfabric.observer.marker";
-    private static final String MAXIMUM_PROPERTY = "rsfabric.observer.maxClasses";
+    private static final int MAXIMUM_OBSERVED_CLASSES = 65536;
     private static final String RUNTIME_ORIGIN_CAPTURE_PROPERTY = "rsfabric.observer.runtimeGuard";
     private static final String PHASE8_SOURCE_REQUIREMENT_PROPERTY = "rsfabric.phase8.sourceRequirementProbe";
     private static final String PHASE8_LOCAL_BOOLEAN_REF_INTERNAL_NAME =
@@ -1671,13 +1671,12 @@ public final class PostMixinObserverAgent {
         String marker = System.getProperty(
                 MARKER_PROPERTY,
                 "rs-fabric-phase2-post-mixin-v1");
-        int maximumClasses = parseMaximumClasses(System.getProperty(MAXIMUM_PROPERTY, "65536"));
         Path output = Path.of(outputSetting).toAbsolutePath().normalize();
         PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
                 includePrefixes,
                 probeClass,
                 marker,
-                maximumClasses);
+                MAXIMUM_OBSERVED_CLASSES);
 
         instrumentation.addTransformer(transformer, false);
         activeObservationReport = output;
@@ -1712,7 +1711,7 @@ public final class PostMixinObserverAgent {
                 },
                 "rs-fabric-post-mixin-report"));
         System.err.printf("RS Fabric class observer active prefixes=%s probe=%s max=%d%n",
-                includePrefixes, probeClass, maximumClasses);
+                includePrefixes, probeClass, MAXIMUM_OBSERVED_CLASSES);
     }
 
     /** Writes the completed embedded M3 fixture snapshot before its Rust-owned process exits. */
@@ -1753,19 +1752,6 @@ public final class PostMixinObserverAgent {
             throw new IllegalArgumentException(PREFIXES_PROPERTY + " must contain at least one prefix");
         }
         return prefixes;
-    }
-
-    private static int parseMaximumClasses(String value) {
-        final int maximum;
-        try {
-            maximum = Integer.parseInt(value);
-        } catch (NumberFormatException error) {
-            throw new IllegalArgumentException(MAXIMUM_PROPERTY + " must be a positive integer", error);
-        }
-        if (maximum < 1) {
-            throw new IllegalArgumentException(MAXIMUM_PROPERTY + " must be a positive integer");
-        }
-        return maximum;
     }
 
     private static boolean writeReport(Path output, String reportJson) {

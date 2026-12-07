@@ -491,7 +491,6 @@ enum M3InstalledPlayerSessionMode {
     InventoryCallbackOffThreadFault,
     InventoryCallbackPostAckReplayFault,
     PrepareSavedGlass,
-    VerifyEmptyInventory,
     VerifySavedAir { position: (i32, i32, i32) },
     VerifySavedAirReadbackOnly { position: (i32, i32, i32) },
     VerifySavedGlass { position: (i32, i32, i32) },
@@ -1241,7 +1240,6 @@ fn parse_runtime_command(
         | Some("--m3-player-inventory-callback-smoke")
         | Some("--m3-player-inventory-callback-off-thread-fault")
         | Some("--m3-player-inventory-callback-post-ack-replay-fault")
-        | Some("--m3-player-inventory-empty-smoke")
         | Some("--m3-player-inventory-callback-smoke-reload") => {
             let mode = match option.to_str() {
                 Some("--m3-player-session") => M3InstalledPlayerSessionMode::TransportOnly,
@@ -1598,9 +1596,6 @@ fn parse_runtime_command(
                 Some("--m3-player-inventory-callback-post-ack-replay-fault") => {
                     M3InstalledPlayerSessionMode::InventoryCallbackPostAckReplayFault
                 }
-                Some("--m3-player-inventory-empty-smoke") => {
-                    M3InstalledPlayerSessionMode::VerifyEmptyInventory
-                }
                 Some("--m3-player-action-smoke-reload") => {
                     let server_directory = arguments.next().ok_or_else(|| {
                         "--m3-player-action-smoke-reload requires an installed Fabric server directory"
@@ -1911,7 +1906,6 @@ fn start_optional_java_runtime(
         let player_persistence_verify_empty = matches!(
             *mode,
             M3InstalledPlayerSessionMode::PrepareSavedGlass
-                | M3InstalledPlayerSessionMode::VerifyEmptyInventory
                 | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedGlassReadbackOnly { .. }
                 | M3InstalledPlayerSessionMode::VerifySavedGlassDurableRecovery { .. }
@@ -2135,7 +2129,6 @@ fn start_optional_java_runtime(
             M3InstalledPlayerSessionMode::PrepareSavedGlass => {
                 "prepare-saved-glass-and-empty-inventory"
             }
-            M3InstalledPlayerSessionMode::VerifyEmptyInventory => "empty-player-inventory-readback",
             M3InstalledPlayerSessionMode::GlassBreak => "one-glass-break-with-rust-receipt",
             M3InstalledPlayerSessionMode::GlassBreakThenReconnect => {
                 "glass-break-then-same-player-reconnect"
@@ -4157,7 +4150,6 @@ fn preflight_m3_player_session(
             | M3InstalledPlayerSessionMode::ConcurrentTransportOnly
             | M3InstalledPlayerSessionMode::OnlineTransportOnly
             | M3InstalledPlayerSessionMode::PrepareSavedGlass
-            | M3InstalledPlayerSessionMode::VerifyEmptyInventory
             | M3InstalledPlayerSessionMode::VerifySavedAir { .. }
             | M3InstalledPlayerSessionMode::VerifySavedAirReadbackOnly { .. }
             | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
@@ -7426,23 +7418,7 @@ mod tests {
     }
 
     #[test]
-    fn installed_m3_empty_inventory_readback_profile_is_explicit() {
-        let command = parse_runtime_command(
-            [
-                "--m3-player-inventory-empty-smoke".into(),
-                "/srv/fabric".into(),
-            ]
-            .into_iter(),
-        )
-        .unwrap();
-        assert!(matches!(
-            command,
-            RuntimeCommand::M3InstalledPlayerSession {
-                server_directory,
-                mode: super::M3InstalledPlayerSessionMode::VerifyEmptyInventory,
-            } if server_directory == Path::new("/srv/fabric")
-        ));
-
+    fn installed_m3_prepare_glass_profile_is_explicit() {
         let prepare = parse_runtime_command(
             [
                 "--m3-player-action-smoke-prepare-glass".into(),
