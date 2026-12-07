@@ -12,6 +12,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -158,7 +159,20 @@ final class M3PlayerDataFileReadback {
             source = requireRecoveryCandidateIfPresent(
                     directory, directory.resolve(transition.playerUuid() + ".dat_old"));
             if (source == null) {
-                throw new IOException("M3 playerdata WAL recovery found no canonical or vanilla backup file");
+                // No player file at all: the player had never been saved. That prior state is the absent
+                // inventory, which is exactly the before state when the recorded before count is zero.
+                // The after state cannot be durable without a file, so the only resolution is discard,
+                // and the absent file stays absent. Anything else is refused.
+                if (commitAfterState
+                        || hasAnyEntryForPlayer(directory, transition.playerUuid())
+                        || !inventoryMatches(new NbtCompound(), false, transition)) {
+                    throw new IOException("M3 playerdata WAL recovery found no canonical or vanilla backup file");
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYERDATA_RECOVERY_SOURCE uuid=%s source=absent-prior file=%s%n",
+                        transition.playerUuid(),
+                        file);
+                return;
             }
         }
         NbtCompound playerData = readRecoveryCandidate(directory, source, transition.playerUuid()).playerData();
@@ -231,6 +245,13 @@ final class M3PlayerDataFileReadback {
             }
         }
         return List.copyOf(candidates);
+    }
+
+    /** Any surviving entry for the player (an unverified temporary included) keeps recovery fail-closed. */
+    private static boolean hasAnyEntryForPlayer(Path directory, UUID playerUuid) throws IOException {
+        try (var entries = Files.list(directory)) {
+            return entries.anyMatch(entry -> entry.getFileName().toString().contains(playerUuid.toString()));
+        }
     }
 
     private static void logRecoverySource(UUID playerUuid, Path source, Path canonicalFile) {
