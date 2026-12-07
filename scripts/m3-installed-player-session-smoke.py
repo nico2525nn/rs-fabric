@@ -19085,19 +19085,17 @@ def main():
                 else "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"
             ),
         }
+        run_scope = locals()
         recorded_logs = [
-            value
-            for value in (
-                locals().get(name)
-                for name in (
-                    "output",
-                    "client_output",
-                    "reload_output",
-                    "reload_client_output",
-                    "reconnect_client_output",
-                )
+            run_scope[name]
+            for name in (
+                "output",
+                "client_output",
+                "reload_output",
+                "reload_client_output",
+                "reconnect_client_output",
             )
-            if value
+            if run_scope.get(name)
         ]
         assert_recorded_markers_present(report["markers"], recorded_logs)
         report_path = evidence / "result.json"
