@@ -284,6 +284,10 @@ def classify_phase1(case, records, smoke_exit, log_text):
         "fault_line_located": fault_line_of(log_text) is not None,
         "no_durable_receipt_after_fault": not receipt_after_fault(log_text, fired),
     }
+    if fired and smoke_exit == 0:
+        # The injected error was absorbed by the code under test (vanilla retry or logged-and-continue);
+        # M3 did not fail closed, which is recorded as its own class, not as an M3 PASS.
+        return "ABSORBED", "fault fired but the run exited 0 (absorbed by the code under test)", checks
     if not fired and not records:
         return "NOT-RUN", "harness: phase 1 ended before any counted call (no shim trace); intended call not reached", checks
     if not fired:
@@ -657,14 +661,14 @@ def probe_action_cell(world, position):
         long_index, slot = divmod(index, per_long)
         word = states["data"][long_index] & 0xFFFFFFFFFFFFFFFF
         block = palette[(word >> (slot * bits)) & ((1 << bits) - 1)].get("Name")
-    try:
+    canonical_player = world / "playerdata" / f"{PLAYER_UUID}.dat"
+    if not canonical_player.is_file():
+        # No canonical player file: the player had never been saved (a first save that failed
+        # leaves only vanilla's temporary file), so the inventory state is empty.
+        diamonds, player_file = 0, "absent"
+    else:
         diamonds = reader.read_playerdata(world, PLAYER_UUID)["itemCounts"].get("minecraft:diamond", 0)
         player_file = "present"
-    except ValueError as error:
-        if "playerdata files are []" not in str(error):
-            raise
-        # No player file at all: the player had never been saved, so the inventory is empty.
-        diamonds, player_file = 0, "absent"
     return {"status": chunk.get("Status"), "block": block, "diamonds": diamonds,
             "player_file": player_file, "position": list(position)}
 
