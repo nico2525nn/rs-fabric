@@ -719,7 +719,8 @@ def rescore_case(args, case_directory, case):
         checks["matches_expected"] = matches
         if restart["failure_markers"] or not restart["started"]:
             case.status = "FAIL"
-        elif matches and outcome == "discarded":
+        elif matches and outcome in ("discarded", "none"):
+            # "none": no pending intent was persisted, so the prior durable state is the only state.
             case.status = "PASS"
         elif matches and outcome == "promoted" and promotion_justified:
             case.status = "PASS-PROMOTED"
