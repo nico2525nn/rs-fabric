@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import org.junit.jupiter.api.Assumptions;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
@@ -1128,6 +1130,46 @@ final class M3WorldCommitPersistentStateTest {
         nbt.putInt("schema", 1);
         nbt.putString("receipt", receipt);
         return nbt;
+    }
+
+    @Test
+    void participantStateNeverReportsDirtyToVanillaSoVanillaCannotRewriteTheWal() {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(4, 19, "minecraft:glass", "minecraft:air");
+        M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV3(
+                committed.encode(), "", ""));
+
+        loaded.markDirty();
+
+        assertFalse(loaded.isDirty());
+    }
+
+    @Test
+    void atomicParticipantWriteReplacesTheCanonicalFileWithoutResidue(@TempDir Path directory) throws Exception {
+        Path canonical = directory.resolve("rsfabric_m3_world_commit.dat");
+        M3WorldCommitPersistentState.writeParticipantFileAtomically(canonical, "previous".getBytes(StandardCharsets.UTF_8));
+        M3WorldCommitPersistentState.writeParticipantFileAtomically(canonical, "candidate".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals("candidate", Files.readString(canonical));
+        try (var entries = Files.list(directory)) {
+            assertEquals(1L, entries.count(), "no staging file may remain beside the canonical WAL");
+        }
+    }
+
+    @Test
+    void failedAtomicParticipantWriteKeepsThePreviousCanonicalFile(@TempDir Path directory) throws Exception {
+        Path canonical = directory.resolve("rsfabric_m3_world_commit.dat");
+        M3WorldCommitPersistentState.writeParticipantFileAtomically(canonical, "previous".getBytes(StandardCharsets.UTF_8));
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            Assumptions.assumeFalse(Files.isWritable(directory), "read-only directory cannot be created in this environment");
+
+            assertThrows(IllegalStateException.class, () -> M3WorldCommitPersistentState.writeParticipantFileAtomically(
+                    canonical, "candidate".getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals("previous", Files.readString(canonical), "a failed publish must not touch the WAL");
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
     }
 
     private static NbtCompound nbtV3(String committedReceipt, String pendingReceipt, String rollbackReceipt) {

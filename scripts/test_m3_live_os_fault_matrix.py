@@ -275,6 +275,13 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(matrix.action_position(log, 2), (22, 65, 23))
         self.assertIsNone(matrix.action_position(log, 3))
 
+    def test_restart_verified_promotion_needs_region_force_and_participant_readback(self):
+        verified = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted revision=2 block=minecraft:air region_file_force=true region_directory_force=true participant_readback=true"
+        unverified = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted revision=2 block=minecraft:air region_file_force=false participant_readback=true"
+        self.assertTrue(matrix.restart_verified_promotion(verified))
+        self.assertFalse(matrix.restart_verified_promotion(unverified))
+        self.assertFalse(matrix.restart_verified_promotion("RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=discarded"))
+
     def test_durable_before_fault_also_recognises_the_sigkill_marker(self):
         # Regression: a SIGKILL case logs SHIM_SIGKILL, not SHIM_INJECTED. The promoted-state
         # precondition must still find the markers logged before the kill.
