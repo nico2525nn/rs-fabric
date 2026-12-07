@@ -4368,6 +4368,7 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 
 #[cfg(test)]
 mod tests {
+    use super::{handle_rust_disconnect, transfer_java_packets_to_rust};
     use super::{
         close_persistent_sessions_after_java_stop, confirm_action_abort_consumed,
         confirm_player_action_durable_world_receipt, confirm_player_action_world_snapshot,
@@ -5641,6 +5642,92 @@ mod tests {
         assert_eq!(state.action_owner_generation, Some(2));
         assert_eq!(state.active[&2].inbound_to_java.len(), 1);
         drop(clients);
+    }
+
+    #[test]
+    #[ignore = "requires the freshly built production bridge jar and JDK 17"]
+    fn registration_rejection_mid_pass_does_not_halt_java_output_or_the_unaffected_session() {
+        let bridge_jar = std::env::var_os("RS_FABRIC_TEST_BRIDGE_JAR")
+            .map(std::path::PathBuf::from)
+            .expect("RS_FABRIC_TEST_BRIDGE_JAR must name the exact freshly built bridge jar");
+        let runtime = JavaCallbackRuntime::start_m3_session_bridge_for_test(&bridge_jar).unwrap();
+        let rejected_generation = 1_u64;
+        let sibling_generation = 2_u64;
+        let rejected_uuid = Uuid::from_u128(u128::from(rejected_generation));
+        let sibling_uuid = Uuid::from_u128(u128::from(sibling_generation));
+        assert!(runtime
+            .m3_open_player_session(
+                rejected_generation,
+                &rejected_uuid.to_string(),
+                "Rejected",
+                "[]",
+                "127.0.0.1",
+            )
+            .unwrap());
+        assert!(runtime
+            .m3_open_player_session(
+                sibling_generation,
+                &sibling_uuid.to_string(),
+                "Sibling",
+                "[]",
+                "127.0.0.1",
+            )
+            .unwrap());
+        // Java output is pending for both sessions in the pass that rejects the first one.
+        assert!(runtime
+            .test_publish_m3_player_packet(rejected_generation, &[2, 1, 2])
+            .unwrap());
+        assert!(runtime
+            .test_publish_m3_player_packet(sibling_generation, &[2, 1, 2])
+            .unwrap());
+
+        let mut app = App::new();
+        let (rejected_bundle, _rejected_client) =
+            valence::testing::create_mock_client("M3RegistrationRejected");
+        let rejected_entity = app.world_mut().spawn(rejected_bundle).id();
+        let (sibling_bundle, _sibling_client) =
+            valence::testing::create_mock_client("M3RegistrationSibling");
+        let sibling_entity = app.world_mut().spawn(sibling_bundle).id();
+        let mut transport = M3PlayerTransportState::new(None, 2, false, None, false, false);
+        transport.active.insert(
+            rejected_generation,
+            opened_java_session(rejected_generation, rejected_entity),
+        );
+        transport.active.insert(
+            sibling_generation,
+            opened_java_session(sibling_generation, sibling_entity),
+        );
+        app.insert_resource(transport);
+
+        // This is the SessionRejected arm of transfer_rust_packets_to_java: the client is removed
+        // during the transfer, after the disconnect sweep has already run in this pass.
+        reject_player_action_session_before_dispatch(
+            &mut app,
+            rejected_generation,
+            "expectation-expired-before-dispatch",
+        )
+        .unwrap();
+        // The same pass then transfers Java output. The rejected client is gone, so this must not
+        // write to it or halt the transport.
+        transfer_java_packets_to_rust(&mut app, &runtime).expect(
+            "a session rejected during transfer must not halt Java output in the same pass",
+        );
+        // The next pass closes the rejected generation. The unaffected sibling keeps running.
+        handle_rust_disconnect(&mut app, &runtime).unwrap();
+        transfer_java_packets_to_rust(&mut app, &runtime).unwrap();
+
+        let state = app.world().resource::<M3PlayerTransportState>();
+        assert!(state.failure.is_none());
+        assert!(state.active[&rejected_generation].rust_disconnected);
+        assert!(!state.active[&sibling_generation].rust_disconnected);
+        assert!(app.world().get::<Client>(sibling_entity).is_some());
+        assert!(
+            runtime
+                .m3_poll_player_packet(sibling_generation)
+                .unwrap()
+                .is_none(),
+            "the unaffected session's pending Java output was transferred"
+        );
     }
 
     #[test]
