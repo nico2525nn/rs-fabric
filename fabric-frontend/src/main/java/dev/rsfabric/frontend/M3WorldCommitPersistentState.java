@@ -5105,7 +5105,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             if (Files.isSymbolicLink(dataDirectory)) {
                 throw new IllegalStateException("M3 participant data directory must not be a symbolic link");
             }
-            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
                 // PersistentStateManager 1.20.1 turns read failures into an absent state. Validate
                 // any existing participant first so corruption cannot silently reset revision zero.
                 readPersistedState(path);
@@ -5114,11 +5114,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    /** Off-thread-safe existence check; an unreadable path counts as present, which fails closed. */
+    /**
+     * Off-thread-safe existence check that fails closed: absence counts only when it is definite
+     * (NoSuchFileException). Any other outcome, including an unreadable parent or a dangling symbolic link,
+     * counts as possibly present.
+     */
     static boolean participantFileMayExist(Path participantFile) {
         try {
-            return Files.exists(participantFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                    || Files.isSymbolicLink(participantFile);
+            return !Files.notExists(participantFile, LinkOption.NOFOLLOW_LINKS);
         } catch (SecurityException error) {
             return true;
         }
@@ -5781,7 +5784,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return null;
         }
         Path participantFile = dataDirectory.resolve(DATA_ID + ".dat");
-        if (Files.exists(participantFile, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.notExists(participantFile, LinkOption.NOFOLLOW_LINKS)) {
             return readPersistedState(participantFile);
         }
         return new M3WorldCommitPersistentState();

@@ -13,6 +13,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -21,6 +22,7 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.world.World;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
 
@@ -99,6 +101,13 @@ public final class Phase4EventProbeMod implements ModInitializer {
         }
 
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            // The overworld LOAD event fires before setupSpawn, so the tracked-cell state is registered before any
+            // spawn worldgen, including the first generation of a fresh world.
+            ServerWorldEvents.LOAD.register((server, world) -> {
+                if (world.getRegistryKey() == World.OVERWORLD) {
+                    M3PlayerSessionBridge.registerWorldCellStateBeforeSpawnPreparation(server);
+                }
+            });
             ServerTickEvents.START_SERVER_TICK.register(server -> {
                 if (!M3TickTransactionApplier.beginServerTick(server)) {
                     System.err.println(

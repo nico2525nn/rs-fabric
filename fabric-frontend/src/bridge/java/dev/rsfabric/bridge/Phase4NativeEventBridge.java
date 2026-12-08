@@ -2141,7 +2141,10 @@ public final class Phase4NativeEventBridge {
                 && SERVER_THREAD.get() == null
                 && JAVA_OBJECT_MATERIALIZER.get() == null
                 && RUST_EVENT_DISPATCHER.get() == null;
-        String completionFailure = combineStopFailure(failure, M3_REFUSED_STOP_FAILURE);
+        // The recorded refusal belongs to this stop only; clear it once the completion has consumed it.
+        String refusedStop = M3_REFUSED_STOP_FAILURE;
+        M3_REFUSED_STOP_FAILURE = null;
+        String completionFailure = combineStopFailure(failure, refusedStop);
         if (!referencesReleased) {
             String referenceFailure = "Fabric server-stop completion did not match the capture and release its lifecycle references";
             completionFailure = completionFailure == null || completionFailure.isBlank()

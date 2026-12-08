@@ -3464,6 +3464,9 @@ public final class M3PlayerSessionBridge {
             // Refusals can arrive from worldgen threads. Every side effect (intent invalidation, the
             // durable packet gate and its JNI session failure, the stop) belongs to the server thread.
             // Coalesce: one queued rejection is enough, because the first one stops the server.
+            // Record the refusal now, on this thread, so the stop completion carries it even when the queued
+            // stop never drains (a refusal during shutdown). The volatile write is thread-safe.
+            recordRefusedStop(reason);
             if (OFF_THREAD_REJECTION_QUEUED.compareAndSet(false, true)) {
                 server.execute(() -> {
                     OFF_THREAD_REJECTION_QUEUED.set(false);
