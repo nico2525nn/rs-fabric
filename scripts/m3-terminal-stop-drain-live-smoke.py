@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,21 +14,13 @@ import sys
 import time
 import uuid
 
+from harness import load_script, reserve_port, sha256_file, wait_for_file, wait_for_log
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE"
 FAILURE_BOUNDARY = "participant-file"
-
-
-def load_script(name: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / name)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot import local M3 helper {name}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 sys.path.insert(0, str(SCRIPTS))
@@ -192,17 +183,6 @@ def validate_stop_drain(log_text: str, exit_code: int) -> dict[str, object]:
     }
 
 
-def wait_for_file(path: Path, process: subprocess.Popen[bytes], timeout: float) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if path.is_file():
-            return
-        if process.poll() is not None:
-            raise RuntimeError(f"Protocol 763 client exited before action barrier: {process.returncode}")
-        time.sleep(0.05)
-    raise TimeoutError(f"Protocol 763 client did not reach action barrier: {path}")
-
-
 def build_client_command(port: int, username: str, timeout: float, ready: Path, release: Path, report: Path) -> list[str]:
     return [
         sys.executable, str(SCRIPTS / "phase1-smoke.py"),
@@ -260,11 +240,11 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     evidence.chmod(0o700)
     if not runtime.is_file() or not os.access(runtime, os.X_OK) or not all(path.is_dir() for path in (template, artifacts, java_home)):
         raise ValueError("runtime, Fabric template, artifacts, or Java 17 home is invalid")
-    if TIME.sha256(template / "server.jar") != TIME.SERVER_JAR_SHA256:
+    if sha256_file(template / "server.jar") != TIME.SERVER_JAR_SHA256:
         raise ValueError("Fabric template is not pinned to Minecraft 1.20.1")
     for name, expected in ARTIFACTS.items():
         artifact = artifacts / name
-        if artifact.is_symlink() or not artifact.is_file() or TIME.sha256(artifact) != expected:
+        if artifact.is_symlink() or not artifact.is_file() or sha256_file(artifact) != expected:
             raise ValueError(f"M3 runtime artifact pin mismatch: {name}")
 
     run_id = uuid.uuid4().hex[:12]
@@ -276,9 +256,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     cache_home.mkdir(mode=0o700)
     xdg_cache = cache_home / "xdg-cache"
     xdg_cache.mkdir(mode=0o700)
-    java_port, rust_port = TIME.reserve_port(), TIME.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while java_port == rust_port:
-        rust_port = TIME.reserve_port()
+        rust_port = reserve_port()
     frontend = artifacts / "rs-fabric-frontend-0.1.0.jar"
     try:
         TRAVEL.copy_fixture(template, fixture, frontend, java_port, run_id)
@@ -314,14 +294,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 runtime_command, cwd=fixture, env=environment, stdin=subprocess.PIPE,
                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
             )
-        TIME.wait_for_log_marker(runtime_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", runtime_process, args.timeout)
-        TIME.wait_for_log_marker(runtime_log, "Done (", runtime_process, args.timeout)
+        wait_for_log(runtime_log, runtime_process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], args.timeout, "runtime")
+        wait_for_log(runtime_log, runtime_process, ["Done ("], args.timeout, "runtime")
         with client_log.open("xb") as output:
             client_process = subprocess.Popen(
                 client_command, cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
             )
-        wait_for_file(ready, client_process, args.timeout)
+        wait_for_file(ready, client_process, args.timeout, "Protocol 763 client")
         release.write_text("release\n", encoding="ascii")
         exit_code = runtime_process.wait(timeout=args.timeout)
         client_exit = client_process.wait(timeout=30)
@@ -334,14 +314,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "capturedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "minecraft": "1.20.1", "protocol": 763, "faultBoundary": FAILURE_BOUNDARY,
             "runtimeExitCode": exit_code, "clientExitCodeAfterServerStop": client_exit,
-            "runtimeSha256": TIME.sha256(runtime),
-            "artifactSha256": {name: TIME.sha256(artifacts / name) for name in ARTIFACTS},
-            "serverJarSha256": TIME.sha256(fixture / "server.jar"),
+            "runtimeSha256": sha256_file(runtime),
+            "artifactSha256": {name: sha256_file(artifacts / name) for name in ARTIFACTS},
+            "serverJarSha256": sha256_file(fixture / "server.jar"),
             "offlineAuthentication": "loopback-only test profile",
             "displayUsed": False, "audioUsed": False, "prismLaunched": False,
             "desktopInputUsed": False, "githubActionsDispatched": False,
-            "runtimeLog": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
-            "clientLog": {"path": client_log.name, "sha256": TIME.sha256(client_log)},
+            "runtimeLog": {"path": runtime_log.name, "sha256": sha256_file(runtime_log)},
+            "clientLog": {"path": client_log.name, "sha256": sha256_file(client_log)},
         }
     finally:
         for process in (client_process, runtime_process):

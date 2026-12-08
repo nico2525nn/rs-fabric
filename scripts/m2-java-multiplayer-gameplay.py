@@ -2,16 +2,15 @@
 """Exercise shared Java gameplay state with two concurrent official clients."""
 
 import argparse
-import hashlib
-import importlib.util
 import json
 import math
-import os
 from pathlib import Path
 import re
 import sys
 import time
 import uuid
+
+from harness import load_script, offline_player_uuid, persistent_directory, reserve_port, sha256_file, write_new_json
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,32 +34,10 @@ HEALTH_LINE = re.compile(
 )
 
 
-def load_module(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load M2 gameplay helpers from {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-gameplay = load_module("m2_java_gameplay_for_multiplayer", GAMEPLAY_PATH)
+gameplay = load_script(GAMEPLAY_PATH, "m2_java_gameplay_for_multiplayer")
 m1 = gameplay.m1
 m2 = gameplay.m2
 phase4 = gameplay.phase4
-
-
-def sha256_file(path, *, maximum_bytes=None):
-    digest = hashlib.sha256()
-    total = 0
-    with Path(path).open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            total += len(block)
-            if maximum_bytes is not None and total > maximum_bytes:
-                raise RuntimeError(f"file exceeds its evidence bound: {path}")
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def parse_named_player_login(line, name):
@@ -665,25 +642,6 @@ def stop_client(process, client_directory):
     gameplay.stop_client_group(process, manifest)
 
 
-def durable_json(path, report):
-    path = Path(path)
-    payload = (json.dumps(report, indent=2) + "\n").encode("utf-8")
-    if len(payload) > MAX_REPORT_BYTES:
-        raise RuntimeError("M2 multiplayer evidence report exceeded its size bound")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
-    flags |= getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags, 0o600)
-    try:
-        with os.fdopen(descriptor, "wb") as output:
-            descriptor = -1
-            output.write(payload)
-            output.flush()
-            os.fsync(output.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
-
-
 def run_probe(args):
     goal_plan = gameplay.resolve_goal_plan_path(ROOT)
     runtime = Path(args.runtime).resolve(strict=True)
@@ -692,19 +650,19 @@ def run_probe(args):
     fabric_api = Path(args.fabric_api_jar).resolve(strict=True)
     jdk17_home = Path(args.jdk17_home).resolve(strict=True)
     gradle_jdk_home = Path(args.gradle_jdk_home).resolve(strict=True)
-    cache_root = gameplay.assert_persistent_directory(args.cache_root, "M2 client cache")
-    temp_directory = gameplay.assert_persistent_directory(args.temp_directory, "TMPDIR")
+    cache_root = persistent_directory(args.cache_root, "M2 client cache")
+    temp_directory = persistent_directory(args.temp_directory, "TMPDIR")
     report_path = Path(args.report).expanduser()
     if report_path.exists() or report_path.is_symlink():
         raise RuntimeError(f"refusing to overwrite M2 multiplayer evidence: {report_path}")
     report_path = report_path.resolve()
-    report_directory = gameplay.assert_persistent_directory(report_path.parent, "M2 report directory")
+    report_directory = persistent_directory(report_path.parent, "M2 report directory")
     if report_path.parent != report_directory:
         raise RuntimeError("M2 multiplayer report must be inside its persistent report directory")
 
     fixture_path = report_directory / "java-server-fixture"
     world_name = f"m2-multiplayer-{uuid.uuid4().hex[:12]}"
-    port = m2.free_loopback_port()
+    port = reserve_port()
     gameplay.prepare_server_fixture(
         source_fixture,
         fixture_path,
@@ -735,7 +693,7 @@ def run_probe(args):
         "naturalMobSpawning": False,
         "opsEntries": 0,
         "playerNames": list(PLAYER_NAMES),
-        "playerUuids": {name: str(m1.offline_player_uuid(name)) for name in PLAYER_NAMES},
+        "playerUuids": {name: str(offline_player_uuid(name)) for name in PLAYER_NAMES},
         "serverAddress": f"127.0.0.1:{port}",
     }
 
@@ -1259,7 +1217,7 @@ def run_probe(args):
             )
         playerdata = {}
         for name in PLAYER_NAMES:
-            player_uuid = m1.offline_player_uuid(name)
+            player_uuid = offline_player_uuid(name)
             path = world_root / "playerdata" / f"{player_uuid}.dat"
             if path.is_symlink() or not path.is_file():
                 raise RuntimeError(f"saved playerdata is missing for {name}: {path}")
@@ -1386,7 +1344,7 @@ def run_probe(args):
         "failure": failure,
         "acceptance": build_acceptance(block_stage, entity_stage, persisted),
     }
-    durable_json(report_path, report)
+    write_new_json(report_path, report, MAX_REPORT_BYTES)
     print(f"M2_JAVA_MULTIPLAYER_GAMEPLAY_REPORT {report_path}", flush=True)
     if failure is not None:
         raise RuntimeError(f"M2 Java multiplayer gameplay probe failed: {failure}")

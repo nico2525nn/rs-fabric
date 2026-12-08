@@ -15,6 +15,8 @@ import threading
 import time
 import uuid
 
+from harness import offline_player_uuid, reserve_port
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "fabric-frontend"
@@ -204,7 +206,7 @@ def start_supervisor(binary, config, game_directory, java_port, rust_port, envir
             "RS_FABRIC_OFFLINE_AUTH": "1",
             "RS_FABRIC_PHASE8_PROMOTION_TOKEN": run_id,
             "RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID": str(
-                HELPER.offline_player_uuid("PhaseESmoke")
+                offline_player_uuid("PhaseESmoke")
             ),
             "RS_FABRIC_PHASE4_PROTOCOL_GATE": str(gate),
         }
@@ -270,7 +272,7 @@ def verify_unpinned_profile_refused(binary, config, mod_jar, directory, java_por
             "RS_FABRIC_OFFLINE_AUTH": "1",
             "RS_FABRIC_PHASE8_PROMOTION_TOKEN": uuid.uuid4().hex,
             "RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID": str(
-                HELPER.offline_player_uuid("PhaseESmoke")
+                offline_player_uuid("PhaseESmoke")
             ),
             "RS_FABRIC_PHASE4_PROTOCOL_GATE": str(gate),
         }
@@ -686,10 +688,10 @@ def run_successful_promotion(
             None,
         )
         if state_line is None or parse_field(state_line, "player_uuid") != str(
-            HELPER.offline_player_uuid(username)
+            offline_player_uuid(username)
         ):
             raise RuntimeError("the Hybrid shutdown did not verify the saved UUID-bound player data")
-        player_data = world_root / "playerdata" / f"{HELPER.offline_player_uuid(username)}.dat"
+        player_data = world_root / "playerdata" / f"{offline_player_uuid(username)}.dat"
         HELPER.read_player_checkpoint(player_data)
         if not (world_root / "data" / "rsfabric_phase8_world_state.dat").is_file():
             raise RuntimeError("the Hybrid world-state PersistentState file was not saved")
@@ -709,7 +711,7 @@ def run_successful_promotion(
             raise RuntimeError("the supervisor did not report a completed Phase 8 F live proof")
         print(
             "PHASE8_F_LIVE_PROMOTION_OK "
-            f"world_id={world_id} player_uuid={HELPER.offline_player_uuid(username)} "
+            f"world_id={world_id} player_uuid={offline_player_uuid(username)} "
             f"hybrid_ready={bool(worker_ready)} full_java_ready={bool(full_java_ready)} "
             "same_world_inode=true same_player_reconnected=true authority_held_across_handoff=true"
         )
@@ -853,20 +855,20 @@ def run_smoke():
     scenario_root.mkdir(parents=True, exist_ok=True)
 
     successful_run = scenario_root / f"promotion-{run_id}"
-    java_port = HELPER.free_port()
-    rust_port = HELPER.free_port()
+    java_port = reserve_port()
+    rust_port = reserve_port()
     while rust_port == java_port:
-        rust_port = HELPER.free_port()
+        rust_port = reserve_port()
     HELPER.prepare_scenario(successful_run, mod_jar, java_port)
     run_successful_promotion(
         binary, launch_config, successful_run, java_port, rust_port, environment
     )
 
     rejected_profile_run = scenario_root / f"profile-rejection-{uuid.uuid4().hex}"
-    rejected_java_port = HELPER.free_port()
-    rejected_rust_port = HELPER.free_port()
+    rejected_java_port = reserve_port()
+    rejected_rust_port = reserve_port()
     while rejected_rust_port == rejected_java_port:
-        rejected_rust_port = HELPER.free_port()
+        rejected_rust_port = reserve_port()
     verify_unpinned_profile_refused(
         binary,
         launch_config,
@@ -878,10 +880,10 @@ def run_smoke():
     )
 
     changed_profile_run = scenario_root / f"changed-profile-{uuid.uuid4().hex}"
-    changed_java_port = HELPER.free_port()
-    changed_rust_port = HELPER.free_port()
+    changed_java_port = reserve_port()
+    changed_rust_port = reserve_port()
     while changed_rust_port == changed_java_port:
-        changed_rust_port = HELPER.free_port()
+        changed_rust_port = reserve_port()
     HELPER.prepare_scenario(changed_profile_run, mod_jar, changed_java_port)
     run_successful_promotion(
         binary,
@@ -894,10 +896,10 @@ def run_smoke():
     )
 
     failed_run = scenario_root / f"save-rejection-{uuid.uuid4().hex}"
-    failed_java_port = HELPER.free_port()
-    failed_rust_port = HELPER.free_port()
+    failed_java_port = reserve_port()
+    failed_rust_port = reserve_port()
     while failed_rust_port == failed_java_port:
-        failed_rust_port = HELPER.free_port()
+        failed_rust_port = reserve_port()
     HELPER.prepare_scenario(failed_run, mod_jar, failed_java_port)
     run_save_rejection(
         binary,

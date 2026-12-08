@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from harness import sha256_file
+
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -151,7 +153,7 @@ class InstalledFixtureCleanupTests(unittest.TestCase):
             jdk17.mkdir()
             jdk25.mkdir()
 
-            real_sha256 = SMOKE.sha256
+            real_sha256 = sha256_file
 
             def fail_properties_hash(path):
                 if path.name == "server.properties" and path.parent.parent.name == "fixtures":
@@ -174,7 +176,7 @@ class InstalledFixtureCleanupTests(unittest.TestCase):
             ]
             with (
                 patch.object(SMOKE, "FRONTEND", frontend),
-                patch.object(SMOKE, "sha256", side_effect=fail_properties_hash),
+                patch.object(SMOKE, "sha256_file", side_effect=fail_properties_hash),
                 patch.object(SMOKE, "reserve_port", side_effect=(25565, 25566)),
                 patch.object(sys, "argv", arguments),
                 self.assertRaisesRegex(RuntimeError, "injected prelaunch properties hash failure"),

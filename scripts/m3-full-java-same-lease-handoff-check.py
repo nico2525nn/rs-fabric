@@ -21,7 +21,6 @@ import argparse
 from contextlib import redirect_stdout
 from dataclasses import replace
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -32,6 +31,7 @@ import subprocess
 import sys
 import uuid as uuid_module
 
+from harness import load_script, sha256_file
 from protocol763.options import Auto, Break, ChunkState, Session
 from protocol763.packets import ExactItem
 from protocol763.session import verify_login_and_chunks, verify_status
@@ -57,16 +57,6 @@ ORDERED_MARKERS = (
     "RS_FABRIC_FULL_JAVA_SERVER_READY",
     "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0",
 )
-
-
-def load_module(file_name: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / file_name)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot import {file_name}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def swarm_port_allocator(base: int | None, reserve_port):
@@ -126,10 +116,6 @@ def assert_markers_ordered(raw: str, markers: tuple[str, ...] = ORDERED_MARKERS)
         raise RuntimeError("Full Java handoff markers are not in the required order")
 
 
-def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def read_release_identity(release: Path) -> dict[str, str]:
     sums = {}
     for line in (release / "SHA256SUMS").read_text().splitlines():
@@ -143,8 +129,8 @@ def read_release_identity(release: Path) -> dict[str, str]:
 
 
 def run(args: argparse.Namespace) -> dict:
-    smoke = load_module("m3-installed-player-session-smoke.py", "m3_full_java_handoff_smoke")
-    readback = load_module("m3-independent-world-readback.py", "m3_full_java_handoff_readback")
+    smoke = load_script("m3-installed-player-session-smoke.py", "m3_full_java_handoff_smoke")
+    readback = load_script("m3-independent-world-readback.py", "m3_full_java_handoff_readback")
 
     release = args.release_directory.resolve(strict=True)
     release_identity = read_release_identity(release)

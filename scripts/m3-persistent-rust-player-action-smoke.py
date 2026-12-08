@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -16,20 +15,19 @@ import sys
 import time
 import uuid
 
+from harness import (
+    add_server_arguments,
+    load_script,
+    require_pinned,
+    reserve_port,
+    sha256_file,
+    update_server_properties,
+    wait_for_log,
+)
 from protocol763.wire import MAX_PROBE_TIMEOUT_SECONDS
 
 
-def _load(name: str, module_name: str):
-    path = Path(__file__).with_name(name)
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load smoke helper {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-time_smoke = _load("m3-persistent-rust-time-smoke.py", "m3_persistent_rust_time_smoke")
+time_smoke = load_script("m3-persistent-rust-time-smoke.py", "m3_persistent_rust_time_smoke")
 GLASS_JAVA_STATE_ID = 519
 
 
@@ -200,10 +198,10 @@ def _remove_task_cache(run_directory: Path, cache: Path) -> None:
 
 
 def run_server(runtime, fixture, artifacts, java_home, run_directory, number, timeout, username, position=None):
-    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while rust_port == java_port:
-        rust_port = time_smoke.reserve_port()
-    time_smoke.update_server_properties(fixture / "server.properties", java_port)
+        rust_port = reserve_port()
+    update_server_properties(fixture / "server.properties", java_port)
     log_path = run_directory / f"server-{number}.log"
     temp, cache = run_directory / f"tmp-{number}", run_directory / f"xdg-cache-{number}"
     temp.mkdir(mode=0o700)
@@ -222,8 +220,8 @@ def run_server(runtime, fixture, artifacts, java_home, run_directory, number, ti
             stderr=subprocess.STDOUT, start_new_session=True,
         )
         try:
-            time_smoke.wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, timeout)
-            time_smoke.wait_for_log_marker(log_path, "Done (", process, timeout)
+            wait_for_log(log_path, process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], timeout, "runtime")
+            wait_for_log(log_path, process, ["Done ("], timeout, "runtime")
             client = _client(run_directory, number, rust_port, timeout, username, position)
             time.sleep(2)
         except BaseException as error:
@@ -231,7 +229,7 @@ def run_server(runtime, fixture, artifacts, java_home, run_directory, number, ti
             raise RuntimeError(f"server run {number} failed (exit={code}, log={log_path}): {error}") from error
         code = _stop(process, timeout)
     log = log_path.read_text(encoding="utf-8", errors="replace")
-    return {"time": time_smoke.validate_run(log, code), "client": client, "log": log_path, "logSha256": time_smoke.sha256(log_path)}
+    return {"time": time_smoke.validate_run(log, code), "client": client, "log": log_path, "logSha256": sha256_file(log_path)}
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
@@ -251,11 +249,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "observerAgent": (artifacts / "rs-fabric-frontend-agent.jar", time_smoke.OBSERVER_AGENT_SHA256),
         "worldAuthorityAgent": (artifacts / "librs-fabric-world-authority.so", time_smoke.WORLD_AUTHORITY_AGENT_SHA256),
     }
-    hashes = {}
-    for name, (path, digest) in expected.items():
-        if path.is_symlink() or not path.is_file() or time_smoke.sha256(path) != digest:
-            raise ValueError(f"M3 {name} artifact is not the pinned profile artifact")
-        hashes[name] = digest
+    hashes = {name: require_pinned(path, digest, name) for name, (path, digest) in expected.items()}
     repository = Path(__file__).resolve().parents[1]
     if time_smoke.uncommitted_source_status(repository):
         raise ValueError("real-server smoke requires committed runtime and script sources")
@@ -303,7 +297,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "worldName": world_name, "worldId": identity, "actionPosition": position,
             "firstRun": {"time": first["time"], "action": first["action"], "log": first["log"].name, "logSha256": first["logSha256"]},
             "restartRun": {"time": second["time"], "readback": blocks, "log": second["log"].name, "logSha256": second["logSha256"]},
-            "artifactSha256": {"runtime": time_smoke.sha256(runtime), **hashes},
+            "artifactSha256": {"runtime": sha256_file(runtime), **hashes},
             "rawLogDirectory": directory.name, **_execution_environment_fields(),
         }
     finally:
@@ -315,15 +309,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     report["fixtureRemoved"] = not fixture.exists()
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["reportPath"] = str(report_path)
-    report["reportSha256"] = time_smoke.sha256(report_path)
+    report["reportSha256"] = sha256_file(report_path)
     print("M3_PERSISTENT_RUST_PLAYER_ACTION_OK " + json.dumps(report, sort_keys=True))
     return report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("runtime", "server-template", "artifact-directory", "java-home", "evidence-directory"):
-        parser.add_argument(f"--{name}", type=Path, required=True)
+    add_server_arguments(parser)
     parser.add_argument("--timeout", type=float, default=90)
     args = parser.parse_args()
     if not 30 <= args.timeout <= 600:

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,6 +13,8 @@ import sys
 import time
 import uuid
 
+from harness import load_script, reserve_port, sha256_file, wait_for_file, wait_for_log
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -22,16 +23,6 @@ RUNTIME_BUILD_COMMAND = (
     "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime"
 )
 FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE"
-
-
-def load_script(name: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / name)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot import local M3 helper {name}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 sys.dont_write_bytecode = True
@@ -48,17 +39,6 @@ RECONCILE = load_script(
     "m3-terminal-restart-reconciliation-smoke.py", "m3_queued_peer_reconcile_helpers"
 )
 ARTIFACTS = STOP_DRAIN.ARTIFACTS
-
-
-def wait_for_file(path: Path, process: subprocess.Popen[bytes], timeout: float) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if path.is_file():
-            return
-        if process.poll() is not None:
-            raise RuntimeError(f"Protocol 763 client exited before barrier: {process.returncode}")
-        time.sleep(0.05)
-    raise TimeoutError(f"Protocol 763 client did not reach barrier: {path.name}")
 
 
 def _player_command(
@@ -383,7 +363,7 @@ def _set_shared_spawn_radius_zero(
     process.stdin.write(b"gamerule spawnRadius 0\n")
     process.stdin.flush()
     marker = "Gamerule spawnRadius is now set to: 0"
-    TIME.wait_for_log_marker(runtime_log, marker, process, timeout)
+    wait_for_log(runtime_log, process, [marker], timeout, "runtime")
     return marker
 
 
@@ -416,11 +396,11 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         raise ValueError("runtime must be an executable regular file")
     if not all(path.is_dir() for path in (template, artifact_directory, java_home)):
         raise ValueError("Fabric template, exact artifact bundle, and Java 17 home must be directories")
-    if TIME.sha256(template / "server.jar") != TIME.SERVER_JAR_SHA256:
+    if sha256_file(template / "server.jar") != TIME.SERVER_JAR_SHA256:
         raise ValueError("Fabric server template is not pinned to Minecraft 1.20.1")
     for name, digest in ARTIFACTS.items():
         artifact = artifact_directory / name
-        if artifact.is_symlink() or not artifact.is_file() or TIME.sha256(artifact) != digest:
+        if artifact.is_symlink() or not artifact.is_file() or sha256_file(artifact) != digest:
             raise ValueError(f"M3 runtime artifact pin mismatch: {name}")
 
     evidence_argument = args.evidence_directory.expanduser()
@@ -431,7 +411,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if ROOT in (build_record_path.resolve(), *build_record_path.resolve().parents):
         raise ValueError("runtime build record must be outside the source worktree")
     build_record = json.loads(build_record_path.read_text(encoding="utf-8"))
-    runtime_sha256 = TIME.sha256(runtime)
+    runtime_sha256 = sha256_file(runtime)
     RECONCILE.validate_runtime_build_record(source, build_record, runtime_sha256)
 
     run_id = uuid.uuid4().hex[:12]
@@ -464,9 +444,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     runtime_process = owner_process = peer_process = None
     fixture_created = False
     result: dict[str, object] | None = None
-    java_port, rust_port = TIME.reserve_port(), TIME.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while java_port == rust_port:
-        rust_port = TIME.reserve_port()
+        rust_port = reserve_port()
     try:
         temp_fault.mkdir(mode=0o700)
         cache_fault.mkdir(mode=0o700)
@@ -507,10 +487,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        TIME.wait_for_log_marker(
-            runtime_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", runtime_process, args.timeout
-        )
-        TIME.wait_for_log_marker(runtime_log, "Done (", runtime_process, args.timeout)
+        wait_for_log(runtime_log, runtime_process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], args.timeout, "runtime")
+        wait_for_log(runtime_log, runtime_process, ["Done ("], args.timeout, "runtime")
         spawn_radius_marker = _set_shared_spawn_radius_zero(
             runtime_process, runtime_log, args.timeout
         )
@@ -537,16 +515,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        TIME.wait_for_log_marker(
-            runtime_log, RECOVERY.ACTION_BASELINE_PREPARED, runtime_process, args.timeout
-        )
+        wait_for_log(runtime_log, runtime_process, [RECOVERY.ACTION_BASELINE_PREPARED], args.timeout, "runtime")
         baseline_position = RECOVERY.prepared_baseline_position(
             runtime_log.read_text(encoding="utf-8", errors="replace")
         )
         world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
         world_before = read_world_id(world_identity_path)
         RECONCILE.write_prepared_action_target(target_file, world_before, baseline_position)
-        wait_for_file(owner_ready, owner_process, args.timeout)
+        wait_for_file(owner_ready, owner_process, args.timeout, "Protocol 763 client")
         peer_command = _player_command(
             username=peer_username,
             port=rust_port,
@@ -569,28 +545,16 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        wait_for_file(peer_ready, peer_process, args.timeout)
+        wait_for_file(peer_ready, peer_process, args.timeout, "Protocol 763 client")
 
         owner_release.write_text("release\n", encoding="ascii")
-        wait_for_file(owner_stop_ready, owner_process, args.timeout)
-        TIME.wait_for_log_marker(
-            runtime_log,
-            "RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER ",
-            runtime_process,
-            args.timeout,
-        )
+        wait_for_file(owner_stop_ready, owner_process, args.timeout, "Protocol 763 client")
+        wait_for_log(runtime_log, runtime_process, ["RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER "], args.timeout, "runtime")
         peer_release.write_text("release\n", encoding="ascii")
-        wait_for_file(peer_stop_ready, peer_process, args.timeout)
-        TIME.wait_for_log_marker(
-            runtime_log,
-            "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED ",
-            runtime_process,
-            args.timeout,
-        )
+        wait_for_file(peer_stop_ready, peer_process, args.timeout, "Protocol 763 client")
+        wait_for_log(runtime_log, runtime_process, ["RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED "], args.timeout, "runtime")
         owner_stop_release.write_text("release\n", encoding="ascii")
-        TIME.wait_for_log_marker(
-            runtime_log, RECOVERY.PARTICIPANT_FAILED, runtime_process, args.timeout
-        )
+        wait_for_log(runtime_log, runtime_process, [RECOVERY.PARTICIPANT_FAILED], args.timeout, "runtime")
         fault_exit = runtime_process.wait(timeout=args.timeout)
         owner_exit = _wait_client(owner_process, 30.0)
         peer_exit = _wait_client(peer_process, 30.0)
@@ -667,14 +631,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "runtimeSha256": runtime_sha256,
             "runtimeBuildRecord": str(build_record_path),
             "artifactSha256": {
-                name: TIME.sha256(runtime_artifacts / name) for name in ARTIFACTS
+                name: sha256_file(runtime_artifacts / name) for name in ARTIFACTS
             },
-            "serverJarSha256": TIME.sha256(fixture / "server.jar"),
+            "serverJarSha256": sha256_file(fixture / "server.jar"),
             "participantBeforeRestart": before_snapshot,
             "participantAfterRestart": participant_after,
-            "ownerLog": {"path": owner_log.name, "sha256": TIME.sha256(owner_log)},
-            "peerLog": {"path": peer_log.name, "sha256": TIME.sha256(peer_log)},
-            "faultServerLog": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
+            "ownerLog": {"path": owner_log.name, "sha256": sha256_file(owner_log)},
+            "peerLog": {"path": peer_log.name, "sha256": sha256_file(peer_log)},
+            "faultServerLog": {"path": runtime_log.name, "sha256": sha256_file(runtime_log)},
             "recoveryServerLog": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             "restartClient": restart["client"],
             "spawnRadius": 0,

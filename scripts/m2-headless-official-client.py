@@ -22,7 +22,8 @@ SCRIPT_DIRECTORY = ROOT / "scripts"
 if str(SCRIPT_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIRECTORY))
 
-from minecraft_1_20_1_client import launch_command, offline_player_uuid, prepare_official_client
+from harness import offline_player_uuid, persistent_directory, process_group_members, sha256_file
+from minecraft_1_20_1_client import launch_command, prepare_official_client
 from private_xvfb import (
     assert_private_display,
     assert_private_xvfb_process,
@@ -69,18 +70,6 @@ def load_client_helpers():
     return module
 
 
-def sha256_file(path, max_bytes=None):
-    digest = hashlib.sha256()
-    total = 0
-    with Path(path).open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            total += len(block)
-            if max_bytes is not None and total > max_bytes:
-                raise RuntimeError(f"file exceeds its configured evidence bound: {path}")
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def compile_loopback_egress_guard(output_path):
     source = Path(EGRESS_GUARD_SOURCE)
     output_path = Path(output_path)
@@ -123,9 +112,9 @@ def compile_loopback_egress_guard(output_path):
         raise RuntimeError("compiled loopback egress guard exceeds its configured size bound")
     return {
         "sourcePath": str(source),
-        "sourceSha256": sha256_file(source, max_bytes=MAX_EGRESS_GUARD_BYTES),
+        "sourceSha256": sha256_file(source, maximum_bytes=MAX_EGRESS_GUARD_BYTES),
         "libraryPath": str(output_path),
-        "librarySha256": sha256_file(output_path, max_bytes=MAX_EGRESS_GUARD_BYTES),
+        "librarySha256": sha256_file(output_path, maximum_bytes=MAX_EGRESS_GUARD_BYTES),
         "compiler": str(Path(compiler).resolve(strict=True)),
         "compileFlags": [
             "-std=gnu11",
@@ -140,17 +129,6 @@ def compile_loopback_egress_guard(output_path):
             "-pthread",
         ],
     }
-
-
-def assert_persistent(path, label):
-    path = Path(path).expanduser()
-    if path.is_symlink():
-        raise RuntimeError(f"{label} must not be a symlink: {path}")
-    resolved = path.resolve()
-    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
-        raise RuntimeError(f"{label} must remain on persistent storage, not /tmp: {resolved}")
-    resolved.mkdir(parents=True, exist_ok=True)
-    return resolved
 
 
 def child_environment(pid):
@@ -393,30 +371,6 @@ def blocked_guard_events_for_process(events, process_id):
     if events is None or type(process_id) is not int or process_id <= 0:
         return []
     return events.get("blockedAttemptsByPid", {}).get(str(process_id), [])
-
-
-def process_group_members(process_group_id):
-    members = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdecimal():
-            continue
-        try:
-            stat = (entry / "stat").read_text(encoding="ascii")
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
-            continue
-        command_end = stat.rfind(")")
-        if command_end < 0:
-            continue
-        fields = stat[command_end + 2 :].split()
-        if len(fields) < 3:
-            continue
-        try:
-            group_id = int(fields[2])
-        except ValueError:
-            continue
-        if group_id == process_group_id and fields[0] not in ("Z", "X"):
-            members.append(int(entry.name))
-    return members
 
 
 def stop_client_process(process, *, timeout=10):
@@ -843,7 +797,7 @@ def capture_screenshot(display, screenshot_tool, path):
     )
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_SCREENSHOT_BYTES:
         raise RuntimeError(f"Minecraft screenshot is not a bounded regular file: {path}")
-    return sha256_file(path, max_bytes=MAX_SCREENSHOT_BYTES)
+    return sha256_file(path, maximum_bytes=MAX_SCREENSHOT_BYTES)
 
 
 def atomic_report(path, report):
@@ -932,7 +886,7 @@ def run_probe(args):
     if report_path.exists() or report_path.is_symlink():
         raise ValueError(f"refusing to overwrite a Minecraft report: {report_path}")
     report_path = report_path.resolve()
-    report_directory = assert_persistent(report_path.parent, "report directory")
+    report_directory = persistent_directory(report_path.parent, "report directory")
     action_start_signal = None
     if args.action_start_signal:
         if not has_physical_action:
@@ -970,10 +924,10 @@ def run_probe(args):
         collection_completion_signal = validate_control_signal_path(
             args.collection_completion_signal, report_directory, "collection-complete"
         )
-    temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
-    cache_root = assert_persistent(args.cache_root, "official Minecraft cache")
-    game_directory = assert_persistent(args.game_directory, "disposable Minecraft game directory")
-    native_directory = assert_persistent(args.native_directory, "Minecraft native library directory")
+    temp_directory = persistent_directory(args.temp_directory, "TMPDIR")
+    cache_root = persistent_directory(args.cache_root, "official Minecraft cache")
+    game_directory = persistent_directory(args.game_directory, "disposable Minecraft game directory")
+    native_directory = persistent_directory(args.native_directory, "Minecraft native library directory")
 
     manifest_path = Path(args.process_group_manifest).resolve() if args.process_group_manifest else (
         report_directory / "m2-official-client-process-groups.txt"
@@ -1219,7 +1173,7 @@ def run_probe(args):
                 client_log_bytes = client_log_path.stat().st_size
                 if client_log_bytes <= MAX_LOG_HASH_BYTES:
                     client_log_contents = client_log_path.read_bytes()
-                    client_log_hash = sha256_file(client_log_path, max_bytes=MAX_LOG_HASH_BYTES)
+                    client_log_hash = sha256_file(client_log_path, maximum_bytes=MAX_LOG_HASH_BYTES)
                     openal_no_output_observed = (
                         b"OpenAL initialized on device No Output" in client_log_contents
                     )
@@ -1259,7 +1213,7 @@ def run_probe(args):
         "clientType": "official Mojang client, direct Java launch",
         "authentication": "offline synthetic identity",
         "playerName": args.username,
-        "playerUuid": offline_player_uuid(args.username),
+        "playerUuid": str(offline_player_uuid(args.username)),
         "serverAddress": f"{args.host}:{args.port}",
         "clientWindowTitle": window_title,
         "connectionLogMarker": connection_marker,
