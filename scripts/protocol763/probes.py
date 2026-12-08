@@ -123,18 +123,24 @@ def _send_and_observe(sock: socket.socket, payload: bytes, timeout: float, *, ha
     return _observe_close(sock, min(timeout, MAX_INVALID_PACKET_PROBE_SECONDS)).report()
 
 
-def _probe_raw(host: str, port: int, timeout: float, name: str, payload: bytes) -> Report:
+@dataclass(frozen=True)
+class RawProbe:
+    name: str
+    payload: bytes
+    half_close: bool = False
+
+
+def _probe_raw(host: str, port: int, timeout: float, probe: RawProbe) -> Report:
     result: Report = {
-        "name": name,
-        "inputBytes": len(payload),
-        "inputSha256": hashlib.sha256(payload).hexdigest(),
+        "name": probe.name,
+        "inputBytes": len(probe.payload),
+        "inputSha256": hashlib.sha256(probe.payload).hexdigest(),
         "serverClosedConnection": False,
     }
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.settimeout(timeout)
-            half_close = name == "truncated-frame-after-finite-length"
-            result.update(_send_and_observe(sock, payload, timeout, half_close=half_close))
+            result.update(_send_and_observe(sock, probe.payload, timeout, half_close=probe.half_close))
     except PROBE_FAILURES as error:
         result["error"] = f"{type(error).__name__}: {error}"
     return result
@@ -201,12 +207,13 @@ def run_invalid_packet_probes(host: str, port: int, timeout: float, *, cycle: in
         raise ValueError("invalid-packet probes must target a valid loopback server")
     if cycle < 1:
         raise ValueError("probe cycle must be a positive integer")
+    unknown_login = handshake(host, port, 2) + packet(encode_varint(3))
     raw = (
-        ("overlong-frame-length-varint", b"\x80\x80\x80\x80\x80\x00"),
-        ("truncated-frame-after-finite-length", b"\x05\x00"),
-        ("unknown-login-packet-id-3-before-login-start", handshake(host, port, 2) + packet(encode_varint(3))),
+        RawProbe("overlong-frame-length-varint", b"\x80\x80\x80\x80\x80\x00"),
+        RawProbe("truncated-frame-after-finite-length", b"\x05\x00", half_close=True),
+        RawProbe("unknown-login-packet-id-3-before-login-start", unknown_login),
     )
-    cases = [_probe_raw(host, port, timeout, name, payload) for name, payload in raw]
+    cases = [_probe_raw(host, port, timeout, probe) for probe in raw]
     cases.append(_probe_compression(host, port, timeout, f"M2Bad{cycle}Cmp"))
     return {
         "protocol": 763,
