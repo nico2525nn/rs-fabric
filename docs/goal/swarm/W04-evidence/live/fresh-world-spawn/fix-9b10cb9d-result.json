@@ -1,0 +1,23 @@
+{
+  "command": "--m3-hybrid-server <fresh-template> 1 --offline-loopback (ordinary hybrid profile)",
+  "directChunkRefusalDetail": [],
+  "directChunkRefusedLines": 0,
+  "doneLine": [
+    "[07:51:59] [Server thread/INFO]: Done (27.701s)! For help, type \"help\""
+  ],
+  "doneReached": true,
+  "exitCode": 0,
+  "hybridProfileLines": [
+    "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=profile-gated java-other-domains=java-unless-admitted rust-transport=valence max_active_sessions=1 bind=127.0.0.1:49059"
+  ],
+  "logSha256": "14a49ab7280bdbf6f2eec402703b9eb312a1e12f9a797d5ec48d92c3ec38d926",
+  "panics": [],
+  "run": "fresh-spawn-0d981bc708f84893bc2d0bb02e720996",
+  "sourceRevision": "9b10cb9df37796403aa7ac36ed0c51bfd00fafa3",
+  "spawnPreparationFinal": [
+    "[07:51:58] [Worker-Main-11/INFO]: Preparing spawn area: 95%"
+  ],
+  "spawnPreparationLines": 43,
+  "tickGateLines": 3,
+  "unregisteredRefusals": 0
+}

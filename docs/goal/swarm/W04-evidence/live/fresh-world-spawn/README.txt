@@ -1,0 +1,11 @@
+Fresh-world spawn preparation, ordinary hybrid profile (--m3-hybrid-server <dir> 1 --offline-loopback), no world directory,
+default world type, same jars and pins as the head. The process is stopped after "Done (".
+
+pre-fix-dd51723e-result.json  source dd51723e (before the lookup fix)
+  Done reached; spawn preparation 0% to 98%; 10,592 DIRECT_CHUNK_BLOCK_WRITE_REFUSED lines (REFUSE_UNVERIFIABLE, on_server_thread=false,
+  before the state registered); the server stopped with exit 1 (fail-closed; "direct-chunk-write-tracked-state-unverifiable").
+
+fix-9b10cb9d-result.json      source 9b10cb9d (admit an unregistered off-thread lookup only when no participant file exists)
+  Done reached (27.7 s); spawn preparation 0% to 95%; zero refusals; tick gate lines 3; exit 0.
+
+Raw logs (not in git): runs/W04B/evidence-fresh-spawn/<run>/server.log (hashes in ../RAW_LOG_MANIFEST.txt).
