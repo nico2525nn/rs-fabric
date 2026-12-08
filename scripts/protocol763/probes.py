@@ -146,11 +146,11 @@ def _probe_raw(host: str, port: int, timeout: float, probe: RawProbe) -> Report:
     return result
 
 
-def _login_until_compression(sock: socket.socket, host: str, port: int, username: str) -> int:
+def _login_until_compression(conn: Connection, host: str, port: int, username: str, timeout: float) -> int:
     """Log in far enough that the next frame is a compressed Play packet; return the threshold."""
     validate_offline_username(username)
-    timeout = sock.gettimeout() or MAX_INVALID_PACKET_PROBE_SECONDS
-    conn = Connection(sock)
+    sock = conn.sock
+    sock.settimeout(timeout)
     sock.sendall(handshake(host, port, 2) + login_start(username))
     deadline = time.monotonic() + timeout
     logged_in = False
@@ -190,10 +190,8 @@ def _probe_compression(host: str, port: int, timeout: float, username: str) -> R
     }
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
-            sock.settimeout(timeout)
-            frame, details = build_compressed_length_mismatch_frame(
-                _login_until_compression(sock, host, port, username)
-            )
+            threshold = _login_until_compression(Connection(sock), host, port, username, timeout)
+            frame, details = build_compressed_length_mismatch_frame(threshold)
             result.update(details, inputBytes=len(frame), inputSha256=hashlib.sha256(frame).hexdigest())
             result.update(_send_and_observe(sock, frame, timeout))
     except PROBE_FAILURES as error:
