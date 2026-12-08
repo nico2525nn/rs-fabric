@@ -71,7 +71,7 @@ class SessionTest(unittest.TestCase):
 
     def test_expectations_and_other_actions(self) -> None:
         chosen = parse(
-            "--expect-block-update 1,2,3 --expect-second-block-update 4,5,6 --expect-block-in-chunk -1,2,3:4 "
+            "--expect-block-update 1,2,3 --expect-second-block-update 4,5,6 --expect-block-in-chunk=-1,2,3:4 "
             "--expect-second-block-in-chunk 5,2,3:0 --expect-additional-block-in-chunk 9,2,3:7 "
             "--m3-player-action-dimension minecraft:the_end --hold-open-seconds 2 "
             "--expect-respawn-dimensions minecraft:the_nether minecraft:the_end"
