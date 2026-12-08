@@ -14,10 +14,10 @@ import struct
 import subprocess
 import threading
 import time
-import uuid
 import zlib
 import zipfile
 
+from harness import offline_player_uuid, reserve_port, sha256_file
 from protocol763.options import Session
 from protocol763.probes import run_invalid_packet_probes
 from protocol763.session import verify_login_and_chunks, verify_status
@@ -314,12 +314,6 @@ def ensure_probe_chunk_loaded(server, cycle, retry_interval=0.5, timeout=30):
     return loaded_marker
 
 
-def free_loopback_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
 def set_properties(path, updates):
     lines = path.read_text(encoding="utf-8").splitlines()
     remaining = dict(updates)
@@ -332,19 +326,6 @@ def set_properties(path, updates):
             output.append(line)
     output.extend(f"{key}={value}" for key, value in remaining.items())
     path.write_text("\n".join(output) + "\n", encoding="utf-8")
-
-
-def offline_player_uuid(username):
-    digest = hashlib.md5(f"OfflinePlayer:{username}".encode("utf-8")).digest()
-    return uuid.UUID(bytes=digest, version=3)
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as content:
-        while chunk := content.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def stage_fixture_mod(source, mods_directory, target_name, expected_sha256=None):
@@ -569,7 +550,7 @@ def main():
         FRONTEND_MOD_FILENAME,
     )
 
-    port = free_loopback_port()
+    port = reserve_port()
     world_name = args.world_name or "goal-m1-fulljava-world"
     server_properties = {
         "level-name": world_name,

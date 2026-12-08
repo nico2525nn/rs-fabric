@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 
+from harness import reserve_port, sha256_file, update_server_properties, wait_for_log
 from protocol763.chunk import observed_state
 from protocol763.hooks import Hooks
 from protocol763.options import AdjacentSecond, Auto, Break, ChunkState, Session
@@ -86,7 +87,7 @@ def install_datapack(fixture, world_name, target):
         f"setblock {x} {y} {z} minecraft:stone\n"
         f"execute if block {x} {y} {z} minecraft:gold_block run say {RETAINED}\n", encoding="utf-8"
     )
-    return {file.relative_to(pack).as_posix(): time_smoke.sha256(file) for file in sorted(pack.rglob("*")) if file.is_file()}
+    return {file.relative_to(pack).as_posix(): sha256_file(file) for file in sorted(pack.rglob("*")) if file.is_file()}
 
 
 def _select_both_glass_cells(observations, request):
@@ -125,10 +126,10 @@ def run_client(port, timeout, readback):
 
 
 def run_server(args, fixture, directory, label, *, readback=False, expect_rejection=False):
-    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while java_port == rust_port:
-        rust_port = time_smoke.reserve_port()
-    time_smoke.update_server_properties(fixture / "server.properties", java_port)
+        rust_port = reserve_port()
+    update_server_properties(fixture / "server.properties", java_port)
     cache = directory / f"{label}-cache"
     temp = directory / f"{label}-tmp"
     cache.mkdir(mode=0o700)
@@ -147,7 +148,7 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
         server = subprocess.Popen(command, cwd=fixture, env=env, stdin=subprocess.PIPE, stdout=log,
                                   stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            time_smoke.wait_for_log_marker(log_path, "Done (", server, args.timeout)
+            wait_for_log(log_path, server, ["Done ("], args.timeout, "runtime")
             with redirect_stdout(client_log):
                 try:
                     client = run_client(rust_port, args.timeout, readback)
@@ -164,7 +165,7 @@ def run_server(args, fixture, directory, label, *, readback=False, expect_reject
             if server.poll() is None:
                 action_smoke._stop(server, args.timeout)
     return log_path.read_text(encoding="utf-8", errors="replace"), {
-        "exit": exit_code, "client": client, "serverLogSha256": time_smoke.sha256(log_path),
+        "exit": exit_code, "client": client, "serverLogSha256": sha256_file(log_path),
     }
 
 
@@ -293,7 +294,7 @@ def capture_provenance(repository, runtime):
     source = subprocess.check_output(
         ["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True, cwd=repository,
     ).splitlines()
-    return {"source": source, "runtimeSha256": time_smoke.sha256(runtime)}
+    return {"source": source, "runtimeSha256": sha256_file(runtime)}
 
 
 def main():

@@ -4,7 +4,6 @@
 import argparse
 from contextlib import redirect_stdout
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -14,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import uuid
+
+from harness import load_script, marker_fields
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,31 +36,8 @@ PARTICIPANT_RELATIVE_PATH = Path("data") / "rsfabric_m3_world_commit.dat"
 PARTICIPANT_MAX_BYTES = 64 * 1024
 
 
-def load_module(name, path):
-    sys.path.insert(0, str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load required smoke helper: {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def marker_rows(text, prefix):
     return [line for line in text.splitlines() if line.startswith(prefix)]
-
-
-def marker_fields(line, prefix):
-    if not line.startswith(prefix):
-        raise ValueError(f"marker does not start with {prefix!r}")
-    fields = {}
-    for token in line[len(prefix):].split():
-        key, separator, value = token.partition("=")
-        if not separator or key in fields:
-            raise ValueError(f"malformed or duplicate marker field: {token}")
-        fields[key] = value
-    return fields
 
 
 def dimension_baselines(action_log):
@@ -445,8 +423,8 @@ def parse_args():
 
 def main():
     args = parse_args()
-    smoke = load_module("m3_end_callback_region_crash_recovery_smoke", BASE_SMOKE)
-    phase4 = load_module("m3_phase4_smoke_for_nbt_verification", PHASE4)
+    smoke = load_script(BASE_SMOKE, "m3_end_callback_region_crash_recovery_smoke")
+    phase4 = load_script(PHASE4, "m3_phase4_smoke_for_nbt_verification")
     state = {
         "target": None,
         "baselines": None,

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,21 +12,13 @@ import subprocess
 import sys
 import uuid
 
+from harness import load_script, reserve_port, sha256_file, wait_for_log
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
-
-
-def load_script(name: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / name)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot import local M3 helper {name}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 RECOVERY = load_script(
@@ -230,7 +221,7 @@ def task_file_evidence(directory: Path, filename: str) -> dict[str, str]:
     path = directory / filename
     if path.parent != directory or path.is_symlink() or not path.is_file():
         raise ValueError(f"task evidence file must be a regular run output: {filename}")
-    return {"path": path.name, "sha256": TIME.sha256(path)}
+    return {"path": path.name, "sha256": sha256_file(path)}
 
 
 def _remove_task_directory(run_directory: Path, path: Path) -> None:
@@ -252,14 +243,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         raise ValueError("runtime must be an executable regular file")
     if not all(path.is_dir() for path in (template, artifacts, java_home)):
         raise ValueError("Fabric template, artifacts, and Java 17 home must be directories")
-    if TIME.sha256(template / "server.jar") != TIME.SERVER_JAR_SHA256:
+    if sha256_file(template / "server.jar") != TIME.SERVER_JAR_SHA256:
         raise ValueError("Fabric template is not pinned to Minecraft 1.20.1")
     artifact_sources: dict[str, Path] = {}
     for name, digest in STOP_DRAIN.ARTIFACTS.items():
         artifact = artifacts / name
         if not artifact.is_file() and name == "rs-fabric-frontend-0.1.0.jar":
             artifact = template / "mods" / name
-        if artifact.is_symlink() or not artifact.is_file() or TIME.sha256(artifact) != digest:
+        if artifact.is_symlink() or not artifact.is_file() or sha256_file(artifact) != digest:
             raise ValueError(f"M3 runtime artifact pin mismatch: {name}")
         artifact_sources[name] = artifact
 
@@ -274,7 +265,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if ROOT in (build_record_path.resolve(), *build_record_path.resolve().parents):
         raise ValueError("runtime build record must be outside the source worktree")
     build_record = json.loads(build_record_path.read_text(encoding="utf-8"))
-    runtime_sha256 = TIME.sha256(runtime)
+    runtime_sha256 = sha256_file(runtime)
     validate_runtime_build_record(source, build_record, runtime_sha256)
 
     run_id = uuid.uuid4().hex[:12]
@@ -294,9 +285,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         runtime_artifacts.mkdir(mode=0o700)
         for name, source_path in artifact_sources.items():
             shutil.copy2(source_path, runtime_artifacts / name)
-        java_port, rust_port = TIME.reserve_port(), TIME.reserve_port()
+        java_port, rust_port = reserve_port(), reserve_port()
         while java_port == rust_port:
-            rust_port = TIME.reserve_port()
+            rust_port = reserve_port()
         frontend = artifact_sources["rs-fabric-frontend-0.1.0.jar"]
         TRAVEL.copy_fixture(template, fixture, frontend, java_port, run_id)
         STOP_DRAIN.configure_online_mode(fixture)
@@ -323,13 +314,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        TIME.wait_for_log_marker(
-            runtime_log,
-            "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ",
-            fault_process,
-            args.timeout,
-        )
-        TIME.wait_for_log_marker(runtime_log, "Done (", fault_process, args.timeout)
+        wait_for_log(runtime_log, fault_process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], args.timeout, "runtime")
+        wait_for_log(runtime_log, fault_process, ["Done ("], args.timeout, "runtime")
 
         action_target_path = directory / "prepared-action-target.json"
         command, _action_report, action_log = _fault_action_client_command(
@@ -348,9 +334,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        TIME.wait_for_log_marker(
-            runtime_log, RECOVERY.ACTION_BASELINE_PREPARED, fault_process, args.timeout
-        )
+        wait_for_log(runtime_log, fault_process, [RECOVERY.ACTION_BASELINE_PREPARED], args.timeout, "runtime")
         baseline_position = RECOVERY.prepared_baseline_position(
             runtime_log.read_text(encoding="utf-8", errors="replace")
         )
@@ -359,10 +343,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         action_target = write_prepared_action_target(
             action_target_path, world_before, baseline_position
         )
-        TIME.wait_for_log_marker(
-            runtime_log, RECOVERY.FORCE_INJECTED, fault_process, args.timeout
-        )
-        TIME.wait_for_log_marker(runtime_log, FAILURE_MARKER, fault_process, args.timeout)
+        wait_for_log(runtime_log, fault_process, [RECOVERY.FORCE_INJECTED], args.timeout, "runtime")
+        wait_for_log(runtime_log, fault_process, [FAILURE_MARKER], args.timeout, "runtime")
         stop_requested = fault_process.poll() is None
         fault_exit = ACTION._stop(fault_process, args.timeout) if stop_requested else fault_process.returncode
         fault_text = runtime_log.read_text(encoding="utf-8", errors="replace")
@@ -446,15 +428,15 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "runtimeSha256": runtime_sha256,
             "runtimeBuild": build_record,
             "artifactSha256": {
-                name: TIME.sha256(runtime_artifacts / name) for name in STOP_DRAIN.ARTIFACTS
+                name: sha256_file(runtime_artifacts / name) for name in STOP_DRAIN.ARTIFACTS
             },
-            "serverJarSha256": TIME.sha256(fixture / "server.jar"),
+            "serverJarSha256": sha256_file(fixture / "server.jar"),
             "logs": {
-                "terminalServer": {"path": runtime_log.name, "sha256": TIME.sha256(runtime_log)},
-                "actionClient": {"path": action_log.name, "sha256": TIME.sha256(action_log)},
+                "terminalServer": {"path": runtime_log.name, "sha256": sha256_file(runtime_log)},
+                "actionClient": {"path": action_log.name, "sha256": sha256_file(action_log)},
                 "actionTarget": {
                     "path": action_target_path.name,
-                    "sha256": TIME.sha256(action_target_path),
+                    "sha256": sha256_file(action_target_path),
                 },
                 "restartClientReport": task_file_evidence(directory, "client-2.json"),
                 "restartClientLog": task_file_evidence(directory, "client-2.log"),

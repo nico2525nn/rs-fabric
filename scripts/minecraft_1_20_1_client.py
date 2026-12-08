@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+from harness import offline_player_uuid, persistent_directory, sha256_file
+
 
 GAME_VERSION = "1.20.1"
 VERSION_MANIFEST_URL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
@@ -28,17 +30,6 @@ MAX_NATIVE_UNPACKED_BYTES = 512 * 1024 * 1024
 DOWNLOAD_WORKERS = 8
 DOWNLOAD_BLOCK_BYTES = 1024 * 1024
 PLACEHOLDER = re.compile(r"\$\{([^}]+)\}")
-
-
-def persistent_directory(path, label):
-    path = Path(path).expanduser()
-    if path.is_symlink():
-        raise ValueError(f"{label} must not be a symlink: {path}")
-    path = path.resolve()
-    if path == Path("/tmp") or Path("/tmp") in path.parents:
-        raise ValueError(f"{label} must remain on persistent storage: {path}")
-    path.mkdir(parents=True, exist_ok=True)
-    return path
 
 
 def checked_url(url):
@@ -68,14 +59,6 @@ def safe_relative_path(root, relative):
 
 def sha1_file(path):
     digest = hashlib.sha1()
-    with Path(path).open("rb") as source:
-        for block in iter(lambda: source.read(DOWNLOAD_BLOCK_BYTES), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
     with Path(path).open("rb") as source:
         for block in iter(lambda: source.read(DOWNLOAD_BLOCK_BYTES), b""):
             digest.update(block)
@@ -257,15 +240,6 @@ def substitute_arguments(arguments, values):
     if any("${" in argument for argument in result):
         raise ValueError("Minecraft launch arguments contain an unresolved placeholder")
     return result
-
-
-def offline_player_uuid(username):
-    digest = bytearray(hashlib.md5(("OfflinePlayer:" + username).encode("utf-8")).digest())
-    digest[6] = (digest[6] & 0x0F) | 0x30
-    digest[8] = (digest[8] & 0x3F) | 0x80
-    import uuid
-
-    return str(uuid.UUID(bytes=bytes(digest)))
 
 
 def download_libraries(cache_root, version, progress=None):
@@ -472,7 +446,7 @@ def launch_command(
         "game_directory": str(game_directory),
         "assets_root": str(cache_root / "assets"),
         "assets_index_name": version["assetIndex"]["id"],
-        "auth_uuid": offline_player_uuid(username),
+        "auth_uuid": str(offline_player_uuid(username)),
         "auth_access_token": "0",
         "clientid": "00000000-0000-0000-0000-000000000000",
         "auth_xuid": "0",
