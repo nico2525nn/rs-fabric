@@ -21,11 +21,7 @@ import sys
 import time
 import uuid
 
-
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
-if str(SCRIPT_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from process_group_registry import (
     deferred_termination_signals,
     process_group_start_ticks,
@@ -33,9 +29,13 @@ from process_group_registry import (
     read_process_groups,
     spawn_registered_process_group,
 )
-from protocol763_invalid_packet_probes import run_invalid_packet_probes
+from protocol763.options import Session
+from protocol763.probes import run_invalid_packet_probes
+from protocol763.session import verify_login_and_chunks, verify_status
+from protocol763.wire import FRAGMENTATION_PROFILES
 
-PROBE_PATH = ROOT / "scripts" / "phase1-smoke.py"
+
+ROOT = Path(__file__).resolve().parents[1]
 JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
 REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-real-client-smoke.py"
 HEADLESS_REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-headless-official-client.py"
@@ -51,18 +51,6 @@ M2_RUN_ACTIVE_LOCK = ".active.lock"
 M2_RUN_RETENTION_LOCK = ".m2-run-retention.lock"
 MAX_M2_RUN_DIRECTORIES = 8
 JAVA_VERSION_LINE = re.compile(r'^(?:openjdk|java)\s+version\s+"[^"]+"', re.IGNORECASE)
-
-
-def load_probe():
-    spec = importlib.util.spec_from_file_location("phase1_protocol_smoke", PROBE_PATH)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load shared Protocol 763 probe from {PROBE_PATH}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-probe = load_probe()
 
 
 def sha256_file(path):
@@ -770,34 +758,33 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
             wait_for_listener(process, log_path, port, RUST_SERVER_TIMEOUT_SECONDS)
             captured = io.StringIO()
             with redirect_stdout(captured):
-                status = probe.verify_status("127.0.0.1", port, PROBE_TIMEOUT_SECONDS)
-                login = probe.verify_login_and_chunks(
+                status = verify_status("127.0.0.1", port, PROBE_TIMEOUT_SECONDS)
+                login = verify_login_and_chunks(
                     "127.0.0.1", port, PROBE_TIMEOUT_SECONDS
                 )
                 fragmentation_probes = []
-                for profile in probe.FRAGMENTATION_PROFILES:
-                    fragmented_login = probe.verify_login_and_chunks(
+                for profile in FRAGMENTATION_PROFILES:
+                    fragmented_login = verify_login_and_chunks(
                         "127.0.0.1",
                         port,
                         PROBE_TIMEOUT_SECONDS,
-                        username=f"M2Frag{cycle}{len(fragmentation_probes)}",
-                        fragmentation_profile=profile,
+                        Session(username=f"M2Frag{cycle}{len(fragmentation_probes)}", fragmentation=profile),
                     )
                     fragmentation_probes.append(
                         {"profile": profile, "login": fragmented_login}
                     )
                 invalid_packet_probes = run_invalid_packet_probes(
-                    probe, "127.0.0.1", port, PROBE_TIMEOUT_SECONDS, cycle=cycle
+                    "127.0.0.1", port, PROBE_TIMEOUT_SECONDS, cycle=cycle
                 )
                 post_invalid_packet_health = {
-                    "status": probe.verify_status(
+                    "status": verify_status(
                         "127.0.0.1", port, PROBE_TIMEOUT_SECONDS
                     ),
-                    "login": probe.verify_login_and_chunks(
+                    "login": verify_login_and_chunks(
                         "127.0.0.1",
                         port,
                         PROBE_TIMEOUT_SECONDS,
-                        username=f"M2Health{cycle}",
+                        Session(username=f"M2Health{cycle}"),
                     ),
                 }
             probe_log_path.write_text(captured.getvalue(), encoding="utf-8")

@@ -52,7 +52,6 @@ action_smoke = _load(
     "m3-persistent-rust-player-action-smoke.py", "m3_persistent_rust_player_action_smoke"
 )
 time_smoke = action_smoke.time_smoke
-phase1_smoke = action_smoke.phase1_smoke
 phase4_smoke = _load("phase4-smoke.py", "m3_persistent_region_force_phase4")
 wal_smoke = _load("m3-end-callback-wal-recovery-smoke.py", "m3_persistent_region_force_wal")
 
