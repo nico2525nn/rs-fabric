@@ -51,9 +51,9 @@ METHOD_HEADER = re.compile(r"^  \S.*\);$")
 BATCH = 400
 
 
-def parse_javap_output(text: str, targets: dict[str, str]) -> collections.Counter:
+def parse_javap_output(text: str, targets: dict[str, str]) -> collections.Counter[tuple[str, ...]]:
     """Return counts keyed by (label, owner, method, caller_class, caller_method)."""
-    counts: collections.Counter = collections.Counter()
+    counts: collections.Counter[tuple[str, ...]] = collections.Counter()
     current_class = None
     current_method = None
     for line in text.splitlines():
@@ -74,14 +74,14 @@ def parse_javap_output(text: str, targets: dict[str, str]) -> collections.Counte
     return counts
 
 
-def scan(jar: Path, javap: Path) -> collections.Counter:
+def scan(jar: Path, javap: Path) -> collections.Counter[tuple[str, ...]]:
     with zipfile.ZipFile(jar) as archive:
         classes = sorted(
             name[:-len(".class")].replace("/", ".")
             for name in archive.namelist()
             if name.startswith("net/minecraft/") and name.endswith(".class")
         )
-    total: collections.Counter = collections.Counter()
+    total: collections.Counter[tuple[str, ...]] = collections.Counter()
     for start in range(0, len(classes), BATCH):
         command = [str(javap), "-c", "-p", "-cp", str(jar), *classes[start:start + BATCH]]
         result = subprocess.run(command, capture_output=True, text=True, check=True)
