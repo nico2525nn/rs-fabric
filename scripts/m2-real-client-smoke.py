@@ -16,11 +16,7 @@ import tempfile
 import time
 import uuid
 
-
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
-if str(SCRIPT_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import persistent_directory, process_group_members, sha256_file
 from process_group_registry import spawn_registered_process_group
 from private_xvfb import (
@@ -35,6 +31,8 @@ from private_xvfb import (
 )
 from private_prism import prism_filesystem_options, stage_private_prism_root
 
+
+ROOT = Path(__file__).resolve().parents[1]
 CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"

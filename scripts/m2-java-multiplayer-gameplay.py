@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import uuid
+from typing import Any
 
 from harness import load_script, offline_player_uuid, persistent_directory, reserve_port, sha256_file, write_new_json
 
@@ -674,7 +675,7 @@ def run_probe(args):
     )
     ops_path = fixture_path / "ops.json"
     ops_path.write_text("[]\n", encoding="utf-8")
-    server_environment = {
+    server_environment: dict[str, Any] = {
         "runtimePath": str(runtime),
         "runtimeSha256": sha256_file(runtime),
         "fabricApiSha256": sha256_file(fabric_api),

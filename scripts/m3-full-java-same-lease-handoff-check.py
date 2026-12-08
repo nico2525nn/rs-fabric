@@ -220,7 +220,8 @@ def run(args: argparse.Namespace) -> dict:
         if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=PROPERTIES" not in raw:
             raise RuntimeError("Full Java authority readiness record is missing")
         snapshot = next(line for line in raw.splitlines() if line.startswith("RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "))
-        point = tuple(map(int, re.search(r" position=(-?\d+),(-?\d+),(-?\d+) ", snapshot).groups()))
+        x, y, z = map(int, re.search(r" position=(-?\d+),(-?\d+),(-?\d+) ", snapshot).groups())
+        point = (x, y, z)
         player_uuid = re.search(r" player_uuid=([^ ]+) ", snapshot)[1]
         expected_uuid = uuid_module.UUID(bytes=hashlib.md5(f"OfflinePlayer:{OFFLINE_PLAYER}".encode()).digest(), version=3)
         if player_uuid != str(expected_uuid):
