@@ -1,22 +1,18 @@
-Every live attempt on the final line of work. Raw logs are under runs/W04B (not in git); RAW_LOG_MANIFEST.txt lists their hashes.
+Final head 9b10cb9d (frontend jar c180e716…, 561,543 bytes; modpack f1dfefd8…; bridge b0e058d3…; classpath 848fcc05…).
 
-FINAL PASS (committed reports in this directory): source cb44e31b; frontend jar 9c850ca0… (561,402 bytes); bridge jar b0e058d3… (118,051 bytes); runtime rebuilt from cb44e31b;
-  pinned-rust-time              PASS  evidence-final-r6/pinned-time/
-  console-time                  PASS  evidence-final-r6/console-time/
-  persistent-rust-player-action PASS  evidence-final-r6/persistent-action/
-  console-setblock              PASS  evidence-final-r6/console-setblock/
-  direct-chunk-probe            PASS  evidence-final-r6/direct-chunk-probe/   (console exit 1; restart readback Air)
+FINAL PASS (committed reports in this directory), all exit 0 under live-slot.sh:
+  pinned-rust-time              PASS  evidence-final-r7/pinned-time/
+  console-time                  PASS  evidence-final-r7/console-time/        (201 ACKs; refused write; clock unchanged)
+  persistent-rust-player-action PASS  evidence-final-r7/persistent-action/  (restart reads Air)
+  console-setblock              PASS  evidence-final-r7/console-setblock/   (one Java handoff; restart reads Stone)
+  direct-chunk-probe            PASS  evidence-final-r7/direct-chunk-probe/ (REFUSE_TRACKED_CELL; console exit 1; restart reads Air)
 
-EARLIER ROUNDS (not committed as results; kept for history):
-  r3  source 6236d894 / e1ac0816 (jar ed408c9d…):
-      pinned-time, console-time, persistent-action PASS; console-setblock FAIL (client target discovery);
-      direct-chunk-probe refusal logged, but the runner rejected a return line cut by an interleaved native write
-      (fixed in 99eb9773).
-  r4  source 99eb9773 (jar ed408c9d…):
-      four runs PASS; direct-chunk-probe refused and returned null, but the runtime exited 0 because the session was
-      already closed and no failure reached Rust (fixed in 16f6844d by recording the refusal on the stop completion).
-  r5  source b8ca64cb (jar 9c850ca0…, bridge b0e058d3…):
-      all five FAIL: the classpath profile digest covers the bridge jar, so the stale pin 980d4843… made the time
-      authority fall back to Java (rust_overworld_time=java_fallback). Fixed in cb44e31b.
-  Client target-discovery flake (r3, r4 and r6 retries): the client picks the first ray hit, which can be a solid block
-  in front of the server's glass target. Harness issue, not a guard result.
+FRESH-WORLD SPAWN PREPARATION (fresh-world-spawn/):
+  pre-fix dd51723e: 10,592 refusals (unregistered lookups from worker threads during level creation); exit 1.
+  fix 9b10cb9d:     zero refusals; Done (27.7 s); exit 0.
+
+EARLIER ROUNDS (history, not committed as results):
+  r3..r6: see the previous history (fixes: probe line interleaving, stop-completion failure, classpath pin).
+  r7 is the first full pass on the fresh-world fix.
+  Client target-discovery flakes (glass target behind a solid block in the client's first ray hit) can fail the setblock or probe
+  run before the guard is exercised; retried runs are the only ones counted.
