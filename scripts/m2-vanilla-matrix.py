@@ -35,7 +35,6 @@ from protocol763.probes import run_invalid_packet_probes
 from protocol763.session import verify_login_and_chunks, verify_status
 from protocol763.wire import FRAGMENTATION_PROFILES
 
-
 ROOT = Path(__file__).resolve().parents[1]
 JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
 REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-real-client-smoke.py"

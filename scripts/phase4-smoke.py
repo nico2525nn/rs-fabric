@@ -17962,7 +17962,7 @@ def launch_scenario(
             if not path.is_file():
                 raise AssertionError(f"M3 persistence world artifact is missing after stop: {path}")
         identity_digest = sha256_file(world_identity)
-        region_digest = sha256_file(region_file)
+        region_digest: str | None = sha256_file(region_file)
         if m3_player_persistence_player_evidence is None:
             raise AssertionError("M3 playerdata scenario stopped without exact Java player evidence")
         playerdata_file_name = f"{m3_player_persistence_player_evidence['player_uuid']}.dat"

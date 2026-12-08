@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import patch
 
 from protocol763.chunk import SeenBlock
-from protocol763.view import SelectionRequest, View
+from protocol763.packets import BlockPos
+from protocol763.view import Selection, SelectionRequest, View
 
 SCRIPT = Path(__file__).with_name("m3-terminal-restart-reconciliation-smoke.py")
 SPEC = importlib.util.spec_from_file_location("m3_terminal_restart_reconciliation_under_test", SCRIPT)
@@ -126,28 +127,29 @@ class PreparedActionTargetTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     RUNNER.ACTION_CLIENT.validate_target_record(record)
 
-    def select(self, view, *blocks):
+    def select(self, view: View, *blocks: tuple[BlockPos, int]) -> Selection | None:
         observations = [
             SeenBlock({"packetId": 10, "position": position, "stateId": state_id}) for position, state_id in blocks
         ]
         target = RUNNER.ACTION_CLIENT.validate_target_record(self.target)
         return RUNNER.ACTION_CLIENT.select_prepared_glass_target(observations, SelectionRequest(view), target)
 
-    def test_selects_only_the_server_prepared_glass_not_a_nearer_solid(self):
+    def test_selects_only_the_server_prepared_glass_not_a_nearer_solid(self) -> None:
         view = View((-8.5, 102.0, -54.5), (0.0, 0.0))
         position = tuple(self.target["position"])
         selected = self.select(view, ((-9, 103, -52), 284), (position, 519))
 
+        assert selected is not None
         self.assertEqual(selected.position, position)
         self.assertEqual(selected.state_id, 519)
         self.assertEqual(selected.source, "server-prepared-glass-baseline")
 
-    def test_waits_until_the_server_reports_the_prepared_cell(self):
+    def test_waits_until_the_server_reports_the_prepared_cell(self) -> None:
         view = View((-8.5, 102.0, -54.5), (0.0, 0.0))
 
         self.assertIsNone(self.select(view, ((-9, 103, -50), 284)))
 
-    def test_rejects_a_prepared_glass_outside_the_view_ray(self):
+    def test_rejects_a_prepared_glass_outside_the_view_ray(self) -> None:
         view = View((-8.5, 102.0, -54.5), (180.0, 0.0))
         with self.assertRaisesRegex(ValueError, "outside the Protocol 763 player's view ray"):
             self.select(view, (tuple(self.target["position"]), 519))

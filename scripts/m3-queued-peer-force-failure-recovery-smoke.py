@@ -552,7 +552,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         wait_for_log(runtime_log, runtime_process, ["RS_FABRIC_M3_ACTION_BACKPRESSURE_OWNER "], args.timeout, "runtime")
         peer_release.write_text("release\n", encoding="ascii")
         wait_for_file(peer_stop_ready, peer_process, args.timeout, "Protocol 763 client")
-        wait_for_log(runtime_log, runtime_process, ["RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED "], args.timeout, "runtime")
+        deferred = "RS_FABRIC_M3_ACTION_BACKPRESSURE_START_DEFERRED "
+        wait_for_log(runtime_log, runtime_process, [deferred], args.timeout, "runtime")
         owner_stop_release.write_text("release\n", encoding="ascii")
         wait_for_log(runtime_log, runtime_process, [RECOVERY.PARTICIPANT_FAILED], args.timeout, "runtime")
         fault_exit = runtime_process.wait(timeout=args.timeout)

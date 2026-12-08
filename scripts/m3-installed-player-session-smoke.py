@@ -16,7 +16,8 @@ import sys
 import time
 import uuid
 
-from harness import copy_server_fixture, reserve_port, sha256_file
+from harness import copy_server_fixture, reserve_port
+from harness import sha256_file as sha256
 from m3_smoke_process import process_group_is_alive, terminate_and_reap
 
 
@@ -3550,7 +3551,7 @@ def reload_client_report_log_metadata(report_path):
         "clientChunkReport": {
             "path": report_path.name,
             "bytes": report_path.stat().st_size,
-            "sha256": sha256_file(report_path),
+            "sha256": sha256(report_path),
         }
     }
 
@@ -3628,7 +3629,7 @@ def artifact_fingerprint(path):
     return {
         "path": str(artifact.resolve(strict=True)),
         "bytes": artifact.stat().st_size,
-        "sha256": sha256_file(artifact),
+        "sha256": sha256(artifact),
     }
 
 
@@ -3854,13 +3855,13 @@ def retain_online_client_log(client_report, report_path, evidence_directory, nam
     if not isinstance(expected_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None:
         raise RuntimeError("online client report lacks a valid Minecraft log SHA-256")
     source = Path(source_value).resolve(strict=True)
-    if not source.is_file() or sha256_file(source) != expected_sha256:
+    if not source.is_file() or sha256(source) != expected_sha256:
         raise RuntimeError("online client source Minecraft log does not match its reported SHA-256")
     retained = Path(evidence_directory) / name
     if retained.is_symlink():
         raise RuntimeError(f"retained online client log must not be a symlink: {retained}")
     shutil.copy2(source, retained)
-    retained_sha256 = sha256_file(retained)
+    retained_sha256 = sha256(retained)
     if retained_sha256 != expected_sha256:
         raise RuntimeError("retained online client log does not match the client-reported SHA-256")
     client_report["clientLogSourcePath"] = str(source)
@@ -10713,7 +10714,7 @@ def capture_observer_report(output, evidence_directory, name):
     source.with_name(source.name + ".lock").unlink(missing_ok=True)
     return {
         "path": destination.name,
-        "sha256": sha256_file(destination),
+        "sha256": sha256(destination),
         "capturedClassCount": data["capturedClassCount"],
         "observedMixinMethodCount": data["observedMixinMethodCount"],
         "mixinMethodObservationsComplete": data["mixinMethodObservationsComplete"],
@@ -11297,7 +11298,7 @@ def prepare_online_vanilla_playerdata_backup_source(
             "playerUuidSha256": authenticated["playerIdentity"]["uuidSha256"],
             "playerDataRelativePath": str(player_data_file.relative_to(fixture)),
             "playerDataBytes": player_data_file.stat().st_size,
-            "playerDataSha256": sha256_file(player_data_file),
+            "playerDataSha256": sha256(player_data_file),
             "playerDataIsRegularFile": True,
             "sessionCompletedAndRetired": True,
             "serverStoppedAfterPlayerDataSave": True,
@@ -11305,13 +11306,13 @@ def prepare_online_vanilla_playerdata_backup_source(
             "runtimeLog": {
                 "path": runtime_log.name,
                 "bytes": runtime_log.stat().st_size,
-                "sha256": sha256_file(runtime_log),
+                "sha256": sha256(runtime_log),
             },
             "clientLog": retained_client_log,
             "clientReport": {
                 "path": client_report_path.name,
                 "bytes": client_report_path.stat().st_size,
-                "sha256": sha256_file(client_report_path),
+                "sha256": sha256(client_report_path),
             },
         }
     finally:
@@ -11351,7 +11352,7 @@ def prepare_concurrent_action_start_baseline(
     if properties_path.is_symlink() or not properties_path.is_file():
         raise RuntimeError("concurrent-action baseline requires a regular server.properties template")
     properties_template = properties_path.read_bytes()
-    if sha256_file(properties_path) != properties_sha256:
+    if sha256(properties_path) != properties_sha256:
         raise RuntimeError("concurrent-action baseline started from a different server.properties snapshot")
     phase_environment = installed_m3_phase_environment(environment)
     phase_environment.update(
@@ -11400,7 +11401,7 @@ def prepare_concurrent_action_start_baseline(
         if properties_path.is_symlink() or not properties_path.is_file():
             raise RuntimeError("concurrent-action baseline replaced its regular server.properties file")
         properties_path.write_bytes(properties_template)
-        if sha256_file(properties_path) != properties_sha256:
+        if sha256(properties_path) != properties_sha256:
             raise RuntimeError("concurrent-action baseline did not restore the exact server.properties template")
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
@@ -11469,7 +11470,7 @@ def prepare_concurrent_action_start_baseline(
             retained_player_data.is_symlink()
             or not retained_player_data.is_file()
             or retained_player_data.stat().st_size != player_data_path.stat().st_size
-            or sha256_file(retained_player_data) != sha256_file(player_data_path)
+            or sha256(retained_player_data) != sha256(player_data_path)
         ):
             raise RuntimeError("retained Glass baseline playerdata does not match the saved fixture file")
         observer = capture_observer_report(output, evidence, "concurrent-action-baseline")
@@ -11485,19 +11486,19 @@ def prepare_concurrent_action_start_baseline(
                 "path": retained_player_data.name,
                 "sourcePath": str(player_data_path.relative_to(fixture)),
                 "bytes": player_data_path.stat().st_size,
-                "sha256": sha256_file(retained_player_data),
+                "sha256": sha256(retained_player_data),
             },
             "sameFixtureWorld": True,
             "normalServerSaveCompleted": True,
             "runtimeLog": {
                 "path": runtime_log.name,
                 "bytes": runtime_log.stat().st_size,
-                "sha256": sha256_file(runtime_log),
+                "sha256": sha256(runtime_log),
             },
             "clientLog": {
                 "path": client_log.name,
                 "bytes": client_log.stat().st_size,
-                "sha256": sha256_file(client_log),
+                "sha256": sha256(client_log),
             },
             "observerReport": observer,
         }
@@ -12157,7 +12158,7 @@ def run_concurrent_transport_pair(
                     "log": {
                         "path": client_logs[username].name,
                         "bytes": client_logs[username].stat().st_size,
-                        "sha256": sha256_file(client_logs[username]),
+                        "sha256": sha256(client_logs[username]),
                     },
                 }
                 for username in usernames
@@ -12165,7 +12166,7 @@ def run_concurrent_transport_pair(
             "runtimeLog": {
                 "path": runtime_log.name,
                 "bytes": runtime_log.stat().st_size,
-                "sha256": sha256_file(runtime_log),
+                "sha256": sha256(runtime_log),
             },
             "observer": observer,
             "scope": (
@@ -12177,7 +12178,7 @@ def run_concurrent_transport_pair(
             ),
         }
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK report={report_path} sha256={sha256_file(report_path)}")
+        print(f"M3_INSTALLED_CONCURRENT_PLAYER_SESSIONS_OK report={report_path} sha256={sha256(report_path)}")
     finally:
         for handle in handles.values():
             if not handle.closed:
@@ -12365,12 +12366,12 @@ def run_concurrent_action_start_pair(
                 "log": {
                     "path": client_logs[username].name,
                     "bytes": client_logs[username].stat().st_size,
-                    "sha256": sha256_file(client_logs[username]),
+                    "sha256": sha256(client_logs[username]),
                 },
                 "report": {
                     "path": client_reports[username].name,
                     "bytes": client_reports[username].stat().st_size,
-                    "sha256": sha256_file(client_reports[username]),
+                    "sha256": sha256(client_reports[username]),
                 },
             }
 
@@ -12399,14 +12400,14 @@ def run_concurrent_action_start_pair(
                 username: {
                     "path": ready_paths[username].name,
                     "bytes": ready_paths[username].stat().st_size,
-                    "sha256": sha256_file(ready_paths[username]),
+                    "sha256": sha256(ready_paths[username]),
                 }
                 for username in usernames
             },
             "sharedRelease": {
                 "path": release_path.name,
                 "bytes": release_path.stat().st_size,
-                "sha256": sha256_file(release_path),
+                "sha256": sha256(release_path),
             },
         }
     finally:
@@ -12924,14 +12925,14 @@ def run_concurrent_action_start_promotion_pair(
                 "M3OverlapA": {
                     "identity": identities["M3OverlapA"],
                     "action": action_a,
-                    "log": {"path": logs["M3OverlapA"].name, "bytes": logs["M3OverlapA"].stat().st_size, "sha256": sha256_file(logs["M3OverlapA"])},
-                    "report": {"path": reports["M3OverlapA"].name, "bytes": reports["M3OverlapA"].stat().st_size, "sha256": sha256_file(reports["M3OverlapA"])},
+                    "log": {"path": logs["M3OverlapA"].name, "bytes": logs["M3OverlapA"].stat().st_size, "sha256": sha256(logs["M3OverlapA"])},
+                    "report": {"path": reports["M3OverlapA"].name, "bytes": reports["M3OverlapA"].stat().st_size, "sha256": sha256(reports["M3OverlapA"])},
                 },
                 "M3OverlapB": {
                     "identity": identities["M3OverlapB"],
                     "action": action_b,
-                    "log": {"path": logs["M3OverlapB"].name, "bytes": logs["M3OverlapB"].stat().st_size, "sha256": sha256_file(logs["M3OverlapB"])},
-                    "report": {"path": reports["M3OverlapB"].name, "bytes": reports["M3OverlapB"].stat().st_size, "sha256": sha256_file(reports["M3OverlapB"])},
+                    "log": {"path": logs["M3OverlapB"].name, "bytes": logs["M3OverlapB"].stat().st_size, "sha256": sha256(logs["M3OverlapB"])},
+                    "report": {"path": reports["M3OverlapB"].name, "bytes": reports["M3OverlapB"].stat().st_size, "sha256": sha256(reports["M3OverlapB"])},
                 },
             },
             "sessionIdentities": [identities[name] for name in usernames],
@@ -12942,7 +12943,7 @@ def run_concurrent_action_start_promotion_pair(
             "promotedActionGeneration": 2,
             "acceptedDurableWorldReceipt": True,
             "barriers": {
-                key: {"path": path.name, "bytes": path.stat().st_size, "sha256": sha256_file(path)}
+                key: {"path": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
                 for key, path in barrier_paths.items()
             },
             "runtimeEvidence": {
@@ -13370,12 +13371,12 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
                 "log": {
                     "path": logs[username].name,
                     "bytes": logs[username].stat().st_size,
-                    "sha256": sha256_file(logs[username]),
+                    "sha256": sha256(logs[username]),
                 },
                 "report": {
                     "path": reports[username].name,
                     "bytes": reports[username].stat().st_size,
-                    "sha256": sha256_file(reports[username]),
+                    "sha256": sha256(reports[username]),
                 },
             }
             for username in usernames
@@ -13390,7 +13391,7 @@ def run_concurrent_action_start_durable_receipt_promotion_after_queue(
         "acceptedDurableWorldReceipt": True,
         "safePostReceiptAbort": True,
         "barriers": {
-            key: {"path": path.name, "bytes": path.stat().st_size, "sha256": sha256_file(path)}
+            key: {"path": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
             for key, path in barrier_paths.items()
         },
         "runtimeEvidence": {
@@ -13423,7 +13424,7 @@ def run_off_thread_inventory_fault_profile(
     def run_clean_phase(name, command, rust_port, *, target_position=None):
         runtime_log = evidence / f"{name}-runtime.log"
         client_log = evidence / f"{name}-client.log"
-        phase_properties_hash = sha256_file(fixture / "server.properties")
+        phase_properties_hash = sha256(fixture / "server.properties")
         process, child_environment = start_profile_runtime(
             runtime, fixture, environment, runtime_log, rust_port, command, child_processes
         )
@@ -13466,8 +13467,8 @@ def run_off_thread_inventory_fault_profile(
             "identity": identity,
             "runtimeExitCode": status,
             "propertiesSha256": phase_properties_hash,
-            "runtimeLog": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256_file(runtime_log)},
-            "clientLog": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256_file(client_log)},
+            "runtimeLog": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
+            "clientLog": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
             "observer": observer,
             "runtimeOutput": output,
             "clientOutput": client_output,
@@ -13475,7 +13476,7 @@ def run_off_thread_inventory_fault_profile(
 
     try:
         install_fixture(source, fixture, frontend_jar, java_port, run_id, inventory_probe_mod)
-        properties_hash = sha256_file(fixture / "server.properties")
+        properties_hash = sha256(fixture / "server.properties")
         level_match = re.search(
             r"^level-name=(.+)$", (fixture / "server.properties").read_text(encoding="ascii"), re.M
         )
@@ -13529,7 +13530,7 @@ def run_off_thread_inventory_fault_profile(
         baseline_playerdata = {
             "relativePath": str(baseline_file.relative_to(fixture)),
             "bytes": baseline_file.stat().st_size,
-            "sha256": sha256_file(baseline_file),
+            "sha256": sha256(baseline_file),
         }
 
         fault_port = reserve_port()
@@ -13538,7 +13539,7 @@ def run_off_thread_inventory_fault_profile(
         fault_name = "post-ack-replay-fault" if post_ack_replay_fault else "off-thread-fault"
         fault_runtime_log = evidence / f"{fault_name}-runtime.log"
         fault_client_log = evidence / f"{fault_name}-client.log"
-        fault_properties_hash = sha256_file(fixture / "server.properties")
+        fault_properties_hash = sha256(fixture / "server.properties")
         fault_command = (
             "--m3-player-inventory-callback-post-ack-replay-fault"
             if post_ack_replay_fault
@@ -13794,9 +13795,9 @@ def run_off_thread_inventory_fault_profile(
         fault_world_id, fault_level = installed_world_identity(fault_output, "off-thread fault")
         if fault_world_id != baseline["identity"]["worldId"] or fault_level != level:
             raise RuntimeError("off-thread fault ran against a different world than the saved baseline")
-        if not baseline_file.is_file() or baseline_file.stat().st_size != baseline_playerdata["bytes"] or sha256_file(baseline_file) != baseline_playerdata["sha256"]:
+        if not baseline_file.is_file() or baseline_file.stat().st_size != baseline_playerdata["bytes"] or sha256(baseline_file) != baseline_playerdata["sha256"]:
             raise RuntimeError("off-thread failure changed the persisted playerdata before a recovery restart")
-        player_data_sha256_after_fault = sha256_file(baseline_file)
+        player_data_sha256_after_fault = sha256(baseline_file)
 
         action_target = [
             line for line in fault_output.splitlines()
@@ -13816,7 +13817,7 @@ def run_off_thread_inventory_fault_profile(
             reload_port = reserve_port()
         reload_runtime_log = evidence / "same-world-reload-runtime.log"
         reload_client_log = evidence / "same-world-reload-client.log"
-        reload_properties_hash = sha256_file(fixture / "server.properties")
+        reload_properties_hash = sha256(fixture / "server.properties")
         reload_process, reload_environment = start_profile_runtime(
             runtime,
             fixture,
@@ -13914,8 +13915,8 @@ def run_off_thread_inventory_fault_profile(
             "protocolClientObservedDisconnect": "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " in fault_client_output,
             "playerDataUnchanged": True,
             "playerDataSha256AfterFault": player_data_sha256_after_fault,
-            "runtimeLog": {"path": fault_runtime_log.name, "bytes": fault_runtime_log.stat().st_size, "sha256": sha256_file(fault_runtime_log)},
-            "clientLog": {"path": fault_client_log.name, "bytes": fault_client_log.stat().st_size, "sha256": sha256_file(fault_client_log)},
+            "runtimeLog": {"path": fault_runtime_log.name, "bytes": fault_runtime_log.stat().st_size, "sha256": sha256(fault_runtime_log)},
+            "clientLog": {"path": fault_client_log.name, "bytes": fault_client_log.stat().st_size, "sha256": sha256(fault_client_log)},
         }
         if expected_failure is not None:
             fault_evidence["acknowledgedTicksBeforeFailure"] = int(expected_failure.group(3))
@@ -13959,13 +13960,13 @@ def run_off_thread_inventory_fault_profile(
                 "samePlayerUuid": True,
                 "clientObservedPersistedGlass": True,
                 "clientObservedEmptyInventory": True,
-                "runtimeLog": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256_file(reload_runtime_log)},
-                "clientLog": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256_file(reload_client_log)},
+                "runtimeLog": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
+                "clientLog": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
                 "observer": reload_observer,
             },
             "buildLogs": None if not gradle_log.exists() else {
-                "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256_file(gradle_log)},
-                "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256_file(cargo_log)},
+                "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
             "scope": (
                 "one opt-in Fabric player inventory callback creates a valid receipt, Rust accepts the matching world snapshot and tick ACK, and a duplicate callback on a bounded worker thread fails after whole-server fence acknowledgement but before deferred replay start; the test queues a real non-flush MinecraftServer.save, requires replay quarantine to retain the exact tick sequence, compares unchanged playerdata, and restarts the same world/player to read the pre-fault Glass and empty inventory; this is one fault boundary, not arbitrary Mod compatibility or M3 Exit"
@@ -13980,7 +13981,7 @@ def run_off_thread_inventory_fault_profile(
             if post_ack_replay_fault
             else "M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_OK"
         )
-        print(f"{result_marker} report={report_path} sha256={sha256_file(report_path)}")
+        print(f"{result_marker} report={report_path} sha256={sha256(report_path)}")
     finally:
         cleanup_failures = []
         cleanup_errors = []
@@ -14652,7 +14653,7 @@ def run_offline_stone_placement_profile(
             ):
                 raise RuntimeError("stone-placement fixture lost its exact regular server.properties baseline")
             properties_path.write_bytes(server_properties_template)
-            if sha256_file(properties_path) != properties_sha256:
+            if sha256(properties_path) != properties_sha256:
                 raise RuntimeError("stone-placement fixture failed to restore the exact server.properties baseline")
             with runtime_log.open("wb") as log:
                 process = subprocess.Popen(
@@ -14776,11 +14777,11 @@ def run_offline_stone_placement_profile(
                 "worldDomainOwnership": world_domain,
                 "runtimeOutput": output,
                 "clientOutput": client_output,
-                "runtimeLog": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256_file(runtime_log)},
-                "clientLog": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256_file(client_log)},
+                "runtimeLog": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
+                "clientLog": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
                 "observer": observer,
                 "clientReport": (
-                    {"path": report_path.name, "bytes": report_path.stat().st_size, "sha256": sha256_file(report_path)}
+                    {"path": report_path.name, "bytes": report_path.stat().st_size, "sha256": sha256(report_path)}
                     if report_path is not None else None
                 ),
             }
@@ -14796,7 +14797,7 @@ def run_offline_stone_placement_profile(
         if properties_path.is_symlink() or not properties_path.is_file():
             raise RuntimeError("stone-placement fixture did not create a regular server.properties baseline")
         server_properties_template = properties_path.read_bytes()
-        properties_sha256 = sha256_file(properties_path)
+        properties_sha256 = sha256(properties_path)
         level_match = re.search(
             r"^level-name=(.+)$", (fixture / "server.properties").read_text(encoding="ascii"), re.M
         )
@@ -14986,7 +14987,7 @@ def run_offline_stone_placement_profile(
             crash_player_data = {
                 "path": str(player_data_file.relative_to(fixture)),
                 "bytes": player_data_file.stat().st_size,
-                "sha256": sha256_file(player_data_file),
+                "sha256": sha256(player_data_file),
             }
 
             reload_report = evidence / "placement-crash-recovery-client-report.json"
@@ -15158,8 +15159,8 @@ def run_offline_stone_placement_profile(
                     "observer": reload["observer"],
                 },
                 "buildLogs": {
-                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256_file(gradle_log)},
-                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256_file(cargo_log)},
+                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 } if gradle_log.is_file() and cargo_log.is_file() else None,
                 "scope": (
                     "One headless Protocol 763 client exercised the exact Vanilla Stone placement boundary. "
@@ -15173,7 +15174,7 @@ def run_offline_stone_placement_profile(
             result_path.write_text(json.dumps(crash_report, indent=2) + "\n", encoding="utf-8")
             print(
                 "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_PLAYERDATA_CRASH_RECOVERY_OK "
-                f"report={result_path} sha256={sha256_file(result_path)}"
+                f"report={result_path} sha256={sha256(result_path)}"
             )
             return
 
@@ -15368,8 +15369,8 @@ def run_offline_stone_placement_profile(
             },
             "buildLogs": (
                 {
-                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256_file(gradle_log)},
-                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256_file(cargo_log)},
+                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 }
                 if gradle_log.is_file() and cargo_log.is_file()
                 else None
@@ -15384,7 +15385,7 @@ def run_offline_stone_placement_profile(
         }
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_AND_RECOVERY_OK report={report_path} sha256={sha256_file(report_path)}")
+        print(f"M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_AND_RECOVERY_OK report={report_path} sha256={sha256(report_path)}")
     finally:
         for process in child_processes:
             if process_group_is_alive(process.pid):
@@ -16277,7 +16278,7 @@ def main():
                 fixture,
                 evidence,
             )
-        java_server_properties_sha256 = sha256_file(fixture / "server.properties")
+        java_server_properties_sha256 = sha256(fixture / "server.properties")
         environment.update(
             {
                 "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
@@ -16348,7 +16349,7 @@ def main():
                 not baseline_player_data.is_file()
                 or baseline_player_data.is_symlink()
                 or baseline_player_data.stat().st_size != vanilla_playerdata_backup_baseline["playerDataBytes"]
-                or sha256_file(baseline_player_data) != vanilla_playerdata_backup_baseline["playerDataSha256"]
+                or sha256(baseline_player_data) != vanilla_playerdata_backup_baseline["playerDataSha256"]
             ):
                 raise RuntimeError(
                     "exact licensed vanilla playerdata baseline changed before the crash-injection session"
@@ -16779,17 +16780,17 @@ def main():
                     "reloadRuntime": {
                         "path": reload_runtime_log.name,
                         "bytes": reload_runtime_log.stat().st_size,
-                        "sha256": sha256_file(reload_runtime_log),
+                        "sha256": sha256(reload_runtime_log),
                     },
                     "reloadClientHarness": {
                         "path": reload_client_log.name,
                         "bytes": reload_client_log.stat().st_size,
-                        "sha256": sha256_file(reload_client_log),
+                        "sha256": sha256(reload_client_log),
                     },
                     "reloadRealClientReport": {
                         "path": reload_client_report_path.name,
                         "bytes": reload_client_report_path.stat().st_size,
-                        "sha256": sha256_file(reload_client_report_path),
+                        "sha256": sha256(reload_client_report_path),
                     },
                     "reloadRealClientLog": retained_reload_client_log,
                 }
@@ -16977,24 +16978,24 @@ def main():
                     "runtime": {
                         "path": runtime_log.name,
                         "bytes": runtime_log.stat().st_size,
-                        "sha256": sha256_file(runtime_log),
+                        "sha256": sha256(runtime_log),
                     },
                     "clientHarness": {
                         "path": client_log.name,
                         "bytes": client_log.stat().st_size,
-                        "sha256": sha256_file(client_log),
+                        "sha256": sha256(client_log),
                     },
                     "realClientReport": {
                         "path": client_report_path.name,
                         "bytes": client_report_path.stat().st_size,
-                        "sha256": sha256_file(client_report_path),
+                        "sha256": sha256(client_report_path),
                     },
                 "realClientLog": retained_client_log,
                     **same_world_reload_logs,
                 },
                 "buildLogs": None if args.skip_build else {
-                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256_file(gradle_log)},
-                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256_file(cargo_log)},
+                    "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                    "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
                 },
                 "runtimeArtifacts": runtime_artifacts,
                 "scope": scope,
@@ -17021,7 +17022,7 @@ def main():
                 if args.online_auth_player_action
                 else "M3_ONLINE_AUTHENTICATED_PLAYER_SESSION_OK"
             )
-            print(f"{result_marker} report={report_path} sha256={sha256_file(report_path)}")
+            print(f"{result_marker} report={report_path} sha256={sha256(report_path)}")
             return
 
         client_command = [
@@ -18548,9 +18549,9 @@ def main():
                     durable_reload_evidence if fail_closed_action_profile else None
                 ),
                 "logs": {
-                    "runtime": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256_file(reload_runtime_log)},
-                    "client": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256_file(reload_client_log)},
-                    "observerReport": {"path": reload_observer_report.name, "bytes": reload_observer_report.stat().st_size, "sha256": sha256_file(reload_observer_report)},
+                    "runtime": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
+                    "client": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
+                    "observerReport": {"path": reload_observer_report.name, "bytes": reload_observer_report.stat().st_size, "sha256": sha256(reload_observer_report)},
                     **reload_client_report_log_metadata(reload_client_report),
                 },
             }
@@ -18883,21 +18884,21 @@ def main():
                 }
             ),
             "logs": {
-                "runtime": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256_file(runtime_log)},
-                "client": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256_file(client_log)},
+                "runtime": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
+                "client": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
                     **(
                         {
                             "clientProtocolReport": {
                                 "path": action_client_report.name,
                                 "bytes": action_client_report.stat().st_size,
-                                "sha256": sha256_file(action_client_report),
+                                "sha256": sha256(action_client_report),
                             }
                         }
                         if action_client_report is not None and action_client_report.is_file()
                         else {}
                     ),
                 "observerReport": (
-                    {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256_file(observer_report)}
+                    {"path": observer_report.name, "bytes": observer_report.stat().st_size, "sha256": sha256(observer_report)}
                     if observer_report is not None
                     else {"missingReason": observer_report_missing_reason}
                 ),
@@ -18906,7 +18907,7 @@ def main():
                         "reconnectClient": {
                             "path": reconnect_client_log.name,
                             "bytes": reconnect_client_log.stat().st_size,
-                            "sha256": sha256_file(reconnect_client_log),
+                            "sha256": sha256(reconnect_client_log),
                         }
                     }
                     if reconnect_client_log is not None
@@ -18917,12 +18918,12 @@ def main():
                         "reconnectClientChunkReport": {
                             "path": reconnect_client_report.name,
                             "bytes": reconnect_client_report.stat().st_size,
-                            "sha256": sha256_file(reconnect_client_report),
+                            "sha256": sha256(reconnect_client_report),
                         },
                         "reloadClientChunkReport": {
                             "path": reload_client_report.name,
                             "bytes": reload_client_report.stat().st_size,
-                            "sha256": sha256_file(reload_client_report),
+                            "sha256": sha256(reload_client_report),
                         },
                     }
                     if reconnect_client_report is not None and reload_client_report is not None
@@ -18933,7 +18934,7 @@ def main():
                         "reloadClientChunkReport": {
                             "path": reload_client_report.name,
                             "bytes": reload_client_report.stat().st_size,
-                            "sha256": sha256_file(reload_client_report),
+                            "sha256": sha256(reload_client_report),
                         }
                     }
                     if (
@@ -18953,8 +18954,8 @@ def main():
                 ),
             },
             "buildLogs": None if args.skip_build else {
-                "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256_file(gradle_log)},
-                "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256_file(cargo_log)},
+                "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
             "runtimeArtifacts": runtime_artifacts,
             "scope": (
@@ -19098,7 +19099,7 @@ def main():
             if offline_durable_inventory_callback_and_reload
             else "M3_INSTALLED_PLAYER_SESSION_OK"
         )
-        print(f"{result_marker} report={report_path} sha256={sha256_file(report_path)}")
+        print(f"{result_marker} report={report_path} sha256={sha256(report_path)}")
         if observer_report_source.exists():
             observer_report_source.unlink()
             observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)

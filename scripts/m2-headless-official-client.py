@@ -16,12 +16,7 @@ import subprocess
 import sys
 import time
 
-
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
-if str(SCRIPT_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIRECTORY))
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import offline_player_uuid, persistent_directory, process_group_members, sha256_file
 from minecraft_1_20_1_client import launch_command, prepare_official_client
 from private_xvfb import (
@@ -35,6 +30,8 @@ from private_xvfb import (
 from process_group_registry import spawn_registered_process_group
 
 
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
 CLIENT_RUNNER = SCRIPT_DIRECTORY / "m1-official-client-smoke.py"
 CONNECTION_MARKER_TEMPLATE = "Connecting to {host}, {port}"
 MAX_SCREENSHOT_BYTES = 32 * 1024 * 1024
