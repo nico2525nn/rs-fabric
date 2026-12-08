@@ -4,11 +4,12 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 from protocol763.chunk import SeenBlock
 from protocol763.packets import BlockPos
-from protocol763.view import Selection, SelectionRequest, View
+from protocol763.view import SelectionRequest, View
 
 SCRIPT = Path(__file__).with_name("m3-terminal-restart-reconciliation-smoke.py")
 SPEC = importlib.util.spec_from_file_location("m3_terminal_restart_reconciliation_under_test", SCRIPT)
@@ -127,7 +128,7 @@ class PreparedActionTargetTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     RUNNER.ACTION_CLIENT.validate_target_record(record)
 
-    def select(self, view: View, *blocks: tuple[BlockPos, int]) -> Selection | None:
+    def select(self, view: View, *blocks: tuple[BlockPos, int]) -> Any:
         observations = [
             SeenBlock({"packetId": 10, "position": position, "stateId": state_id}) for position, state_id in blocks
         ]
