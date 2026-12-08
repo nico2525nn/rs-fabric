@@ -16,6 +16,8 @@ import sys
 import time
 import uuid
 
+from protocol763.wire import MAX_PROBE_TIMEOUT_SECONDS
+
 
 def _load(name: str, module_name: str):
     path = Path(__file__).with_name(name)
@@ -28,7 +30,6 @@ def _load(name: str, module_name: str):
 
 
 time_smoke = _load("m3-persistent-rust-time-smoke.py", "m3_persistent_rust_time_smoke")
-phase1_smoke = _load("phase1-smoke.py", "m3_phase1_smoke")
 GLASS_JAVA_STATE_ID = 519
 
 
@@ -171,7 +172,7 @@ def _client(run_directory: Path, number: int, port: int, timeout: float, usernam
 
 
 def _client_timeout(timeout: float) -> float:
-    return min(timeout, phase1_smoke.MAX_PROBE_TIMEOUT_SECONDS)
+    return min(timeout, MAX_PROBE_TIMEOUT_SECONDS)
 
 
 def _server_command(runtime: Path, fixture: Path, action_once: bool) -> list[str]:

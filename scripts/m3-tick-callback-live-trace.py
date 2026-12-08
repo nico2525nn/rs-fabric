@@ -29,6 +29,8 @@ import subprocess
 import sys
 import time
 
+from protocol763.wire import MAX_PROBE_TIMEOUT_SECONDS
+
 
 def _load(filename: str, module_name: str):
     spec = importlib.util.spec_from_file_location(module_name, Path(__file__).with_name(filename))
@@ -41,7 +43,6 @@ def _load(filename: str, module_name: str):
 
 action = _load("m3-persistent-rust-player-action-smoke.py", "m3_persistent_action_smoke")
 time_smoke = action.time_smoke
-phase1 = action.phase1_smoke
 audit = _load("m3-tick-callback-trace-audit.py", "m3_tick_callback_trace_audit")
 
 LEVEL_NAME = "rs-fabric-tick-trace"
@@ -100,7 +101,7 @@ def login_client(run_dir: Path, number: int, port: int, timeout: float) -> dict:
     command = [
         sys.executable, str(Path(__file__).with_name("phase1-smoke.py")),
         "--host", "127.0.0.1", "--port", str(port),
-        "--timeout", str(min(timeout, phase1.MAX_PROBE_TIMEOUT_SECONDS)),
+        "--timeout", str(min(timeout, MAX_PROBE_TIMEOUT_SECONDS)),
         "--allow-variable-spawn", "--fabric-server-budget", "--allow-uncompressed",
         "--username", USERNAME, "--report", str(report_path),
     ]
