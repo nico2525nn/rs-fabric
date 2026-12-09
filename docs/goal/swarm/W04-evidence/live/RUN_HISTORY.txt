@@ -1,18 +1,24 @@
-Final head 9b10cb9d (frontend jar c180e716…, 561,543 bytes; modpack f1dfefd8…; bridge b0e058d3…; classpath 848fcc05…).
+Final head 5b9c64ab (frontend jar 7d2ad568…, 561,786 bytes; modpack 521bafe9…; bridge 9af0fa66…, 117,860 bytes;
+observer agent 2ac437a5… (main); world-authority 5b99b58a… (main); classpath cf5a8cc5…). The head rebases the branch
+onto main 748ecda6 (#480). Every pin is re-derived from the merged tree.
 
-FINAL PASS (committed reports in this directory), all exit 0 under live-slot.sh:
-  pinned-rust-time              PASS  evidence-final-r7/pinned-time/
-  console-time                  PASS  evidence-final-r7/console-time/        (201 ACKs; refused write; clock unchanged)
-  persistent-rust-player-action PASS  evidence-final-r7/persistent-action/  (restart reads Air)
-  console-setblock              PASS  evidence-final-r7/console-setblock/   (one Java handoff; restart reads Stone)
-  direct-chunk-probe            PASS  evidence-final-r7/direct-chunk-probe/ (REFUSE_TRACKED_CELL; console exit 1; restart reads Air)
+FINAL PASS (committed reports in this directory), all exit 0 or the documented exit:
+  pinned-rust-time              PASS  evidence-final-r9/pinned-time/           (5801→5851, restart 5900)
+  console-time                  PASS  evidence-final-r9/console-time/          (201 ACKs; write refused; 2 durable ticks)
+  persistent-rust-player-action PASS  evidence-final-r9b/a1/                  (attempt 1 of the retry; restart reads Air)
+  console-setblock              PASS  evidence-final-r9/console-setblock/      (one Java handoff; restart reads Stone)
+  direct-chunk-probe            PASS  evidence-final-r9/direct-chunk-probe/    (REFUSE_TRACKED_CELL; console exit 1; restart reads Air)
 
-FRESH-WORLD SPAWN PREPARATION (fresh-world-spawn/):
-  pre-fix dd51723e: 10,592 refusals (unregistered lookups from worker threads during level creation); exit 1.
-  fix 9b10cb9d:     zero refusals; Done (27.7 s); exit 0.
+FRESH-WORLD SPAWN (fresh-world-spawn/):
+  pre-fix dd51723e: 10,592 refusals; exit 1.
+  fix 9b10cb9d:     zero refusals; Done; exit 0.
+  final 5b9c64ab:   zero refusals; Done (14.6 s); exit 0.
 
-EARLIER ROUNDS (history, not committed as results):
-  r3..r6: see the previous history (fixes: probe line interleaving, stop-completion failure, classpath pin).
-  r7 is the first full pass on the fresh-world fix.
-  Client target-discovery flakes (glass target behind a solid block in the client's first ray hit) can fail the setblock or probe
-  run before the guard is exercised; retried runs are the only ones counted.
+EARLIER ATTEMPTS ON THIS HEAD, NOT COMMITTED AS RESULTS:
+  r8 (437642ee, dirty W04.md only): four PASS; direct-chunk-probe FAIL on the client target-discovery flake
+      (the client picked the state-112 block in front of the glass target). The guard was not exercised.
+  r9 (5b9c64ab): four PASS; persistent-rust-player-action FAIL on the same flake, then PASS on retry (a1).
+
+Client target-discovery flake: the client chooses the break target from the first ray hit, which can be a solid
+block in front of the server's glass target. Such runs fail before the guard runs, and only the passing attempt is
+committed.
