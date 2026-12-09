@@ -432,6 +432,7 @@ def restart_without_shim(args, fixture, directory, timeout=420):
         scenario_command, scenario_environment = m3_scenario.rewrite(
             [str(runtime), RELOAD_OPTION, str(fixture), ",".join(map(str, TARGET_POSITION))],
             environment,
+            log=log,
         )
         process = subprocess.Popen(
             scenario_command,

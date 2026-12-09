@@ -11160,6 +11160,7 @@ def start_profile_runtime(runtime, fixture, environment, log_path, port, command
         scenario_command, scenario_environment = m3_scenario.rewrite(
             [runtime, *runtime_arguments],
             child_environment,
+            log=log,
         )
         process = subprocess.Popen(
             scenario_command,
@@ -11221,6 +11222,7 @@ def prepare_online_vanilla_playerdata_backup_source(
             scenario_command, scenario_environment = m3_scenario.rewrite(
                 [runtime, "--m3-player-session-online", str(fixture)],
                 baseline_environment,
+                log=log,
             )
             baseline_process = subprocess.Popen(
                 scenario_command,
@@ -11376,6 +11378,7 @@ def prepare_concurrent_action_start_baseline(
             scenario_command, scenario_environment = m3_scenario.rewrite(
                 [runtime, "--m3-player-action-smoke-prepare-glass", str(fixture)],
                 phase_environment,
+                log=log,
             )
             process = subprocess.Popen(
                 scenario_command,
@@ -14672,6 +14675,7 @@ def run_offline_stone_placement_profile(
                 scenario_command, scenario_environment = m3_scenario.rewrite(
                     [runtime, command[0], str(fixture), *command[1:]],
                     phase_environment,
+                    log=log,
                 )
                 process = subprocess.Popen(
                     scenario_command,
@@ -16480,6 +16484,7 @@ def main():
                     str(fixture),
                 ],
                 runtime_environment,
+                log=log,
             )
             process = subprocess.Popen(
                 scenario_command,
@@ -16721,6 +16726,7 @@ def main():
                             ",".join(map(str, action_evidence["position"])),
                         ],
                         reload_environment,
+                        log=log,
                     )
                     process = subprocess.Popen(
                         scenario_command,
@@ -18025,6 +18031,7 @@ def main():
                 scenario_command, scenario_environment = m3_scenario.rewrite(
                     reload_runtime_command,
                     reload_environment,
+                    log=log,
                 )
                 process = subprocess.Popen(
                     scenario_command,

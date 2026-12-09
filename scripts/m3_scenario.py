@@ -8,11 +8,12 @@ environment into that file so callers keep their existing flag logic.
 from __future__ import annotations
 
 import atexit
+import json
 import os
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import IO, Literal
 
 from harness import write_new_json
 
@@ -226,18 +227,19 @@ def scenario(
 
 
 def rewrite(
-    command: Sequence[object], environment: Mapping[str, str], cwd: str | None = None,
+    command: Sequence[object], environment: Mapping[str, str], cwd: str | None = None, *, log: IO[bytes],
 ) -> tuple[list[str], dict[str, str]]:
     """Turn ``[runtime, legacy-flag, ...]`` into ``[runtime, --m3-scenario, file]``.
 
     Other commands are returned unchanged. Variables the scenario absorbed leave the
     environment, so the runtime still rejects any probe variable it does not know.
+    ``log`` is the runtime's output file; the spec is kept beside it as run evidence.
     """
     arguments = [str(part) for part in command]
     if len(arguments) < 2 or arguments[1] not in PROFILES:
         return arguments, dict(environment)
     spec, consumed = scenario(arguments[1:], environment, cwd)
-    path = write_spec(spec, _spec_directory(environment, str(spec["server_directory"])))
+    path = write_spec(spec, _spec_directory(environment, str(spec["server_directory"])), log)
     remaining = {name: value for name, value in environment.items() if name not in consumed}
     return [arguments[0], "--m3-scenario", str(path)], remaining
 
@@ -246,18 +248,23 @@ _WRITTEN: list[Path] = []
 
 
 def _spec_directory(environment: Mapping[str, str], server_directory: str) -> Path:
-    """TMPDIR when it is persistent, else the fixture's parent; never /tmp."""
+    """TMPDIR when it is persistent, else the fixture's parent; never /tmp or /."""
     for candidate in (environment.get("TMPDIR"), os.path.dirname(server_directory)):
-        if candidate and not Path(os.path.realpath(candidate)).is_relative_to("/tmp"):
+        resolved = Path(os.path.realpath(candidate or "/"))
+        if candidate and resolved != Path("/") and not resolved.is_relative_to("/tmp"):
             return Path(candidate)
     raise ValueError("M3 scenario files need a persistent TMPDIR or fixture parent outside /tmp")
 
 
-def write_spec(spec: Mapping[str, object], directory: Path) -> Path:
-    """Write a new private scenario file that is removed when this process exits."""
+def write_spec(spec: Mapping[str, object], directory: Path, log: IO[bytes]) -> Path:
+    """Write a new private scenario file that is removed when this process exits.
+
+    A copy stays beside the runtime's log, so a failed run remains reproducible.
+    """
     path = (directory / f"rs-fabric-m3-scenario-{uuid.uuid4().hex}.json").absolute()
     write_new_json(path, spec, MAX_SCENARIO_BYTES)
     _WRITTEN.append(path)
+    Path(f"{log.name}.m3-scenario.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
     return path
 
 

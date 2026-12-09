@@ -307,6 +307,7 @@ def main():
                     str(fixture),
                 ],
                 action_env,
+                log=log,
             )
             action_runtime = subprocess.Popen(
                 scenario_command,
@@ -379,6 +380,7 @@ def main():
                     str(fixture), ",".join(map(str, POSITION)),
                 ],
                 recovery_env,
+                log=log,
             )
             recovery_runtime = subprocess.Popen(
                 scenario_command,

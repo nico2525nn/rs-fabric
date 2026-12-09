@@ -481,6 +481,7 @@ def main():
             scenario_command, scenario_environment = m3_scenario.rewrite(
                 [str(runtime), "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke", str(fixture)],
                 action_env,
+                log=log,
             )
             action_runtime = subprocess.Popen(
                 scenario_command,

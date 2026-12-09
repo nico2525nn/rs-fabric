@@ -12,7 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Any
+from typing import IO, Any
 import uuid
 
 from harness import load_script, marker_fields
@@ -38,9 +38,9 @@ PARTICIPANT_RELATIVE_PATH = Path("data") / "rsfabric_m3_world_commit.dat"
 PARTICIPANT_MAX_BYTES = 64 * 1024
 
 
-def replace_scenario(command: Sequence[object], old_path: Path, spec: dict[str, Any]) -> list[str]:
+def replace_scenario(command: Sequence[object], old_path: Path, spec: dict[str, Any], log: IO[bytes]) -> list[str]:
     """Write the edited spec to a fresh bounded file and point the command at it."""
-    new_path = m3_scenario.write_spec(spec, old_path.parent)
+    new_path = m3_scenario.write_spec(spec, old_path.parent, log)
     return [str(new_path) if str(part) == str(old_path) else str(part) for part in command]
 
 
@@ -506,7 +506,7 @@ def main():
                 raise RuntimeError("action runtime fixture differs from the tracked task-owned copy")
             fixture_inputs = spec.setdefault("fixture", {})
             fixture_inputs["switches"] = sorted({*fixture_inputs.get("switches", []), CAPTURE_SWITCH})
-            command = replace_scenario(command, scenario_path, spec)
+            command = replace_scenario(command, scenario_path, spec, keywords["stdout"])
         elif profile_name == RECOVERY_PROFILE:
             fixture = Path(spec["server_directory"])
             if fixture.is_symlink():
@@ -526,7 +526,7 @@ def main():
                 evidence_root,
             )
             spec.setdefault("fixture", {})[EXPECTATIONS_FIELD] = encode_expectations(state["baselines"])
-            command = replace_scenario(command, scenario_path, spec)
+            command = replace_scenario(command, scenario_path, spec, keywords["stdout"])
         return original_popen(command, *positional, **keywords)
 
     class Proxy:
