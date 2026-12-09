@@ -6821,7 +6821,8 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         )
     ]
     disconnected = re.fullmatch(
-        r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+) dropped_java_frames=\d+ dropped_java_bytes=\d+",
+        r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+) dropped_java_frames=\d+ dropped_java_bytes=\d+ "
+        r"dropped_rust_frames=\d+ dropped_rust_bytes=\d+",
         one("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ", "Rust transport disconnect"),
     )
     close_deferred = re.fullmatch(
