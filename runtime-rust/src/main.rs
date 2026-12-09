@@ -467,15 +467,28 @@ fn m3_installed_network_settings(
 
 /// Every installed-scenario probe now comes from the scenario file.
 #[cfg(feature = "jvm-callback")]
+/// Installed scenarios carry their probes in the scenario file. The one exception is the
+/// native region-write delay shim, which reads its own inputs from this process's
+/// environment: those must be present with exactly the scenario's values.
 fn reject_scenario_probe_environment(
-    names: impl IntoIterator<Item = String>,
+    variables: impl IntoIterator<Item = (String, String)>,
+    shim_environment: &std::collections::BTreeMap<&'static str, String>,
 ) -> Result<(), String> {
-    if names
-        .into_iter()
-        .any(|name| name.starts_with("RS_FABRIC_M3_") || name.starts_with("RS_FABRIC_PHASE4_"))
-    {
+    let mut shim_found = 0;
+    for (name, value) in variables {
+        if !(name.starts_with("RS_FABRIC_M3_") || name.starts_with("RS_FABRIC_PHASE4_")) {
+            continue;
+        }
+        if shim_environment.get(name.as_str()) != Some(&value) {
+            return Err(format!(
+                "installed M3 player-session profiles cannot be combined with Phase 4 or M3 test-probe environment variables ({name})"
+            ));
+        }
+        shim_found += 1;
+    }
+    if shim_found != shim_environment.len() {
         return Err(
-            "installed M3 player-session profiles cannot be combined with Phase 4 or M3 test-probe environment variables"
+            "the scenario's region-write delay requires the native shim's inputs in the environment"
                 .into(),
         );
     }
@@ -2599,7 +2612,13 @@ fn preflight_m3_player_session(
         use rs_fabric_runtime::m3_scenario::{Activity, Observation, Runner, Switch};
         reject_ambient_jvm_option_variables(|name| env::var_os(name).is_some())?;
         reject_scenario_probe_environment(
-            env::vars_os().map(|(name, _)| name.to_string_lossy().into_owned()),
+            env::vars_os().map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.to_string_lossy().into_owned(),
+                )
+            }),
+            &spec.native_shim_environment(),
         )?;
         let plan = spec.plan();
         if plan.activity != Activity::Transport {
@@ -3538,20 +3557,53 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     #[test]
     fn installed_m3_scenario_rejects_ambient_probe_environment() {
-        let names = |names: &[&str]| {
-            names
+        let variables = |pairs: &[(&str, &str)]| {
+            pairs
                 .iter()
-                .map(|name| (*name).to_owned())
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                 .collect::<Vec<_>>()
         };
-        reject_scenario_probe_environment(names(&["RS_FABRIC_BIND", "PATH"])).unwrap();
+        let none = std::collections::BTreeMap::new();
+        reject_scenario_probe_environment(
+            variables(&[("RS_FABRIC_BIND", "x"), ("PATH", "x")]),
+            &none,
+        )
+        .unwrap();
         for probe in [
             "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
             "RS_FABRIC_M3_SAVE_TIMING_PROBE",
             "RS_FABRIC_PHASE4_MODE",
         ] {
-            assert!(reject_scenario_probe_environment(names(&[probe])).is_err());
+            assert!(reject_scenario_probe_environment(variables(&[(probe, "1")]), &none).is_err());
         }
+        // The native region-write delay shim reads its inputs from the environment: they
+        // must be present with exactly the scenario's values, and nothing else may be.
+        let spec: rs_fabric_runtime::m3_scenario::ScenarioSpec = serde_json::from_str(
+            r#"{"server_directory":"/fixture","profile":"OfflineDurableInventoryCallback",
+                "fixture":{"region-write-delay":{"delay-ms":7000,"arm-file":"/run/a/arm","active-file":"/run/a/active"}}}"#,
+        )
+        .unwrap();
+        let shim = spec.native_shim_environment();
+        let exact = [
+            ("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT", "delay"),
+            ("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS", "7000"),
+            (
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+                "/run/a/arm",
+            ),
+            (
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+                "/run/a/active",
+            ),
+        ];
+        reject_scenario_probe_environment(variables(&exact), &shim).unwrap();
+        assert!(reject_scenario_probe_environment(variables(&exact[..3]), &shim).is_err());
+        let mut different = exact;
+        different[1].1 = "52000";
+        assert!(reject_scenario_probe_environment(variables(&different), &shim).is_err());
+        let mut extra = exact.to_vec();
+        extra.push(("RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS", "5000"));
+        assert!(reject_scenario_probe_environment(variables(&extra), &shim).is_err());
     }
 
     #[test]
