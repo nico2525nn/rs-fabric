@@ -66,8 +66,6 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_CROSS_TARGET_POSITION = "rsfabric.m3.playerActionCrossTargetPosition";
     private static final String PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE =
             "rsfabric.m3.playerActionCrossTargetFixtureProbe";
-    private static final String TEST_CONCURRENT_ACTION_START_OVERLAP =
-            "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
     private static final String CROSS_TARGET_MARKER_PROBE = "rsfabric.m3.crossTargetMarkerProbe";
     private static final String CROSS_TARGET_MARKER_POSITION = "rsfabric.m3.crossTargetMarkerPosition";
     private static final String CROSS_TARGET_SEED_BASELINE = "rsfabric.m3.crossTargetSeedBaseline";
@@ -820,7 +818,7 @@ public final class M3TickTransactionApplier {
         boolean sameCellJavaFallbackProbe = Boolean.getBoolean(PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE);
         boolean crossTargetFixtureProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE);
         boolean distinctSessionProbe = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROBE);
-        boolean concurrentActionStartOverlapProbe = "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP));
+        boolean concurrentActionStartOverlapProbe = M3FixtureScenario.current().has(M3FixtureScenario.Switch.CONCURRENT_ACTION_START_OVERLAP);
         boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
         String configuredActionDimension = System.getProperty(PLAYER_ACTION_DIMENSION);
         if (!interactionProbe && persistenceMode.isEmpty()) {

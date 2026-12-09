@@ -10,6 +10,7 @@ pub mod m3_player_action;
 pub mod m3_player_transport;
 pub mod m3_playerdata;
 pub mod m3_receipt_journal;
+pub mod m3_scenario;
 pub mod m3_tick_gate;
 mod m3_world_authority_checkpoint;
 pub mod m3_world_commit;

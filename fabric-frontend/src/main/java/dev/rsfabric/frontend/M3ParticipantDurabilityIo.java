@@ -23,8 +23,6 @@ public final class M3ParticipantDurabilityIo {
     static final long SERVER_THREAD_HANDOFF_DEADLINE_MILLIS = 30_000;
     private static final long MAX_PARTICIPANT_IO_DELAY_MILLIS = 120_000;
     private static final int MAX_PARTICIPANT_FILE_BYTES = 64 * 1024;
-    private static final String FORCE_DELAY_ENV = "RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS";
-    private static final String FORCE_FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE";
     private static final AtomicBoolean FORCE_DELAY_CONSUMED = new AtomicBoolean();
     private static final AtomicBoolean FORCE_FAILURE_CONSUMED = new AtomicBoolean();
     private static final Pattern CANONICAL_POSITIVE_DECIMAL = Pattern.compile("[1-9][0-9]{0,8}");
@@ -56,7 +54,7 @@ public final class M3ParticipantDurabilityIo {
             return CompletableFuture.failedFuture(new IllegalArgumentException(
                     "M3 participant durability I/O requires an exact path, candidate, and expected readback"));
         }
-        String injectedFailure = System.getenv(FORCE_FAILURE_ENV);
+        String injectedFailure = M3FixtureScenario.current().participantDurabilityForceFailure();
         if (injectedFailure != null && !FORCE_FAILURE_CONSUMED.compareAndSet(false, true)) {
             return CompletableFuture.failedFuture(
                     new IOException("M3 participant force failure injection was already consumed"));
@@ -216,7 +214,7 @@ public final class M3ParticipantDurabilityIo {
     }
 
     private static void applyTestDelay(Path participantFile) throws IOException {
-        String configured = System.getenv(FORCE_DELAY_ENV);
+        String configured = M3FixtureScenario.current().participantDurabilityDelayMillis();
         if (configured == null) {
             return;
         }

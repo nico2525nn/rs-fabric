@@ -24,8 +24,6 @@ public final class M3RegionDurabilityIo {
     static final long SERVER_THREAD_HANDOFF_DEADLINE_MILLIS = 30_000;
     private static final long MAX_REGION_FORCE_DELAY_MILLIS = 120_000;
     private static final long MAX_REGION_CHUNK_NBT_BYTES = 16L * 1024 * 1024;
-    private static final String FORCE_DELAY_ENV = "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS";
-    private static final String FORCE_FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     private static final AtomicBoolean FORCE_DELAY_CONSUMED = new AtomicBoolean();
     private static final Pattern CANONICAL_POSITIVE_DECIMAL = Pattern.compile("[1-9][0-9]{0,8}");
     private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
@@ -91,7 +89,7 @@ public final class M3RegionDurabilityIo {
             throw new IOException("M3 region durability target is not an exact regular region file");
         }
         applyTestDelay(regionPath);
-        forceRegionArtifact(regionPath, System.getenv(FORCE_FAILURE_ENV));
+        forceRegionArtifact(regionPath, M3FixtureScenario.current().durabilityForceFailure());
         ChunkPos chunkPosition = new ChunkPos(packedChunkPosition);
         try (RegionFile region = new RegionFile(regionPath, regionPath.getParent(), true)) {
             DataInputStream input = region.getChunkInputStream(chunkPosition);
@@ -122,7 +120,7 @@ public final class M3RegionDurabilityIo {
     }
 
     private static void applyTestDelay(Path regionPath) throws IOException {
-        String configured = System.getenv(FORCE_DELAY_ENV);
+        String configured = M3FixtureScenario.current().regionDurabilityDelayMillis();
         if (configured == null) {
             return;
         }

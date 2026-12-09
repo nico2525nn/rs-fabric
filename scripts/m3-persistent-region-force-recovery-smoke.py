@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import uuid
+import m3_scenario
 
 from harness import (
     add_server_arguments,
@@ -707,10 +708,14 @@ def _start_recovery_server(
     }
     server_log = directory / "recovery-server.log"
     with server_log.open("xb") as output:
-        server = subprocess.Popen(
+        scenario_command, scenario_environment = m3_scenario.rewrite(
             _recovery_server_command(runtime, fixture, position),
+            env,
+        )
+        server = subprocess.Popen(
+            scenario_command,
             cwd=fixture,
-            env=env,
+            env=scenario_environment,
             stdin=subprocess.PIPE,
             stdout=output,
             stderr=subprocess.STDOUT,

@@ -41,10 +41,6 @@ final class M3PlayerDataFileReadback {
     private static final int MAX_INTERRUPTED_REPLACEMENT_TEMPORARIES = 64;
     private static final int MAX_VANILLA_PLAYERDATA_GLOB_ENTRIES = 64;
     private static final String EXPECTED_ITEM = "minecraft:diamond";
-    private static final String FORCE_FAILURE_INJECTION_ENV =
-            "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
-    private static final String PLAYERDATA_FORCE_DELAY_ENV =
-            "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS";
     private static final long MAX_PLAYERDATA_FORCE_DELAY_MILLIS = 120_000;
     private static final AtomicBoolean PLAYERDATA_FORCE_DELAY_CONSUMED = new AtomicBoolean();
 
@@ -501,7 +497,7 @@ final class M3PlayerDataFileReadback {
     }
 
     private static void injectForceFailure(String point) throws IOException {
-        if (point.equals(System.getenv(FORCE_FAILURE_INJECTION_ENV))) {
+        if (point.equals(M3FixtureScenario.current().durabilityForceFailure())) {
             System.err.printf("RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=%s%n", point);
             throw new IOException("injected M3 durability force failure at " + point);
         }
@@ -525,7 +521,7 @@ final class M3PlayerDataFileReadback {
     }
 
     private static void injectActionForceBehavior(String point) throws IOException {
-        long delayMillis = parsePlayerDataForceDelayMillis(System.getenv(PLAYERDATA_FORCE_DELAY_ENV));
+        long delayMillis = parsePlayerDataForceDelayMillis(M3FixtureScenario.current().playerDataForceDelayMillis());
         if (point.equals("playerdata-file")
                 && delayMillis > 0
                 && PLAYERDATA_FORCE_DELAY_CONSUMED.compareAndSet(false, true)) {
