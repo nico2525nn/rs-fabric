@@ -47,6 +47,10 @@ def _load(name: str, module_name: str) -> ModuleType:
 action_smoke = _load("m3-persistent-rust-player-action-smoke.py", "m3_persistent_rust_player_action_smoke")
 time_smoke: Any = action_smoke.time_smoke
 
+
+def _wait_marker(log_path: Path, marker: str, process: Any, timeout: float) -> None:
+    time_smoke.wait_for_log(log_path, process, (marker,), timeout, "rust-runtime")
+
 STONE_STATE_ID = 1
 AIR_STATE_ID = 0
 PROBE_ENV = "RS_FABRIC_M3_TEST_INJECT_DIRECT_CHUNK_WRITE"
@@ -170,8 +174,8 @@ def _drive(
 ) -> tuple[dict[str, Any], str | None]:
     launch = session.launch
     log_path, process = session.log_path, session.process
-    time_smoke.wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, launch.timeout)
-    time_smoke.wait_for_log_marker(log_path, "Done (", process, launch.timeout)
+    _wait_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, launch.timeout)
+    _wait_marker(log_path, "Done (", process, launch.timeout)
     if session.mode in BREAK_MODES:
         client: dict[str, Any] = action_smoke._client(
             launch.directory, session.number, session.rust_port, launch.timeout, launch.username, None
@@ -247,7 +251,7 @@ def _run_server(
         "client": client,
         "log": log_path,
         "exitCode": exit_code,
-        "logSha256": time_smoke.sha256(log_path),
+        "logSha256": time_smoke.sha256_file(log_path),
         "consoleCommand": console_command,
     }
 
@@ -323,7 +327,7 @@ def _verify_artifacts(template: Path, artifacts: Path) -> dict[str, str]:
     for name, _relative, digest in PINNED_ARTIFACTS:
         path = paths[name]
         _check(
-            ok=not path.is_symlink() and path.is_file() and time_smoke.sha256(path) == digest,
+            ok=not path.is_symlink() and path.is_file() and time_smoke.sha256_file(path) == digest,
             message=f"M3 {name} artifact is not the pinned profile artifact",
         )
         digests[name] = digest
@@ -434,7 +438,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     report["fixtureRemoved"] = not fixture.exists()
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["reportPath"] = str(report_path)
-    report["reportSha256"] = time_smoke.sha256(report_path)
+    report["reportSha256"] = time_smoke.sha256_file(report_path)
     print("M3_CONSOLE_SETBLOCK_OK " + json.dumps(report, sort_keys=True))
     return report
 
