@@ -465,7 +465,6 @@ fn m3_installed_network_settings(
     Ok(network)
 }
 
-/// Every installed-scenario probe now comes from the scenario file.
 #[cfg(feature = "jvm-callback")]
 /// Installed scenarios carry their probes in the scenario file. The one exception is the
 /// native region-write delay shim, which reads its own inputs from this process's
@@ -474,7 +473,7 @@ fn reject_scenario_probe_environment(
     variables: impl IntoIterator<Item = (String, String)>,
     shim_environment: &std::collections::BTreeMap<&'static str, String>,
 ) -> Result<(), String> {
-    let mut shim_found = 0;
+    let mut shim_found = std::collections::BTreeSet::new();
     for (name, value) in variables {
         if !(name.starts_with("RS_FABRIC_M3_") || name.starts_with("RS_FABRIC_PHASE4_")) {
             continue;
@@ -484,9 +483,14 @@ fn reject_scenario_probe_environment(
                 "installed M3 player-session profiles cannot be combined with Phase 4 or M3 test-probe environment variables ({name})"
             ));
         }
-        shim_found += 1;
+        shim_found.insert(name);
     }
-    if shim_found != shim_environment.len() {
+    // Compare names, not a count: a duplicated entry must not stand in for a missing one.
+    if !shim_found
+        .iter()
+        .map(String::as_str)
+        .eq(shim_environment.keys().copied())
+    {
         return Err(
             "the scenario's region-write delay requires the native shim's inputs in the environment"
                 .into(),
@@ -3598,6 +3602,9 @@ mod tests {
         ];
         reject_scenario_probe_environment(variables(&exact), &shim).unwrap();
         assert!(reject_scenario_probe_environment(variables(&exact[..3]), &shim).is_err());
+        let mut duplicated = exact[..3].to_vec();
+        duplicated.push(exact[0]);
+        assert!(reject_scenario_probe_environment(variables(&duplicated), &shim).is_err());
         let mut different = exact;
         different[1].1 = "52000";
         assert!(reject_scenario_probe_environment(variables(&different), &shim).is_err());

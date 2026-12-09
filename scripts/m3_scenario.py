@@ -251,12 +251,7 @@ def rewrite(
     return [arguments[0], "--m3-scenario", str(path)], remaining
 
 
-NATIVE_SHIM_INPUTS = frozenset({
-    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
-    "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
-    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
-    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
-})
+NATIVE_SHIM_INPUTS = frozenset(REGION_WRITE)
 
 _WRITTEN: list[Path] = []
 
