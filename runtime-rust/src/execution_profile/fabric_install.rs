@@ -68,9 +68,9 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // the bridge digest binds the generation-scoped bounded mailboxes and their exact player-dimension
 // permit projection used by the M3 Rust-to-Fabric session transport.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "ed408c9d98bccd9d0549cd0f072d385ce099d81da920bedc604cbfbb6b06ee2a";
+    "7d2ad568df64b002e93e02fc258cdae76548f89ea92a6215686f71d4f437a6a2";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
-    "5f97b12a571bab46c6aa8879654f5bcbac8fff0fec3fb19edee459e2a0640100";
+    "9af0fa660da2f8fcc15da6fad818e05b73457047d5cf4f24cf02258ce387bc0e";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
@@ -872,7 +872,7 @@ mod tests {
     fn pins_the_m3_frontend_mod_artifact_digest() {
         assert_eq!(
             PINNED_M3_FRONTEND_MOD_SHA256,
-            "ed408c9d98bccd9d0549cd0f072d385ce099d81da920bedc604cbfbb6b06ee2a"
+            "7d2ad568df64b002e93e02fc258cdae76548f89ea92a6215686f71d4f437a6a2"
         );
     }
 
@@ -880,7 +880,7 @@ mod tests {
     fn pins_the_m3_authorization_bridge_artifact_digest() {
         assert_eq!(
             PINNED_M3_BRIDGE_JAR_SHA256,
-            "5f97b12a571bab46c6aa8879654f5bcbac8fff0fec3fb19edee459e2a0640100"
+            "9af0fa660da2f8fcc15da6fad818e05b73457047d5cf4f24cf02258ce387bc0e"
         );
     }
 
