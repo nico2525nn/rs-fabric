@@ -124,7 +124,7 @@ public final class M3PlayerSessionBridge {
             "finishM3PlayerSessionCloseAfterServerStop", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
     private static final Method RECORD_REFUSED_STOP =
-            bridgeMethod("recordM3RefusedStopFailure", String.class);
+            bridgeMethod("recordM3RefusedStopFailure", Object.class, String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
     private static final Method TICK_IDEMPOTENCY_KEY = bridgeMethod(
             "m3TickIdempotencyKey", Object.class, long.class);
@@ -3448,9 +3448,9 @@ public final class M3PlayerSessionBridge {
     private static final java.util.concurrent.atomic.AtomicBoolean OFF_THREAD_REJECTION_QUEUED =
             new java.util.concurrent.atomic.AtomicBoolean();
 
-    private static void recordRefusedStop(String reason) {
+    private static void recordRefusedStop(MinecraftServer server, String reason) {
         try {
-            invoke(RECORD_REFUSED_STOP, "M3 world write refused after a fail-closed stop: " + reason);
+            invoke(RECORD_REFUSED_STOP, server, "M3 world write refused after a fail-closed stop: " + reason);
         } catch (ReflectiveOperationException | RuntimeException error) {
             System.err.printf(
                     "RS_FABRIC_M3_REFUSED_STOP_RECORD_FAILURE reason=%s mailbox_failure=%s%n",
@@ -3459,14 +3459,20 @@ public final class M3PlayerSessionBridge {
         }
     }
 
-    private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
+    static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
         if (server != null && !server.isOnThread()) {
             // Refusals can arrive from worldgen threads. Every side effect (intent invalidation, the
             // durable packet gate and its JNI session failure, the stop) belongs to the server thread.
             // Coalesce: one queued rejection is enough, because the first one stops the server.
             // Record the refusal now, on this thread, so the stop completion carries it even when the queued
             // stop never drains (a refusal during shutdown). The volatile write is thread-safe.
-            recordRefusedStop(reason);
+            recordRefusedStop(server, reason);
+            if (server.isStopped()) {
+                // A stopped server runs execute() inline on this thread. Hopping would re-enter this branch
+                // without end (StackOverflowError). The refusal is already recorded, and no server thread is left
+                // to run side effects, so the refusal fails closed here.
+                return;
+            }
             if (OFF_THREAD_REJECTION_QUEUED.compareAndSet(false, true)) {
                 server.execute(() -> {
                     OFF_THREAD_REJECTION_QUEUED.set(false);
@@ -3492,7 +3498,7 @@ public final class M3PlayerSessionBridge {
                 M3WorldTimeSaveFence.reject(server, tickSequence, reason);
             }
             // Record the refusal on the stop itself, so the runtime fails even when no player session is bound.
-            recordRefusedStop(reason);
+            recordRefusedStop(server, reason);
             server.stop(false);
         };
         reject.run();

@@ -1,3 +1,26 @@
+Follow-up head 213f4ef5 (#469 follow-up on main c7a43e3a2): the shutdown recursion guard, the owner-keyed refused-stop slot,
+the LOAD gate class, and the re-derived pins: frontend f8cf8066 (562,472 bytes), bridge c68a7efd (119,199 bytes), modpack
+4426bca7, classpath 784baee8 (computed by the runtime; the previous pin fell back to Java).
+
+FINAL PASS at 213f4ef5 (committed reports in this directory, clean tree at that head):
+  pinned-rust-time              PASS on attempt 1 (5801 -> 5849; restart readback 5849; 5901 after restart)
+  console-time                  PASS (201 acknowledged Rust ticks; clock saved at 5803)
+  persistent-rust-player-action PASS on attempt 0 (restart reads Air)
+  console-setblock              PASS (one Java handoff; restart reads Stone)
+  direct-chunk-probe            PASS (REFUSE_TRACKED_CELL on the server thread; console exit 1; restart reads Air)
+  fresh-world spawn             PASS (final-213f4ef5-result.json: Done 17.8 s, zero refusals, exit 0)
+
+FAILED ATTEMPTS THAT DID NOT COUNT ON THIS HEAD:
+  pinned-rust-time attempt 0 (run r12): the server reached the overworld chunk save at stop and the stop deadline
+      expired (30 s) with no further progress: "M3 stop did not finish its Fabric lifecycle within the 30-second
+      deadline", acknowledged_ticks=57. No refusal was recorded in that log, and the same check passed in the
+      previous pass at this head. Passed on the next attempt. Cause not established; see the residual note in W04.md.
+  an earlier chain on this head stopped mid-run (the session limit), so the direct probe and fresh-world proof were
+      rerun separately, and the whole live pass was then rerun as r12 after rebuilding the runtime into its target
+      directory.
+
+EARLIER HISTORY (head 7d51befa, merged-tree pins before this follow-up):
+
 Current head 7d51befa (frontend jar 7d2ad568, 561,786 bytes; bridge 9af0fa66, 117,860 bytes; modpack 521bafe9;
 classpath cf5a8cc5; observer 2ac437a5 and world-authority 5b99b58a from main). The branch is rebased onto main 3bb99bfe6
 (#482, shared harness and protocol client). The jars are unchanged by #482, so the pins are the same.
@@ -39,9 +62,9 @@ FRESH-WORLD SPAWN (fresh-world-spawn/):
 
 EARLIER ATTEMPTS ON THIS HEAD, NOT COMMITTED AS RESULTS:
   r8 (437642ee, dirty W04.md only): four PASS; direct-chunk-probe FAIL on the client target-discovery flake
-      (the client picked the state-112 block in front of the glass target). The guard was not exercised.
+      (the client picked a state-112 block behind the glass target: attempt 0 chose (-4,73,10), behind the glass at (-4,73,9), after a chunk-data snapshot arrived before the baseline Block Update). The guard was not exercised.
   r9 (5b9c64ab): four PASS; persistent-rust-player-action FAIL on the same flake, then PASS on retry (a1).
 
 Client target-discovery flake: the client chooses the break target from the first ray hit, which can be a solid
-block in front of the server's glass target. Such runs fail before the guard runs, and only the passing attempt is
+block behind the server's glass target. Such runs fail before the guard runs, and only the passing attempt is
 committed.
