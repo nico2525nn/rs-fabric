@@ -96,7 +96,7 @@
     "index": 90,
     "misc": 2,
     "no-any-return": 8,
-    "no-untyped-call": 3356,
+    "no-untyped-call": 3354,
     "no-untyped-def": 1812,
     "operator": 24,
     "possibly-undefined": 50,
@@ -105,7 +105,7 @@
     "truthy-bool": 16,
     "type-arg": 37,
     "type-var": 6,
-    "union-attr": 920,
+    "union-attr": 919,
     "unreachable": 11,
     "var-annotated": 49
   },
