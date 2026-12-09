@@ -30,26 +30,27 @@ def level_dat(time_value, day_time):
 
 
 def accepted_log(
-    grants=40,
-    acknowledgements=40,
-    rust_time_ticks=40,
-    owner_masks="4,2043|0,2047|0,2047",
-    world_ticks=120,
-    fallback_ticks="minecraft:the_end=40|minecraft:the_nether=40",
-    time_authority="runtime_pending",
-    transform_state="verified",
-    runtime_admission="rust evidence_verified=true",
-    profile_sha256=smoke.RUST_TIME_PROFILE_SHA256,
-    classpath_profile_sha256=smoke.CLASSPATH_PROFILE_SHA256,
-    observer_agent_sha256=smoke.OBSERVER_AGENT_SHA256,
-    world_authority_agent_sha256=smoke.WORLD_AUTHORITY_AGENT_SHA256,
-    server_jar_sha256=smoke.SERVER_JAR_SHA256,
-):
+    grants: int = 40,
+    acknowledgements: int = 40,
+    rust_time_ticks: int = 40,
+    owner_masks: str = "4,2043|0,2047|0,2047",
+    world_ticks: int = 120,
+    fallback_ticks: str = "minecraft:the_end=40|minecraft:the_nether=40",
+    time_authority: str = "runtime_pending",
+    transform_state: str = "verified",
+    runtime_admission: str = "rust evidence_verified=true",
+    profile_sha256: str = smoke.RUST_TIME_PROFILE_SHA256,
+    classpath_profile_sha256: str = smoke.CLASSPATH_PROFILE_SHA256,
+    observer_agent_sha256: str = smoke.OBSERVER_AGENT_SHA256,
+    world_authority_agent_sha256: str = smoke.WORLD_AUTHORITY_AGENT_SHA256,
+    server_jar_sha256: str = smoke.SERVER_JAR_SHA256,
+) -> str:
     assignments = "|".join(
         f"{dimension},{masks}"
         for dimension, masks in zip(
             ("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"),
             owner_masks.split("|"),
+            strict=True,
         )
     )
     return "\n".join(
@@ -160,6 +161,18 @@ class PersistentRustTimeSmokeTests(unittest.TestCase):
         self.assertEqual(result["rustGrants"], 40)
         self.assertEqual(result["rustOverworldTimeTicks"], 40)
         self.assertEqual(result["owners"]["minecraft:overworld"], {"rustMask": 4, "javaMask": 2043})
+
+    def test_quarantined_stop_requires_nonzero_exit_and_skipped_save(self) -> None:
+        quarantined = accepted_log().replace(
+            "All dimensions are saved", smoke.QUARANTINED_SAVE_MARKER + "sequence=1 flush=true"
+        )
+        self.assertEqual(smoke.validate_run(quarantined, 1, quarantined_stop=True)["rustGrants"], 40)
+        with self.assertRaisesRegex(ValueError, "must exit non-zero"):
+            smoke.validate_run(quarantined, 0, quarantined_stop=True)
+        with self.assertRaisesRegex(ValueError, "must skip the Java save path"):
+            smoke.validate_run(accepted_log(), 1, quarantined_stop=True)
+        with self.assertRaisesRegex(ValueError, "exited with 1"):
+            smoke.validate_run(quarantined, 1)
 
     def test_rejects_grant_ack_or_time_tick_mismatch(self):
         with self.assertRaisesRegex(ValueError, "did not match"):

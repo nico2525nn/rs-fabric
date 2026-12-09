@@ -1,0 +1,427 @@
+label	owner_named	intermediary_method	caller_named	call_sites
+block break (breakBlock)	ModifiableWorld	method_30093	ModifiableWorld	1
+block break (breakBlock)	ModifiableWorld	method_8651	ModifiableWorld	1
+block break (breakBlock)	ServerWorld	method_22352	AbstractPlantPartBlock	1
+block break (breakBlock)	ServerWorld	method_22352	BambooBlock	1
+block break (breakBlock)	ServerWorld	method_22352	BigDripleafStemBlock	1
+block break (breakBlock)	ServerWorld	method_22352	CactusBlock	1
+block break (breakBlock)	ServerWorld	method_22352	ChorusFlowerBlock	1
+block break (breakBlock)	ServerWorld	method_22352	ChorusPlantBlock	1
+block break (breakBlock)	ServerWorld	method_22352	FillCommand$class_3058	1
+block break (breakBlock)	ServerWorld	method_22352	PointedDripstoneBlock	1
+block break (breakBlock)	ServerWorld	method_22352	ScaffoldingBlock	1
+block break (breakBlock)	ServerWorld	method_22352	SetBlockCommand	1
+block break (breakBlock)	ServerWorld	method_22352	SnifferEggBlock	1
+block break (breakBlock)	ServerWorld	method_22352	SugarCaneBlock	1
+block break (breakBlock)	ServerWorld	method_8651	FarmerVillagerTask	1
+block break (breakBlock)	ServerWorld	method_8651	TestContext	1
+block break (breakBlock)	StructureWorldAccess	method_22352	HugeFungusFeature	2
+block break (breakBlock)	World	method_22352	BucketItem	1
+block break (breakBlock)	World	method_22352	EatGrassGoal	1
+block break (breakBlock)	World	method_22352	FrogspawnBlock	1
+block break (breakBlock)	World	method_22352	PistonHeadBlock	2
+block break (breakBlock)	World	method_22352	PointedDripstoneBlock	1
+block break (breakBlock)	World	method_22352	PowderSnowBlock	1
+block break (breakBlock)	World	method_22352	TurtleEggBlock	1
+block break (breakBlock)	World	method_8651	ChorusFlowerBlock	1
+block break (breakBlock)	World	method_8651	CropBlock	1
+block break (breakBlock)	World	method_8651	LilyPadBlock	1
+block break (breakBlock)	World	method_8651	PitcherCropBlock	1
+block break (breakBlock)	World	method_8651	RabbitEntity$class_1470	1
+block break (breakBlock)	World	method_8651	RavagerEntity	1
+block break (breakBlock)	World	method_8651	SilverfishEntity$class_1616	1
+block break (breakBlock)	World	method_8651	WitherEntity	1
+block break (breakBlock)	WorldAccess	method_22352	Waterloggable	1
+block break (breakBlock)	WorldAccess	method_30093	Block	1
+block removal (removeBlock)	ServerWorld	method_8650	EnderDragonSpawnState$3	1
+block removal (removeBlock)	ServerWorld	method_8650	FireBlock	4
+block removal (removeBlock)	ServerWorld	method_8650	LeavesBlock	1
+block removal (removeBlock)	ServerWorld	method_8650	MushroomPlantBlock	1
+block removal (removeBlock)	ServerWorld	method_8650	ServerPlayerInteractionManager	1
+block removal (removeBlock)	ServerWorld	method_8650	SnowBlock	1
+block removal (removeBlock)	ServerWorld	method_8650	TurtleEggBlock	1
+block removal (removeBlock)	World	method_8650	AbstractFireBlock	1
+block removal (removeBlock)	World	method_8650	AbstractRailBlock	1
+block removal (removeBlock)	World	method_8650	AbstractRedstoneGateBlock	1
+block removal (removeBlock)	World	method_8650	AnvilScreenHandler	1
+block removal (removeBlock)	World	method_8650	BedBlock	2
+block removal (removeBlock)	World	method_8650	BreakDoorGoal	1
+block removal (removeBlock)	World	method_8650	DispenserBehavior$10	1
+block removal (removeBlock)	World	method_8650	DragonEggBlock	1
+block removal (removeBlock)	World	method_8650	EnderDragonEntity	1
+block removal (removeBlock)	World	method_8650	EndermanEntity$class_1563	1
+block removal (removeBlock)	World	method_8650	FireBlock	1
+block removal (removeBlock)	World	method_8650	IceBlock	2
+block removal (removeBlock)	World	method_8650	PistonBlock	2
+block removal (removeBlock)	World	method_8650	PistonExtensionBlock	1
+block removal (removeBlock)	World	method_8650	PotionEntity	1
+block removal (removeBlock)	World	method_8650	RedstoneWireBlock	1
+block removal (removeBlock)	World	method_8650	RespawnAnchorBlock	1
+block removal (removeBlock)	World	method_8650	StepAndDestroyBlockGoal	1
+block removal (removeBlock)	World	method_8650	TntBlock	3
+block removal (removeBlock)	WorldAccess	method_8650	CakeBlock	1
+block removal (removeBlock)	WorldAccess	method_8650	PistonExtensionBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ChunkRegion	method_8652	ChunkRegion	1
+block write (ModifiableWorld 3-arg setBlockState)	ModifiableWorld	method_8652	TreeFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	ModifiableWorld	method_8652	net.minecraft.class_3031<FC	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	AbstractRedstoneGateBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	BlockStateArgument	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CactusBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CaveVinesBodyBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CaveVinesHeadBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	ChorusFlowerBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CloneCommand	5
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CocoaBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	ComposterBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CoralBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CoralBlockBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CoralFanBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CoralWallFanBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	CropBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	FarmlandBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	FireBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	FlowerbedBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	LargeTreeSaplingGenerator	8
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	LayFrogSpawnTask	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	LeavesBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	LightningRodBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	MangroveLeavesBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	MushroomPlantBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	NetherWartBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	NetherrackBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	ObserverBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	PitcherCropBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	PlayerEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	PortalForcer	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	PropaguleBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	RedstoneLampBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	RedstoneOreBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	RedstoneTorchBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	ResetChunksCommand	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SaplingBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SaplingGenerator	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	ScaffoldingBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SculkCatalystBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SculkCatalystBlockEntity$class_8510	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SculkSensorBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SculkShriekerBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SculkShriekerBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SeaPickleBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SeagrassBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SmallDripleafBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SnifferEggBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	StemBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	StructureBlockBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SugarCaneBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	SweetBerryBushBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	TargetBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	TestContext	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	TurtleEggBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorld	method_8652	VineBlock	9
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorldAccess	method_8652	IglooGenerator$class_3352	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorldAccess	method_8652	OceanRuinGenerator$class_3410	3
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorldAccess	method_8652	StructurePiece	1
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorldAccess	method_8652	StructureTemplate	3
+block write (ModifiableWorld 3-arg setBlockState)	ServerWorldAccess	method_8652	WoodlandMansionGenerator$class_3480	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	BambooFeature	5
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	BasaltPillarFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	BlockColumnFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	BlueIceFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	BonusChestFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	BuriedTreasureGenerator$class_3339	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	DebugChunkGenerator	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	DesertPyramidStructure	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	DesertWellFeature	17
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	DiskFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	DripstoneClusterFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	DungeonFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	EmeraldOreFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	FillLayerFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	ForestRockFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	FreezeTopLayerFeature	3
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	GlowstoneBlobFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	HugeFungusFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	IglooGenerator$class_3352	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	KelpFeature	3
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	LakeFeature	3
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	LargeDripstoneFeature	3
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	LargeDripstoneFeature$class_5728	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	MineshaftGenerator$class_3354	4
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	MineshaftGenerator$class_3356	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	MultifaceGrowthFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	NetherForestVegetationFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	NetherFortressGenerator$class_3402	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	RootSystemFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	ScatteredOreFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	SculkPatchFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	SeaPickleFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	SeagrassFeature	3
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	SimpleBlockFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	SimpleStructurePiece	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	SpringFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	StrongholdGenerator$class_3428	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	StructurePiece	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	TreeFeature	3
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	TreeFeature$1	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	UnderwaterMagmaFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	VegetationPatchFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	VinesFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	VoidStartPlatformFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	WaterloggedVegetationPatchFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	WoodlandMansionStructure	1
+block write (ModifiableWorld 3-arg setBlockState)	StructureWorldAccess	method_8652	net.minecraft.class_3031<FC	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	AbstractFurnaceBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	AbstractPressurePlateBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	AnvilScreenHandler	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	AxeItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BambooBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BambooSaplingBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BarrelBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BedBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BedItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BeehiveBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BellBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BigDripleafBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BlockItem	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BoneMealItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BrewingStandBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BrushableBlockEntity	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	BucketItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ButtonBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	CampfireBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	CarvedPumpkinBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	CaveVines	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ChiseledBookshelfBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ChorusFlowerBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ComparatorBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ConcretePowderBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	CropBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DaylightDetectorBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DecoratedPotBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DetectorRailBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DispenserBehavior$15	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DispenserBehavior$16	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DispenserBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DoorBlock	4
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	DragonEggBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	EatGrassGoal	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	EnderEyeItem	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	EndermanEntity$class_1561	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	Explosion	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FallingBlockEntity	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FenceGateBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FireBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FlintAndSteelItem	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FlowableFluid	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FlowerPotBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FoxEntity$class_4025	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	FrostedIceBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	HoeItem	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	HoneycombItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	HopperBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	JukeboxBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	JukeboxBlockEntity	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	LecternBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	LeverBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	LightBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	LightningRodBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	LivingEntity	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	NoteBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ObserverBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	PistonBlock	8
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	PistonBlockEntity	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	PowderSnowBucketItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	PoweredRailBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	PumpkinBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RabbitEntity$class_1470	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RailPlacementHelper	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RedstoneLampBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RedstoneOreBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RedstoneWireBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RepeaterBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	RespawnAnchorBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	SculkSensorBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ServerPlayNetworkHandler	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	ShovelItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	SilverfishEntity$class_1616	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	SmallDripleafBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	SpongeBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	StructureBlockBlockEntity	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	SweetBerryBushBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TallBlockItem	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TallPlantBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TargetBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TntBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TrapdoorBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TripwireBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TripwireHookBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TurtleEggBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	TurtleEntity$class_1485	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	WetSpongeBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	World	2
+block write (ModifiableWorld 3-arg setBlockState)	World	method_8652	WorldChunk	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	AbstractCandleBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BambooBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BambooSaplingBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BasaltPillarFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BigDripleafBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BigDripleafStemBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BlockPileFeature	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	BubbleColumnBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	CakeBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	CampfireBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	CandleBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	ChorusFlowerBlock	6
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	ComposterBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	CoralFeature	4
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	DebugStickItem	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	DripstoneHelper	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	FlowableFluid	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	FluidBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	LavaFluid	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	LichenGrower$class_7120	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	NetherPortal	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	PointedDripstoneBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	PowderSnowBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	RuinedPortalStructurePiece	4
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	SculkBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	SculkVeinBlock	3
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	SilverfishEntity$class_1615	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	StructureTemplate	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	TallPlantBlock	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	TargetBlock	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	TwistingVinesFeature	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	UpgradeData$class_2845$3	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	UpgradeData$class_2845$4	1
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	Waterloggable	2
+block write (ModifiableWorld 3-arg setBlockState)	WorldAccess	method_8652	WeepingVinesFeature	4
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	AbstractPlantStemBlock	2
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	BuddingAmethystBlock	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	CactusBlock	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	DispenserBehavior$20	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	EnderDragonFight	2
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	FarmerVillagerTask	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	NyliumBlock	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	PointedDripstoneBlock	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	PortalForcer	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	RootedDirtBlock	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	ServerPlayerEntity	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	ServerWorld	5
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	SpreadableBlock	2
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	StemBlock	2
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	StructureTestListener	4
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	StructureTestUtil	4
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	SugarCaneBlock	1
+block write (World 2-arg setBlockState)	ServerWorld	method_8501	net.minecraft.class_5547<T	1
+block write (World 2-arg setBlockState)	World	method_8501	BeeEntity$class_4474	1
+block write (World 2-arg setBlockState)	World	method_8501	BeehiveBlockEntity	1
+block write (World 2-arg setBlockState)	World	method_8501	CakeBlock	1
+block write (World 2-arg setBlockState)	World	method_8501	CauldronBehavior	4
+block write (World 2-arg setBlockState)	World	method_8501	CauldronBlock	4
+block write (World 2-arg setBlockState)	World	method_8501	DispenserBehavior$10	2
+block write (World 2-arg setBlockState)	World	method_8501	DispenserBehavior$19	1
+block write (World 2-arg setBlockState)	World	method_8501	EndCrystalEntity	1
+block write (World 2-arg setBlockState)	World	method_8501	Explosion	1
+block write (World 2-arg setBlockState)	World	method_8501	FarmlandBlock	1
+block write (World 2-arg setBlockState)	World	method_8501	FireChargeItem	2
+block write (World 2-arg setBlockState)	World	method_8501	FluidBlock	2
+block write (World 2-arg setBlockState)	World	method_8501	FrostWalkerEnchantment	1
+block write (World 2-arg setBlockState)	World	method_8501	IceBlock	2
+block write (World 2-arg setBlockState)	World	method_8501	LavaFluid	2
+block write (World 2-arg setBlockState)	World	method_8501	LeveledCauldronBlock	3
+block write (World 2-arg setBlockState)	World	method_8501	LightningEntity	4
+block write (World 2-arg setBlockState)	World	method_8501	PotionEntity	1
+block write (World 2-arg setBlockState)	World	method_8501	PotionItem	1
+block write (World 2-arg setBlockState)	World	method_8501	ShearsItem	1
+block write (World 2-arg setBlockState)	World	method_8501	SmallFireballEntity	1
+block write (World 2-arg setBlockState)	World	method_8501	SnowGolemEntity	1
+block write (World/ModifiableWorld 4-arg setBlockState)	ChunkRegion	method_30092	ChunkRegion	1
+block write (World/ModifiableWorld 4-arg setBlockState)	ModifiableWorld	method_30092	ModifiableWorld	1
+block write (World/ModifiableWorld 4-arg setBlockState)	World	method_30092	World	2
+block write (World/ModifiableWorld 4-arg setBlockState)	WorldAccess	method_30092	Block	1
+chunk write (Chunk.setBlockState)	Chunk	method_12010	ChunkRegion	1
+chunk write (Chunk.setBlockState)	Chunk	method_12010	FlatChunkGenerator	1
+chunk write (Chunk.setBlockState)	Chunk	method_12010	NetherCaveCarver	1
+chunk write (Chunk.setBlockState)	Chunk	method_12010	SurfaceBuilder$1	1
+chunk write (Chunk.setBlockState)	Chunk	method_12010	net.minecraft.class_2939<C	2
+chunk write (Chunk.setBlockState)	ProtoChunk	method_12010	BelowZeroRetrogen	2
+chunk write (Chunk.setBlockState)	WorldChunk	method_12010	World	1
+chunk write (Chunk.setBlockState)	WorldChunk	method_12010	WrapperProtoChunk	1
+inventory write (Inventory.removeStack)	ChiseledBookshelfBlockEntity	method_5434	ChiseledBookshelfBlock	1
+inventory write (Inventory.removeStack)	ChiseledBookshelfBlockEntity	method_5434	ChiseledBookshelfBlockEntity	1
+inventory write (Inventory.removeStack)	Inventory	method_5434	DoubleInventory	2
+inventory write (Inventory.removeStack)	Inventory	method_5434	HopperBlockEntity	2
+inventory write (Inventory.removeStack)	Inventory	method_5434	Slot	1
+inventory write (Inventory.removeStack)	PlayerInventory	method_5434	PlayerInventory	1
+inventory write (Inventory.removeStack)	PlayerInventory	method_5434	net.minecraft.class_2955<C	1
+inventory write (Inventory.removeStack)	RecipeInputInventory	method_5434	CraftingResultSlot	1
+inventory write (Inventory.removeStack)	SimpleInventory	method_5434	VillagerEntity	1
+inventory write (Inventory.removeStack)	SimpleInventory	method_5434	net.minecraft.class_7296<E	1
+inventory write (Inventory.removeStack)	SingleStackInventory	method_5434	SingleStackInventory	1
+inventory write (Inventory.setStack)	ChiseledBookshelfBlockEntity	method_5447	ChiseledBookshelfBlock	1
+inventory write (Inventory.setStack)	CraftingResultInventory	method_5447	AnvilScreenHandler	5
+inventory write (Inventory.setStack)	CraftingResultInventory	method_5447	CartographyTableScreenHandler	1
+inventory write (Inventory.setStack)	CraftingResultInventory	method_5447	CraftingScreenHandler	1
+inventory write (Inventory.setStack)	CraftingResultInventory	method_5447	SmithingScreenHandler	2
+inventory write (Inventory.setStack)	DispenserBlockEntity	method_5447	DispenserBlock	1
+inventory write (Inventory.setStack)	DispenserBlockEntity	method_5447	DispenserBlockEntity	1
+inventory write (Inventory.setStack)	DispenserBlockEntity	method_5447	DropperBlock	1
+inventory write (Inventory.setStack)	EnderChestInventory	method_5447	EnderChestInventory	2
+inventory write (Inventory.setStack)	Inventory	method_5447	AnvilScreenHandler	4
+inventory write (Inventory.setStack)	Inventory	method_5447	DoubleInventory	2
+inventory write (Inventory.setStack)	Inventory	method_5447	EnchantmentScreenHandler	2
+inventory write (Inventory.setStack)	Inventory	method_5447	GrindstoneScreenHandler	5
+inventory write (Inventory.setStack)	Inventory	method_5447	GrindstoneScreenHandler$4	2
+inventory write (Inventory.setStack)	Inventory	method_5447	HopperBlockEntity	3
+inventory write (Inventory.setStack)	Inventory	method_5447	Inventories	1
+inventory write (Inventory.setStack)	Inventory	method_5447	ItemCommand	2
+inventory write (Inventory.setStack)	Inventory	method_5447	LootCommand	2
+inventory write (Inventory.setStack)	Inventory	method_5447	LootTable	2
+inventory write (Inventory.setStack)	Inventory	method_5447	Slot	1
+inventory write (Inventory.setStack)	Inventory	method_5447	SmithingScreenHandler	1
+inventory write (Inventory.setStack)	Inventory	method_5447	StackReference$2	1
+inventory write (Inventory.setStack)	MerchantInventory	method_5447	MerchantInventory	3
+inventory write (Inventory.setStack)	MerchantInventory	method_5447	MerchantScreenHandler	3
+inventory write (Inventory.setStack)	MerchantInventory	method_5447	TradeOutputSlot	2
+inventory write (Inventory.setStack)	PlayerInventory	method_5447	PlayerInventory	2
+inventory write (Inventory.setStack)	PlayerInventory	method_5447	ScreenHandler	3
+inventory write (Inventory.setStack)	PlayerInventory	method_5447	ServerPlayNetworkHandler	1
+inventory write (Inventory.setStack)	RecipeInputInventory	method_5447	CraftingResultSlot	2
+inventory write (Inventory.setStack)	RecipeInputInventory	method_5447	SheepEntity	2
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	AbstractDonkeyEntity	1
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	AbstractHorseEntity	4
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	AbstractHorseEntity$1	1
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	FarmerVillagerTask	1
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	HorseEntity	1
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	LlamaEntity	1
+inventory write (Inventory.setStack)	SimpleInventory	method_5447	SimpleInventory	1
+inventory write (Inventory.setStack)	SingleStackInventory	method_5447	SingleStackInventory	1
+inventory write (PlayerInventory.insertStack slot)	PlayerInventory	method_7367	PlayerInventory	2
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	BeehiveBlock	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	CauldronBehavior	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	ChiseledBookshelfBlock	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	CompassItem	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	CraftingResultSlot	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	EmptyMapItem	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	GiveCommand	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	HoneyBottleItem	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	ItemEntity	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	ItemUsage	2
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	LecternScreenHandler	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	LootCommand	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	PersistentProjectileEntity	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	PlayerEntity	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	PotionItem	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	ScreenHandler	1
+inventory write (PlayerInventory.insertStack)	PlayerInventory	method_7394	TridentEntity	1
+section write (ChunkSection.setBlockState moved)	ChunkSection	method_12256	ChunkSection	1
+section write (ChunkSection.setBlockState moved)	ChunkSection	method_12256	NoiseChunkGenerator	1
+section write (ChunkSection.setBlockState moved)	ChunkSection	method_12256	OreFeature	1
+section write (ChunkSection.setBlockState)	ChunkSection	method_16675	ProtoChunk	1
+section write (ChunkSection.setBlockState)	ChunkSection	method_16675	WorldChunk	1
+time write (ServerWorld.setTimeOfDay)	ServerWorld	method_29199	ServerWorld	2
+time write (ServerWorld.setTimeOfDay)	ServerWorld	method_29199	TestContext	1
+time write (ServerWorld.setTimeOfDay)	ServerWorld	method_29199	TimeCommand	2
+time write (ServerWorldProperties.setTime)	ServerWorldProperties	method_29034	ServerWorld	1
+time write (ServerWorldProperties.setTimeOfDay)	ServerWorldProperties	method_29035	ServerWorld	1
+time write (ServerWorldProperties.setTimeOfDay)	ServerWorldProperties	method_29035	net.minecraft.server.MinecraftServer	1

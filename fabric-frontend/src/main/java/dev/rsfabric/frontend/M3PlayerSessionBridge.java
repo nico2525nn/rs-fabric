@@ -123,6 +123,8 @@ public final class M3PlayerSessionBridge {
     private static final Method FINISH_CLOSE_AFTER_SERVER_STOP = bridgeMethod(
             "finishM3PlayerSessionCloseAfterServerStop", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
+    private static final Method RECORD_REFUSED_STOP =
+            bridgeMethod("recordM3RefusedStopFailure", String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
     private static final Method TICK_IDEMPOTENCY_KEY = bridgeMethod(
             "m3TickIdempotencyKey", Object.class, long.class);
@@ -439,6 +441,14 @@ public final class M3PlayerSessionBridge {
      * Services only Vanilla's protocol keepalive while durable commit I/O holds the world tick.
      * Player movement, actions, and all other client frames remain queued for the next admitted tick.
      */
+    /**
+     * Called from the spawn-preparation mixin on the server thread, before any spawn worldgen. Registers the
+     * tracked-cell state so that worldgen writes on worker threads are judged, not refused as unregistered.
+     */
+    public static void registerWorldCellStateBeforeSpawnPreparation(MinecraftServer server) {
+        M3WorldCommitPersistentState.registerBeforeSpawnPreparation(server);
+    }
+
     public static void serviceKeepAliveWhileWorldTickDeferred(MinecraftServer server) {
         if (server == null || !server.isOnThread()) {
             throw new IllegalStateException("M3 durable-commit keepalive requires the server thread");
@@ -849,6 +859,7 @@ public final class M3PlayerSessionBridge {
         injectedFabricCallbackAfterWriteCrash = false;
         injectedDurableCommitPropertyClear = false;
         pendingActionStart = null;
+        M3WorldCommitPersistentState.abortAllRustWorldCellFlights(null);
         pendingActionCommit = null;
         pendingAirTargetAbortOnly = false;
         pendingJavaFallbackAction = false;
@@ -1192,6 +1203,7 @@ public final class M3PlayerSessionBridge {
         pendingInventoryCallbackTransaction = null;
         observedInventoryCallbackMutations = 0;
         pendingActionStart = null;
+        M3WorldCommitPersistentState.abortAllRustWorldCellFlights(server);
         pendingActionCommit = null;
         pendingJavaFallbackAction = false;
         pendingJavaFallbackReason = null;
@@ -1787,6 +1799,8 @@ public final class M3PlayerSessionBridge {
         }
         pendingRustPlayerActionMutationBaseline = false;
         pendingRustPlayerActionMutationActive = true;
+        M3WorldCommitPersistentState.beginRustWorldCellFlight(
+                server, transaction.idempotencyKey(), transaction.dimension(), transaction.position());
         pendingActionWriteIntent = transaction;
         M3PlayerActionBlockWriteIntent writeIntent = new M3PlayerActionBlockWriteIntent(world, target, false);
         pendingActionBlockWriteIntent = writeIntent;
@@ -2274,6 +2288,10 @@ public final class M3PlayerSessionBridge {
                         rejectPlayerActionWriteIntent(server, "rust-did-not-reserve-world-revision");
                         throw new IllegalStateException("Rust did not reserve the M3 player-action world revision");
                     }
+                    if (rustMutation) {
+                        M3WorldCommitPersistentState.beginRustWorldCellFlight(
+                                server, transaction.idempotencyKey(), transaction.dimension(), transaction.position());
+                    }
                     pendingActionWriteIntent = transaction;
                     pendingActionBlockWriteIntent = null;
                     boolean fabricCallbackResult = "minecraft:gold_block".equals(transaction.resultBlock());
@@ -2373,6 +2391,7 @@ public final class M3PlayerSessionBridge {
                     pendingRustPlayerActionMutationBaseline = false;
                 }
                 pendingActionStart = null;
+                M3WorldCommitPersistentState.abortRustWorldCellFlight(server, pendingActionCommit);
                 pendingActionCommit = null;
                 pendingAirTargetAbortOnly = false;
                 pendingJavaFallbackAction = false;
@@ -2764,6 +2783,40 @@ public final class M3PlayerSessionBridge {
                                     : M3WorldProjectionGuard.Phase.VANILLA_BREAK);
         }
         return true;
+    }
+
+    /**
+     * Admits or refuses a WorldChunk block write that reached the chunk without passing through
+     * World.setBlockState. Vanilla worldgen can use ChunkRegion and WrapperProtoChunk to write into
+     * loaded chunks, so this boundary repeats the exact tracked-cell rule. A refusal uses the same
+     * fail-closed rejection path as the World guard.
+     */
+    public static boolean allowDirectWorldChunkBlockWrite(ServerWorld world, BlockPos position) {
+        MinecraftServer server = world == null ? null : world.getServer();
+        String dimension = world == null ? "" : M3WorldDimension.id(world);
+        M3WorldChunkCellWriteDecision.Verdict verdict = M3WorldChunkCellWriteDecision.decide(
+                M3WorldProjectionGuard.projectionActiveAt(world, position),
+                server != null,
+                FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled(),
+                M3WorldDimension.isSupported(dimension),
+                () -> M3WorldCommitPersistentState.isWorldAuthorityCellTrackedFromAnyThread(
+                        server, dimension, position));
+        if (verdict == M3WorldChunkCellWriteDecision.Verdict.ALLOW) {
+            return true;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=%s position=%s verdict=%s "
+                        + "on_server_thread=%s%n",
+                dimension,
+                position,
+                verdict,
+                server != null && server.isOnThread());
+        rejectPlayerActionWriteIntent(
+                server,
+                verdict == M3WorldChunkCellWriteDecision.Verdict.REFUSE_TRACKED_CELL
+                        ? "direct-chunk-write-to-rust-tracked-cell"
+                        : "direct-chunk-write-tracked-state-unverifiable");
+        return false;
     }
 
     private static boolean admitJavaOwnedWorldCellWrite(
@@ -3392,7 +3445,36 @@ public final class M3PlayerSessionBridge {
         return pendingJavaFallbackReason;
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean OFF_THREAD_REJECTION_QUEUED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    private static void recordRefusedStop(String reason) {
+        try {
+            invoke(RECORD_REFUSED_STOP, "M3 world write refused after a fail-closed stop: " + reason);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_REFUSED_STOP_RECORD_FAILURE reason=%s mailbox_failure=%s%n",
+                    reason.replace(' ', '_'),
+                    error.getClass().getName());
+        }
+    }
+
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
+        if (server != null && !server.isOnThread()) {
+            // Refusals can arrive from worldgen threads. Every side effect (intent invalidation, the
+            // durable packet gate and its JNI session failure, the stop) belongs to the server thread.
+            // Coalesce: one queued rejection is enough, because the first one stops the server.
+            // Record the refusal now, on this thread, so the stop completion carries it even when the queued
+            // stop never drains (a refusal during shutdown). The volatile write is thread-safe.
+            recordRefusedStop(reason);
+            if (OFF_THREAD_REJECTION_QUEUED.compareAndSet(false, true)) {
+                server.execute(() -> {
+                    OFF_THREAD_REJECTION_QUEUED.set(false);
+                    rejectPlayerActionWriteIntent(server, reason);
+                });
+            }
+            return;
+        }
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
         if (writeIntent != null) {
             writeIntent.invalidate();
@@ -3409,13 +3491,11 @@ public final class M3PlayerSessionBridge {
             if (tickSequence > 0) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, reason);
             }
+            // Record the refusal on the stop itself, so the runtime fails even when no player session is bound.
+            recordRefusedStop(reason);
             server.stop(false);
         };
-        if (server.isOnThread()) {
-            reject.run();
-        } else {
-            server.execute(reject);
-        }
+        reject.run();
     }
 
     private static String boundedFailureDetail(Throwable error) {
@@ -3478,15 +3558,20 @@ public final class M3PlayerSessionBridge {
         pendingDurableOutboundTransaction = null;
         pendingDurableOutboundCandidate = null;
         long generation = transaction != null ? transaction.sessionGeneration() : boundGeneration;
-        if (transaction == null && candidate == null) {
+        boolean gatePending = transaction != null || candidate != null;
+        if (!gatePending && generation <= 0) {
             return;
         }
+        // A refusal after a durable receipt has no pending gate, but the session must still fail: otherwise the
+        // runtime sees a clean stop and exits 0 while the world saves were fenced.
         try {
             if (generation > 0) {
                 invoke(
                         FAIL_SESSION,
                         generation,
-                        "durable player-action outbound gate rejected: " + reason);
+                        gatePending
+                                ? "durable player-action outbound gate rejected: " + reason
+                                : "M3 world write refused: " + reason);
             } else {
                 throw new IllegalStateException("pending durable packet gate has no session generation");
             }
@@ -4804,6 +4889,7 @@ public final class M3PlayerSessionBridge {
             activeCrossTargetActionStarted = false;
             activeCrossTargetActionStopped = false;
             pendingActionStart = null;
+            M3WorldCommitPersistentState.abortAllRustWorldCellFlights(null);
             pendingActionCommit = null;
             pendingJavaFallbackAction = false;
             pendingJavaFallbackReason = null;
