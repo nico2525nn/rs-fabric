@@ -5656,7 +5656,7 @@ def verify_java_fallback_player_action_identity(output, client_output, *, expect
         + r"world_id=([^ ]+) epoch=([^ ]+) idempotency_key=([^ ]+) sequence=(\d+) "
         r"generation=(\d+) player_uuid=([^ ]+) dimension=minecraft:overworld "
         r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:air state_id=0 "
-        r"action_receipt=v([13]):([^ ]+) inventory_callback_receipt=none"
+        r"action_receipt=v([34]):([^ ]+) inventory_callback_receipt=none"
     )
     commit_pattern = re.compile(
         r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
@@ -5710,7 +5710,7 @@ def verify_java_fallback_player_action_identity(output, client_output, *, expect
         zip(parsed_snapshots, parsed_commits, parsed_clients), start=1
     ):
         expected_before_block = "minecraft:glass" if index == 1 else "minecraft:gold_block"
-        expected_version = "1" if index == 1 else "3"
+        expected_version = "4" if index == 1 else "3"
         receipt = re.fullmatch(
             r"(\d+):([^:]+):(\d+):(\d+):([^:]+:[^:]+):(\d+)", snapshot.group(11)
         )
@@ -8648,7 +8648,7 @@ def verify_offline_durable_sequential_break(
                 "3"
                 if java_fallback and index == 1
                 else "4"
-                if callback_fallback and index == 1
+                if java_fallback or (callback_fallback and index == 1)
                 else "1"
             ),
             "tick_key": intent.group(5) == snapshot.group(3),
@@ -9104,7 +9104,7 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
 
 
 def verify_offline_durable_java_fallback_break(runtime_output, client_output, action_evidence):
-    """Prove the unpermitted Fabric setter handed a Rust cell to Java before the v3 fallback break."""
+    """Prove the unpermitted Fabric setter wrote a Java-owned cell before the v3 fallback break."""
     action_evidence = verify_offline_durable_sequential_break(
         runtime_output,
         action_evidence,
@@ -9168,12 +9168,15 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         + r"after=minecraft:gold_block state_id=(\d+) failure_expected=false",
         results[0] if len(results) == 1 else "",
     )
-    authority_handoffs = _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
-    handoff_match = re.fullmatch(
-        re.escape(WORLD_AUTHORITY_JAVA_FALLBACK)
-        + r"revision=(\d+) reason=tracked-cell-java-write participant_readback=true "
-        + r"rust_map_invalidated=true before_write=true",
-        authority_handoffs[0] if len(authority_handoffs) == 1 else "",
+    first_routes = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest ",
+    )
+    first_route = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) durable_handoff_required=true",
+        first_routes[0] if len(first_routes) == 1 else "",
     )
     fallback_actions = _marker_lines(
         runtime_output,
@@ -9189,6 +9192,14 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         runtime_output,
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ",
     )
+    first_write = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        + rf"idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"ownership_handoff_before_write=true vanilla_writer=true",
+        writes[0] if len(writes) == 2 else "",
+    )
     fallback_write = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=(\d+) "
         + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
@@ -9196,7 +9207,7 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         + r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air "
         + r"after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
-        writes[0] if len(writes) == 1 else "",
+        writes[1] if len(writes) == 2 else "",
     )
     java_continuities = _marker_lines(
         runtime_output,
@@ -9212,15 +9223,17 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
     )
     try:
         observed_state_id = int(result_match.group(1)) if result_match is not None else None
-        fallback_receipt_key = action_evidence["actionIdempotencyKeys"][1]
-    except (KeyError, IndexError, TypeError) as error:
+        first_receipt_key, fallback_receipt_key = action_evidence["actionIdempotencyKeys"]
+    except (KeyError, IndexError, TypeError, ValueError) as error:
         raise RuntimeError("Java fallback evidence omitted its exact second action identity") from error
     if (
         loaded_match is None
         or captured_match is None
         or attempt_match is None
         or result_match is None
-        or handoff_match is None
+        or first_route is None
+        or first_write is None
+        or _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
         or same_cell_prepared is None
         or fallback_tool is None
         or fallback_action is None
@@ -9237,7 +9250,11 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         ]
         or tuple(map(int, attempt_match.groups()[:3])) != expected_position
         or int(attempt_match.group(4)) < 12
-        or int(handoff_match.group(1)) != action_evidence["durableCommit"]["durableActions"][0]["revision"]
+        or tuple(map(int, first_route.groups()[:3])) != expected_position
+        or int(first_route.group(4)) != action_evidence["durableCommit"]["durableActions"][0]["beforeStateId"]
+        or first_write.group(1) != first_receipt_key
+        or tuple(map(int, first_write.groups()[1:4])) != expected_position
+        or int(first_write.group(5)) != int(first_route.group(4))
         or tuple(map(int, fallback_action.groups()[:3])) != expected_position
         or tuple(map(int, fallback_write.groups()[3:6])) != expected_position
         or int(fallback_action.group(4)) != observed_state_id
@@ -9270,21 +9287,25 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
     same_cell_prepared_offset = runtime_output.index(same_cell_prepared_rows[0])
     captured_offset = runtime_output.index(captured[0])
     attempt_offset = runtime_output.index(attempts[0])
-    handoff_offset = runtime_output.index(authority_handoffs[0])
+    first_route_offset = runtime_output.index(first_routes[0])
+    first_write_offset = runtime_output.index(writes[0])
     result_offset = runtime_output.index(results[0])
     fallback_action_offset = runtime_output.index(fallback_actions[0])
     java_continuity_offset = runtime_output.index(java_continuities[0])
     fallback_tool_offset = runtime_output.index(fallback_tool_rows[0])
-    fallback_write_offset = runtime_output.index(writes[0])
+    fallback_write_offset = runtime_output.index(writes[1])
+    first_commit_offset = runtime_output.find("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
     second_intent_offset = runtime_output.index(
         _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_INTENT)[1]
     )
     second_snapshot_offset = runtime_output.index(_marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)[1])
     if not (
-        same_cell_prepared_offset < captured_offset < first_release_offset
-        < attempt_offset < handoff_offset < result_offset < fallback_tool_offset
+        same_cell_prepared_offset < first_route_offset < first_write_offset
+        < captured_offset < first_release_offset
+        < attempt_offset < result_offset < fallback_tool_offset
         < fallback_action_offset < java_continuity_offset < second_intent_offset
         < fallback_write_offset < second_snapshot_offset
+        and first_write_offset < first_commit_offset < first_release_offset
     ):
         raise RuntimeError(
             "Java ownership handoff, fallback intent, Vanilla write, and Rust readback were not ordered safely"
@@ -9294,8 +9315,7 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         "position": list(expected_position),
         "setter": "ServerWorld.setBlockState",
         "callbackSource": "ServerTickEvents.END_SERVER_TICK",
-        "rustAuthorityHandoffBeforeWrite": True,
-        "rustMapInvalidated": True,
+        "firstActionJavaFallbackReason": "player-block-break-callback-interest",
         "javaOwnedSameCellContinuityAdmitted": True,
         "resultingBlock": "minecraft:gold_block",
         "resultingStateId": observed_state_id,
@@ -17522,10 +17542,13 @@ def main():
                     else PLAYER_ACTION_RECEIPTS_ACCEPTED
                 ) not in output
                 or PLAYER_ACTION_WORLD_SNAPSHOT not in output
-                or (
-                    "action_receipt=v4:" not in output
-                    if player_break_callback_fallback_any_profile
-                    else "action_receipt=v1:" not in output
+                or any(
+                    f"action_receipt={version}:" not in output
+                    for version in (
+                        ("v4",) if player_break_callback_fallback_any_profile
+                        else ("v4", "v3") if offline_durable_java_fallback_profile
+                        else ("v1",)
+                    )
                 )
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE " not in output
