@@ -1,3 +1,14 @@
+// Each `println!` in this crate writes one whole line per `write` call, so a line from the
+// embedded JVM on the same stdout cannot land inside it. See `stdout_line`.
+macro_rules! println {
+    () => {
+        $crate::stdout_line::write_line(format_args!(""))
+    };
+    ($($arg:tt)*) => {
+        $crate::stdout_line::write_line(format_args!($($arg)*))
+    };
+}
+
 mod bounded_io;
 pub mod contamination;
 pub mod event_dispatch;
@@ -26,6 +37,7 @@ pub(crate) mod phase8_lifecycle_evidence;
 pub mod pumpkin_adapter;
 pub mod readiness_protocol;
 pub mod runtime_guard;
+pub mod stdout_line;
 #[cfg(test)]
 mod test_support;
 pub mod tick;
