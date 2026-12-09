@@ -4,6 +4,7 @@
 import importlib.util
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 import re
 import subprocess
@@ -570,6 +571,47 @@ def late_callback_write_fence_evidence():
     return "\n".join(runtime_lines), client_output, client_report
 
 
+def _first_index(lines: list[str], prefix: str) -> int:
+    return next(index for index, line in enumerate(lines) if line.startswith(prefix))
+
+
+def _remove_line(prefix: str) -> Callable[[list[str]], None]:
+    def mutate(lines: list[str]) -> None:
+        del lines[_first_index(lines, prefix)]
+
+    return mutate
+
+
+def _insert_line_before(prefix: str, row: str) -> Callable[[list[str]], None]:
+    def mutate(lines: list[str]) -> None:
+        lines.insert(_first_index(lines, prefix), row)
+
+    return mutate
+
+
+def _insert_line_after(prefix: str, row: str) -> Callable[[list[str]], None]:
+    def mutate(lines: list[str]) -> None:
+        lines.insert(_first_index(lines, prefix) + 1, row)
+
+    return mutate
+
+
+def _move_line_before(prefix: str, target: str) -> Callable[[list[str]], None]:
+    def mutate(lines: list[str]) -> None:
+        row = lines.pop(_first_index(lines, prefix))
+        lines.insert(_first_index(lines, target), row)
+
+    return mutate
+
+
+def _duplicate_line(prefix: str) -> Callable[[list[str]], None]:
+    def mutate(lines: list[str]) -> None:
+        index = _first_index(lines, prefix)
+        lines.insert(index + 1, lines[index])
+
+    return mutate
+
+
 def java_fallback_after_write_crash_evidence():
     fallback_action_key = "b28f3d73-8a87-4817-b06d-6f377aab9891"
     fallback_tick_key = "fe4d8b2a-94dd-4758-a5ce-12ef35db6795"
@@ -638,6 +680,13 @@ def java_fallback_after_write_crash_evidence():
         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED "
         f"position=BlockPos{{x={x}, y={y}, z={z}}} adjacent_fixture=false "
         f"exact_player=true player_uuid={PLAYER_UUID}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        f"position=class_2338{{x={x}, y={y}, z={z}}} before=minecraft:glass before_state_id=519 "
+        "durable_handoff_required=true",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        f"idempotency_key={ACTION_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
+        f"position=class_2338{{x={x}, y={y}, z={z}}} before=minecraft:glass before_state_id=519 "
+        "after=minecraft:air after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
         f"{smoke.UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED}"
         "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
         "event=PlayerBlockBreakEvents.AFTER "
@@ -648,8 +697,6 @@ def java_fallback_after_write_crash_evidence():
         "event=ServerTickEvents.END_SERVER_TICK setter=ServerWorld.setBlockState "
         f"position={x},{y},{z} before=minecraft:air after=minecraft:gold_block delay_ticks=12 "
         "handoff_failure=none rust_write_permit=none",
-        f"{smoke.WORLD_AUTHORITY_JAVA_FALLBACK}revision=1 reason=tracked-cell-java-write "
-        "participant_readback=true rust_map_invalidated=true before_write=true",
         f"{smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT}"
         "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
         f"setter_result=true applied=true after=minecraft:gold_block state_id={gold_state} failure_expected=false",
@@ -2723,6 +2770,33 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 action,
                 {"position": list(POSITION), "stateId": 0},
             )
+
+    def test_java_fallback_crash_route_mutations_fail_closed(self) -> None:
+        fallback = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest"
+        first_auth = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1"
+        attempt = smoke.UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT
+        handoff = (
+            f"{smoke.WORLD_AUTHORITY_JAVA_FALLBACK}revision=1 reason=tracked-cell-java-write "
+            "participant_readback=true rust_map_invalidated=true before_write="
+        )
+        mutations = [
+            ("drop the first fallback route row", _remove_line(fallback)),
+            ("drop the first Glass write authorization", _remove_line(first_auth)),
+            ("handoff row with before_write=false before the setter",
+             _insert_line_before(attempt, handoff + "false")),
+            ("setter write moved before the Java-owned route", _move_line_before(attempt, fallback)),
+            ("handoff row after the setter write", _insert_line_after(attempt, handoff + "true")),
+            ("extra Glass write authorization", _duplicate_line(first_auth)),
+        ]
+        evidence: Callable[[], tuple[str, str, object]] = java_fallback_after_write_crash_evidence
+        verify: Callable[[str, str], object] = smoke.verify_offline_java_fallback_after_write_crash
+        for name, mutate in mutations:
+            with self.subTest(mutation=name):
+                runtime_output, client_output, _client_report = evidence()
+                lines = runtime_output.splitlines()
+                mutate(lines)
+                with self.assertRaises(RuntimeError):
+                    verify("\n".join(lines), client_output)
 
     def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
         self.assertEqual(

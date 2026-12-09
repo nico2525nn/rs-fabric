@@ -555,7 +555,7 @@ def assert_recorded_markers_present(markers, logs):
         )
 
 
-def _marker_lines(runtime_output, marker):
+def _marker_lines(runtime_output: str, marker: str) -> list[str]:
     return [
         line[line.index(marker):]
         for line in runtime_output.splitlines()
@@ -9768,7 +9768,9 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             < runtime_output.index(WORLD_DURABLE_RECEIPT_SCOPE)
             < runtime_output.index(WORLD_DURABLE_RECEIPT)
             < runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=2 ")
+            < runtime_output.index(
+                "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=2 "
+            )
             < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ")
         )
     ):
@@ -9942,20 +9944,34 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             if "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED" in line
         )
     ):
-        raise RuntimeError("unknown Fabric setter did not hand the exact tracked cell to Java before Gold was written")
+        raise RuntimeError("unknown Fabric setter callback did not bind its exact tracked Gold target")
 
-    gold_fallback_writes = [
-        line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ")
-        if " before=minecraft:gold_block " in line
+    fallback_routes = [
+        line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK ")
+        if " reason=player-block-break-callback-interest " in line
     ]
+    first_route = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) durable_handoff_required=true",
+        fallback_routes[0] if len(fallback_routes) == 1 else "",
+    )
+    write_rows = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ")
+    first_write = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        + rf"idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0.*",
+        write_rows[0] if len(write_rows) == 2 else "",
+    )
     fallback_write = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=(\d+) "
         + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air after_state_id=0 "
-        + r"ownership_handoff_before_write=true vanilla_writer=true",
-        gold_fallback_writes[0] if len(gold_fallback_writes) == 1 else "",
+        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air after_state_id=0.*",
+        write_rows[1] if len(write_rows) == 2 else "",
     )
+    setter_attempts = _marker_lines(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT)
     crash = re.fullmatch(
         r"RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT exit=89 "
         + rf"tick_sequence=(\d+) operation_sequence=(\d+) world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
@@ -9967,6 +9983,22 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
     if (
         fallback_write is None
         or crash is None
+        or first_route is None
+        or first_write is None
+        or len(fallback_routes) != 1
+        or len(write_rows) != 2
+        or len(setter_attempts) != 1
+        or _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
+        or tuple(map(int, first_route.groups()[:3])) != position
+        or int(first_route.group(4)) != int(client.group(4))
+        or first_write.group(1).lower() != action_key
+        or tuple(map(int, first_write.groups()[1:4])) != position
+        or int(first_write.group(5)) != int(client.group(4))
+        or not (
+            runtime_output.index(fallback_routes[0])
+            < runtime_output.index(write_rows[0])
+            < runtime_output.index(setter_attempts[0])
+        )
         or fallback_write.group(1) != "1"
         or fallback_write.group(2) != "2"
         or fallback_write.group(3) != fallback_intent.group(4)
