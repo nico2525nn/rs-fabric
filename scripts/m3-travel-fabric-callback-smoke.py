@@ -15,6 +15,7 @@ import zlib
 
 from harness import copy_server_fixture, read_log, reserve_port, sha256_file, wait_for_file, wait_for_log
 from m3_smoke_process import process_group_is_alive, terminate_and_reap
+import m3_scenario
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -477,10 +478,14 @@ def main():
         )
         action_runtime_log = evidence / "action-runtime.log"
         with action_runtime_log.open("wb") as log:
-            action_runtime = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [str(runtime), "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke", str(fixture)],
+                action_env,
+            )
+            action_runtime = subprocess.Popen(
+                scenario_command,
                 cwd=fixture,
-                env=action_env,
+                env=scenario_environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,

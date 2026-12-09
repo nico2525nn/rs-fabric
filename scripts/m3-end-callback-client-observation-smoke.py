@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import uuid
+import m3_scenario
 
 from harness import read_log, reserve_port, sha256_file, wait_for_file, wait_for_log
 
@@ -339,9 +340,13 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     runtime_process = client_process = None
     try:
         with runtime_log.open("xb") as log:
-            runtime_process = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [str(runtime), "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke", str(fixture)],
-                cwd=fixture, env=action_environment, stdout=log, stderr=subprocess.STDOUT,
+                action_environment,
+            )
+            runtime_process = subprocess.Popen(
+                scenario_command,
+                cwd=fixture, env=scenario_environment, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
         wait_for_log(runtime_log, runtime_process, (WORLD_READY, TRANSPORT_READY), args.timeout, "M3 End action runtime")

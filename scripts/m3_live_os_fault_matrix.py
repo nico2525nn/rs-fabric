@@ -38,6 +38,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import m3_scenario
+
 SCRIPTS = Path(__file__).resolve().parent
 REPOSITORY = SCRIPTS.parent
 SMOKE_WINDOW = SCRIPTS / "m3_swarm_smoke_window.py"
@@ -427,10 +429,14 @@ def restart_without_shim(args, fixture, directory, timeout=420):
     environment = restart_environment(args, os.environ, 45)
     started = False
     with log_path.open("wb") as log:
-        process = subprocess.Popen(
+        scenario_command, scenario_environment = m3_scenario.rewrite(
             [str(runtime), RELOAD_OPTION, str(fixture), ",".join(map(str, TARGET_POSITION))],
+            environment,
+        )
+        process = subprocess.Popen(
+            scenario_command,
             cwd=fixture,
-            env=environment,
+            env=scenario_environment,
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,

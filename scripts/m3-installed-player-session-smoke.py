@@ -19,6 +19,7 @@ import uuid
 from harness import copy_server_fixture, reserve_port
 from harness import sha256_file as sha256
 from m3_smoke_process import process_group_is_alive, terminate_and_reap
+import m3_scenario
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -11156,10 +11157,14 @@ def start_profile_runtime(runtime, fixture, environment, log_path, port, command
             if command[0] == "--m3-player-action-smoke-reload-glass"
             else [*command, str(fixture)]
         )
-        process = subprocess.Popen(
+        scenario_command, scenario_environment = m3_scenario.rewrite(
             [runtime, *runtime_arguments],
+            child_environment,
+        )
+        process = subprocess.Popen(
+            scenario_command,
             cwd=fixture,
-            env=child_environment,
+            env=scenario_environment,
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -11213,10 +11218,14 @@ def prepare_online_vanilla_playerdata_backup_source(
     baseline_process = None
     try:
         with runtime_log.open("wb") as log:
-            baseline_process = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [runtime, "--m3-player-session-online", str(fixture)],
+                baseline_environment,
+            )
+            baseline_process = subprocess.Popen(
+                scenario_command,
                 cwd=fixture,
-                env=baseline_environment,
+                env=scenario_environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
@@ -11364,10 +11373,14 @@ def prepare_concurrent_action_start_baseline(
     process = None
     try:
         with runtime_log.open("wb") as log:
-            process = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [runtime, "--m3-player-action-smoke-prepare-glass", str(fixture)],
+                phase_environment,
+            )
+            process = subprocess.Popen(
+                scenario_command,
                 cwd=fixture,
-                env=phase_environment,
+                env=scenario_environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
@@ -14656,10 +14669,14 @@ def run_offline_stone_placement_profile(
             if sha256(properties_path) != properties_sha256:
                 raise RuntimeError("stone-placement fixture failed to restore the exact server.properties baseline")
             with runtime_log.open("wb") as log:
-                process = subprocess.Popen(
+                scenario_command, scenario_environment = m3_scenario.rewrite(
                     [runtime, command[0], str(fixture), *command[1:]],
+                    phase_environment,
+                )
+                process = subprocess.Popen(
+                    scenario_command,
                     cwd=fixture,
-                    env=phase_environment,
+                    env=scenario_environment,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
@@ -16408,7 +16425,7 @@ def main():
             dimension=player_action_dimension,
         )
         with runtime_log.open("wb") as log:
-            process = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [
                     runtime,
                     (
@@ -16462,8 +16479,12 @@ def main():
                     ),
                     str(fixture),
                 ],
+                runtime_environment,
+            )
+            process = subprocess.Popen(
+                scenario_command,
                 cwd=fixture,
-                env=runtime_environment,
+                env=scenario_environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
@@ -16692,15 +16713,19 @@ def main():
                 else:
                     reload_command = "--m3-player-action-online-smoke-reload"
                 with reload_runtime_log.open("wb") as log:
-                    process = subprocess.Popen(
+                    scenario_command, scenario_environment = m3_scenario.rewrite(
                         [
                             runtime,
                             reload_command,
                             str(fixture),
                             ",".join(map(str, action_evidence["position"])),
                         ],
+                        reload_environment,
+                    )
+                    process = subprocess.Popen(
+                        scenario_command,
                         cwd=fixture,
-                        env=reload_environment,
+                        env=scenario_environment,
                         stdout=log,
                         stderr=subprocess.STDOUT,
                         start_new_session=True,
@@ -17997,10 +18022,14 @@ def main():
                     bind=f"127.0.0.1:{reload_rust_port}",
                 )
             with reload_runtime_log.open("wb") as log:
-                process = subprocess.Popen(
+                scenario_command, scenario_environment = m3_scenario.rewrite(
                     reload_runtime_command,
+                    reload_environment,
+                )
+                process = subprocess.Popen(
+                    scenario_command,
                     cwd=fixture,
-                    env=reload_environment,
+                    env=scenario_environment,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,

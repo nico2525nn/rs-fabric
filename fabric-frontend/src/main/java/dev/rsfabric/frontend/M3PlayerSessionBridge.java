@@ -68,8 +68,6 @@ public final class M3PlayerSessionBridge {
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
     private static final String PLAYER_ACTION_DISTINCT_SESSION_PROPERTY =
             "rsfabric.m3.playerActionDistinctSessionProbe";
-    private static final String TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT =
-            "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String PLAYER_BLOCK_PLACEMENT_PROPERTY = "rsfabric.m3.playerPlacementProbe";
     private static final String INJECT_CLEAR_DURABLE_COMMIT_AFTER_RUST_COMMIT_PROPERTY =
@@ -2067,7 +2065,7 @@ public final class M3PlayerSessionBridge {
         if (start) {
             if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
                 boolean distinctSessionAction = Boolean.getBoolean(PLAYER_ACTION_DISTINCT_SESSION_PROPERTY)
-                        || "1".equals(System.getenv(TEST_CONCURRENT_ACTION_START_OVERLAP_ENVIRONMENT));
+                        || M3FixtureScenario.current().has(M3FixtureScenario.Switch.CONCURRENT_ACTION_START_OVERLAP);
                 boolean repeatAfterRetirement = repeatAction
                         && generation > observedPlayerActionGeneration
                         && !BOUND_SESSIONS.containsKey(observedPlayerActionGeneration)
@@ -4271,7 +4269,7 @@ public final class M3PlayerSessionBridge {
                 server.getPlayerManager().getCurrentPlayerCount());
         long snapshotSequence = tickSequence;
         if (!injectedWorldSnapshotSequenceMismatch
-                && "1".equals(System.getenv("RS_FABRIC_M3_INJECT_WORLD_SNAPSHOT_SEQUENCE_MISMATCH"))) {
+                && M3FixtureScenario.current().has(M3FixtureScenario.Switch.WORLD_SNAPSHOT_SEQUENCE_MISMATCH)) {
             injectedWorldSnapshotSequenceMismatch = true;
             snapshotSequence = tickSequence == Long.MAX_VALUE ? tickSequence - 1 : tickSequence + 1;
             System.err.printf(

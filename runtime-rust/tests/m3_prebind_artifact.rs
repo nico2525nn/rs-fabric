@@ -110,9 +110,19 @@ mod tests {
         write_noop_frontend(&mods.join("rs-fabric-frontend-0.1.0.jar"));
 
         let rust_port = available_port("127.0.0.1");
+        let scenario = server.path().join("scenario.json");
+        fs::write(
+            &scenario,
+            serde_json::json!({
+                "server_directory": server.path(),
+                "profile": "TransportOnly",
+            })
+            .to_string(),
+        )
+        .unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_rs-fabric-runtime"))
-            .arg("--m3-player-session")
-            .arg(server.path())
+            .arg("--m3-scenario")
+            .arg(&scenario)
             .env_clear()
             .env("RS_FABRIC_BIND", format!("127.0.0.1:{rust_port}"))
             .env("RS_FABRIC_OFFLINE_AUTH", "1")
