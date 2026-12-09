@@ -6,6 +6,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 
 
 SCRIPT = Path(__file__).with_name("m3-persistent-region-force-recovery-smoke.py")
@@ -230,19 +231,65 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
                 "position=-9,71,6 block=minecraft:stone state_id=112"
             )
 
-    def test_fault_client_uses_explicit_prepared_glass_position(self):
-        command, _, _ = SMOKE._client_command(
-            Path("run"), 2, 25565, 30, "player", position=[-9, 71, 6]
+    def test_fault_run_is_one_client_session_that_logs_in_and_breaks_the_baseline(self):
+        # The runtime admits one session for a region-force fault (the expected-failure
+        # validator rejects a completed earlier session), so the baseline login and the
+        # break must share one client. A second preparation client would be refused.
+        launched = []
+        baseline = (
+            "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+            "position=-9,71,6 block=minecraft:glass state_id=519 region_file_force=true"
         )
+
+        class FakeProcess:
+            def __init__(self, command, **options):
+                launched.append(command)
+                self.pid = 1
+                self.is_server = command[0] == "runtime"
+                if self.is_server:
+                    options["stdout"].write((baseline + "\n").encode("ascii"))
+                    options["stdout"].flush()
+
+            def wait(self, timeout=None):
+                # The injected fault stops the server with exit 1; the client exits cleanly.
+                return 1 if self.is_server else 0
+
+            def poll(self):
+                return None
+
+        ports = iter((25001, 25002))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = root / "fixture"
+            fixture.mkdir()
+            with (
+                unittest.mock.patch.object(SMOKE, "reserve_port", lambda: next(ports)),
+                unittest.mock.patch.object(SMOKE, "update_server_properties", lambda *_: None),
+                unittest.mock.patch.object(SMOKE, "wait_for_log", lambda *_args, **_kwargs: None),
+                unittest.mock.patch.object(SMOKE.subprocess, "Popen", FakeProcess),
+                unittest.mock.patch.object(
+                    SMOKE.subprocess,
+                    "run",
+                    side_effect=AssertionError("baseline preparation must not run as a second client"),
+                ),
+            ):
+                result = SMOKE._start_faulted_server(
+                    Path("runtime"),
+                    fixture,
+                    root,
+                    root,
+                    root,
+                    30,
+                    "player",
+                    "region-file",
+                )
+        clients = [command for command in launched if "phase1-smoke.py" in " ".join(command)]
+        self.assertEqual(1, len(clients))
         self.assertEqual(
-            [
-                "--m3-break-block",
-                "-9,71,6",
-                "--m3-break-block-state-id",
-                "519",
-            ],
-            command[command.index("--m3-break-block") : command.index("--m3-break-final-state-id")],
+            ["--m3-break-block", "auto", "--m3-break-block-state-id", "auto"],
+            clients[0][clients[0].index("--m3-break-block") : clients[0].index("--m3-break-block") + 4],
         )
+        self.assertEqual([-9, 71, 6], result["position"])
 
     def test_recovery_fixture_gets_the_required_owned_marker_without_overwrite(self):
         with tempfile.TemporaryDirectory() as temporary:

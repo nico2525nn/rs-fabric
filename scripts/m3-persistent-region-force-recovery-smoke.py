@@ -616,10 +616,9 @@ def _client_command(
     port: int,
     timeout: float,
     username: str,
-    *,
-    break_action: bool = True,
-    position: list[int] | None = None,
 ) -> tuple[list[str], Path, Path]:
+    # One session both logs in (the server places the Glass baseline on that login)
+    # and breaks it. The runtime admits exactly one session for this profile.
     report = run_directory / f"fault-client-{number}.json"
     log = run_directory / f"fault-client-{number}.log"
     command = [
@@ -629,22 +628,9 @@ def _client_command(
         "--timeout", str(action_smoke._client_timeout(timeout)),
         "--allow-variable-spawn", "--fabric-server-budget", "--allow-uncompressed",
         "--username", username, "--report", str(report),
+        "--m3-break-block", "auto", "--m3-break-block-state-id", "auto",
+        "--m3-break-final-state-id", "0",
     ]
-    if break_action:
-        if position is None:
-            command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
-        else:
-            command.extend(
-                (
-                    "--m3-break-block",
-                    ",".join(map(str, position)),
-                    "--m3-break-block-state-id",
-                    "519",
-                )
-            )
-        command.extend(("--m3-break-final-state-id", "0"))
-    else:
-        command.extend(("--hold-open-seconds", "5"))
     return command, report, log
 
 
@@ -781,9 +767,6 @@ def _start_faulted_server(
         env.update(failure_injection_environment(failure_boundary))
         failed_marker = PARTICIPANT_FAILED
     server_log = directory / "fault-server.log"
-    prepare_command, prepare_report, prepare_log = _client_command(
-        directory, 1, rust_port, timeout, username, break_action=False
-    )
     with server_log.open("xb") as output:
         server = subprocess.Popen(
             action_smoke._server_command(runtime, fixture, action_once=True),
@@ -798,34 +781,8 @@ def _start_faulted_server(
         try:
             wait_for_log(server_log, server, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], timeout, "runtime")
             wait_for_log(server_log, server, ["Done ("], timeout, "runtime")
-            prepared = subprocess.run(
-                prepare_command,
-                cwd=Path(__file__).resolve().parents[1],
-                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-                capture_output=True,
-                text=True,
-                timeout=timeout + 10,
-                check=False,
-            )
-            prepare_log.write_text(
-                prepared.stdout + prepared.stderr, encoding="utf-8"
-            )
-            if prepared.returncode != 0:
-                raise RuntimeError(
-                    "baseline preparation Protocol 763 login failed; "
-                    f"see {prepare_log} (exit={prepared.returncode})"
-                )
-            wait_for_log(server_log, server, [ACTION_BASELINE_PREPARED], timeout, "runtime")
-            baseline_position = prepared_baseline_position(
-                server_log.read_text(encoding="utf-8", errors="replace")
-            )
             client_command, client_report, client_log = _client_command(
-                directory,
-                2,
-                rust_port,
-                timeout,
-                username,
-                position=baseline_position,
+                directory, 1, rust_port, timeout, username
             )
             with client_log.open("xb") as client_output:
                 client = subprocess.Popen(
@@ -858,10 +815,7 @@ def _start_faulted_server(
                 "serverStatus": server_status,
                 "clientStatus": client_status,
                 "serverLog": server_log,
-                "preparationClientStatus": prepared.returncode,
-                "preparationClientLog": prepare_log,
-                "preparationClientReport": prepare_report,
-                "position": baseline_position,
+                "position": prepared_baseline_position(text),
                 "clientLog": client_log,
                 "clientReport": client_report,
                 "text": text,
@@ -1078,7 +1032,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "faultedServerExitCode": faulted["serverStatus"],
             "faultedClientExitCode": faulted["clientStatus"],
             "faultedClientActionAttempted": True,
-            "preparationClientExitCode": faulted["preparationClientStatus"],
             "preparedGlassPosition": faulted["position"],
             "faultedClientSawAir": faulted_client_saw_air,
             "faultedClientObservationCompleted": faulted_client_saw_air is not None,
@@ -1095,7 +1048,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "rawLogDirectory": directory.name,
             "logs": {
                 "faultedServer": {"path": faulted["serverLog"].name, "sha256": sha256_file(faulted["serverLog"])},
-                "preparationClient": {"path": faulted["preparationClientLog"].name, "sha256": sha256_file(faulted["preparationClientLog"])},
                 "faultedClient": {"path": faulted["clientLog"].name, "sha256": sha256_file(faulted["clientLog"])},
                 "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             },
