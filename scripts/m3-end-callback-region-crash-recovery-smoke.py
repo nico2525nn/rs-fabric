@@ -10,6 +10,8 @@ import subprocess
 import sys
 import uuid
 
+from harness import read_log, reserve_port, sha256_file, wait_for_file, wait_for_log
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "fabric-frontend"
@@ -280,9 +282,9 @@ def main():
         if not runtime.is_file() or not frontend_jar.is_file():
             raise RuntimeError("the exact-source runtime or frontend artifact was not built")
 
-        action_port, java_port = TRAVEL.reserve_port(), TRAVEL.reserve_port()
+        action_port, java_port = reserve_port(), reserve_port()
         while action_port == java_port:
-            java_port = TRAVEL.reserve_port()
+            java_port = reserve_port()
         TRAVEL.copy_fixture(source, fixture, frontend_jar, java_port, run_id)
         action_env = environment.copy()
         action_env.update(
@@ -310,7 +312,7 @@ def main():
                 start_new_session=True,
             )
         processes.append(action_runtime)
-        TRAVEL.wait_for_log(action_log, action_runtime, (WORLD_READY, TRANSPORT_READY), 240, "End action runtime")
+        wait_for_log(action_log, action_runtime, (WORLD_READY, TRANSPORT_READY), 240, "End action runtime")
 
         ready, release = evidence / "action-ready", evidence / "action-release"
         client_log = evidence / "action-client.log"
@@ -329,13 +331,13 @@ def main():
                 start_new_session=True,
             )
         processes.append(action_client)
-        TRAVEL.wait_for_file(ready, action_client, 180, "End callback client")
-        TRAVEL.wait_for_log(action_log, action_runtime, (ACTION_PREPARED,), 180, "End callback preparation")
+        wait_for_file(ready, action_client, 180, "End callback client")
+        wait_for_log(action_log, action_runtime, (ACTION_PREPARED,), 180, "End callback preparation")
         release.write_text("release\n", encoding="ascii")
         action_client_status = action_client.wait(timeout=180)
-        action_text = TRAVEL.read_log(client_log)
+        action_text = read_log(client_log)
         if action_runtime.wait(timeout=300) != 76:
-            raise RuntimeError(f"runtime missed the forced-region crash cut: {TRAVEL.read_log(action_log)[-5000:]}")
+            raise RuntimeError(f"runtime missed the forced-region crash cut: {read_log(action_log)[-5000:]}")
         if (
             "M3_PLAYER_ACTION_TARGET_DISCOVERED" not in action_text
             or "M3_PLAYER_BREAK_BARRIER_RELEASED" not in action_text
@@ -345,17 +347,17 @@ def main():
             )
         ):
             raise ValueError("Protocol 763 client did not issue the End action before the injected crash")
-        crash_target = verify_crash_cut(TRAVEL.read_log(action_log))
-        world = TRAVEL.marker_fields(TRAVEL.read_log(action_log), WORLD_READY, "action world identity")
+        crash_target = verify_crash_cut(read_log(action_log))
+        world = TRAVEL.marker_fields(read_log(action_log), WORLD_READY, "action world identity")
         if world.get("world_id") != crash_target.get("world_id"):
             raise ValueError("the forced End block does not belong to the action world")
 
         player_uuid = next(
             part.partition("=")[2]
-            for part in TRAVEL.one_line(TRAVEL.read_log(action_log), TRAVEL_COMPLETE, "End travel").split()
+            for part in TRAVEL.one_line(read_log(action_log), TRAVEL_COMPLETE, "End travel").split()
             if part.startswith("player_uuid=")
         )
-        recovery_port = TRAVEL.reserve_port()
+        recovery_port = reserve_port()
         recovery_env = environment.copy()
         recovery_env.update(
             {
@@ -378,7 +380,7 @@ def main():
                 start_new_session=True,
             )
         processes.append(recovery_runtime)
-        TRAVEL.wait_for_log(
+        wait_for_log(
             recovery_log, recovery_runtime, (WORLD_READY, TRANSPORT_READY), 240, "End recovery runtime"
         )
         recovery_client_log = evidence / "recovery-client.log"
@@ -402,7 +404,7 @@ def main():
             f"BLOCK_STATE_IN_CHUNK_RECEIVED position={POSITION} state_id={GOLD_STATE_ID} "
             f"chunk=({POSITION[0] >> 4}, {POSITION[2] >> 4}) observations="
         )
-        TRAVEL.wait_for_log(
+        wait_for_log(
             recovery_client_log,
             recovery_client,
             ("STATUS_OK version=1.20.1 protocol=763", block_marker),
@@ -414,8 +416,8 @@ def main():
         TRAVEL.terminate_runtime(recovery_runtime)
         processes.remove(recovery_runtime)
         dimension = verify_restart(
-            TRAVEL.read_log(recovery_log),
-            TRAVEL.read_log(recovery_client_log),
+            read_log(recovery_log),
+            read_log(recovery_client_log),
             crash_target["world_id"],
             world["level"],
             player_uuid,
@@ -439,10 +441,10 @@ def main():
             "forcedRegionCrashThenRestart": True,
             "endGoldObservedAfterRestart": True,
             "playerDimensionAfterRestart": dimension,
-            "runtimeSha256": TRAVEL.sha256(runtime),
-            "frontendJarSha256": TRAVEL.sha256(frontend_jar),
-            "actionClientLogSha256": TRAVEL.sha256(client_log),
-            "recoveryClientLogSha256": TRAVEL.sha256(recovery_client_log),
+            "runtimeSha256": sha256_file(runtime),
+            "frontendJarSha256": sha256_file(frontend_jar),
+            "actionClientLogSha256": sha256_file(client_log),
+            "recoveryClientLogSha256": sha256_file(recovery_client_log),
             "evidenceDirectory": str(evidence),
         }
         result_path = evidence / "result.json"

@@ -18,11 +18,8 @@ import time
 import uuid
 import zipfile
 
-
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
-if str(SCRIPT_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness import offline_player_uuid, reserve_port
 from private_xvfb import (
     assert_private_display,
     isolated_flatpak_display_options,
@@ -33,6 +30,9 @@ from private_xvfb import (
     stop_private_xvfb,
 )
 from private_prism import prism_filesystem_options, stage_private_prism_root
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
@@ -233,7 +233,7 @@ def active_prism_minecraft_profile(prism_root):
 def java_session_player_uuid(player_name, profile_uuid, *, online_mode):
     if online_mode:
         return uuid.UUID(profile_uuid)
-    return smoke.offline_player_uuid(player_name)
+    return offline_player_uuid(player_name)
 
 
 def java_online_login_marker(player_name, profile_uuid):
@@ -385,7 +385,7 @@ def main():
         smoke.FRONTEND_MOD_FILENAME,
     )
 
-    port = smoke.free_loopback_port()
+    port = reserve_port()
     world_name = f"m1-gui-{uuid.uuid4().hex[:12]}"
     smoke.set_properties(
         game_directory / "server.properties",

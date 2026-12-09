@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -29,20 +28,13 @@ import subprocess
 import sys
 import time
 
-
-def _load(filename: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, Path(__file__).with_name(filename))
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load helper {filename}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from harness import load_script, require_pinned, reserve_port, sha256_file, update_server_properties, wait_for_log
+from protocol763.wire import MAX_PROBE_TIMEOUT_SECONDS
 
 
-action = _load("m3-persistent-rust-player-action-smoke.py", "m3_persistent_action_smoke")
+action = load_script("m3-persistent-rust-player-action-smoke.py", "m3_persistent_action_smoke")
 time_smoke = action.time_smoke
-phase1 = action.phase1_smoke
-audit = _load("m3-tick-callback-trace-audit.py", "m3_tick_callback_trace_audit")
+audit = load_script("m3-tick-callback-trace-audit.py", "m3_tick_callback_trace_audit")
 
 LEVEL_NAME = "rs-fabric-tick-trace"
 ENABLE_FILE = "rs-fabric-m3-tick-trace.enabled"
@@ -91,7 +83,7 @@ def prepare_fixture(template: Path, fixture: Path) -> None:
     (fixture / SCENARIO_FILE).write_text("fixed live scenario enabled by the live runner\n", encoding="utf-8")
     properties = "\n".join(f"{key}={value}" for key, value in SERVER_PROPERTIES.items()) + "\n"
     (fixture / "server.properties").write_text(properties, encoding="utf-8")
-    time_smoke.update_server_properties(fixture / "server.properties", time_smoke.reserve_port())
+    update_server_properties(fixture / "server.properties", reserve_port())
 
 
 def login_client(run_dir: Path, number: int, port: int, timeout: float) -> dict:
@@ -100,7 +92,7 @@ def login_client(run_dir: Path, number: int, port: int, timeout: float) -> dict:
     command = [
         sys.executable, str(Path(__file__).with_name("phase1-smoke.py")),
         "--host", "127.0.0.1", "--port", str(port),
-        "--timeout", str(min(timeout, phase1.MAX_PROBE_TIMEOUT_SECONDS)),
+        "--timeout", str(min(timeout, MAX_PROBE_TIMEOUT_SECONDS)),
         "--allow-variable-spawn", "--fabric-server-budget", "--allow-uncompressed",
         "--username", USERNAME, "--report", str(report_path),
     ]
@@ -121,13 +113,7 @@ def verify_pinned_artifacts(args: argparse.Namespace) -> dict[str, str]:
         "serverJar": (args.template / "server.jar", PINNED_SHA256["serverJar"]),
         "fabricApi": (args.template / "mods" / "fabric-api-0.92.12+1.20.1.jar", PINNED_SHA256["fabricApi"]),
     }
-    observed = {}
-    for name, (path, expected) in checked.items():
-        digest = time_smoke.sha256(path)
-        if digest != expected:
-            raise ValueError(f"pinned {name} artifact is not the reviewed file: {digest} != {expected}")
-        observed[name] = digest
-    return observed
+    return {name: require_pinned(path, pin, name) for name, (path, pin) in checked.items()}
 
 
 def run(args: argparse.Namespace) -> dict:
@@ -138,9 +124,9 @@ def run(args: argparse.Namespace) -> dict:
     prepare_fixture(args.template, fixture)
     shutil.copy2(args.trace_mod, fixture / "mods" / "rs-fabric-m3-tick-trace-mod.jar")
     java_port = int((fixture / "server.properties").read_text().split("server-port=")[1].split()[0])
-    rust_port = time_smoke.reserve_port()
+    rust_port = reserve_port()
     while rust_port == java_port:
-        rust_port = time_smoke.reserve_port()
+        rust_port = reserve_port()
     temp, cache = run_dir / "tmp", run_dir / "xdg-cache"
     temp.mkdir(mode=0o700)
     cache.mkdir(mode=0o700)
@@ -161,8 +147,8 @@ def run(args: argparse.Namespace) -> dict:
                                    stderr=subprocess.STDOUT, start_new_session=True)
         exit_code = None
         try:
-            time_smoke.wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, args.timeout)
-            time_smoke.wait_for_log_marker(log_path, "Done (", process, args.timeout)
+            wait_for_log(log_path, process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], args.timeout, "runtime")
+            wait_for_log(log_path, process, ["Done ("], args.timeout, "runtime")
             started = time.monotonic()
             clients.append({"number": 1, "login": login_client(run_dir, 1, rust_port, args.timeout),
                             "atSeconds": round(time.monotonic() - started, 1)})
@@ -188,9 +174,9 @@ def run(args: argparse.Namespace) -> dict:
     report.update({
         "capturedAtUtc": utc_now(),
         "runtimeExitCode": exit_code,
-        "runtimeSha256": time_smoke.sha256(args.runtime),
+        "runtimeSha256": sha256_file(args.runtime),
         "pinnedArtifactSha256": pinned,
-        "traceModSha256": time_smoke.sha256(fixture / "mods" / "rs-fabric-m3-tick-trace-mod.jar"),
+        "traceModSha256": sha256_file(fixture / "mods" / "rs-fabric-m3-tick-trace-mod.jar"),
         "profile": " ".join(["m3-hybrid-server 1 --offline-loopback"]
                             + (["--rust-player-action-repeat-with-fabric-after"]
                                if args.profile == "repeat-with-fabric-after" else [])),

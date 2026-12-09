@@ -25,6 +25,8 @@ import zlib
 
 from create_artifact import CREATE_FILE, CREATE_SHA512, sha512
 
+from harness import reserve_port, sha256_file
+
 
 EXPECTED_CLASS = "net/minecraft/server/MinecraftServer"
 EXPECTED_MARKER = "rs-fabric-phase2-post-mixin-v1"
@@ -2362,12 +2364,6 @@ def m3_player_action_initial_java_fallback_durable_state(
     return int(committed[5]), expected_revision, committed[15], fallback_state_id
 
 
-def free_loopback_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
 def m3_failure_client(
     host,
     port,
@@ -3176,14 +3172,6 @@ def m3_java_owner_reload_client_state(
 
 def m3_player_persistence_client_state(output, position):
     return m3_player_block_update_state(output, position)
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def validate_m3_world_time_failure_reload_manifest(value):
@@ -11036,7 +11024,7 @@ def launch_scenario(
         reject_symlink_path(cache_root, scenarios)
         scenarios.mkdir(parents=True, exist_ok=True)
         run_directory = scenarios / f"{mode}-{uuid.uuid4().hex}"
-        java_port = free_loopback_port()
+        java_port = reserve_port()
         mode_additional_mod_jars = (
             list(additional_mod_jars) if mode == "phase10" else []
         )
@@ -11100,7 +11088,7 @@ def launch_scenario(
             f"sha256={staged_mod_sha256} path={run_directory / 'mods' / m3_inventory_callback_probe_jar.name}",
             flush=True,
         )
-    rust_port = free_loopback_port()
+    rust_port = reserve_port()
     report_root = repository / "fabric-frontend"
     reject_symlink_path(report_root, report_path)
     report_path.unlink(missing_ok=True)
@@ -12077,7 +12065,7 @@ def launch_scenario(
                 f"custom={custom_world_identity}, default={default_world_identity}"
             )
         competing_environment = environment.copy()
-        competing_environment["RS_FABRIC_BIND"] = f"127.0.0.1:{free_loopback_port()}"
+        competing_environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reserve_port()}"
         competing_runtime = subprocess.run(
             [str(runtime_binary)],
             cwd=run_directory,
@@ -17974,7 +17962,7 @@ def launch_scenario(
             if not path.is_file():
                 raise AssertionError(f"M3 persistence world artifact is missing after stop: {path}")
         identity_digest = sha256_file(world_identity)
-        region_digest = sha256_file(region_file)
+        region_digest: str | None = sha256_file(region_file)
         if m3_player_persistence_player_evidence is None:
             raise AssertionError("M3 playerdata scenario stopped without exact Java player evidence")
         playerdata_file_name = f"{m3_player_persistence_player_evidence['player_uuid']}.dat"

@@ -3,19 +3,17 @@
 
 import argparse
 import gzip
-import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import shutil
-import socket
 import subprocess
 import sys
-import time
 import uuid
 import zlib
 
+from harness import copy_server_fixture, read_log, reserve_port, sha256_file, wait_for_file, wait_for_log
 from m3_smoke_process import process_group_is_alive, terminate_and_reap
 
 
@@ -37,42 +35,6 @@ MAX_NBT_TAGS = 500_000
 MAX_NBT_DEPTH = 128
 
 
-def reserve_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
-def read_log(path):
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except FileNotFoundError:
-        return ""
-
-
-def wait_for_log(path, process, required, timeout, label):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        output = read_log(path)
-        if all(marker in output for marker in required):
-            return output
-        if process.poll() is not None:
-            raise RuntimeError(f"{label} exited {process.returncode} before readiness; log={path}\n{output[-5000:]}")
-        time.sleep(0.1)
-    raise TimeoutError(f"{label} did not reach readiness in {timeout}s; log={path}\n{read_log(path)[-5000:]}")
-
-
-def wait_for_file(path, process, timeout, label):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if path.is_file():
-            return
-        if process.poll() is not None:
-            raise RuntimeError(f"{label} exited {process.returncode} before creating {path}")
-        time.sleep(0.05)
-    raise TimeoutError(f"{label} did not create {path} in {timeout}s")
-
-
 def run_logged(command, cwd, environment, log_path, timeout):
     with log_path.open("wb") as log:
         result = subprocess.run(
@@ -89,29 +51,7 @@ def run_logged(command, cwd, environment, log_path, timeout):
 
 
 def copy_fixture(source, destination, frontend_jar, java_port, run_id):
-    required = (
-        "fabric-server-launch.jar",
-        "fabric-server-launcher.properties",
-        "server.jar",
-        "libraries",
-        "mods",
-        "eula.txt",
-    )
-    missing = [name for name in required if not (source / name).exists()]
-    if missing:
-        raise ValueError(f"installed Fabric source is missing: {missing}")
-    destination.mkdir(parents=True)
-    (destination / FIXTURE_MARKER).write_text(FIXTURE_MARKER_TEXT, encoding="ascii")
-    for name in required:
-        origin, target = source / name, destination / name
-        if origin.is_dir():
-            shutil.copytree(origin, target)
-        else:
-            shutil.copy2(origin, target)
-    mods = destination / "mods"
-    for old_jar in mods.glob("rs-fabric-frontend-*.jar"):
-        old_jar.unlink()
-    shutil.copy2(frontend_jar, mods / frontend_jar.name)
+    copy_server_fixture(source, destination, (FIXTURE_MARKER, FIXTURE_MARKER_TEXT), frontend_jar)
     (destination / "server.properties").write_text(
         "\n".join(
             (
@@ -152,14 +92,6 @@ def terminate_runtime(process):
     kill = lambda: os.killpg(process.pid, 9)
     if not terminate_and_reap(process, 5, terminate, kill, group_alive):
         raise TimeoutError(f"runtime process group {process.pid} remained alive")
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def clean_source_identity():
@@ -669,8 +601,8 @@ def main():
             "clientReceivedGoldInChunkDataAfterRestart": True,
             "playerDimensionAfterRestart": reloaded_dimension,
             "artifacts": {
-                "runtimeSha256": sha256(runtime),
-                "frontendJarSha256": sha256(frontend_jar),
+                "runtimeSha256": sha256_file(runtime),
+                "frontendJarSha256": sha256_file(frontend_jar),
             },
             "evidenceDirectory": str(evidence),
         }

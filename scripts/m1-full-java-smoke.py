@@ -2,8 +2,8 @@
 """Exercise an installed Fabric server through the ordinary RS-Fabric launcher."""
 
 import argparse
+from dataclasses import replace
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,12 +14,16 @@ import struct
 import subprocess
 import threading
 import time
-import uuid
 import zlib
 import zipfile
 
+from harness import offline_player_uuid, reserve_port, sha256_file
+from protocol763.options import Session
+from protocol763.probes import run_invalid_packet_probes
+from protocol763.session import verify_login_and_chunks, verify_status
+from protocol763.wire import FRAGMENTATION_PROFILES
+
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
 FIXTURE_MARKER = ".rs-fabric-goal-m1-fixture"
 FIXTURE_MARKER_CONTENT = "rs-fabric-goal-m1-fixture-v1\n"
 PLAYER_NAME = "M1Player"
@@ -310,12 +314,6 @@ def ensure_probe_chunk_loaded(server, cycle, retry_interval=0.5, timeout=30):
     return loaded_marker
 
 
-def free_loopback_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
 def set_properties(path, updates):
     lines = path.read_text(encoding="utf-8").splitlines()
     remaining = dict(updates)
@@ -328,19 +326,6 @@ def set_properties(path, updates):
             output.append(line)
     output.extend(f"{key}={value}" for key, value in remaining.items())
     path.write_text("\n".join(output) + "\n", encoding="utf-8")
-
-
-def offline_player_uuid(username):
-    digest = hashlib.md5(f"OfflinePlayer:{username}".encode("utf-8")).digest()
-    return uuid.UUID(bytes=digest, version=3)
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as content:
-        while chunk := content.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def stage_fixture_mod(source, mods_directory, target_name, expected_sha256=None):
@@ -477,26 +462,6 @@ def check_duplicate_start(command, environment, cwd):
     print("DUPLICATE_START_REFUSED_WORLD_AUTHORITY_BUSY")
 
 
-def load_phase1_smoke():
-    path = ROOT / "scripts" / "phase1-smoke.py"
-    spec = importlib.util.spec_from_file_location("phase1_protocol_smoke", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load the shared Protocol 763 probe from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def load_invalid_packet_probes():
-    path = SCRIPT_DIRECTORY / "protocol763_invalid_packet_probes.py"
-    spec = importlib.util.spec_from_file_location("protocol763_invalid_packet_probes", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load bounded invalid-packet probes from {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True, help="built rs-fabric-runtime executable")
@@ -544,16 +509,11 @@ def main():
     if args.world_seed is not None and not -(2**63) <= int(args.world_seed) < 2**63:
         raise RuntimeError("world seed must fit a signed 64-bit Minecraft seed")
     phase1_report_directory = None
-    phase1_smoke = None
-    invalid_packet_probe_helpers = None
     if args.phase1_probe_report_directory:
         phase1_report_directory = args.phase1_probe_report_directory.resolve()
         if phase1_report_directory == Path("/tmp") or Path("/tmp") in phase1_report_directory.parents:
             raise RuntimeError("Protocol 763 reports must stay on persistent storage, not /tmp")
         phase1_report_directory.mkdir(parents=True, exist_ok=True)
-        phase1_smoke = load_phase1_smoke()
-        if args.phase1_invalid_packet_probes:
-            invalid_packet_probe_helpers = load_invalid_packet_probes()
     elif args.phase1_fragmentation_probes or args.phase1_invalid_packet_probes:
         raise ValueError(
             "Protocol 763 fragmentation and invalid-packet probes require "
@@ -590,7 +550,7 @@ def main():
         FRONTEND_MOD_FILENAME,
     )
 
-    port = free_loopback_port()
+    port = reserve_port()
     world_name = args.world_name or "goal-m1-fulljava-world"
     server_properties = {
         "level-name": world_name,
@@ -649,26 +609,22 @@ def main():
                 raise RuntimeError(f"ordinary selector did not choose FULL_JAVA; log={server.log_path}")
             ensure_probe_chunk_loaded(server, cycle)
 
-            if phase1_smoke is not None:
-                phase1_status = phase1_smoke.verify_status(
-                    "127.0.0.1", port, args.phase1_probe_timeout
-                )
-                phase1_login = phase1_smoke.verify_login_and_chunks(
-                    "127.0.0.1",
-                    port,
-                    args.phase1_probe_timeout,
-                    require_fixed_spawn=False,
-                )
+            if phase1_report_directory is not None:
+                phase1_status = verify_status("127.0.0.1", port, args.phase1_probe_timeout)
+                java_login = Session(require_fixed_spawn=False)
+                phase1_login = verify_login_and_chunks("127.0.0.1", port, args.phase1_probe_timeout, java_login)
                 phase1_fragmentation_probes = []
                 if args.phase1_fragmentation_probes:
-                    for profile in phase1_smoke.FRAGMENTATION_PROFILES:
-                        fragmented_login = phase1_smoke.verify_login_and_chunks(
+                    for profile in FRAGMENTATION_PROFILES:
+                        fragmented_login = verify_login_and_chunks(
                             "127.0.0.1",
                             port,
                             args.phase1_probe_timeout,
-                            username=f"M2Frag{cycle}{len(phase1_fragmentation_probes)}",
-                            require_fixed_spawn=False,
-                            fragmentation_profile=profile,
+                            replace(
+                                java_login,
+                                username=f"M2Frag{cycle}{len(phase1_fragmentation_probes)}",
+                                fragmentation=profile,
+                            ),
                         )
                         phase1_fragmentation_probes.append(
                             {"profile": profile, "login": fragmented_login}
@@ -679,23 +635,19 @@ def main():
                 invalid_packet_probes = None
                 post_invalid_packet_health = None
                 if args.phase1_invalid_packet_probes:
-                    invalid_packet_probes = invalid_packet_probe_helpers.run_invalid_packet_probes(
-                        phase1_smoke,
+                    invalid_packet_probes = run_invalid_packet_probes(
                         "127.0.0.1",
                         port,
                         args.phase1_probe_timeout,
                         cycle=cycle,
                     )
                     post_invalid_packet_health = {
-                        "status": phase1_smoke.verify_status(
-                            "127.0.0.1", port, args.phase1_probe_timeout
-                        ),
-                        "login": phase1_smoke.verify_login_and_chunks(
+                        "status": verify_status("127.0.0.1", port, args.phase1_probe_timeout),
+                        "login": verify_login_and_chunks(
                             "127.0.0.1",
                             port,
                             args.phase1_probe_timeout,
-                            username=f"M2Health{cycle}",
-                            require_fixed_spawn=False,
+                            replace(java_login, username=f"M2Health{cycle}"),
                         ),
                     }
                     print(

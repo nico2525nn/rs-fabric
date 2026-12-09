@@ -4,8 +4,12 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Any
 from unittest.mock import patch
 
+from protocol763.chunk import SeenBlock
+from protocol763.packets import BlockPos
+from protocol763.view import SelectionRequest, View
 
 SCRIPT = Path(__file__).with_name("m3-terminal-restart-reconciliation-smoke.py")
 SPEC = importlib.util.spec_from_file_location("m3_terminal_restart_reconciliation_under_test", SCRIPT)
@@ -124,73 +128,32 @@ class PreparedActionTargetTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     RUNNER.ACTION_CLIENT.validate_target_record(record)
 
-    def test_selects_only_the_server_prepared_glass_not_a_nearer_solid(self):
-        class ProtocolHelpers:
-            M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
+    def select(self, view: View, *blocks: tuple[BlockPos, int]) -> Any:
+        observations = [
+            SeenBlock({"packetId": 10, "position": position, "stateId": state_id}) for position, state_id in blocks
+        ]
+        target = RUNNER.ACTION_CLIENT.validate_target_record(self.target)
+        return RUNNER.ACTION_CLIENT.select_prepared_glass_target(observations, SelectionRequest(view), target)
 
-            @staticmethod
-            def decode_auto_player_action_observation(kind, observation, position, _dimension):
-                if kind == "block-update" and tuple(observation["position"]) == position:
-                    return observation
-                return None
-
-            @staticmethod
-            def player_view_ray_block_intersection_distance(*_args, **_kwargs):
-                return 3.5
-
+    def test_selects_only_the_server_prepared_glass_not_a_nearer_solid(self) -> None:
+        view = View((-8.5, 102.0, -54.5), (0.0, 0.0))
         position = tuple(self.target["position"])
-        selected = RUNNER.ACTION_CLIENT.select_prepared_glass_target(
-            ProtocolHelpers,
-            [
-                ("block-update", {"position": [-9, 103, -50], "stateId": 284}),
-                ("block-update", {"position": list(position), "stateId": 519}),
-            ],
-            (-8.5, 102.0, -54.5),
-            (0.0, 0.0),
-            "minecraft:overworld",
-            {**self.target, "position": position},
-        )
-        self.assertEqual(selected["position"], position)
-        self.assertEqual(selected["stateId"], 519)
-        self.assertEqual(selected["source"], "server-prepared-glass-baseline")
+        selected = self.select(view, ((-9, 103, -52), 284), (position, 519))
 
-    def test_rejects_a_prepared_glass_outside_the_view_ray(self):
-        class ProtocolHelpers:
-            M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
-            decode_auto_player_action_observation = staticmethod(
-                lambda kind, observation, position, _dimension: observation
-                if kind == "block-update" and tuple(observation["position"]) == position
-                else None
-            )
-            player_view_ray_block_intersection_distance = staticmethod(
-                lambda *_args, **_kwargs: None
-            )
+        assert selected is not None
+        self.assertEqual(selected.position, position)
+        self.assertEqual(selected.state_id, 519)
+        self.assertEqual(selected.source, "server-prepared-glass-baseline")
 
+    def test_waits_until_the_server_reports_the_prepared_cell(self) -> None:
+        view = View((-8.5, 102.0, -54.5), (0.0, 0.0))
+
+        self.assertIsNone(self.select(view, ((-9, 103, -50), 284)))
+
+    def test_rejects_a_prepared_glass_outside_the_view_ray(self) -> None:
+        view = View((-8.5, 102.0, -54.5), (180.0, 0.0))
         with self.assertRaisesRegex(ValueError, "outside the Protocol 763 player's view ray"):
-            RUNNER.ACTION_CLIENT.select_prepared_glass_target(
-                ProtocolHelpers,
-                [("block-update", {"position": self.target["position"], "stateId": 519})],
-                (-8.5, 102.0, -54.5),
-                (0.0, 0.0),
-                "minecraft:overworld",
-                {**self.target, "position": tuple(self.target["position"])},
-            )
-
-    def test_waits_until_the_exact_glass_update_arrives(self):
-        class ProtocolHelpers:
-            M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE = 4.5
-            decode_auto_player_action_observation = staticmethod(lambda *_args: None)
-            player_view_ray_block_intersection_distance = staticmethod(lambda *_args, **_kwargs: 3.5)
-
-        selected = RUNNER.ACTION_CLIENT.select_prepared_glass_target(
-            ProtocolHelpers,
-            [("block-update", {"position": [-9, 103, -50], "stateId": 284})],
-            (-8.5, 102.0, -54.5),
-            (0.0, 0.0),
-            "minecraft:overworld",
-            {**self.target, "position": tuple(self.target["position"])},
-        )
-        self.assertIsNone(selected)
+            self.select(view, (tuple(self.target["position"]), 519))
 
 
 class TaskFileEvidenceTests(unittest.TestCase):

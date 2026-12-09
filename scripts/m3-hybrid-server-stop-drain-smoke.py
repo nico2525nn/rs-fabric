@@ -13,12 +13,13 @@ import os
 from pathlib import Path
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
+
+from harness import load_script, persistent_directory, reserve_port, sha256_file, update_server_properties
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -27,59 +28,9 @@ FRONTEND_SHA256 = "04f4e9ab3c9c18f5f1fc2b822b0fae3c5d7143ecd7e2b3d86d22595bbac36
 BRIDGE_SHA256 = "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
 
 
-def load_module(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load required local helper {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
-client_harness = load_module("m2_real_client_smoke", SCRIPT_DIRECTORY / "m2-real-client-smoke.py")
+client_harness = load_script(SCRIPT_DIRECTORY / "m2-real-client-smoke.py", "m2_real_client_smoke")
 private_xvfb = importlib.import_module("private_xvfb")
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def reserve_loopback_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
-def update_server_properties(path: Path, java_port: int) -> None:
-    replacements = {
-        "enable-query": "false",
-        "enable-rcon": "false",
-        "online-mode": "true",
-        "server-ip": "127.0.0.1",
-        "server-port": str(java_port),
-    }
-    seen: set[str] = set()
-    lines: list[str] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#") or "=" not in line:
-            lines.append(line)
-            continue
-        name = line.split("=", 1)[0]
-        if name in replacements:
-            if name in seen:
-                raise ValueError(f"duplicate server.properties key: {name}")
-            seen.add(name)
-            lines.append(f"{name}={replacements[name]}")
-        else:
-            lines.append(line)
-    lines.extend(f"{name}={value}" for name, value in replacements.items() if name not in seen)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def prepare_run_fixture(
@@ -94,10 +45,10 @@ def prepare_run_fixture(
     private_prism_root = work_directory / "prism"
     try:
         shutil.copytree(server_template, fixture)
-        java_port = reserve_loopback_port()
-        rust_port = reserve_loopback_port()
+        java_port = reserve_port()
+        rust_port = reserve_port()
         while rust_port == java_port:
-            rust_port = reserve_loopback_port()
+            rust_port = reserve_port()
         update_server_properties(fixture / "server.properties", java_port)
         temp_directory.mkdir()
         client_harness.stage_private_prism_root(prism_root, prism_instance, private_prism_root, profile_name)
@@ -158,7 +109,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     runtime_binary = args.runtime.resolve(strict=True)
     server_template = args.server_template.resolve(strict=True)
     artifact_directory = args.artifact_directory.resolve(strict=True)
-    evidence_directory = client_harness.assert_persistent(args.evidence_directory, "evidence directory")
+    evidence_directory = persistent_directory(args.evidence_directory, "evidence directory")
     prism_root = args.prism_root.resolve(strict=True)
     java_home = args.java_home.resolve(strict=True)
     if not runtime_binary.is_file() or not server_template.is_dir() or not artifact_directory.is_dir():
@@ -168,9 +119,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
 
     frontend = artifact_directory / "rs-fabric-frontend-0.1.0.jar"
     bridge = artifact_directory / "rs-fabric-bridge.jar"
-    if sha256(frontend) != FRONTEND_SHA256 or sha256(bridge) != BRIDGE_SHA256:
+    if sha256_file(frontend) != FRONTEND_SHA256 or sha256_file(bridge) != BRIDGE_SHA256:
         raise ValueError("built Frontend/bridge artifacts do not match the pinned M3 runtime hashes")
-    if sha256(server_template / "mods" / frontend.name) != FRONTEND_SHA256:
+    if sha256_file(server_template / "mods" / frontend.name) != FRONTEND_SHA256:
         raise ValueError("server template Frontend does not match the pinned runtime hash")
 
     helper = client_harness.load_client_helpers()
@@ -281,9 +232,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 "sourceCommit": subprocess.run(
                     ["git", "rev-parse", "HEAD"], cwd=REPOSITORY, check=True, capture_output=True, text=True
                 ).stdout.strip(),
-                "runtimeSha256": sha256(runtime_binary),
-                "frontendSha256": sha256(frontend),
-                "bridgeSha256": sha256(bridge),
+                "runtimeSha256": sha256_file(runtime_binary),
+                "frontendSha256": sha256_file(frontend),
+                "bridgeSha256": sha256_file(bridge),
                 "minecraft": "1.20.1",
                 "protocol": 763,
                 "onlineAuthentication": True,
@@ -294,7 +245,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 "audioIsolated": True,
                 "hostDisplayExposed": False,
                 **acceptance,
-                "runtimeLog": {"path": runtime_log.name, "sha256": sha256(runtime_log)},
+                "runtimeLog": {"path": runtime_log.name, "sha256": sha256_file(runtime_log)},
             }
     except BaseException as error:
         failure = error
@@ -333,10 +284,10 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if failure is not None:
         raise failure
     assert result is not None
-    result["clientLog"] = {"path": client_log_copy.name, "sha256": sha256(client_log_copy)}
+    result["clientLog"] = {"path": client_log_copy.name, "sha256": sha256_file(client_log_copy)}
     # The private X server can append its shutdown record, so hash only after
     # stop_private_xvfb() has returned and the log is no longer changing.
-    result["xvfbLog"] = {"path": xvfb_log.name, "sha256": sha256(xvfb_log)}
+    result["xvfbLog"] = {"path": xvfb_log.name, "sha256": sha256_file(xvfb_log)}
     result["fixtureRemoved"] = True
     report_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
