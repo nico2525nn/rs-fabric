@@ -8,4 +8,7 @@ pre-fix-dd51723e-result.json  source dd51723e (before the lookup fix)
 fix-9b10cb9d-result.json      source 9b10cb9d (admit an unregistered off-thread lookup only when no participant file exists)
   Done reached (27.7 s); spawn preparation 0% to 95%; zero refusals; tick gate lines 3; exit 0.
 
+final-5b9c64ab-result.json    source 5b9c64ab (merged head, rebased onto main 748ecda6)
+  Done reached (14.649 s); spawn preparation 0% to 97%; zero refusals; tick gate lines 3; exit 0; no panics.
+
 Raw logs (not in git): runs/W04B/evidence-fresh-spawn/<run>/server.log (hashes in ../RAW_LOG_MANIFEST.txt).

@@ -1,0 +1,58 @@
+{
+  "artifactSha256": {
+    "bridge": "9af0fa660da2f8fcc15da6fad818e05b73457047d5cf4f24cf02258ce387bc0e",
+    "frontend": "7d2ad568df64b002e93e02fc258cdae76548f89ea92a6215686f71d4f437a6a2",
+    "observerAgent": "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f",
+    "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
+  },
+  "audioUsed": false,
+  "consoleCommand": null,
+  "consoleRun": {
+    "exitCode": 1,
+    "logSha256": "845b0e7b93bbe2f01004fa35e4b8c4335fcd3b2cf5323f3b572e9ee1c7b32c37"
+  },
+  "consoleRunExitCode": 1,
+  "displayUsed": false,
+  "fixtureRemoved": true,
+  "probeReturn": "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED dimension=minecraft:overworld position=7,76,7 before=Block{minecraft:air} result=null on_server_thread=true",
+  "probeReturnLineInterleaved": false,
+  "rawLogDirectory": "m3-direct-chunk-probe-4442ecb18fc94bf0b358439a7fa934ce",
+  "readbackRun": {
+    "chunkBlockStates": [
+      {
+        "chunk": [
+          0,
+          0
+        ],
+        "packetBodySha256": "cabe8541ffe1a3c798e3f3ce7ff03ab883e57fc30da895cbfc65fca24b93badd",
+        "position": [
+          7,
+          76,
+          7
+        ],
+        "stateId": 0
+      }
+    ],
+    "exitCode": 0,
+    "logSha256": "bfd4351f1aa28889f0366e5ac691a1f571fd37dd6e40f05e0f5c477ef9e0a675"
+  },
+  "refusalLine": "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld position=class_2338{x=7, y=76, z=7} verdict=REFUSE_TRACKED_CELL on_server_thread=true",
+  "result": "passed",
+  "rustActionCell": {
+    "action": {
+      "position": [
+        7,
+        76,
+        7
+      ]
+    },
+    "position": [
+      7,
+      76,
+      7
+    ]
+  },
+  "schemaVersion": 1,
+  "sourceRevision": "5b9c64ab7f678d2b02b607b78e9d23ea16989f4d",
+  "writeMode": "direct-chunk-probe"
+}
