@@ -99,6 +99,27 @@ class M3ScenarioTest(unittest.TestCase):
             hybrid = ["/bin/runtime", "--m3-hybrid-server", "/fixture", "1"]
             self.assertEqual(m3_scenario.rewrite(hybrid, {"A": "1"}, log=log), (hybrid, {"A": "1"}))
 
+    def test_the_native_region_write_shim_keeps_its_environment(self) -> None:
+        with (
+            tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory,
+            (Path(directory) / "runtime.log").open("wb") as log,
+        ):
+            shim = {
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT": "delay",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS": "7000",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE": f"{directory}/arm",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE": f"{directory}/arm.active",
+            }
+            environment = {"TMPDIR": directory, "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY": "1", **shim}
+            command, remaining = m3_scenario.rewrite(
+                ["/bin/runtime", "--m3-player-action-offline-durable-inventory-callback-smoke", "/fixture"],
+                environment,
+                log=log,
+            )
+            spec = json.loads(Path(command[2]).read_text(encoding="utf-8"))
+            self.assertEqual(spec["fixture"]["region-write-delay"]["delay-ms"], 7000)
+            self.assertEqual(remaining, {"TMPDIR": directory, **shim})
+
     def test_values_the_old_runtime_rejected_stay_rejected(self) -> None:
         for environment in (
             {"RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL": "overworld-end"},

@@ -572,6 +572,14 @@ impl Plan {
     }
 }
 
+/// Environment variables the native region-write delay shim reads itself.
+pub const NATIVE_SHIM_INPUTS: [&str; 4] = [
+    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+];
+
 impl ScenarioSpec {
     /// Reads and validates one scenario file.
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -840,6 +848,16 @@ impl ScenarioSpec {
                 (0, 0, 0)
             }
         }
+    }
+
+    /// The inputs of the native `LD_PRELOAD` region-write delay shim
+    /// (`scripts/test/m3-region-write-enospc-preload.c`). That shim runs inside this process
+    /// and reads them with `getenv`, so a scenario that asks for the delay must also find
+    /// them, with exactly these values, in the process environment.
+    pub fn native_shim_environment(&self) -> BTreeMap<&'static str, String> {
+        let mut inputs = self.probe_inputs();
+        inputs.retain(|name, _| NATIVE_SHIM_INPUTS.contains(name));
+        inputs
     }
 
     /// The probe inputs in the shape the shared embedded-launch code reads.
