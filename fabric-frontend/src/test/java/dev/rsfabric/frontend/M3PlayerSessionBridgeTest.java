@@ -16,7 +16,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionBridgeTest {
@@ -357,6 +360,79 @@ final class M3PlayerSessionBridgeTest {
             assertTrue(M3PlayerSessionBridge.finishSessionGeneration(siblingGeneration, 0, true));
             assertEquals(0, Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(siblingGeneration));
         } finally {
+            if (priorTickGate == null) {
+                System.clearProperty("rsfabric.m3.tickGate");
+            } else {
+                System.setProperty("rsfabric.m3.tickGate", priorTickGate);
+            }
+        }
+    }
+
+    @Test
+    void exactDurableReceiptReleasesAJavaFallbackBaselineAfterItsTickStateWasCleared() throws Exception {
+        long generation = System.currentTimeMillis() * 1_000 + 900;
+        String uuid = UUID.randomUUID().toString();
+        String worldId = UUID.randomUUID().toString();
+        String epoch = UUID.randomUUID().toString();
+        M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decode(
+                "RSFM|2|763|" + worldId + "|" + epoch + "|2|" + UUID.randomUUID() + "|" + generation + "|" + uuid
+                        + "|minecraft:overworld|-16|70|32|up|1|stop|2|minecraft:glass|minecraft:air|2000|30000",
+                worldId,
+                epoch,
+                generation,
+                UUID.fromString(uuid),
+                new PlayerActionC2SPacket(
+                        PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK, new BlockPos(-16, 70, 32), Direction.UP, 2));
+        // The second same-cell fallback breaks the Gold block the first one left behind.
+        M3WorldCommitPersistentState.Snapshot candidate = M3WorldCommitPersistentState.Snapshot.create(
+                UUID.fromString(worldId),
+                UUID.fromString(epoch),
+                UUID.randomUUID(),
+                generation,
+                2,
+                "minecraft:overworld",
+                -16,
+                70,
+                32,
+                "minecraft:gold_block",
+                2091,
+                "minecraft:air",
+                0);
+        MinecraftServer server = (MinecraftServer) allocateServerSentinel();
+        java.lang.reflect.Field serverThread = MinecraftServer.class.getDeclaredField("serverThread");
+        serverThread.setAccessible(true);
+        serverThread.set(server, Thread.currentThread());
+        java.util.Map<String, Object> statics = new java.util.LinkedHashMap<>();
+        statics.put("boundServer", server);
+        statics.put("boundGeneration", generation);
+        statics.put("pendingDurableOutboundTransaction", transaction);
+        statics.put("pendingDurableOutboundCandidate", candidate);
+        // The tick that submitted the world snapshot has already cleared its fallback flags.
+        statics.put("pendingJavaFallbackAction", false);
+        statics.put("pendingJavaFallbackReason", null);
+        java.util.Map<String, Object> prior = new java.util.LinkedHashMap<>();
+        for (var entry : statics.entrySet()) {
+            prior.put(entry.getKey(), bridgeField(entry.getKey()).get(null));
+        }
+        String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
+        System.setProperty("rsfabric.m3.tickGate", "true");
+        try {
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(generation, uuid, "Fallback", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.beginM3PlayerActionDurabilityGate(generation, generation));
+            for (var entry : statics.entrySet()) {
+                setStatic(bridgeField(entry.getKey()), entry.getValue());
+            }
+
+            M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(server, candidate);
+
+            assertNull(Phase4NativeEventBridge.m3PlayerSessionFailure(generation));
+            assertNull(bridgeField("pendingDurableOutboundCandidate").get(null));
+        } finally {
+            for (var entry : prior.entrySet()) {
+                setStatic(bridgeField(entry.getKey()), entry.getValue());
+            }
+            Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(generation, generation);
+            Phase4NativeEventBridge.finishM3PlayerSessionCloseAfterServerStop(generation, 0);
             if (priorTickGate == null) {
                 System.clearProperty("rsfabric.m3.tickGate");
             } else {
