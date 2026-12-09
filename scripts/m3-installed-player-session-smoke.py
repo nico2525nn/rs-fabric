@@ -18864,7 +18864,7 @@ def main():
                     [
                         (
                             "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
-                            if offline_durable_sequential_break_profile
+                            if offline_durable_two_action_profile
                             else PLAYER_ACTION_RECEIPTS_ACCEPTED
                         ),
                         PLAYER_ACTION_WORLD_SNAPSHOT,
