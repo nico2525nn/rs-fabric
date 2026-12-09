@@ -2063,7 +2063,8 @@ def offline_playerdata_close_deferral_evidence():
         "region_write_pending=false playerdata_readback_pending=true participant_readback_pending=false revision=1",
         "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=playerdata-file delay_ms=5000 "
         "thread=rsfabric-m3-playerdata-readback",
-        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 dropped_java_frames=0 dropped_java_bytes=0",
+        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 dropped_java_frames=0 dropped_java_bytes=0 "
+        "dropped_rust_frames=0 dropped_rust_bytes=0",
         "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT sequence=374 operation_sequence=1 generation=1",
         "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED boundary=playerdata-file elapsed_ms=5001 "
         "thread=rsfabric-m3-playerdata-readback",
