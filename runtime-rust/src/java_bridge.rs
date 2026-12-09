@@ -1762,6 +1762,28 @@ struct Phase4CallbackState {
     runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
     deferred_startup_rejection: Mutex<Option<String>>,
+    m3_probes: M3CallbackProbes,
+}
+
+/// Probe inputs that JNI callbacks need after the JVM starts. They are read once from the
+/// launch's [`ProbeInputs`], so a scenario run never consults the process environment.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct M3CallbackProbes {
+    full_java_handoff: bool,
+    reject_playerdata_readback_receipt: Option<String>,
+    durable_commit_receipt_trace: bool,
+}
+
+impl M3CallbackProbes {
+    fn from_inputs(inputs: &ProbeInputs) -> Result<Self, String> {
+        Ok(Self {
+            full_java_handoff: inputs.is("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF", "1")?,
+            reject_playerdata_readback_receipt: inputs
+                .get("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT")?,
+            durable_commit_receipt_trace: inputs
+                .is("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT", "1")?,
+        })
+    }
 }
 
 impl Phase4CallbackState {
@@ -1814,6 +1836,7 @@ impl Phase4CallbackState {
             runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
             deferred_startup_rejection: Mutex::new(None),
+            m3_probes: M3CallbackProbes::default(),
         }
     }
 
@@ -2614,8 +2637,9 @@ fn write_m3_fixture_scenario(
 ) -> Result<PathBuf, String> {
     use std::io::Write;
     let path = directory.join(format!(
-        "rs-fabric-m3-scenario-{}.properties",
-        std::process::id()
+        "rs-fabric-m3-scenario-{}-{}.properties",
+        std::process::id(),
+        Uuid::new_v4().simple()
     ));
     let mut contents = String::new();
     for (name, value) in values
@@ -2634,9 +2658,12 @@ fn write_m3_fixture_scenario(
         contents.push_str(&format!("{name}={escaped}\n"));
     }
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
     options
         .open(&path)
         .and_then(|mut file| {
@@ -3238,43 +3265,6 @@ impl JavaCallbackRuntime {
             .map(PathBuf::from)
             .unwrap_or_else(|| launch_profile.game_directory.join(".rs-fabric-tmp"));
         ensure_persistent_temporary_directory(&temporary_directory)?;
-        if let ProbeInputs::Scenario(values) = &inputs {
-            let path = write_m3_fixture_scenario(&temporary_directory, values)?;
-            launch_profile.jvm_args.push(format!(
-                "-D{M3_FIXTURE_SCENARIO_PROPERTY}={}",
-                path.display()
-            ));
-        }
-        let launch_lifetime = launch_profile.lifetime;
-        let observer_reports = launch_profile
-            .jvm_args
-            .iter()
-            .filter_map(|argument| argument.strip_prefix("-Drsfabric.observer.output="))
-            .collect::<Vec<_>>();
-        let [observer_report] = observer_reports.as_slice() else {
-            return Err(format!(
-                "installed M3 launch requires exactly one reserved observer report path, found {}",
-                observer_reports.len()
-            ));
-        };
-        println!("RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path={observer_report}");
-        let game_directory = launch_profile.game_directory;
-        let config_bytes = serde_json::to_vec(&serde_json::json!({
-            "launchKind": "fabric-installer",
-            "mainClass": launch_profile.main_class,
-            "classpath": launch_profile.classpath,
-            "jvmArgs": launch_profile.jvm_args,
-            "programArgs": launch_profile.program_args,
-            "workingDirectory": game_directory.clone(),
-            "m3ServerBindAddress": launch_profile.expected_server_bind_address,
-            "m3ServerPort": launch_profile.expected_server_port,
-            "m3JavaOnlineMode": launch_profile.java_online_mode,
-            "m3ServerPropertiesSha256": launch_profile.expected_server_properties_sha256,
-            "m3ServerPropertiesSnapshotHex": encode_lowercase_hex_bytes(
-                &launch_profile.authorized_server_properties_input
-            ),
-        }))
-        .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
         let probes = EmbeddedFabricProbes {
             tick_dispatch: false,
             phase5: false,
@@ -3326,11 +3316,68 @@ impl JavaCallbackRuntime {
             m3_rust_player_action_mutation: durable,
             m3_player_fabric_mod_mutation: fabric_mod_mutation,
         };
+        let scenario_file = match &inputs {
+            ProbeInputs::Scenario(values) => {
+                let path = write_m3_fixture_scenario(&temporary_directory, values)?;
+                launch_profile.jvm_args.push(format!(
+                    "-D{M3_FIXTURE_SCENARIO_PROPERTY}={}",
+                    path.display()
+                ));
+                Some(path)
+            }
+            ProbeInputs::Environment => None,
+        };
+        // Java deletes the file once it has read it; a launch that fails first removes it here.
+        let started = Self::start_installed_with_profile(launch_profile, probes, &inputs);
+        if started.is_err() {
+            if let Some(path) = scenario_file {
+                let _removed = std::fs::remove_file(path);
+            }
+        }
+        started
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn start_installed_with_profile(
+        launch_profile: crate::execution_profile::M3EmbeddedFabricLaunch,
+        probes: EmbeddedFabricProbes,
+        inputs: &ProbeInputs,
+    ) -> Result<Self, String> {
+        let launch_lifetime = launch_profile.lifetime;
+        let observer_reports = launch_profile
+            .jvm_args
+            .iter()
+            .filter_map(|argument| argument.strip_prefix("-Drsfabric.observer.output="))
+            .collect::<Vec<_>>();
+        let [observer_report] = observer_reports.as_slice() else {
+            return Err(format!(
+                "installed M3 launch requires exactly one reserved observer report path, found {}",
+                observer_reports.len()
+            ));
+        };
+        println!("RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path={observer_report}");
+        let game_directory = launch_profile.game_directory;
+        let config_bytes = serde_json::to_vec(&serde_json::json!({
+            "launchKind": "fabric-installer",
+            "mainClass": launch_profile.main_class,
+            "classpath": launch_profile.classpath,
+            "jvmArgs": launch_profile.jvm_args,
+            "programArgs": launch_profile.program_args,
+            "workingDirectory": game_directory.clone(),
+            "m3ServerBindAddress": launch_profile.expected_server_bind_address,
+            "m3ServerPort": launch_profile.expected_server_port,
+            "m3JavaOnlineMode": launch_profile.java_online_mode,
+            "m3ServerPropertiesSha256": launch_profile.expected_server_properties_sha256,
+            "m3ServerPropertiesSnapshotHex": encode_lowercase_hex_bytes(
+                &launch_profile.authorized_server_properties_input
+            ),
+        }))
+        .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
         let mut runtime = Self::start_embedded_fabric_config(
             &config_bytes,
             Some(&game_directory),
             probes,
-            &inputs,
+            inputs,
         )?;
         runtime._embedded_launch_lifetime = Some(launch_lifetime);
         Ok(runtime)
@@ -4313,7 +4360,7 @@ impl JavaCallbackRuntime {
         } else {
             None
         };
-        let callbacks = Arc::new(Phase4CallbackState::new(
+        let mut callback_state = Phase4CallbackState::new(
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
@@ -4321,7 +4368,9 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_finish_failure_probe,
             promotion_context,
             m3_tick_gate,
-        ));
+        );
+        callback_state.m3_probes = M3CallbackProbes::from_inputs(inputs)?;
+        let callbacks = Arc::new(callback_state);
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
@@ -6238,7 +6287,7 @@ extern "system" fn phase4_m3_stopped_inventory_handoff<'local>(
                     jstring_to_rust(environment, &encoded, "M3 stopped inventory receipt")?;
                 let receipt =
                     crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
-                if std::env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF").as_deref() != Ok("1")
+                if !callbacks.m3_probes.full_java_handoff
                     || !callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
                     || callbacks.server_stopped.load(Ordering::Acquire)
                     || callbacks.m3_stop_started_at.get().is_none_or(|start| {
@@ -7786,8 +7835,7 @@ extern "system" fn m3_record_world_commit_receipt<'local>(
                 Ok(()) => {
                     if sequence == 1
                         || sequence % 100 == 0
-                        || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref()
-                            == Ok("1")
+                        || callbacks.m3_probes.durable_commit_receipt_trace
                     {
                         println!(
                             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence={sequence} revision={revision} live_applied=true durable=false"
@@ -8429,8 +8477,7 @@ extern "system" fn m3_record_playerdata_readback<'local>(
                     &encoded_receipt,
                     "M3 playerdata readback receipt",
                 )?;
-                let reject_receipt =
-                    std::env::var("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").ok();
+                let reject_receipt = callbacks.m3_probes.reject_playerdata_readback_receipt.clone();
                 let encoded = if reject_receipt.as_deref() == Some("operation-sequence") {
                     let original = crate::m3_playerdata::M3PlayerDataReadbackReceipt::decode(&encoded)?;
                     let expected_operation_sequence = original.operation_sequence();
@@ -8473,7 +8520,7 @@ extern "system" fn m3_record_playerdata_readback<'local>(
                     Ok(true)
                 }
                 Err(error) => {
-                    if std::env::var_os("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").is_some() {
+                    if callbacks.m3_probes.reject_playerdata_readback_receipt.is_some() {
                         println!(
                             "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true error={error}"
                         );
@@ -10747,5 +10794,44 @@ mod m3_fixture_scenario_file_tests {
             "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1\nRS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE=/run/a\\\\b\n"
         );
         std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod m3_callback_probe_tests {
+    use super::{M3CallbackProbes, ProbeInputs};
+    use crate::m3_scenario::{Profile, ScenarioSpec};
+
+    fn probes(profile: Profile, switches: &str) -> M3CallbackProbes {
+        let spec: ScenarioSpec = serde_json::from_str(&format!(
+            r#"{{"server_directory":"/fixture","profile":{},"fixture":{{"switches":{switches}}}}}"#,
+            serde_json::to_string(&format!("{profile:?}")).unwrap()
+        ))
+        .unwrap();
+        spec.validate().unwrap();
+        M3CallbackProbes::from_inputs(&ProbeInputs::Scenario(spec.probe_inputs())).unwrap()
+    }
+
+    #[test]
+    fn scenario_callbacks_see_the_full_java_handoff_and_receipt_rejection() {
+        let handoff = probes(
+            Profile::OfflineDurableInventoryCallback,
+            r#"["full-java-handoff"]"#,
+        );
+        assert!(handoff.full_java_handoff);
+        assert_eq!(handoff.reject_playerdata_readback_receipt, None);
+        let rejection = probes(
+            Profile::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
+            "[]",
+        );
+        assert!(!rejection.full_java_handoff);
+        assert_eq!(
+            rejection.reject_playerdata_readback_receipt.as_deref(),
+            Some("operation-sequence")
+        );
+        assert_eq!(
+            probes(Profile::GlassBreak, "[]"),
+            M3CallbackProbes::default()
+        );
     }
 }

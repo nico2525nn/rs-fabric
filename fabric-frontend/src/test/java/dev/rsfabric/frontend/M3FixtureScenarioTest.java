@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,10 +55,23 @@ class M3FixtureScenarioTest {
     }
 
     @Test
-    void scenarioFileRejectsUnknownInputsAndRelativePaths() throws Exception {
+    void scenarioFileRejectsUnknownInputsSwitchValuesSymlinksAndRelativePaths() throws Exception {
         Path file = directory.resolve("scenario.properties");
         Files.writeString(file, "RS_FABRIC_M3_TEST_UNKNOWN=1\n", StandardCharsets.UTF_8);
         assertThrows(IllegalStateException.class, () -> M3FixtureScenario.fromFile(file));
+        Files.writeString(file, "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=0\n", StandardCharsets.UTF_8);
+        assertThrows(IllegalStateException.class, () -> M3FixtureScenario.fromFile(file));
+        Files.writeString(file, "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1\n", StandardCharsets.UTF_8);
+        Path link = Files.createSymbolicLink(directory.resolve("link.properties"), file);
+        assertThrows(IllegalStateException.class, () -> M3FixtureScenario.fromFile(link));
         assertThrows(IllegalStateException.class, () -> M3FixtureScenario.fromFile(Path.of("scenario.properties")));
+    }
+
+    @Test
+    void consumingTheScenarioFileDeletesIt() throws Exception {
+        Path file = directory.resolve("scenario.properties");
+        Files.writeString(file, "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1\n", StandardCharsets.UTF_8);
+        assertTrue(M3FixtureScenario.consume(file).has(M3FixtureScenario.Switch.FULL_JAVA_HANDOFF));
+        assertFalse(Files.exists(file));
     }
 }

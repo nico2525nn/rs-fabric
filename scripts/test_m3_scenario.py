@@ -79,7 +79,7 @@ class M3ScenarioTest(unittest.TestCase):
         self.assertEqual(consumed, set())
 
     def test_rewrite_writes_the_file_and_leaves_other_commands_alone(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
             environment = {"TMPDIR": directory, "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP": "1"}
             command, remaining = m3_scenario.rewrite(
                 [Path("/bin/runtime"), "--m3-player-action-smoke", "/fixture"], environment)
@@ -91,6 +91,28 @@ class M3ScenarioTest(unittest.TestCase):
             self.assertEqual(remaining, {"TMPDIR": directory})
         hybrid = ["/bin/runtime", "--m3-hybrid-server", "/fixture", "1"]
         self.assertEqual(m3_scenario.rewrite(hybrid, {"A": "1"}), (hybrid, {"A": "1"}))
+
+    def test_values_the_old_runtime_rejected_stay_rejected(self) -> None:
+        for environment in (
+            {"RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL": "overworld-end"},
+            {"RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS": "05000"},
+            {"RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS": "+5000"},
+            {"RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS": " 5000"},
+            {"RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS": "0"},
+        ):
+            with self.assertRaises(ValueError, msg=str(environment)):
+                m3_scenario.scenario(["--m3-player-session", "/fixture"], environment)
+
+    def test_spec_files_avoid_tmp_and_are_removed_at_exit(self) -> None:
+        with self.assertRaises(ValueError):
+            m3_scenario.rewrite(["/bin/runtime", "--m3-player-action-smoke", "/tmp/fixture"], {"TMPDIR": "/tmp"})
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
+            fixture = str(Path(directory) / "fixture")
+            command, _ = m3_scenario.rewrite(["/bin/runtime", "--m3-player-action-smoke", fixture], {})
+            self.assertEqual(Path(command[2]).parent, Path(directory))
+            self.assertEqual(Path(command[2]).stat().st_mode & 0o777, 0o600)
+            m3_scenario._remove_written()
+            self.assertFalse(Path(command[2]).exists())
 
     def test_wrong_argument_counts_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
