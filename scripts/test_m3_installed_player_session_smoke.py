@@ -611,7 +611,7 @@ def java_fallback_after_write_crash_evidence():
         f"{smoke.PLAYER_ACTION_WORLD_SNAPSHOT}world_id={WORLD_ID} epoch={EPOCH} "
         f"idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} sequence=375 generation=1 player_uuid={PLAYER_UUID} "
         f"dimension=minecraft:overworld position={x},{y},{z} block=minecraft:air state_id=0 "
-        f"action_receipt=v1:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:519 "
+        f"action_receipt=v4:1:{ACTION_IDEMPOTENCY_KEY}:2:3:minecraft:glass:519 "
         "inventory_callback_receipt=none",
         f"{smoke.PLAYER_ACTION_WORLD_CHANGE}generation=1 uuid={PLAYER_UUID} "
         f"position=class_2338{{x={x}, y={y}, z={z}}} from=minecraft:glass from_state_id=519 "
@@ -690,7 +690,7 @@ def java_fallback_after_write_crash_evidence():
     client_output = "\n".join(
         (
             f"M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=({x}, {y}, {z}) "
-            "state_id=519 ray_entry_distance=1.25 candidate_update_count=2",
+            "state_id=519 ray_entry_distance=1.25 candidate_update_count=2 source=block-update",
             "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true",
             f"M3_PLAYER_BLOCK_BREAK_OK position=({x}, {y}, {z}) glass_update=True initial_state_id=519 "
             "unpaired_abort_sent=True acknowledged_abort_handoff=False "
@@ -2060,7 +2060,7 @@ def offline_playerdata_close_deferral_evidence():
         "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=374 operation_sequence=1 "
         "reason=playerdata-force-readback-pending",
         "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
-        "region_write_pending=false playerdata_readback_pending=true revision=1",
+        "region_write_pending=false playerdata_readback_pending=true participant_readback_pending=false revision=1",
         "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED boundary=playerdata-file delay_ms=5000 "
         "thread=rsfabric-m3-playerdata-readback",
         "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1 dropped_java_frames=0 dropped_java_bytes=0",
@@ -6218,7 +6218,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA sequence=367 "
             "operation_sequence=1 reason=playerdata-force-readback-pending",
             "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
-            "region_write_pending=false playerdata_readback_pending=true revision=1",
+            "region_write_pending=false playerdata_readback_pending=true participant_readback_pending=false revision=1",
             "RS_FABRIC_M3_DEFERRED_WORLD_TICK_KEEPALIVE_SENT generation=1 id=52000 monotonic_ns=1",
         ))
 
