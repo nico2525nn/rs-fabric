@@ -23,7 +23,6 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class Phase4NativeEventBridge {
     private static final int MAX_RUNTIME_REQUIREMENT_KIND_CHARS = 64;
     private static final int MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS = 1024;
-    private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
     private static final int M3_PLAYER_BLOCK_BREAK_CALLBACK_FALLBACK_RECEIPT_VERSION = 4;
     /** JNI returns 0 for a valid non-durable commit path and a negative value for rejection. */
     private static final long M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED = -1L;
@@ -1552,19 +1551,6 @@ public final class Phase4NativeEventBridge {
     private static native long nativeObserveJavaBlockEntity(Object instance);
 
     private static native void nativeReleaseObservedJavaBlockEntity(long handle);
-
-    /** Applies the bounded Create stress reduction to values captured from its live Java network. */
-    public static float computeCreateKineticStress(float[] impactAndSpeed, float unloadedStress) {
-        if (impactAndSpeed == null
-                || (impactAndSpeed.length & 1) != 0
-                || impactAndSpeed.length / 2 > MAX_CREATE_STRESS_CONTRIBUTIONS) {
-            throw new IllegalArgumentException("Create stress input must contain a bounded number of impact/speed pairs");
-        }
-        requireLiveServerThread();
-        return nativeComputeCreateKineticStress(impactAndSpeed, unloadedStress);
-    }
-
-    private static native float nativeComputeCreateKineticStress(float[] impactAndSpeed, float unloadedStress);
 
     public static long requestJavaMaterialization(Object server, long rustObjectId) {
         if (rustObjectId <= 0 || requireLiveServerThread() != server) {
