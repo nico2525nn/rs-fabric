@@ -2556,6 +2556,7 @@ pub struct JavaCallbackRuntime {
     jni_owner_thread: thread::ThreadId,
     _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
     _m3_fixture_scenario: Option<M3FixtureScenarioFile>,
+    m3_player_action_durable_commit: bool,
 }
 
 impl Drop for JavaCallbackRuntime {
@@ -2948,6 +2949,7 @@ impl JavaCallbackRuntime {
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
             _m3_fixture_scenario: None,
+            m3_player_action_durable_commit: false,
         })
     }
 
@@ -2998,6 +3000,7 @@ impl JavaCallbackRuntime {
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
             _m3_fixture_scenario: None,
+            m3_player_action_durable_commit: false,
         })
     }
 
@@ -4446,7 +4449,13 @@ impl JavaCallbackRuntime {
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
             _m3_fixture_scenario: None,
+            m3_player_action_durable_commit: m3_player_action_durable_commit_probe,
         })
+    }
+
+    /// Whether the launched Java runtime forces a durable receipt for each player action.
+    pub(crate) fn m3_player_action_durable_commit(&self) -> bool {
+        self.m3_player_action_durable_commit
     }
 
     /// Makes the single coarse Java call required by the Phase 3 proof.
