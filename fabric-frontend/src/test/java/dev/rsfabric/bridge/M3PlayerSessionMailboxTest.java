@@ -602,6 +602,30 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void closeThatOvertakesAPersistedDurableIntentStillArmsItsWorldGate() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
+        byte[] siblingFrame = {2, 1, 2};
+
+        assertTrue(mailbox.open(12, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.open(13, secondUuid, "Player_2", "[]", "127.0.0.1"));
+        assertTrue(mailbox.requestClose(12));
+
+        assertTrue(mailbox.beginDurableOutboundGate(12, 43), "the gate only holds output; a close cannot veto it");
+        assertTrue(mailbox.offerOutbound(13, siblingFrame));
+        assertNull(mailbox.pollOutbound(13), "sibling world output stays behind the exact receipt");
+        assertFalse(mailbox.finishClose(12, 0), "the gate owner cannot retire before its world receipt");
+        assertNull(mailbox.failure(12));
+
+        assertTrue(mailbox.releaseDurableOutboundGate(12, 43));
+        assertArrayEquals(siblingFrame, mailbox.pollOutbound(13));
+        assertTrue(mailbox.finishClose(12, 0));
+
+        mailbox.fail(13, "broken session");
+        assertFalse(mailbox.beginDurableOutboundGate(13, 44), "a failed session still cannot own a gate");
+    }
+
+    @Test
     void terminalServerStopRetiresGateOwnerButKeepsWorldGateClosedForOtherSessions() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         String secondUuid = "223e4567-e89b-12d3-a456-426614174000";
