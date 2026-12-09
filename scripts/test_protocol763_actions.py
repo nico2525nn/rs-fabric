@@ -233,6 +233,22 @@ class BarrierTest(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(error, message):
                 self.run_with(connection(incoming), start_barrier=barrier, timeout=0.05)
 
+    def test_a_release_file_that_vanishes_is_an_error(self) -> None:
+        barrier = options.Barrier(self.barriers / "ready", self.barriers / "release")
+        request = break_request(start_barrier=barrier, timeout=0.05)
+        original = Path.exists
+        seen_once = iter([True])  # present when the wait loop looks, gone when it is read back
+
+        def exists(path: Path) -> bool:
+            return next(seen_once, False) if path == barrier.release else original(path)
+
+        with (
+            mock.patch.object(Path, "exists", exists),
+            mock.patch("select.select", return_value=([], [], [])),
+            self.assertRaisesRegex(ValueError, "must be a valid regular file"),
+        ):
+            run_break(connection(), request)
+
     def test_stop_waits_for_its_release(self) -> None:
         conn = connection(ack(2) + ack(3) + AIR, when_empty=TimeoutError)
         barrier = options.Barrier(self.barriers / "stop-ready", self.barriers / "stop-release")
