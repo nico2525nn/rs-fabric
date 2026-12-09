@@ -2555,6 +2555,7 @@ pub struct JavaCallbackRuntime {
     // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
     jni_owner_thread: thread::ThreadId,
     _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
+    _m3_fixture_scenario: Option<M3FixtureScenarioFile>,
 }
 
 impl Drop for JavaCallbackRuntime {
@@ -2612,7 +2613,7 @@ impl ProbeInputs {
     }
 }
 
-/// Probe inputs that Java reads itself (`dev.rsfabric.bridge.M3FixtureScenario`).
+/// Probe inputs that Java reads itself (`dev.rsfabric.frontend.M3FixtureScenario`).
 const JAVA_FIXTURE_INPUTS: [&str; 13] = [
     "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE",
     "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE",
@@ -2631,10 +2632,21 @@ const JAVA_FIXTURE_INPUTS: [&str; 13] = [
 
 /// Writes the probe inputs Java reads for one installed scenario as a
 /// `java.util.Properties` file and returns its path.
+/// The Rust-to-Java fixture scenario file. Java deletes it once it has read it at mod
+/// init. Dropping this removes it too, so a launch that fails, or a JVM that dies before
+/// mod init, leaves nothing behind.
+struct M3FixtureScenarioFile(PathBuf);
+
+impl Drop for M3FixtureScenarioFile {
+    fn drop(&mut self) {
+        let _missing_or_removed = std::fs::remove_file(&self.0);
+    }
+}
+
 fn write_m3_fixture_scenario(
     directory: &Path,
     values: &std::collections::BTreeMap<&'static str, String>,
-) -> Result<PathBuf, String> {
+) -> Result<M3FixtureScenarioFile, String> {
     use std::io::Write;
     let path = directory.join(format!(
         "rs-fabric-m3-scenario-{}-{}.properties",
@@ -2664,19 +2676,22 @@ fn write_m3_fixture_scenario(
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
     }
-    options
-        .open(&path)
-        .and_then(|mut file| {
-            file.write_all(contents.as_bytes())
-                .and_then(|()| file.sync_all())
-        })
+    let mut file = options.open(&path).map_err(|error| {
+        format!(
+            "cannot create M3 fixture scenario {}: {error}",
+            path.display()
+        )
+    })?;
+    let scenario = M3FixtureScenarioFile(path);
+    file.write_all(contents.as_bytes())
+        .and_then(|()| file.sync_all())
         .map_err(|error| {
             format!(
                 "cannot write M3 fixture scenario {}: {error}",
-                path.display()
+                scenario.0.display()
             )
         })?;
-    Ok(path)
+    Ok(scenario)
 }
 
 fn m3_durable_startup_recovery_profile_is_isolated(
@@ -2932,6 +2947,7 @@ impl JavaCallbackRuntime {
             embedded_fabric: false,
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
+            _m3_fixture_scenario: None,
         })
     }
 
@@ -2981,6 +2997,7 @@ impl JavaCallbackRuntime {
             embedded_fabric: false,
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
+            _m3_fixture_scenario: None,
         })
     }
 
@@ -3318,23 +3335,18 @@ impl JavaCallbackRuntime {
         };
         let scenario_file = match &inputs {
             ProbeInputs::Scenario(values) => {
-                let path = write_m3_fixture_scenario(&temporary_directory, values)?;
+                let scenario = write_m3_fixture_scenario(&temporary_directory, values)?;
                 launch_profile.jvm_args.push(format!(
                     "-D{M3_FIXTURE_SCENARIO_PROPERTY}={}",
-                    path.display()
+                    scenario.0.display()
                 ));
-                Some(path)
+                Some(scenario)
             }
             ProbeInputs::Environment => None,
         };
-        // Java deletes the file once it has read it; a launch that fails first removes it here.
-        let started = Self::start_installed_with_profile(launch_profile, probes, &inputs);
-        if started.is_err() {
-            if let Some(path) = scenario_file {
-                let _removed = std::fs::remove_file(path);
-            }
-        }
-        started
+        let mut runtime = Self::start_installed_with_profile(launch_profile, probes, &inputs)?;
+        runtime._m3_fixture_scenario = scenario_file;
+        Ok(runtime)
     }
 
     #[cfg(feature = "jvm-callback")]
@@ -4433,6 +4445,7 @@ impl JavaCallbackRuntime {
             embedded_fabric: true,
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
+            _m3_fixture_scenario: None,
         })
     }
 
@@ -10788,11 +10801,15 @@ mod m3_fixture_scenario_file_tests {
             ),
             ("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF", "1".to_owned()),
         ]);
-        let path = write_m3_fixture_scenario(&directory, &values).unwrap();
+        let scenario = write_m3_fixture_scenario(&directory, &values).unwrap();
+        let path = scenario.0.clone();
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1\nRS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE=/run/a\\\\b\n"
         );
+        // A JVM that never reached mod init leaves the file; dropping the runtime removes it.
+        drop(scenario);
+        assert!(!path.exists());
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

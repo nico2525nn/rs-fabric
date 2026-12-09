@@ -176,6 +176,7 @@ def run(args: argparse.Namespace) -> dict:
         scenario_command, scenario_environment = m3_scenario.rewrite(
             command,
             env,
+            log=output,
         )
         process = subprocess.Popen(
             scenario_command, cwd=fixture, env=scenario_environment, stdin=subprocess.PIPE, stdout=output,

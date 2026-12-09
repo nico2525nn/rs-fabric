@@ -711,6 +711,7 @@ def _start_recovery_server(
         scenario_command, scenario_environment = m3_scenario.rewrite(
             _recovery_server_command(runtime, fixture, position),
             env,
+            log=output,
         )
         server = subprocess.Popen(
             scenario_command,

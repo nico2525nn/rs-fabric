@@ -79,18 +79,25 @@ class M3ScenarioTest(unittest.TestCase):
         self.assertEqual(consumed, set())
 
     def test_rewrite_writes_the_file_and_leaves_other_commands_alone(self) -> None:
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
+        with (
+            tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory,
+            (Path(directory) / "runtime.log").open("wb") as log,
+        ):
             environment = {"TMPDIR": directory, "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP": "1"}
             command, remaining = m3_scenario.rewrite(
-                [Path("/bin/runtime"), "--m3-player-action-smoke", "/fixture"], environment)
+                [Path("/bin/runtime"), "--m3-player-action-smoke", "/fixture"], environment, log=log)
             self.assertEqual(command[:2], ["/bin/runtime", "--m3-scenario"])
             self.assertTrue(command[2].startswith(directory))
             spec = json.loads(Path(command[2]).read_text(encoding="utf-8"))
             self.assertEqual(spec["profile"], "GlassBreak")
             self.assertEqual(spec["fixture"], {"switches": ["concurrent-action-start-overlap"]})
             self.assertEqual(remaining, {"TMPDIR": directory})
-        hybrid = ["/bin/runtime", "--m3-hybrid-server", "/fixture", "1"]
-        self.assertEqual(m3_scenario.rewrite(hybrid, {"A": "1"}), (hybrid, {"A": "1"}))
+            # The spec stays in the run's evidence after the temporary file is gone.
+            m3_scenario._remove_written()
+            evidence = Path(directory) / "runtime.log.m3-scenario.json"
+            self.assertEqual(json.loads(evidence.read_text(encoding="utf-8")), spec)
+            hybrid = ["/bin/runtime", "--m3-hybrid-server", "/fixture", "1"]
+            self.assertEqual(m3_scenario.rewrite(hybrid, {"A": "1"}, log=log), (hybrid, {"A": "1"}))
 
     def test_values_the_old_runtime_rejected_stay_rejected(self) -> None:
         for environment in (
@@ -104,11 +111,15 @@ class M3ScenarioTest(unittest.TestCase):
                 m3_scenario.scenario(["--m3-player-session", "/fixture"], environment)
 
     def test_spec_files_avoid_tmp_and_are_removed_at_exit(self) -> None:
-        with self.assertRaises(ValueError):
-            m3_scenario.rewrite(["/bin/runtime", "--m3-player-action-smoke", "/tmp/fixture"], {"TMPDIR": "/tmp"})
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
+        with (
+            tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory,
+            (Path(directory) / "runtime.log").open("wb") as log,
+        ):
+            for fixture, environment in (("/tmp/fixture", {"TMPDIR": "/tmp"}), ("/fixture", {})):
+                with self.assertRaises(ValueError, msg=fixture):
+                    m3_scenario.rewrite(["/bin/runtime", "--m3-player-action-smoke", fixture], environment, log=log)
             fixture = str(Path(directory) / "fixture")
-            command, _ = m3_scenario.rewrite(["/bin/runtime", "--m3-player-action-smoke", fixture], {})
+            command, _ = m3_scenario.rewrite(["/bin/runtime", "--m3-player-action-smoke", fixture], {}, log=log)
             self.assertEqual(Path(command[2]).parent, Path(directory))
             self.assertEqual(Path(command[2]).stat().st_mode & 0o777, 0o600)
             m3_scenario._remove_written()

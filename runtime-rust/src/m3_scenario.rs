@@ -583,9 +583,15 @@ impl ScenarioSpec {
         }
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
-        // Open once without following a symlink and check that same descriptor.
+        // Open once and check that same descriptor. `O_NOFOLLOW` refuses a symlink as the
+        // final component only; the parent directories are trusted like any other absolute
+        // path the caller passes. `O_NONBLOCK` makes a FIFO or device open return at once, so
+        // the regular-file check below refuses it instead of the open waiting for a writer.
         #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
+        std::os::unix::fs::OpenOptionsExt::custom_flags(
+            &mut options,
+            libc::O_NOFOLLOW | libc::O_NONBLOCK,
+        );
         let file = options
             .open(path)
             .map_err(|error| format!("cannot open M3 scenario {}: {error}", path.display()))?;
@@ -1065,6 +1071,18 @@ mod tests {
         std::os::unix::fs::symlink(&path, &link).unwrap();
         assert!(ScenarioSpec::load(&link).is_err());
         assert!(ScenarioSpec::load(&directory).is_err());
+        // A FIFO is refused at once rather than blocking the open until a writer appears.
+        let fifo = directory.join("fifo.json");
+        let made = std::process::Command::new("mkfifo")
+            .arg("-m")
+            .arg("600")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(ScenarioSpec::load(&fifo)
+            .unwrap_err()
+            .contains("must be a regular file"));
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -1281,84 +1299,316 @@ mod tests {
             .collect()
     }
 
-    /// The `RS_FABRIC_M3_*` names one source file reads with `env::var*`, resolving
-    /// `const NAME: &str = "..."` arguments.
-    fn environment_reads(source: &str) -> Vec<String> {
-        let constant = |name: &str| {
-            let start = source.find(&format!("const {name}: &str ="))?;
-            Some(source[start..].split('"').nth(1)?.to_owned())
-        };
-        ["env::var(", "env::var_os("]
+    /// The forms of environment access the guard accounts for.
+    const ENVIRONMENT_ACCESSES: [&str; 3] = ["env::var", "env::{", "ProbeInputs::Environment"];
+
+    /// `source` without its `#[cfg(test)] mod name { ... }` blocks. rustfmt closes a
+    /// top-level module with `}` at column 0, so the first such line ends the block.
+    fn production_source(source: &str) -> String {
+        const TEST_MODULE: &str = "\n#[cfg(test)]\nmod ";
+        let mut rest = source;
+        let mut production = String::new();
+        while let Some(start) = rest.find(TEST_MODULE) {
+            let (before, block) = rest.split_at(start);
+            production.push_str(before);
+            let inline = block
+                .lines()
+                .nth(2)
+                .is_some_and(|header| header.ends_with('{'));
+            let end = block.find("\n}\n").filter(|_| inline);
+            let kept = if end.is_some() { 0 } else { TEST_MODULE.len() };
+            production.push_str(&block[..kept]);
+            rest = &block[end.map_or(kept, |end| end + 2)..];
+        }
+        production.push_str(rest);
+        production
+    }
+
+    /// The `fn` that encloses byte `index`, or `<item>` outside any function.
+    fn enclosing_function(source: &str, index: usize) -> String {
+        source[..index]
+            .lines()
+            .rev()
+            .find_map(declared_function)
+            .unwrap_or_else(|| "<item>".to_owned())
+    }
+
+    /// The name a line declares with `fn`, after any of its qualifiers.
+    fn declared_function(line: &str) -> Option<String> {
+        let (qualifiers, rest) = line.split_once("fn ")?;
+        let declaration = qualifiers.split_whitespace().all(|word| {
+            matches!(
+                word,
+                "pub" | "pub(crate)" | "pub(super)" | "const" | "async" | "unsafe" | "extern"
+            ) || word.starts_with('"')
+        });
+        let name = rest
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .next()?;
+        (declaration && !name.is_empty()).then(|| name.to_owned())
+    }
+
+    /// The literal a same-file `const` or `static` `&str` holds.
+    fn constant(source: &str, name: &str) -> Option<String> {
+        if !name
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        {
+            return None;
+        }
+        ["const", "static"].into_iter().find_map(|keyword| {
+            let start = source.find(&format!("{keyword} {name}: &"))?;
+            let declaration = source[start..].split(';').next()?;
+            let (kind, value) = declaration.split_once('=')?;
+            let literal = value.trim().strip_prefix('"')?.strip_suffix('"')?;
+            (kind.ends_with("str ") && !literal.contains('"')).then(|| literal.to_owned())
+        })
+    }
+
+    /// What one access reads: the `RS_FABRIC_M3_*` name of a literal or same-file constant
+    /// argument, `None` for any other literal name, or else the access form itself, so
+    /// that `vars()`, a computed or foreign argument, a forwarded name, an imported or
+    /// passed `env::var` and `ProbeInputs::Environment` all need an allowlisted function.
+    fn environment_read(source: &str, access: &str, rest: &str) -> Option<String> {
+        if access != "env::var" {
+            return Some(access.to_owned());
+        }
+        let Some(argument) = ["(", "_os("]
             .into_iter()
-            .flat_map(|call| {
-                source
-                    .match_indices(call)
-                    .map(move |(index, _)| index + call.len())
+            .find_map(|call| rest.strip_prefix(call))
+        else {
+            let suffix = rest
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next();
+            return Some(format!("env::var{}", suffix.unwrap_or_default()));
+        };
+        let argument = argument.split([')', ',']).next()?.trim();
+        let name = match argument.strip_prefix('"') {
+            Some(literal) => literal.strip_suffix('"').map(str::to_owned),
+            None => constant(source, argument),
+        };
+        match name {
+            Some(name) => name.starts_with("RS_FABRIC_M3_").then_some(name),
+            None => Some(format!("env::var({argument})")),
+        }
+    }
+
+    /// `(function, read)` for every environment access in one file's production code.
+    fn environment_sites(source: &str) -> Vec<(String, String)> {
+        let source = production_source(source);
+        ENVIRONMENT_ACCESSES
+            .into_iter()
+            .flat_map(|access| source.match_indices(access))
+            .filter_map(|(index, access)| {
+                let read = environment_read(&source, access, &source[index + access.len()..])?;
+                Some((enclosing_function(&source, index), read))
             })
-            .filter_map(|start| {
-                let argument = source[start..].split([')', ',']).next()?.trim();
-                match argument.strip_prefix('"') {
-                    Some(literal) => Some(literal.trim_end_matches('"').to_owned()),
-                    None => constant(argument),
-                }
-            })
-            .filter(|name| name.starts_with("RS_FABRIC_M3_"))
             .collect()
     }
 
-    /// `(file, variable)` for every `env::var*` read of an `RS_FABRIC_M3_*` name in `src/`.
-    fn environment_probe_reads() -> BTreeSet<(String, String)> {
-        let mut found = BTreeSet::new();
-        for path in rust_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) {
-            let source = std::fs::read_to_string(&path).expect("source file");
-            let file = path
-                .file_name()
-                .expect("file name")
-                .to_string_lossy()
-                .into_owned();
-            for name in environment_reads(&source) {
-                found.insert((file.clone(), name));
-            }
-        }
-        found
+    /// Numbers repeated `(file, function, read)` sites, so a second identical read in an
+    /// allowlisted function is still a new site.
+    fn numbered(sites: impl IntoIterator<Item = Site>) -> BTreeSet<(Site, usize)> {
+        let mut seen = BTreeMap::<Site, usize>::new();
+        sites
+            .into_iter()
+            .map(|site| {
+                let count = seen.entry(site.clone()).or_default();
+                *count += 1;
+                (site, *count)
+            })
+            .collect()
+    }
+
+    type Site = (String, String, String);
+
+    /// `(file, function, read)` for every environment access in `src/`, skipping the
+    /// files that are only declared as `#[cfg(test)] mod name;`.
+    fn environment_probe_reads() -> BTreeSet<(Site, usize)> {
+        let sources = rust_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))
+            .into_iter()
+            .map(|path| {
+                let source = std::fs::read_to_string(&path).expect("source file");
+                (path, source)
+            })
+            .collect::<Vec<_>>();
+        let is_test_module = |path: &Path| {
+            let stem = path.file_stem().expect("file stem").to_string_lossy();
+            sources
+                .iter()
+                .any(|(_, source)| source.contains(&format!("#[cfg(test)]\nmod {stem};")))
+        };
+        numbered(
+            sources
+                .iter()
+                .filter(|(path, _)| !is_test_module(path))
+                .flat_map(|(path, source)| {
+                    let file = path.file_name().expect("file name").to_string_lossy();
+                    environment_sites(source)
+                        .into_iter()
+                        .map(move |(function, read)| (file.to_string(), function, read))
+                }),
+        )
+    }
+
+    /// Every environment access production code may make, by file and function, once per
+    /// site. Installed scenario runs refuse every `RS_FABRIC_M3_*` variable and pass their
+    /// probes through `ProbeInputs`, so no JNI callback and no scenario path is listed.
+    const ALLOWED_ENVIRONMENT_READS: [(&str, &str, &[&str]); 13] = [
+        // Each launch sheds inherited Java launcher options.
+        (
+            "execution_profile.rs",
+            "clear_java_launcher_injection_environment",
+            &["env::vars_os"; 2],
+        ),
+        // ProbeInputs::Environment itself, Phase 8 promotion, and the Phase 4 and Hybrid
+        // entries (with the player-break fallback names refused next to dimension travel).
+        ("java_bridge.rs", "get", &["env::var(name)"]),
+        ("java_bridge.rs", "required", &["env::var(name)"]),
+        (
+            "java_bridge.rs",
+            "start_embedded_fabric",
+            &["ProbeInputs::Environment"],
+        ),
+        (
+            "java_bridge.rs",
+            "start_m3_installed",
+            &[
+                "ProbeInputs::Environment",
+                "ProbeInputs::Environment",
+                "env::var(name)",
+            ],
+        ),
+        // The Phase 4 outbound block-update trace.
+        (
+            "m3_player_transport.rs",
+            "transfer_java_packets_to_rust_generation",
+            &["RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES"],
+        ),
+        (
+            "phase8.rs",
+            "inherited_snapshot_descriptor",
+            &["env::var(name)"],
+        ),
+        (
+            "phase8.rs",
+            "validate_phase8_promotion_worker_environment",
+            &["env::var(name)", "env::vars_os"],
+        ),
+        // The Hybrid one-shot force-failure runner.
+        (
+            "main.rs",
+            "main",
+            &[
+                "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE",
+                "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE",
+            ],
+        ),
+        // Ambient JVM options and probe variables for Hybrid and scenario runs, and the
+        // Phase 4 embedded player session.
+        (
+            "main.rs",
+            "preflight_m3_player_session",
+            &[
+                "env::var(name)",
+                "env::var(name)",
+                "env::vars_os",
+                "RS_FABRIC_M3_PLAYER_ACTION_PROBE",
+                "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE",
+                "RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION",
+            ],
+        ),
+        (
+            "main.rs",
+            "reject_m3_hybrid_test_environment",
+            &["env::vars_os"],
+        ),
+        // The Phase 4 embedded world-time and authority selection.
+        (
+            "main.rs",
+            "start_optional_java_runtime",
+            &[
+                "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY",
+                "RS_FABRIC_M3_RUST_WORLD_TIME",
+                "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE",
+            ],
+        ),
+        // A build without jvm-callback refuses these.
+        (
+            "main.rs",
+            "reject_jvm_options_without_feature",
+            &[
+                "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY",
+                "RS_FABRIC_M3_RUST_WORLD_TIME",
+                "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE",
+                "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE",
+                "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE",
+                "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+                "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT",
+                "RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE",
+                "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR",
+            ],
+        ),
+    ];
+
+    fn allowed_environment_reads() -> BTreeSet<(Site, usize)> {
+        numbered(
+            ALLOWED_ENVIRONMENT_READS
+                .into_iter()
+                .flat_map(|(file, function, reads)| {
+                    reads
+                        .iter()
+                        .map(move |read| (file.to_owned(), function.to_owned(), (*read).to_owned()))
+                }),
+        )
     }
 
     #[test]
     fn only_environment_driven_entry_points_read_m3_probes_from_the_environment() {
-        // Installed scenario runs refuse every RS_FABRIC_M3_* variable and pass their probes
-        // through ProbeInputs. The process environment stays the source only for the Hybrid
-        // entry (main.rs force-failure runner), the Phase 4 embedded path (main.rs world-time
-        // and player-action selection), the no-feature refusal list (main.rs) and the Phase 4
-        // outbound block-update trace (m3_player_transport.rs).
-        let main = [
-            "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY",
-            "RS_FABRIC_M3_PLAYER_ACTION_PROBE",
-            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE",
-            "RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION",
-            "RS_FABRIC_M3_RUST_WORLD_TIME",
-            "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE",
-            "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE",
-            "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE",
-            "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE",
-            "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE",
-            "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
-            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
-            "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT",
-            "RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE",
-            "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR",
+        let found = environment_probe_reads();
+        assert!(found.len() > 30, "the scan found too little: {found:#?}");
+        let allowed = allowed_environment_reads();
+        assert!(
+            found == allowed,
+            "unlisted environment reads: {:#?}\nstale allowlist entries: {:#?}",
+            found.difference(&allowed).collect::<Vec<_>>(),
+            allowed.difference(&found).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn the_environment_guard_flags_every_known_bypass() {
+        let bypasses = [
+            r#"fn bypass() { std::env::var(concat!("RS_FABRIC_M3_", "TEST_FULL_JAVA_HANDOFF")) }"#,
+            r#"fn bypass() { env::var(format!("RS_FABRIC_M3_{}", "TEST_FULL_JAVA_HANDOFF")) }"#,
+            r#"fn bypass() { env::var(crate::m3_scenario::FULL_JAVA_HANDOFF) }"#,
+            "const HANDOFF: &'static str = \"RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF\";\n\
+             fn bypass() { std::env::var_os(HANDOFF) }",
+            r#"fn bypass() { env::vars().find(|(k, _)| k == "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF") }"#,
+            "fn probe_flag(name: &str) -> bool { std::env::var(name).is_ok() }\n\
+             fn bypass() { probe_flag(\"RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF\") }",
+            r#"fn bypass() { ProbeInputs::Environment.is("RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD", "1") }"#,
+            "use std::env::var;\nfn bypass() { var(\"RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF\") }",
+            r#"fn bypass() { std::env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF") }"#,
         ];
-        let allowed = main
-            .into_iter()
-            .map(|name| ("main.rs".to_owned(), name.to_owned()))
-            .chain([(
-                "m3_player_transport.rs".to_owned(),
-                "RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES".to_owned(),
-            )])
-            .collect::<BTreeSet<_>>();
-        assert_eq!(environment_probe_reads(), allowed);
+        let allowed = allowed_environment_reads();
+        for bypass in bypasses {
+            // Inside a real JNI callback, after any listed read of the same file.
+            let source = format!(
+                "extern \"system\" fn phase4_launch_failed() {{}}\n{}",
+                bypass.replace("fn bypass()", "extern \"system\" fn phase4_launch_failed()")
+            );
+            let sites = environment_sites(&source)
+                .into_iter()
+                .map(|(function, read)| ("java_bridge.rs".to_owned(), function, read));
+            let flagged = numbered(sites).difference(&allowed).count();
+            assert!(flagged > 0, "the guard missed: {bypass}");
+        }
+        assert!(environment_sites(r#"fn f() { env::var("HOME") }"#).is_empty());
     }
 
     /// The JSON form of one `Profile` variant line, with a placeholder position.

@@ -343,6 +343,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             scenario_command, scenario_environment = m3_scenario.rewrite(
                 [str(runtime), "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke", str(fixture)],
                 action_environment,
+                log=log,
             )
             runtime_process = subprocess.Popen(
                 scenario_command,
