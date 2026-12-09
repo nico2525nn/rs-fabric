@@ -15,6 +15,8 @@ import sys
 import time
 import uuid
 
+from harness import read_log, reserve_port, sha256_file, wait_for_file, wait_for_log
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "fabric-frontend"
@@ -318,9 +320,9 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if not runtime.is_file() or not frontend_jar.is_file():
         raise RuntimeError("the exact-source runtime or frontend artifact was not built")
 
-    java_port, rust_port = TRAVEL.reserve_port(), TRAVEL.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while java_port == rust_port:
-        rust_port = TRAVEL.reserve_port()
+        rust_port = reserve_port()
     _copy_fixture_with_cleanup(source, fixture, frontend_jar, java_port, run_id)
     action_environment = environment.copy()
     action_environment.update({
@@ -342,7 +344,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 cwd=fixture, env=action_environment, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        TRAVEL.wait_for_log(runtime_log, runtime_process, (WORLD_READY, TRANSPORT_READY), args.timeout, "M3 End action runtime")
+        wait_for_log(runtime_log, runtime_process, (WORLD_READY, TRANSPORT_READY), args.timeout, "M3 End action runtime")
         command = [
             sys.executable, str(ROOT / "scripts" / "phase1-smoke.py"),
             "--host", "127.0.0.1", "--port", str(rust_port), "--timeout", str(_client_timeout(args.timeout)),
@@ -358,16 +360,16 @@ def run(args: argparse.Namespace) -> dict[str, object]:
                 command, cwd=fixture, env=environment, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        TRAVEL.wait_for_file(ready, client_process, args.timeout, "M3 End action client")
-        TRAVEL.wait_for_log(runtime_log, runtime_process, (ACTION_PREPARED,), args.timeout, "End callback preparation")
+        wait_for_file(ready, client_process, args.timeout, "M3 End action client")
+        wait_for_log(runtime_log, runtime_process, (ACTION_PREPARED,), args.timeout, "End callback preparation")
         release.write_text("release\n", encoding="ascii")
         if client_process.wait(timeout=args.timeout + 30) != 0:
-            raise RuntimeError(f"Protocol 763 client failed; log={client_log_path}\n{TRAVEL.read_log(client_log_path)[-5000:]}")
+            raise RuntimeError(f"Protocol 763 client failed; log={client_log_path}\n{read_log(client_log_path)[-5000:]}")
         if runtime_process.wait(timeout=args.timeout + 120) != 0:
-            raise RuntimeError(f"M3 action runtime failed; log={runtime_log}\n{TRAVEL.read_log(runtime_log)[-5000:]}")
+            raise RuntimeError(f"M3 action runtime failed; log={runtime_log}\n{read_log(runtime_log)[-5000:]}")
         client_report = json.loads(client_report_path.read_text(encoding="utf-8"))
         action = validate_success_run(
-            TRAVEL.read_log(runtime_log), TRAVEL.read_log(client_log_path), client_report,
+            read_log(runtime_log), read_log(client_log_path), client_report,
         )
         if TRAVEL.clean_source_identity() != source_identity:
             raise RuntimeError("source identity changed during the live M3 check")
@@ -388,16 +390,16 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "clientImmediateUpdateObserved": True,
         "sameProcessRestarted": False,
         "forcedCrashInjected": False,
-        "runtimeSha256": TRAVEL.sha256(runtime),
-        "frontendJarSha256": TRAVEL.sha256(frontend_jar),
-        "gradleLogSha256": TRAVEL.sha256(gradle_log),
-        "cargoLogSha256": TRAVEL.sha256(cargo_log),
+        "runtimeSha256": sha256_file(runtime),
+        "frontendJarSha256": sha256_file(frontend_jar),
+        "gradleLogSha256": sha256_file(gradle_log),
+        "cargoLogSha256": sha256_file(cargo_log),
         "serverLog": runtime_log.name,
-        "serverLogSha256": TRAVEL.sha256(runtime_log),
+        "serverLogSha256": sha256_file(runtime_log),
         "clientLog": client_log_path.name,
-        "clientLogSha256": TRAVEL.sha256(client_log_path),
+        "clientLogSha256": sha256_file(client_log_path),
         "clientReport": client_report_path.name,
-        "clientReportSha256": TRAVEL.sha256(client_report_path),
+        "clientReportSha256": sha256_file(client_report_path),
         "fixtureRemoved": not fixture.exists(),
         "displayUsed": False,
         "desktopInputUsed": False,
@@ -408,7 +410,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     report_path = evidence / "result.json"
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["reportPath"] = str(report_path)
-    report["reportSha256"] = TRAVEL.sha256(report_path)
+    report["reportSha256"] = sha256_file(report_path)
     print("M3_END_CALLBACK_CLIENT_OBSERVATION_OK " + json.dumps(report, sort_keys=True))
     return report
 

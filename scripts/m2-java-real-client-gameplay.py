@@ -2,8 +2,6 @@
 """Prove a physical Minecraft block break and inventory/world reload on Java."""
 
 import argparse
-import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -16,6 +14,8 @@ import sys
 import tempfile
 import time
 import uuid
+
+from harness import load_script, offline_player_uuid, persistent_directory, reserve_port, sha256_file, write_new_json
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,31 +54,9 @@ def desktop_focus_safety_status():
     return "UNVERIFIED"
 
 
-def load_module(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load test helper module {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-m1 = load_module("m1_full_java_smoke_for_m2_gameplay", M1_SMOKE_PATH)
-m2 = load_module("m2_vanilla_matrix_for_java_gameplay", M2_MATRIX_PATH)
-phase4 = load_module("phase4_smoke_for_m2_gameplay", PHASE4_PATH)
-
-
-def sha256_file(path, *, maximum_bytes=None):
-    digest = hashlib.sha256()
-    total = 0
-    with Path(path).open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            total += len(block)
-            if maximum_bytes is not None and total > maximum_bytes:
-                raise RuntimeError(f"file exceeds the configured evidence bound: {path}")
-            digest.update(block)
-    return digest.hexdigest()
+m1 = load_script(M1_SMOKE_PATH, "m1_full_java_smoke_for_m2_gameplay")
+m2 = load_script(M2_MATRIX_PATH, "m2_vanilla_matrix_for_java_gameplay")
+phase4 = load_script(PHASE4_PATH, "phase4_smoke_for_m2_gameplay")
 
 
 def resolve_goal_plan_path(root=ROOT):
@@ -92,17 +70,6 @@ def resolve_goal_plan_path(root=ROOT):
         "goal execution plan is missing; expected PLAN2.md or docs/goal/MASTER_PLAN.md "
         f"under {root}"
     )
-
-
-def assert_persistent_directory(path, label):
-    path = Path(path).expanduser()
-    if path.is_symlink():
-        raise RuntimeError(f"{label} must not be a symlink: {path}")
-    resolved = path.resolve()
-    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
-        raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
-    resolved.mkdir(parents=True, exist_ok=True)
-    return resolved
 
 
 def validate_fixture(path):
@@ -264,7 +231,7 @@ def prepare_server_fixture(
         destination / "server.properties",
         gameplay_server_properties(port, world_name, spawn_animals=spawn_animals),
     )
-    player_uuid = m1.offline_player_uuid(PLAYER_NAME)
+    player_uuid = offline_player_uuid(PLAYER_NAME)
     (destination / "ops.json").write_text(
         json.dumps(
             [
@@ -889,18 +856,18 @@ def run_probe(args):
     fabric_api = Path(args.fabric_api_jar).resolve(strict=True)
     jdk17_home = Path(args.jdk17_home).resolve(strict=True)
     gradle_jdk_home = Path(args.gradle_jdk_home).resolve(strict=True)
-    cache_root = assert_persistent_directory(args.cache_root, "M2 client cache")
-    temp_directory = assert_persistent_directory(args.temp_directory, "TMPDIR")
+    cache_root = persistent_directory(args.cache_root, "M2 client cache")
+    temp_directory = persistent_directory(args.temp_directory, "TMPDIR")
     report_path = Path(args.report).expanduser()
     if report_path.exists() or report_path.is_symlink():
         raise RuntimeError(f"refusing to overwrite M2 gameplay evidence: {report_path}")
     report_path = report_path.resolve()
-    report_directory = assert_persistent_directory(report_path.parent, "M2 report directory")
+    report_directory = persistent_directory(report_path.parent, "M2 report directory")
     if report_path.parent != report_directory:
         raise RuntimeError("M2 report path must be inside its persistent report directory")
     fixture_path = report_directory / "java-server-fixture"
     world_name = f"m2-gameplay-{uuid.uuid4().hex[:12]}"
-    port = m2.free_loopback_port()
+    port = reserve_port()
     fixture_player_uuid = prepare_server_fixture(
         source_fixture,
         fixture_path,
@@ -909,7 +876,7 @@ def run_probe(args):
         port,
         world_name,
     )
-    if fixture_player_uuid != m1.offline_player_uuid(PLAYER_NAME):
+    if fixture_player_uuid != offline_player_uuid(PLAYER_NAME):
         raise RuntimeError("offline Minecraft player UUID is inconsistent across test helpers")
 
     server_environment = {
@@ -1264,20 +1231,7 @@ def run_probe(args):
     report_path.parent.mkdir(parents=True, exist_ok=True)
     if report_path.exists() or report_path.is_symlink():
         raise RuntimeError(f"refusing to overwrite M2 gameplay report: {report_path}")
-    payload = (json.dumps(report, indent=2) + "\n").encode("utf-8")
-    if len(payload) > MAX_REPORT_BYTES:
-        raise RuntimeError("M2 gameplay report exceeded its configured bound")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
-    flags |= getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(report_path, flags, 0o600)
-    try:
-        with os.fdopen(descriptor, "wb") as output:
-            output.write(payload)
-            output.flush()
-            os.fsync(output.fileno())
-    except BaseException:
-        report_path.unlink(missing_ok=True)
-        raise
+    write_new_json(report_path, report, MAX_REPORT_BYTES)
     print(f"M2_JAVA_PHYSICAL_GAMEPLAY_REPORT {report_path}", flush=True)
     if failure is not None:
         raise RuntimeError(failure)

@@ -3,16 +3,15 @@
 
 import argparse
 import atexit
-import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
-import socket
 import subprocess
 import time
 import uuid
 
+from harness import copy_server_fixture, read_log, reserve_port, sha256_file
 from m3_smoke_process import terminate_and_reap
 
 
@@ -20,60 +19,13 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 DEFAULT_CACHE_ROOT = REPOSITORY.parent / "rs-fabric-cache" / "goal-m3-production-player-profile"
 
 
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def reserve_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
-def read_log(path):
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except FileNotFoundError:
-        return ""
-
-
 def prepare_fixture(source, destination, frontend_jar, port, run_id):
-    required = (
-        "fabric-server-launch.jar",
-        "fabric-server-launcher.properties",
-        "server.jar",
-        "libraries",
-        "mods",
-        "eula.txt",
+    copy_server_fixture(
+        source,
+        destination,
+        (".rs-fabric-full-java-mixin-fixture", "created by scripts/m3-full-java-mixin-compat-smoke.py\n"),
+        frontend_jar,
     )
-    missing = [name for name in required if not (source / name).exists()]
-    if missing:
-        raise ValueError(f"installed Fabric source is missing required inputs: {missing}")
-
-    destination.mkdir(parents=True)
-    try:
-        (destination / ".rs-fabric-full-java-mixin-fixture").write_text(
-            "created by scripts/m3-full-java-mixin-compat-smoke.py\n", encoding="ascii"
-        )
-    except BaseException:
-        shutil.rmtree(destination)
-        raise
-    for name in required:
-        origin = source / name
-        target = destination / name
-        if origin.is_dir():
-            shutil.copytree(origin, target)
-        else:
-            shutil.copy2(origin, target)
-
-    mods = destination / "mods"
-    for candidate in mods.glob("rs-fabric-frontend-*.jar"):
-        candidate.unlink()
-    shutil.copy2(frontend_jar, mods / frontend_jar.name)
     (destination / "server.properties").write_text(
         "\n".join(
             (
@@ -219,12 +171,12 @@ def main():
         "exitCode": status,
         "fixture": str(fixture),
         "fixtureRemovedBeforeReport": not fixture.exists(),
-        "log": {"path": str(log_path), "bytes": log_path.stat().st_size, "sha256": sha256(log_path)},
+        "log": {"path": str(log_path), "bytes": log_path.stat().st_size, "sha256": sha256_file(log_path)},
     }
     report_path = cache_root / "reports" / f"{run_id}.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"M3_STANDALONE_FULL_JAVA_MIXIN_OK report={report_path} sha256={sha256(report_path)}")
+    print(f"M3_STANDALONE_FULL_JAVA_MIXIN_OK report={report_path} sha256={sha256_file(report_path)}")
 
 
 if __name__ == "__main__":

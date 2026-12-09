@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import redirect_stdout
+from dataclasses import replace
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -30,6 +30,12 @@ import socket
 import subprocess
 import sys
 import uuid as uuid_module
+
+from harness import load_script, sha256_file
+from protocol763.options import Auto, Break, ChunkState, Session
+from protocol763.packets import ExactItem
+from protocol763.session import verify_login_and_chunks, verify_status
+from protocol763.wire import FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -51,16 +57,6 @@ ORDERED_MARKERS = (
     "RS_FABRIC_FULL_JAVA_SERVER_READY",
     "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0",
 )
-
-
-def load_module(file_name: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / file_name)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot import {file_name}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def swarm_port_allocator(base: int | None, reserve_port):
@@ -120,10 +116,6 @@ def assert_markers_ordered(raw: str, markers: tuple[str, ...] = ORDERED_MARKERS)
         raise RuntimeError("Full Java handoff markers are not in the required order")
 
 
-def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def read_release_identity(release: Path) -> dict[str, str]:
     sums = {}
     for line in (release / "SHA256SUMS").read_text().splitlines():
@@ -137,9 +129,8 @@ def read_release_identity(release: Path) -> dict[str, str]:
 
 
 def run(args: argparse.Namespace) -> dict:
-    smoke = load_module("m3-installed-player-session-smoke.py", "m3_full_java_handoff_smoke")
-    client = load_module("phase1-smoke.py", "m3_full_java_handoff_client")
-    readback = load_module("m3-independent-world-readback.py", "m3_full_java_handoff_readback")
+    smoke = load_script("m3-installed-player-session-smoke.py", "m3_full_java_handoff_smoke")
+    readback = load_script("m3-independent-world-readback.py", "m3_full_java_handoff_readback")
 
     release = args.release_directory.resolve(strict=True)
     release_identity = read_release_identity(release)
@@ -212,14 +203,15 @@ def run(args: argparse.Namespace) -> dict:
         world_uuid = json.loads((world / ".rs-fabric-world-identity.json").read_text())["world_id"]
         first_lease = lease_line(world)
         with (root / "rust-client.log").open("x") as client_log, redirect_stdout(client_log):
-            client.verify_status("127.0.0.1", rust_port, 90)
-            played = client.verify_login_and_chunks(
-                "127.0.0.1", rust_port, 90, username=OFFLINE_PLAYER, require_fixed_spawn=False,
-                allow_uncompressed=True, max_response_packet_count=client.FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT,
-                break_block_position="auto", break_block_state_id="auto", break_block_final_state_id=0,
-                expect_inventory_packet_id=inventory["packetId"], expect_inventory_item_id=inventory["itemId"],
-                expect_inventory_item_count=1, expect_inventory_after_m3_break=True,
+            verify_status("127.0.0.1", rust_port, 90)
+            diamond = ExactItem(inventory["packetId"], inventory["itemId"], 1)
+            player = Session(
+                username=OFFLINE_PLAYER, require_fixed_spawn=False,
+                max_response_packet_count=FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT,
             )
+            played = verify_login_and_chunks("127.0.0.1", rust_port, 90, replace(
+                player, allow_uncompressed=True, action=Break(Auto(), inventory_after=diamond),
+            ))
         raw = wait_for("RS_FABRIC_FULL_JAVA_SERVER_READY")
         if lease_line(world) != first_lease:
             raise RuntimeError("world lease row changed across the Full Java handoff")
@@ -228,20 +220,17 @@ def run(args: argparse.Namespace) -> dict:
         if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=PROPERTIES" not in raw:
             raise RuntimeError("Full Java authority readiness record is missing")
         snapshot = next(line for line in raw.splitlines() if line.startswith("RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "))
-        point = tuple(map(int, re.search(r" position=(-?\d+),(-?\d+),(-?\d+) ", snapshot).groups()))
+        x, y, z = map(int, re.search(r" position=(-?\d+),(-?\d+),(-?\d+) ", snapshot).groups())
+        point = (x, y, z)
         player_uuid = re.search(r" player_uuid=([^ ]+) ", snapshot)[1]
         expected_uuid = uuid_module.UUID(bytes=hashlib.md5(f"OfflinePlayer:{OFFLINE_PLAYER}".encode()).digest(), version=3)
         if player_uuid != str(expected_uuid):
             raise RuntimeError("Rust snapshot player UUID does not match the offline UUID")
         with (root / "full-java-client.log").open("x") as client_log, redirect_stdout(client_log):
-            client.verify_status("127.0.0.1", java_port, 90)
-            reopened = client.verify_login_and_chunks(
-                "127.0.0.1", java_port, 90, username=OFFLINE_PLAYER, require_fixed_spawn=False,
-                max_response_packet_count=client.FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT,
-                expect_block_in_chunk=(*point, 0),
-                expect_inventory_packet_id=inventory["packetId"], expect_inventory_item_id=inventory["itemId"],
-                expect_inventory_item_count=1,
-            )
+            verify_status("127.0.0.1", java_port, 90)
+            reopened = verify_login_and_chunks("127.0.0.1", java_port, 90, replace(
+                player, chunk_states=(ChunkState(point, 0),), inventory=diamond,
+            ))
         if lease_line(world) != first_lease:
             raise RuntimeError("world lease row changed after the Full Java readback")
         stop()

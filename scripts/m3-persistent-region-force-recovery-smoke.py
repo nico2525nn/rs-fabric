@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,6 +14,17 @@ import stat
 import subprocess
 import sys
 import uuid
+
+from harness import (
+    add_server_arguments,
+    load_script,
+    marker_fields,
+    require_pinned,
+    reserve_port,
+    sha256_file,
+    update_server_properties,
+    wait_for_log,
+)
 
 
 FORCE_FAILURE_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"
@@ -38,23 +48,12 @@ ACTION_FIXTURE_MARKER = ".rs-fabric-m3-installed-fixture"
 ACTION_FIXTURE_MARKER_TEXT = "created by scripts/m3-installed-player-session-smoke.py\n"
 
 
-def _load(name: str, module_name: str):
-    path = Path(__file__).with_name(name)
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load smoke helper {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-action_smoke = _load(
+action_smoke = load_script(
     "m3-persistent-rust-player-action-smoke.py", "m3_persistent_rust_player_action_smoke"
 )
 time_smoke = action_smoke.time_smoke
-phase1_smoke = action_smoke.phase1_smoke
-phase4_smoke = _load("phase4-smoke.py", "m3_persistent_region_force_phase4")
-wal_smoke = _load("m3-end-callback-wal-recovery-smoke.py", "m3_persistent_region_force_wal")
+phase4_smoke = load_script("phase4-smoke.py", "m3_persistent_region_force_phase4")
+wal_smoke = load_script("m3-end-callback-wal-recovery-smoke.py", "m3_persistent_region_force_wal")
 
 
 def marker_rows(text: str, prefix: str) -> list[str]:
@@ -66,18 +65,6 @@ def one_marker(text: str, prefix: str) -> str:
     if len(rows) != 1:
         raise ValueError(f"expected one {prefix!r} marker, found {len(rows)}")
     return rows[0]
-
-
-def marker_fields(line: str, prefix: str) -> dict[str, str]:
-    if not line.startswith(prefix):
-        raise ValueError(f"marker does not start with {prefix!r}")
-    fields: dict[str, str] = {}
-    for token in line[len(prefix) :].split():
-        key, separator, value = token.partition("=")
-        if not separator or not key or key in fields:
-            raise ValueError(f"malformed or duplicate marker field: {token}")
-        fields[key] = value
-    return fields
 
 
 def failure_injection_environment(boundary: str) -> dict[str, str]:
@@ -698,11 +685,11 @@ def _start_recovery_server(
     username: str,
     position: list[int],
 ) -> dict[str, object]:
-    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while rust_port == java_port:
-        rust_port = time_smoke.reserve_port()
+        rust_port = reserve_port()
     properties = fixture / "server.properties"
-    time_smoke.update_server_properties(properties, java_port)
+    update_server_properties(properties, java_port)
     _set_recovery_server_offline_mode(properties)
     temp, cache = directory / "tmp-recovery", directory / "xdg-cache-recovery"
     temp.mkdir(mode=0o700)
@@ -730,10 +717,8 @@ def _start_recovery_server(
             start_new_session=True,
         )
         try:
-            time_smoke.wait_for_log_marker(
-                server_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", server, timeout
-            )
-            time_smoke.wait_for_log_marker(server_log, "Done (", server, timeout)
+            wait_for_log(server_log, server, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], timeout, "runtime")
+            wait_for_log(server_log, server, ["Done ("], timeout, "runtime")
             client = action_smoke._client(
                 directory, 2, rust_port, timeout, username, position
             )
@@ -752,7 +737,7 @@ def _start_recovery_server(
         "exitCode": server_status,
         "client": client,
         "log": server_log,
-        "logSha256": time_smoke.sha256(server_log),
+        "logSha256": sha256_file(server_log),
     }
 
 
@@ -766,10 +751,10 @@ def _start_faulted_server(
     username: str,
     failure_boundary: str,
 ):
-    java_port, rust_port = time_smoke.reserve_port(), time_smoke.reserve_port()
+    java_port, rust_port = reserve_port(), reserve_port()
     while rust_port == java_port:
-        rust_port = time_smoke.reserve_port()
-    time_smoke.update_server_properties(fixture / "server.properties", java_port)
+        rust_port = reserve_port()
+    update_server_properties(fixture / "server.properties", java_port)
     temp, cache = directory / "tmp-fault", directory / "xdg-cache-fault"
     temp.mkdir(mode=0o700)
     cache.mkdir(mode=0o700)
@@ -805,10 +790,8 @@ def _start_faulted_server(
         )
         client = None
         try:
-            time_smoke.wait_for_log_marker(
-                server_log, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", server, timeout
-            )
-            time_smoke.wait_for_log_marker(server_log, "Done (", server, timeout)
+            wait_for_log(server_log, server, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], timeout, "runtime")
+            wait_for_log(server_log, server, ["Done ("], timeout, "runtime")
             prepared = subprocess.run(
                 prepare_command,
                 cwd=Path(__file__).resolve().parents[1],
@@ -826,9 +809,7 @@ def _start_faulted_server(
                     "baseline preparation Protocol 763 login failed; "
                     f"see {prepare_log} (exit={prepared.returncode})"
                 )
-            time_smoke.wait_for_log_marker(
-                server_log, ACTION_BASELINE_PREPARED, server, timeout
-            )
+            wait_for_log(server_log, server, [ACTION_BASELINE_PREPARED], timeout, "runtime")
             baseline_position = prepared_baseline_position(
                 server_log.read_text(encoding="utf-8", errors="replace")
             )
@@ -849,8 +830,8 @@ def _start_faulted_server(
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-            time_smoke.wait_for_log_marker(server_log, FORCE_INJECTED, server, timeout)
-            time_smoke.wait_for_log_marker(server_log, failed_marker, server, timeout)
+            wait_for_log(server_log, server, [FORCE_INJECTED], timeout, "runtime")
+            wait_for_log(server_log, server, [failed_marker], timeout, "runtime")
             try:
                 server_status = server.wait(timeout=timeout)
             except subprocess.TimeoutExpired as error:
@@ -950,11 +931,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "observerAgent": (artifacts / "rs-fabric-frontend-agent.jar", time_smoke.OBSERVER_AGENT_SHA256),
         "worldAuthorityAgent": (artifacts / "librs-fabric-world-authority.so", time_smoke.WORLD_AUTHORITY_AGENT_SHA256),
     }
-    artifact_hashes = {}
-    for name, (path, digest) in expected.items():
-        if path.is_symlink() or not path.is_file() or time_smoke.sha256(path) != digest:
-            raise ValueError(f"M3 {name} artifact is not the pinned profile artifact")
-        artifact_hashes[name] = digest
+    artifact_hashes = {name: require_pinned(path, digest, name) for name, (path, digest) in expected.items()}
     repository = Path(__file__).resolve().parents[1]
     if time_smoke.uncommitted_source_status(repository):
         raise ValueError("real-server smoke requires committed runtime and script sources")
@@ -1107,13 +1084,13 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "restartClientReadback": {"position": position, "stateId": 0},
             "restartServerExitCode": restart["exitCode"],
             "participantAfterRestart": after_snapshot,
-            "runtimeSha256": time_smoke.sha256(runtime),
+            "runtimeSha256": sha256_file(runtime),
             "artifactSha256": artifact_hashes,
             "rawLogDirectory": directory.name,
             "logs": {
-                "faultedServer": {"path": faulted["serverLog"].name, "sha256": time_smoke.sha256(faulted["serverLog"])},
-                "preparationClient": {"path": faulted["preparationClientLog"].name, "sha256": time_smoke.sha256(faulted["preparationClientLog"])},
-                "faultedClient": {"path": faulted["clientLog"].name, "sha256": time_smoke.sha256(faulted["clientLog"])},
+                "faultedServer": {"path": faulted["serverLog"].name, "sha256": sha256_file(faulted["serverLog"])},
+                "preparationClient": {"path": faulted["preparationClientLog"].name, "sha256": sha256_file(faulted["preparationClientLog"])},
+                "faultedClient": {"path": faulted["clientLog"].name, "sha256": sha256_file(faulted["clientLog"])},
                 "restartServer": {"path": restart["log"].name, "sha256": restart["logSha256"]},
             },
             "displayUsed": False,
@@ -1152,18 +1129,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     report["fixtureRemoved"] = not fixture.exists()
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["reportPath"] = str(report_path)
-    report["reportSha256"] = time_smoke.sha256(report_path)
+    report["reportSha256"] = sha256_file(report_path)
     print("M3_PERSISTENT_DURABILITY_FORCE_RECOVERY_OK " + json.dumps(report, sort_keys=True))
     return report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runtime", type=Path, required=True)
-    parser.add_argument("--server-template", type=Path, required=True)
-    parser.add_argument("--artifact-directory", type=Path, required=True)
-    parser.add_argument("--java-home", type=Path, required=True)
-    parser.add_argument("--evidence-directory", type=Path, required=True)
+    add_server_arguments(parser)
     parser.add_argument("--timeout", type=float, default=90)
     parser.add_argument(
         "--failure-boundary",

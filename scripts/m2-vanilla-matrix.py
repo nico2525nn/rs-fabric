@@ -21,11 +21,8 @@ import sys
 import time
 import uuid
 
-
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
-if str(SCRIPT_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness import persistent_directory, process_group_members, reserve_port, sha256_file
 from process_group_registry import (
     deferred_termination_signals,
     process_group_start_ticks,
@@ -33,9 +30,12 @@ from process_group_registry import (
     read_process_groups,
     spawn_registered_process_group,
 )
-from protocol763_invalid_packet_probes import run_invalid_packet_probes
+from protocol763.options import Session
+from protocol763.probes import run_invalid_packet_probes
+from protocol763.session import verify_login_and_chunks, verify_status
+from protocol763.wire import FRAGMENTATION_PROFILES
 
-PROBE_PATH = ROOT / "scripts" / "phase1-smoke.py"
+ROOT = Path(__file__).resolve().parents[1]
 JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
 REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-real-client-smoke.py"
 HEADLESS_REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-headless-official-client.py"
@@ -51,26 +51,6 @@ M2_RUN_ACTIVE_LOCK = ".active.lock"
 M2_RUN_RETENTION_LOCK = ".m2-run-retention.lock"
 MAX_M2_RUN_DIRECTORIES = 8
 JAVA_VERSION_LINE = re.compile(r'^(?:openjdk|java)\s+version\s+"[^"]+"', re.IGNORECASE)
-
-
-def load_probe():
-    spec = importlib.util.spec_from_file_location("phase1_protocol_smoke", PROBE_PATH)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load shared Protocol 763 probe from {PROBE_PATH}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-probe = load_probe()
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def java_runtime_version(java_binary):
@@ -111,20 +91,6 @@ def read_java_world_seed(level_dat_path):
             f"Java level.dat seed {seed} does not match configured M2 seed {WORLD_SEED}: {level_dat_path}"
         )
     return seed
-
-
-def free_loopback_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-def assert_persistent_directory(path, label):
-    resolved = path.resolve()
-    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
-        raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
-    resolved.mkdir(parents=True, exist_ok=True)
-    return resolved
 
 
 def list_m2_run_directories(report_root):
@@ -296,32 +262,6 @@ def stop_rust_server(process, log_path):
         }
     if result != 0:
         raise RuntimeError(f"Rust candidate exited with status {result}; inspect {log_path}")
-
-
-def process_group_members(process_group_id):
-    """Return live Linux processes that still belong to the isolated runner group."""
-    members = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdecimal():
-            continue
-        try:
-            stat = (entry / "stat").read_text(encoding="ascii")
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
-            continue
-        command_end = stat.rfind(")")
-        if command_end < 0:
-            continue
-        fields = stat[command_end + 2 :].split()
-        if len(fields) < 3:
-            continue
-        state = fields[0]
-        try:
-            group_id = int(fields[2])
-        except ValueError:
-            continue
-        if group_id == process_group_id and state not in ("Z", "X"):
-            members.append(int(entry.name))
-    return members
 
 
 def process_session_id(process_id):
@@ -738,7 +678,7 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
                    run_headless_real_client=False,
                    headless_client_jdk17_home=None,
                    attempt_crosshair_block_break=False):
-    port = free_loopback_port()
+    port = reserve_port()
     log_path = report_directory / f"rust-cycle-{cycle}.log"
     probe_log_path = report_directory / f"rust-cycle-{cycle}-probe.log"
     run_directory = report_directory / f"rust-cycle-{cycle}-work"
@@ -770,34 +710,33 @@ def run_rust_cycle(runtime, report_directory, temp_directory, cache_root, cycle,
             wait_for_listener(process, log_path, port, RUST_SERVER_TIMEOUT_SECONDS)
             captured = io.StringIO()
             with redirect_stdout(captured):
-                status = probe.verify_status("127.0.0.1", port, PROBE_TIMEOUT_SECONDS)
-                login = probe.verify_login_and_chunks(
+                status = verify_status("127.0.0.1", port, PROBE_TIMEOUT_SECONDS)
+                login = verify_login_and_chunks(
                     "127.0.0.1", port, PROBE_TIMEOUT_SECONDS
                 )
                 fragmentation_probes = []
-                for profile in probe.FRAGMENTATION_PROFILES:
-                    fragmented_login = probe.verify_login_and_chunks(
+                for profile in FRAGMENTATION_PROFILES:
+                    fragmented_login = verify_login_and_chunks(
                         "127.0.0.1",
                         port,
                         PROBE_TIMEOUT_SECONDS,
-                        username=f"M2Frag{cycle}{len(fragmentation_probes)}",
-                        fragmentation_profile=profile,
+                        Session(username=f"M2Frag{cycle}{len(fragmentation_probes)}", fragmentation=profile),
                     )
                     fragmentation_probes.append(
                         {"profile": profile, "login": fragmented_login}
                     )
                 invalid_packet_probes = run_invalid_packet_probes(
-                    probe, "127.0.0.1", port, PROBE_TIMEOUT_SECONDS, cycle=cycle
+                    "127.0.0.1", port, PROBE_TIMEOUT_SECONDS, cycle=cycle
                 )
                 post_invalid_packet_health = {
-                    "status": probe.verify_status(
+                    "status": verify_status(
                         "127.0.0.1", port, PROBE_TIMEOUT_SECONDS
                     ),
-                    "login": probe.verify_login_and_chunks(
+                    "login": verify_login_and_chunks(
                         "127.0.0.1",
                         port,
                         PROBE_TIMEOUT_SECONDS,
-                        username=f"M2Health{cycle}",
+                        Session(username=f"M2Health{cycle}"),
                     ),
                 }
             probe_log_path.write_text(captured.getvalue(), encoding="utf-8")
@@ -1191,10 +1130,10 @@ def main():
     prism_jdk17_home = (
         args.prism_jdk17_home.resolve(strict=True) if args.prism_jdk17_home else None
     )
-    cache_root = assert_persistent_directory(args.cache_root, "cache root")
-    temp_directory = assert_persistent_directory(args.temp_directory, "TMPDIR")
+    cache_root = persistent_directory(args.cache_root, "cache root")
+    temp_directory = persistent_directory(args.temp_directory, "TMPDIR")
     report_path = args.report.resolve()
-    assert_persistent_directory(report_path.parent, "report directory")
+    persistent_directory(report_path.parent, "report directory")
     with active_m2_run_directory(report_path.parent) as report_directory:
         run_m2_matrix(
             args,

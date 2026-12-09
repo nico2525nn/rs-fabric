@@ -66,18 +66,6 @@ class MojangArtifactValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "escaped its cache root"):
                 client.safe_relative_path(root, "linked/artifact.jar")
 
-    def test_persistent_directories_reject_tmp_and_symlink_roots(self):
-        with persistent_temporary_directory() as temporary_directory:
-            with self.assertRaisesRegex(ValueError, "persistent storage"):
-                client.persistent_directory(Path("/tmp") / "rs-fabric-client-test", "cache")
-
-            real = temporary_directory / "real"
-            alias = temporary_directory / "alias"
-            real.mkdir()
-            alias.symlink_to(real, target_is_directory=True)
-            with self.assertRaisesRegex(ValueError, "must not be a symlink"):
-                client.persistent_directory(alias, "cache")
-
     def test_download_size_metadata_is_validated_before_network_access(self):
         with persistent_temporary_directory() as temporary_directory:
             destination = temporary_directory / "artifact.jar"
@@ -96,12 +84,6 @@ class MojangArtifactValidationTests(unittest.TestCase):
 
 
 class MinecraftLauncherMetadataTests(unittest.TestCase):
-    def test_offline_player_uuid_matches_minecraft_v3_uuid_construction(self):
-        self.assertEqual(
-            client.offline_player_uuid("RSFabricM2"),
-            "6062fcb5-9f93-3bed-9390-35c764dfc579",
-        )
-
     def test_launcher_rules_apply_in_order_and_match_linux(self):
         rules = [
             {"action": "allow", "os": {"name": "windows"}},

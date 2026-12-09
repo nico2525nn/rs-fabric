@@ -11,12 +11,13 @@ from pathlib import Path
 import re
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
 import uuid
 
+from harness import copy_server_fixture, reserve_port
+from harness import sha256_file as sha256
 from m3_smoke_process import process_group_is_alive, terminate_and_reap
 
 
@@ -3539,14 +3540,6 @@ def run_online_real_client_probe(
 def online_player_action_capture_marker(*, durable=False):
     """Keep a durable real client connected until its exact receipt releases queued packets."""
     return PLAYER_ACTION_DURABILITY_GATE_RELEASED if durable else PLAYER_ACTION_WORLD_CHANGE
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def reload_client_report_log_metadata(report_path):
@@ -10617,12 +10610,6 @@ def target_chunk_block_state(report, position, expected_state_id, label):
     }
 
 
-def reserve_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
 def online_player_action_profile_modes(args):
     durable_player_action = any(
         (
@@ -10668,36 +10655,7 @@ def install_fixture(
     java_online_mode=False,
     world_seed=None,
 ):
-    required = (
-        "fabric-server-launch.jar",
-        "fabric-server-launcher.properties",
-        "server.jar",
-        "libraries",
-        "mods",
-        "eula.txt",
-    )
-    missing = [name for name in required if not (source / name).exists()]
-    if missing:
-        raise ValueError(f"installed Fabric source is missing required inputs: {missing}")
-
-    destination.mkdir(parents=True)
-    try:
-        (destination / FIXTURE_MARKER_NAME).write_text(FIXTURE_MARKER_CONTENT, encoding="ascii")
-    except BaseException:
-        shutil.rmtree(destination)
-        raise
-    for name in required:
-        origin = source / name
-        target = destination / name
-        if origin.is_dir():
-            shutil.copytree(origin, target)
-        else:
-            shutil.copy2(origin, target)
-
-    mods = destination / "mods"
-    for candidate in mods.glob("rs-fabric-frontend-*.jar"):
-        candidate.unlink()
-    shutil.copy2(frontend_jar, mods / frontend_jar.name)
+    mods = copy_server_fixture(source, destination, (FIXTURE_MARKER_NAME, FIXTURE_MARKER_CONTENT), frontend_jar)
     if inventory_probe_mod is not None:
         shutil.copy2(inventory_probe_mod, mods / inventory_probe_mod.name)
     properties = [

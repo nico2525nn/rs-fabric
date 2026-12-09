@@ -3,7 +3,6 @@
 
 import argparse
 from datetime import datetime, timezone
-import hashlib
 import importlib.util
 import json
 import math
@@ -17,11 +16,8 @@ import tempfile
 import time
 import uuid
 
-
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_DIRECTORY = ROOT / "scripts"
-if str(SCRIPT_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness import persistent_directory, process_group_members, sha256_file
 from process_group_registry import spawn_registered_process_group
 from private_xvfb import (
     assert_private_display,
@@ -35,6 +31,8 @@ from private_xvfb import (
 )
 from private_prism import prism_filesystem_options, stage_private_prism_root
 
+
+ROOT = Path(__file__).resolve().parents[1]
 CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
@@ -49,46 +47,6 @@ def load_client_helpers():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def assert_persistent(path, label):
-    resolved = path.resolve()
-    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
-        raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
-    resolved.mkdir(parents=True, exist_ok=True)
-    return resolved
-
-
-def process_group_members(process_group_id):
-    members = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdecimal():
-            continue
-        try:
-            stat = (entry / "stat").read_text(encoding="ascii")
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
-            continue
-        command_end = stat.rfind(")")
-        if command_end < 0:
-            continue
-        fields = stat[command_end + 2 :].split()
-        if len(fields) < 3:
-            continue
-        try:
-            group_id = int(fields[2])
-        except ValueError:
-            continue
-        if group_id == process_group_id and fields[0] not in ("Z", "X"):
-            members.append(int(entry.name))
-    return members
 
 
 def stop_launcher_process_group(process, *, timeout=10):
@@ -371,9 +329,9 @@ def main(runtime_process=None):
     if versions != {"1.20.1"}:
         raise RuntimeError(f"Prism instance must pin exactly Minecraft 1.20.1, got {versions!r}")
 
-    temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
+    temp_directory = persistent_directory(args.temp_directory, "TMPDIR")
     report_path = args.report.resolve()
-    assert_persistent(report_path.parent, "report directory")
+    persistent_directory(report_path.parent, "report directory")
     process_group_manifest = None
     if args.process_group_manifest is not None:
         process_group_manifest = args.process_group_manifest.resolve()

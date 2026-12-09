@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import uuid
+
+from harness import load_script, reserve_port, sha256_file
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,16 +53,6 @@ REQUIRED_STARTUP_RECONCILIATION_FIELDS = {
     "rust_map": "discarded",
     "baseline_restore": "skipped",
 }
-
-
-def load_script(name: str, module_name: str):
-    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / name)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot import local M3 helper {name}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 TRAVEL = load_script(
@@ -312,7 +303,7 @@ def _stage_pinned_artifacts(
         if (
             candidate.is_symlink()
             or not candidate.is_file()
-            or TIME.sha256(candidate) != expected_digest
+            or sha256_file(candidate) != expected_digest
         ):
             raise ValueError(f"M3 pinned artifact mismatch for {name}: {candidate}")
         sources[name] = candidate
@@ -343,7 +334,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         raise ValueError("runtime must be an executable regular file")
     if not all(path.is_dir() for path in (template, artifacts, java_home)):
         raise ValueError("fabric-template, artifact-directory, and java-home must be directories")
-    if TIME.sha256(template / "server.jar") != TIME.SERVER_JAR_SHA256:
+    if sha256_file(template / "server.jar") != TIME.SERVER_JAR_SHA256:
         raise ValueError("fabric-template server.jar is not pinned to Minecraft 1.20.1")
 
     evidence_dir = validate_external_output_path(args.evidence_directory, "evidence directory")
@@ -354,7 +345,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if not build_record_path.is_file():
         raise ValueError(f"runtime build record must be a regular file: {build_record_path}")
     build_record = json.loads(build_record_path.read_text(encoding="utf-8"))
-    runtime_sha256 = TIME.sha256(runtime)
+    runtime_sha256 = sha256_file(runtime)
     validate_runtime_build_record(source, build_record, runtime_sha256)
 
     run_id = uuid.uuid4().hex[:12]
@@ -379,7 +370,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         artifact_hashes, frontend_jar = _stage_pinned_artifacts(
             template, artifacts, runtime_artifacts
         )
-        TRAVEL.copy_fixture(template, fixture, frontend_jar, TIME.reserve_port(), run_id)
+        TRAVEL.copy_fixture(template, fixture, frontend_jar, reserve_port(), run_id)
         STOP_DRAIN.configure_online_mode(fixture)
         world_name = RECOVERY._world_name(fixture)
 
@@ -433,7 +424,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             ("clientRun2Report", directory / "client-2.json"),
         ):
             if path.is_file() and not path.is_symlink():
-                logs_meta[key] = {"path": path.name, "sha256": TIME.sha256(path)}
+                logs_meta[key] = {"path": path.name, "sha256": sha256_file(path)}
 
         result = {
             "schemaVersion": 1,
@@ -483,7 +474,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     result["resultPath"] = str(result_path)
-    result["resultSha256"] = TIME.sha256(result_path)
+    result["resultSha256"] = sha256_file(result_path)
     print("M3_RECEIPT_JOURNAL_LIVE_CHECK_OK " + json.dumps(result, sort_keys=True))
     return result
 

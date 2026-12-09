@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import atexit
 from datetime import datetime, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,20 +15,14 @@ import sys
 import uuid
 import xml.etree.ElementTree as ET
 
+from harness import sha256_file
+
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 TEST_CLASS = "dev.rsfabric.frontend.M3PlayerSessionBridgeTest"
 CARGO_TEST = "terminal_java_bridge_close_keeps_world_gate_then_rust_stop_drain_retires_sessions"
 EXPECTED_JAVA_TESTS = 9
 EXPECTED_BRIDGE_JAR_SHA256 = "5f97b12a571bab46c6aa8879654f5bcbac8fff0fec3fb19edee459e2a0640100"
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def run_logged(command: list[str], cwd: Path, environment: dict[str, str], log: Path, timeout: int) -> None:
@@ -164,7 +157,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     )
     if not bridge_jar.is_file():
         raise RuntimeError(f"Gradle did not produce the production bridge jar: {bridge_jar}")
-    bridge_jar_sha256 = sha256(bridge_jar)
+    bridge_jar_sha256 = sha256_file(bridge_jar)
     if bridge_jar_sha256 != EXPECTED_BRIDGE_JAR_SHA256:
         raise RuntimeError(
             f"production bridge jar hash changed: expected {EXPECTED_BRIDGE_JAR_SHA256}, found {bridge_jar_sha256}"
@@ -252,12 +245,12 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "rustStopDrain": "retired_sessions=2 completed_sessions=2 active_sessions=0",
         "rustClients": "2 present Client components removed; 2 DisconnectS2c packets reached mock transports",
         "worldReceiptGate": "mismatched receipt rejected; exact receipt accepted after drain",
-        "gradleLog": {"path": str(gradle_log), "sha256": sha256(gradle_log)},
-        "javaTestXml": {"path": str(retained_test_xml), "sha256": sha256(retained_test_xml)},
-        "rustFormatLog": {"path": str(rust_format_log), "sha256": sha256(rust_format_log)},
-        "rustTestLog": {"path": str(rust_test_log), "sha256": sha256(rust_test_log)},
+        "gradleLog": {"path": str(gradle_log), "sha256": sha256_file(gradle_log)},
+        "javaTestXml": {"path": str(retained_test_xml), "sha256": sha256_file(retained_test_xml)},
+        "rustFormatLog": {"path": str(rust_format_log), "sha256": sha256_file(rust_format_log)},
+        "rustTestLog": {"path": str(rust_test_log), "sha256": sha256_file(rust_test_log)},
         "cleanup": cleanup_result,
-        "cleanupLog": {"path": str(cleanup_log), "sha256": sha256(cleanup_log)},
+        "cleanupLog": {"path": str(cleanup_log), "sha256": sha256_file(cleanup_log)},
         "hostedActionsDispatched": False,
         "minecraftServerLaunched": False,
         "guiOrAudioLaunched": False,

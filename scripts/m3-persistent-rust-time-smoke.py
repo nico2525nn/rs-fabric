@@ -5,19 +5,26 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
-import socket
 import struct
 import subprocess
 import sys
 import time
 import uuid
+
+from harness import (
+    add_server_arguments,
+    require_pinned,
+    reserve_port,
+    sha256_file,
+    update_server_properties,
+    wait_for_log,
+)
 
 
 FRONTEND_SHA256 = "782990a0ec8dfe71510fbe12854dd065ead75b9066c2073844e4f1627e9c0518"
@@ -139,14 +146,6 @@ def read_level_times(path: Path) -> dict[str, int]:
     return result
 
 
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def uncommitted_source_status(repository: Path) -> tuple[str, ...]:
     result = subprocess.run(
         [
@@ -163,50 +162,6 @@ def uncommitted_source_status(repository: Path) -> tuple[str, ...]:
         text=True,
     )
     return tuple(result.stdout.splitlines())
-
-
-def reserve_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
-
-
-def update_server_properties(path: Path, server_port: int) -> None:
-    replacements = {
-        "online-mode": "true",
-        "enable-query": "false",
-        "enable-rcon": "false",
-        "server-ip": "127.0.0.1",
-        "server-port": str(server_port),
-    }
-    lines = path.read_text(encoding="utf-8").splitlines()
-    seen: set[str] = set()
-    output: list[str] = []
-    for line in lines:
-        if not line or line.startswith("#") or "=" not in line:
-            output.append(line)
-            continue
-        key = line.split("=", 1)[0]
-        if key in replacements:
-            if key in seen:
-                raise ValueError(f"duplicate server.properties key: {key}")
-            seen.add(key)
-            output.append(f"{key}={replacements[key]}")
-        else:
-            output.append(line)
-    output.extend(f"{key}={value}" for key, value in replacements.items() if key not in seen)
-    path.write_text("\n".join(output) + "\n", encoding="utf-8")
-
-
-def wait_for_log_marker(log_path: Path, marker: str, process: subprocess.Popen[bytes], timeout: float) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"runtime exited before {marker!r}; log={log_path}")
-        if log_path.is_file() and marker in log_path.read_text(encoding="utf-8", errors="replace"):
-            return
-        time.sleep(0.1)
-    raise TimeoutError(f"runtime did not emit {marker!r}; log={log_path}")
 
 
 def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
@@ -373,8 +328,8 @@ def run_server(
             start_new_session=True,
         )
         try:
-            wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, timeout)
-            wait_for_log_marker(log_path, "Done (", process, timeout)
+            wait_for_log(log_path, process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], timeout, "runtime")
+            wait_for_log(log_path, process, ["Done ("], timeout, "runtime")
             time.sleep(active_seconds)
             if process.stdin is None:
                 raise RuntimeError("runtime did not expose the Java server console")
@@ -397,7 +352,7 @@ def run_server(
                         process.wait(timeout=5)
             raise
     log_text = log_path.read_text(encoding="utf-8", errors="replace")
-    return {**validate_run(log_text, exit_code), "log": log_path.name, "logSha256": sha256(log_path)}
+    return {**validate_run(log_text, exit_code), "log": log_path.name, "logSha256": sha256_file(log_path)}
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
@@ -418,14 +373,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "observerAgent": (artifacts / "rs-fabric-frontend-agent.jar", None),
         "worldAuthorityAgent": (artifacts / "librs-fabric-world-authority.so", None),
     }
-    artifact_hashes = {}
-    for name, (path, expected_hash) in required.items():
-        if path.is_symlink() or not path.is_file():
-            raise ValueError(f"required {name} artifact is missing or unsafe: {path}")
-        actual_hash = sha256(path)
-        if expected_hash is not None and actual_hash != expected_hash:
-            raise ValueError(f"required {name} artifact hash mismatch: {actual_hash}")
-        artifact_hashes[name] = actual_hash
+    artifact_hashes = {name: require_pinned(path, pin, name) for name, (path, pin) in required.items()}
     evidence.mkdir(parents=True, exist_ok=True)
     run_id = uuid.uuid4().hex
     run_directory = evidence / f"m3-rust-time-{run_id}"
@@ -481,7 +429,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "timeAfterRestart": after_second,
             "firstRun": first,
             "restartRun": second,
-            "artifactSha256": {"runtime": sha256(runtime), **artifact_hashes},
+            "artifactSha256": {"runtime": sha256_file(runtime), **artifact_hashes},
             "rawLogDirectory": run_directory.name,
             "displayUsed": False,
             "audioUsed": False,
@@ -494,18 +442,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     report["fixtureRemoved"] = not fixture.exists()
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["reportPath"] = str(report_path)
-    report["reportSha256"] = sha256(report_path)
+    report["reportSha256"] = sha256_file(report_path)
     print("M3_PERSISTENT_RUST_TIME_OK " + json.dumps(report, sort_keys=True))
     return report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runtime", type=Path, required=True)
-    parser.add_argument("--server-template", type=Path, required=True)
-    parser.add_argument("--artifact-directory", type=Path, required=True)
-    parser.add_argument("--java-home", type=Path, required=True)
-    parser.add_argument("--evidence-directory", type=Path, required=True)
+    add_server_arguments(parser)
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--active-seconds", type=float, default=3)
     args = parser.parse_args()
