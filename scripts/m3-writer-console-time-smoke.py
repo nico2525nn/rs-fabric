@@ -37,6 +37,10 @@ def _load_time_smoke() -> ModuleType:
 
 time_smoke: Any = _load_time_smoke()
 
+
+def _wait_marker(log_path: Path, marker: str, process: Any, timeout: float) -> None:
+    time_smoke.wait_for_log(log_path, process, (marker,), timeout, "rust-runtime")
+
 CONSOLE_COMMAND = b"time add 6000\n"
 BLOCKED_MARKER = "RS_FABRIC_M3_WORLD_TIME_JAVA_WRITE_BLOCKED"
 APPLIED_MARKER = "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED"
@@ -106,7 +110,7 @@ def _write_console_command(log_path: Path, process: subprocess.Popen[bytes], tim
         raise RuntimeError("runtime did not expose the Java server console")
     process.stdin.write(CONSOLE_COMMAND)
     process.stdin.flush()
-    time_smoke.wait_for_log_marker(log_path, BLOCKED_MARKER, process, timeout)
+    _wait_marker(log_path, BLOCKED_MARKER, process, timeout)
 
 
 def _console_summary(log_path: Path, exit_code: int) -> dict[str, Any]:
@@ -116,7 +120,7 @@ def _console_summary(log_path: Path, exit_code: int) -> dict[str, Any]:
     return {
         "exitCode": exit_code,
         "log": log_path.name,
-        "logSha256": time_smoke.sha256(log_path),
+        "logSha256": time_smoke.sha256_file(log_path),
         "blockedMarkers": log_text.count(BLOCKED_MARKER),
         "appliedTransitions": applied_transitions(log_text),
         "acknowledgedTicks": None if acknowledged is None else int(acknowledged.group(1)),
@@ -144,8 +148,8 @@ def run_console_server(inputs: ConsoleInputs) -> dict[str, Any]:
             start_new_session=True,
         )
         try:
-            time_smoke.wait_for_log_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, inputs.timeout)
-            time_smoke.wait_for_log_marker(log_path, "Done (", process, inputs.timeout)
+            _wait_marker(log_path, "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING ", process, inputs.timeout)
+            _wait_marker(log_path, "Done (", process, inputs.timeout)
             _wait_for_transitions(log_path, process, inputs)
             _write_console_command(log_path, process, inputs.timeout)
             exit_code = process.wait(timeout=inputs.timeout)
@@ -206,7 +210,7 @@ def _verify_inputs(args: argparse.Namespace, repository: Path) -> dict[str, str]
         ),
     }
     for name, (path, digest) in required.items():
-        if path.is_symlink() or not path.is_file() or time_smoke.sha256(path) != digest:
+        if path.is_symlink() or not path.is_file() or time_smoke.sha256_file(path) != digest:
             raise ValueError(f"required {name} artifact is missing or not the pinned profile artifact")
     return {name: digest for name, (_, digest) in required.items()}
 
@@ -267,7 +271,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "lastLoggedRustTransition": transitions[-1] if transitions else None,
             "console": console,
             "restart": restart,
-            "artifactSha256": {"runtime": time_smoke.sha256(runtime), **digests},
+            "artifactSha256": {"runtime": time_smoke.sha256_file(runtime), **digests},
             "rawLogDirectory": run_directory.name,
             "displayUsed": False,
             "audioUsed": False,
@@ -278,7 +282,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     report["fixtureRemoved"] = not fixture.exists()
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["reportPath"] = str(report_path)
-    report["reportSha256"] = time_smoke.sha256(report_path)
+    report["reportSha256"] = time_smoke.sha256_file(report_path)
     print("M3_CONSOLE_TIME_OK " + json.dumps(report, sort_keys=True))
     return report
 
