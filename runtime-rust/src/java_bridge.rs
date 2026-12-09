@@ -14,9 +14,6 @@ use std::{
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::PermissionsExt;
 
-use crate::create_kinetics::{
-    calculate_stress as calculate_create_kinetic_stress, MAX_STRESS_CONTRIBUTIONS,
-};
 use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
 #[cfg(target_os = "linux")]
 use crate::phase8_lifecycle_evidence::{encode_worker_save, WorkerSaveEvidence};
@@ -35,9 +32,9 @@ use crate::{
 use jni::{
     errors::ThrowRuntimeExAndDefault,
     jni_sig, jni_str,
-    objects::{Global, JByteArray, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
+    objects::{Global, JByteArray, JClass, JObject, JString, JValue},
     strings::JNIString,
-    sys::{jboolean, jfloat, jint, jlong, JNI_FALSE, JNI_TRUE},
+    sys::{jboolean, jint, jlong, JNI_FALSE, JNI_TRUE},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
 };
 #[cfg(target_os = "linux")]
@@ -6283,11 +6280,6 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase10_release_observed_java_block_entity as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
-                            jni_str!("nativeComputeCreateKineticStress"),
-                            jni_str!("([FF)F"),
-                            phase11_compute_create_kinetic_stress as *mut std::ffi::c_void,
-                        ),
-                        NativeMethod::from_raw_parts(
                             jni_str!("nativeValidatePhase10ContaminationCheckpoint"),
                             jni_str!("(I)V"),
                             phase10_validate_contamination_checkpoint as *mut std::ffi::c_void,
@@ -9763,47 +9755,6 @@ extern "system" fn phase10_validate_contamination_checkpoint<'local>(
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }
             Ok(())
-        })
-        .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-extern "system" fn phase11_compute_create_kinetic_stress<'local>(
-    mut unowned_env: EnvUnowned<'local>,
-    _bridge: JClass<'local>,
-    contributions: JFloatArray<'local>,
-    unloaded_stress: jfloat,
-) -> jfloat {
-    // Keep this callback free of timing counters: the Phase 11 probe measures end-to-end latency.
-    unowned_env
-        .with_env(|environment| -> jni::errors::Result<jfloat> {
-            let length = contributions.len(environment)? as usize;
-            if length % 2 != 0 || length / 2 > MAX_STRESS_CONTRIBUTIONS {
-                environment.throw_new(
-                    jni_str!("java/lang/IllegalArgumentException"),
-                    JNIString::new(
-                        "Create stress input must contain a bounded number of impact/speed pairs",
-                    ),
-                )?;
-                return Ok(0.0);
-            }
-
-            let calculation = {
-                // Use the regular array guard so the JVM does not have to suspend GC for a
-                // numeric reduction; the snapshot is bounded and read-only.
-                let values =
-                    unsafe { contributions.get_elements(environment, ReleaseMode::NoCopyBack)? };
-                calculate_create_kinetic_stress(&values, unloaded_stress)
-            };
-            match calculation {
-                Ok(result) => Ok(result),
-                Err(message) => {
-                    environment.throw_new(
-                        jni_str!("java/lang/IllegalArgumentException"),
-                        JNIString::new(message),
-                    )?;
-                    Ok(0.0)
-                }
-            }
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
