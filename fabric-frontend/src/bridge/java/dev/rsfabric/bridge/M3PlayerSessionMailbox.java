@@ -333,10 +333,13 @@ final class M3PlayerSessionMailbox {
         return counts;
     }
 
-    /** Holds world output from every player session behind one exact durable world receipt. */
+    /**
+     * Holds world output from every player session behind one exact durable world receipt. A client
+     * close that overtakes the persisted intent still arms the gate, so finishClose defers.
+     */
     synchronized boolean beginDurableOutboundGate(long generation, long tickSequence) {
         Session session = active.get(generation);
-        if (session == null || session.closeRequested || session.failure != null) {
+        if (session == null || session.failure != null) {
             return false;
         }
         if (tickSequence <= 0) {
