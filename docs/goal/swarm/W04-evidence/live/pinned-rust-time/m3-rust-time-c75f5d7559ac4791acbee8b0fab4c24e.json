@@ -9,15 +9,15 @@
   "audioUsed": false,
   "displayUsed": false,
   "firstRun": {
-    "javaAcks": 50,
-    "javaServerTicks": 50,
+    "javaAcks": 48,
+    "javaServerTicks": 48,
     "javaTimeFallbackTicks": {
-      "minecraft:the_end": 50,
-      "minecraft:the_nether": 50
+      "minecraft:the_end": 48,
+      "minecraft:the_nether": 48
     },
-    "javaWorldDomainTicks": 150,
+    "javaWorldDomainTicks": 144,
     "log": "server-1.log",
-    "logSha256": "642c0fa49552bcb99d18391880722962d269a7e13fe3184ea9c724f7796e749c",
+    "logSha256": "e28f48d0a16b03324ad08c9643aa8965b711298a72cab0871cadb9a6406ac564",
     "modpackFingerprintSha256": "521bafe9588354be0f952a6e53408faada8ab3cae9c5e54a6cc042fff5227477",
     "owners": {
       "minecraft:overworld": {
@@ -33,23 +33,23 @@
         "rustMask": 0
       }
     },
-    "rustGrants": 50,
-    "rustOverworldTimeTicks": 50
+    "rustGrants": 48,
+    "rustOverworldTimeTicks": 48
   },
   "fixtureRemoved": true,
   "minecraft": "1.20.1",
   "protocol": 763,
-  "rawLogDirectory": "m3-rust-time-961527a9cfb74609a79562c72f7a7c49",
+  "rawLogDirectory": "m3-rust-time-c75f5d7559ac4791acbee8b0fab4c24e",
   "restartRun": {
-    "javaAcks": 49,
-    "javaServerTicks": 49,
+    "javaAcks": 52,
+    "javaServerTicks": 52,
     "javaTimeFallbackTicks": {
-      "minecraft:the_end": 49,
-      "minecraft:the_nether": 49
+      "minecraft:the_end": 52,
+      "minecraft:the_nether": 52
     },
-    "javaWorldDomainTicks": 147,
+    "javaWorldDomainTicks": 156,
     "log": "server-2.log",
-    "logSha256": "68149c8d60048aace9cf96875a7349a16780151671c8c9f96263e5efb96f572e",
+    "logSha256": "a46d3d2aa7e543cbd05971d9cef46d756a20a5ac450408feca6364f26d6e053e",
     "modpackFingerprintSha256": "521bafe9588354be0f952a6e53408faada8ab3cae9c5e54a6cc042fff5227477",
     "owners": {
       "minecraft:overworld": {
@@ -65,22 +65,22 @@
         "rustMask": 0
       }
     },
-    "rustGrants": 49,
-    "rustOverworldTimeTicks": 49
+    "rustGrants": 52,
+    "rustOverworldTimeTicks": 52
   },
   "result": "passed",
   "schemaVersion": 1,
   "sourceFilesClean": true,
-  "sourceRevision": "5b9c64ab7f678d2b02b607b78e9d23ea16989f4d",
-  "sourceTree": "cb62f045b31871eaa53d5e259f8deaefca5d92c4",
+  "sourceRevision": "7d51befaff8e447326e7d5a52500d2d1a8c3a760",
+  "sourceTree": "a25d15f5f5af33f904872f99638791e1350bbfae",
   "timeAfterFirst": {
-    "DayTime": 5851,
-    "Time": 5851,
+    "DayTime": 5849,
+    "Time": 5849,
     "doDaylightCycle": true
   },
   "timeAfterRestart": {
-    "DayTime": 5900,
-    "Time": 5900,
+    "DayTime": 5901,
+    "Time": 5901,
     "doDaylightCycle": true
   },
   "timeBeforeFirst": {
@@ -89,8 +89,8 @@
     "doDaylightCycle": true
   },
   "timeReadBackAfterRestart": {
-    "DayTime": 5851,
-    "Time": 5851,
+    "DayTime": 5849,
+    "Time": 5849,
     "doDaylightCycle": true
   },
   "worldName": "m1-gui-9a9dda95626f"

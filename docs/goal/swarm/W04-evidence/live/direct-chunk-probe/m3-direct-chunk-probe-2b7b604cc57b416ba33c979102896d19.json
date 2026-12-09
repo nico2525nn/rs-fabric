@@ -9,50 +9,50 @@
   "consoleCommand": null,
   "consoleRun": {
     "exitCode": 1,
-    "logSha256": "845b0e7b93bbe2f01004fa35e4b8c4335fcd3b2cf5323f3b572e9ee1c7b32c37"
+    "logSha256": "306dcf6513a9de6be2d497d4d1eeed5d13614c78f494c0e4578952cbfe4ddbe3"
   },
   "consoleRunExitCode": 1,
   "displayUsed": false,
   "fixtureRemoved": true,
-  "probeReturn": "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED dimension=minecraft:overworld position=7,76,7 before=Block{minecraft:air} result=null on_server_thread=true",
+  "probeReturn": "RS_FABRIC_M3_DIRECT_CHUNK_PROBE_RETURNED dimension=minecraft:overworld position=-5,72,1 before=Block{minecraft:air} result=null on_server_thread=true",
   "probeReturnLineInterleaved": false,
-  "rawLogDirectory": "m3-direct-chunk-probe-4442ecb18fc94bf0b358439a7fa934ce",
+  "rawLogDirectory": "m3-direct-chunk-probe-2b7b604cc57b416ba33c979102896d19",
   "readbackRun": {
     "chunkBlockStates": [
       {
         "chunk": [
-          0,
+          -1,
           0
         ],
-        "packetBodySha256": "cabe8541ffe1a3c798e3f3ce7ff03ab883e57fc30da895cbfc65fca24b93badd",
+        "packetBodySha256": "7ed4cc21e842c3eb84d5dcdf2dfdc20c4af519dc23e28a1c0364b1531ebe5c2b",
         "position": [
-          7,
-          76,
-          7
+          -5,
+          72,
+          1
         ],
         "stateId": 0
       }
     ],
     "exitCode": 0,
-    "logSha256": "bfd4351f1aa28889f0366e5ac691a1f571fd37dd6e40f05e0f5c477ef9e0a675"
+    "logSha256": "94ee1b8591dd80343c9f2b735824d4ce47c360a63a5fb3fdc84987e6304a34a4"
   },
-  "refusalLine": "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld position=class_2338{x=7, y=76, z=7} verdict=REFUSE_TRACKED_CELL on_server_thread=true",
+  "refusalLine": "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld position=class_2338{x=-5, y=72, z=1} verdict=REFUSE_TRACKED_CELL on_server_thread=true",
   "result": "passed",
   "rustActionCell": {
     "action": {
       "position": [
-        7,
-        76,
-        7
+        -5,
+        72,
+        1
       ]
     },
     "position": [
-      7,
-      76,
-      7
+      -5,
+      72,
+      1
     ]
   },
   "schemaVersion": 1,
-  "sourceRevision": "5b9c64ab7f678d2b02b607b78e9d23ea16989f4d",
+  "sourceRevision": "7d51befaff8e447326e7d5a52500d2d1a8c3a760",
   "writeMode": "direct-chunk-probe"
 }

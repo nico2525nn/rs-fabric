@@ -1,3 +1,26 @@
+Current head 7d51befa (frontend jar 7d2ad568, 561,786 bytes; bridge 9af0fa66, 117,860 bytes; modpack 521bafe9;
+classpath cf5a8cc5; observer 2ac437a5 and world-authority 5b99b58a from main). The branch is rebased onto main 3bb99bfe6
+(#482, shared harness and protocol client). The jars are unchanged by #482, so the pins are the same.
+
+FINAL PASS at 7d51befa (committed reports in this directory), each run with a clean tree at that head:
+  pinned-rust-time              PASS  (5801 -> 5849; restart readback 5849; 5901 after restart)
+  console-time                  PASS  (write refused; 201 acknowledged Rust ticks; clock saved at 5803, 2 ticks)
+  persistent-rust-player-action PASS  on attempt 0 (the retry loop was not needed)
+  console-setblock              PASS  (one Java handoff revision=1 reason=tracked-cell-java-write; restart reads Stone)
+  direct-chunk-probe            PASS  (REFUSE_TRACKED_CELL on the server thread; console exit 1; restart reads Air)
+  fresh-world spawn             PASS  (final-7d51befa-result.json: Done 15.4 s, 0->95%, zero refusals, exit 0)
+
+ATTEMPTS THAT DID NOT COUNT (not committed as results):
+  chain on d5143a5 before the writer-script fix: the live runs ran with the rebased scripts. pinned-time and the
+      persistent action passed; console-time, console-setblock and the direct probe failed in the verifier with
+      "module has no attribute sha256" (main's harness renamed the helpers the writer scripts called).
+  the first chain's live runs were refused because the tree was dirty (the verifier requires committed sources).
+  a fresh-world run through server-template instead of fresh-template: not a fresh-world proof (the template holds
+      existing level names); discarded and rerun on fresh-template.
+  the first run of the fresh-world proof on d5143a5 failed on wait_for_log_marker (renamed by the harness refactor).
+
+EARLIER HISTORY (head 5b9c64ab, before the rebase onto main 3bb99bfe6):
+
 Final head 5b9c64ab (frontend jar 7d2ad568…, 561,786 bytes; modpack 521bafe9…; bridge 9af0fa66…, 117,860 bytes;
 observer agent 2ac437a5… (main); world-authority 5b99b58a… (main); classpath cf5a8cc5…). The head rebases the branch
 onto main 748ecda6 (#480). Every pin is re-derived from the merged tree.
