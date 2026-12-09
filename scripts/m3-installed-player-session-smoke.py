@@ -18834,7 +18834,6 @@ def main():
                         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED ",
                         UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED,
                         UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT,
-                        WORLD_AUTHORITY_JAVA_FALLBACK,
                         UNKNOWN_WORLD_CALLBACK_WRITE_RESULT,
                         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED ",
                         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline ",
