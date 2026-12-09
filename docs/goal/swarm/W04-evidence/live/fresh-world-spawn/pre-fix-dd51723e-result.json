@@ -1,0 +1,33 @@
+{
+  "command": "--m3-hybrid-server <fresh-template> 1 --offline-loopback (ordinary hybrid profile)",
+  "directChunkRefusalDetail": [
+    "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld position=class_2338{x=29, y=67, z=19} verdict=REFUSE_UNVERIFIABLE on_server_thread=false",
+    "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld position=class_2338{x=29, y=68, z=19} verdict=REFUSE_UNVERIFIABLE on_server_thread=false",
+    "RS_FABRIC_M3_DIRECT_CHUNK_BLOCK_WRITE_REFUSED dimension=minecraft:overworld position=class_2338{x=29, y=69, z=19} verdict=REFUSE_UNVERIFIABLE on_server_thread=false"
+  ],
+  "directChunkRefusedLines": 10592,
+  "doneLine": [
+    "[07:47:15] [Server thread/INFO]: Done (27.958s)! For help, type \"help\""
+  ],
+  "doneReached": true,
+  "exitCode": 1,
+  "hybridProfileLines": [
+    "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=profile-gated java-other-domains=java-unless-admitted rust-transport=valence max_active_sessions=1 bind=127.0.0.1:40721"
+  ],
+  "logSha256": "63630a0a4ab98aaf7efa8a15225e7bf22870012ef1abca4710b1a1fd9ee7b483",
+  "panics": [
+    "[07:47:40] [Server thread/ERROR]: Exception stopping the server",
+    "java.lang.IllegalStateException: M3 Rust world-time run stopped without an admitted owner map",
+    "\tSuppressed: java.lang.IllegalStateException: Phase 4 Rust bridge invocation failed",
+    "\tCaused by: java.lang.IllegalStateException: Fabric server-stop cleanup failed: java.lang.IllegalStateException: M3 Rust world-time run stopped without an admitted owner map; M3 world write refused after a fail-closed stop: direct-chunk-write-tracked-state-unverifiable",
+    "PHASE4_SMOKE_FAILED M3 Java server callback failed: Fabric server-stop cleanup failed: java.lang.IllegalStateException: M3 Rust world-time run stopped without an admitted owner map; M3 world write refused after a fail-closed stop: direct-chunk-write-tracked-state-unverifiable; M3 server shutdown=already-stopped, acknowledged_ticks=Some(0), stop_error=None, observation_error=None"
+  ],
+  "run": "fresh-spawn-a0585cf67afc42419fe31df94b2d3f02",
+  "sourceRevision": "dd51723e3ce715b8e6c7a04deec60c60c741c813",
+  "spawnPreparationFinal": [
+    "[07:47:15] [Worker-Main-4/INFO]: Preparing spawn area: 98%"
+  ],
+  "spawnPreparationLines": 47,
+  "tickGateLines": 0,
+  "unregisteredRefusals": 10592
+}

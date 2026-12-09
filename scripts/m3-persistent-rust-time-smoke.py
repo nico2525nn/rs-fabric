@@ -27,10 +27,10 @@ from harness import (
 )
 
 
-FRONTEND_SHA256 = "782990a0ec8dfe71510fbe12854dd065ead75b9066c2073844e4f1627e9c0518"
-BRIDGE_SHA256 = "5f97b12a571bab46c6aa8879654f5bcbac8fff0fec3fb19edee459e2a0640100"
-RUST_TIME_PROFILE_SHA256 = "42d0530121ad1cdc1433fd57e6990b4c325beb12561ad5ec76ae5315083a00c7"
-CLASSPATH_PROFILE_SHA256 = "270643413ad3ee492092e0fb7a01e8f86d428e147e6b47b786a87dd1a99dad5a"
+FRONTEND_SHA256 = "7d2ad568df64b002e93e02fc258cdae76548f89ea92a6215686f71d4f437a6a2"
+BRIDGE_SHA256 = "9af0fa660da2f8fcc15da6fad818e05b73457047d5cf4f24cf02258ce387bc0e"
+RUST_TIME_PROFILE_SHA256 = "521bafe9588354be0f952a6e53408faada8ab3cae9c5e54a6cc042fff5227477"
+CLASSPATH_PROFILE_SHA256 = "cf5a8cc564c57e43cdac89bed9a7ffa92522f63ae1d152663433be28bc9bb501"
 OBSERVER_AGENT_SHA256 = "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f"
 WORLD_AUTHORITY_AGENT_SHA256 = "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
 SERVER_JAR_SHA256 = "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
@@ -164,11 +164,29 @@ def uncommitted_source_status(repository: Path) -> tuple[str, ...]:
     return tuple(result.stdout.splitlines())
 
 
-def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
+QUARANTINED_SAVE_MARKER = "RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED "
+
+
+def _check_quarantined_stop(log_text: str, exit_code: int) -> None:
+    if exit_code == 0:
+        raise ValueError("quarantined persistent server must exit non-zero")
+    if QUARANTINED_SAVE_MARKER not in log_text or "All dimensions are saved" in log_text:
+        raise ValueError("quarantined persistent server must skip the Java save path")
+
+
+def _check_normal_stop(log_text: str, exit_code: int) -> None:
     if exit_code != 0:
         raise ValueError(f"persistent server exited with {exit_code}")
     if "All dimensions are saved" not in log_text:
         raise ValueError("persistent server did not complete the Java save path")
+
+
+def validate_run(log_text: str, exit_code: int, *, quarantined_stop: bool = False) -> dict[str, object]:
+    """quarantined_stop: the run must end fail-closed (non-zero exit, chunk saves skipped, no completed save)."""
+    if quarantined_stop:
+        _check_quarantined_stop(log_text, exit_code)
+    else:
+        _check_normal_stop(log_text, exit_code)
     profile_rows = [
         line for line in log_text.splitlines() if "RS_FABRIC_M3_HYBRID_PROFILE " in line
     ]
