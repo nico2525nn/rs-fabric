@@ -164,11 +164,29 @@ def uncommitted_source_status(repository: Path) -> tuple[str, ...]:
     return tuple(result.stdout.splitlines())
 
 
-def validate_run(log_text: str, exit_code: int) -> dict[str, object]:
+QUARANTINED_SAVE_MARKER = "RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED "
+
+
+def _check_quarantined_stop(log_text: str, exit_code: int) -> None:
+    if exit_code == 0:
+        raise ValueError("quarantined persistent server must exit non-zero")
+    if QUARANTINED_SAVE_MARKER not in log_text or "All dimensions are saved" in log_text:
+        raise ValueError("quarantined persistent server must skip the Java save path")
+
+
+def _check_normal_stop(log_text: str, exit_code: int) -> None:
     if exit_code != 0:
         raise ValueError(f"persistent server exited with {exit_code}")
     if "All dimensions are saved" not in log_text:
         raise ValueError("persistent server did not complete the Java save path")
+
+
+def validate_run(log_text: str, exit_code: int, *, quarantined_stop: bool = False) -> dict[str, object]:
+    """quarantined_stop: the run must end fail-closed (non-zero exit, chunk saves skipped, no completed save)."""
+    if quarantined_stop:
+        _check_quarantined_stop(log_text, exit_code)
+    else:
+        _check_normal_stop(log_text, exit_code)
     profile_rows = [
         line for line in log_text.splitlines() if "RS_FABRIC_M3_HYBRID_PROFILE " in line
     ]

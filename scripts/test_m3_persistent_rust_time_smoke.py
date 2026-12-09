@@ -1,10 +1,11 @@
 import gzip
 import importlib.util
+from pathlib import Path
 import struct
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
+
 
 SCRIPT = Path(__file__).with_name("m3-persistent-rust-time-smoke.py")
 SPEC = importlib.util.spec_from_file_location("m3_persistent_rust_time_smoke", SCRIPT)
