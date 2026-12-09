@@ -510,13 +510,8 @@ public final class M3PlayerSessionBridge {
                             || transaction.sessionGeneration() != generation
                             || tickSequence <= 0
                             || (durablePlayerActionPending
-                                    && (pendingDurableOutboundTransaction == null
-                                            || pendingDurableOutboundCandidate == null
-                                            || pendingDurableOutboundCandidate.sequence() != tickSequence
-                                            || !durablePlayerActionSnapshotMatches(
-                                                    pendingDurableOutboundCandidate,
-                                                    pendingDurableOutboundTransaction,
-                                                    tickSequence)))) {
+                                    && (pendingDurableOutboundCandidate == null
+                                            || pendingDurableOutboundCandidate.sequence() != tickSequence))) {
                         throw new IllegalStateException(
                                 "Rust requested player close while the pending durable action identity was incomplete");
                     }
@@ -3608,8 +3603,6 @@ public final class M3PlayerSessionBridge {
                 || !server.isOnThread()
                 || server != boundServer
                 || boundGeneration != transaction.sessionGeneration()
-                || transaction.sessionGeneration() != boundGeneration
-                || !durablePlayerActionSnapshotMatches(candidate, transaction, tickSequence)
                 || !receipt.equals(candidate)) {
             String reason = "durable-receipt-does-not-match-pending-player-action-gate";
             failPendingDurableOutboundGate(reason);
