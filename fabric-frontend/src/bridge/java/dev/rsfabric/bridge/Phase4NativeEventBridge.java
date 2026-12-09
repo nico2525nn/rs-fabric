@@ -2108,15 +2108,55 @@ public final class Phase4NativeEventBridge {
     }
 
     /**
-     * Refusal recorded before a fail-closed stop. A refusal after the durable receipt may find no bound player
-     * session to fail, so the stop itself must carry the failure to the runtime.
+     * A refusal recorded for the server that was stopping when it happened. A refusal after the durable receipt
+     * may find no bound player session to fail, so the stop itself must carry the failure to the runtime. The
+     * owner keeps the refusal from reaching the stop of any other server in the same JVM.
      */
-    private static volatile String M3_REFUSED_STOP_FAILURE;
+    record RecordedRefusal(Object server, String failure) {}
 
-    public static void recordM3RefusedStopFailure(String failure) {
-        if (failure != null && !failure.isBlank()) {
-            M3_REFUSED_STOP_FAILURE = failure;
+    private static final AtomicReference<RecordedRefusal> M3_REFUSED_STOP = new AtomicReference<>();
+
+    /** The server whose stop completion most recently ran. A refusal for it arrives too late to be carried. */
+    private static volatile Object M3_COMPLETED_STOP_SERVER;
+
+    public static void recordM3RefusedStopFailure(Object server, String failure) {
+        recordRefusal(server, failure);
+    }
+
+    /** Whether a refusal is recorded and waiting for the stop completion of its server. */
+    public static boolean m3RefusedStopFailurePending() {
+        return M3_REFUSED_STOP.get() != null;
+    }
+
+    static void recordRefusal(Object server, String failure) {
+        if (server == null || failure == null || failure.isBlank()) {
+            return;
         }
+        if (server == M3_COMPLETED_STOP_SERVER) {
+            // Nothing can consume a refusal for a stop that has completed. Report it instead of storing it.
+            System.err.printf(
+                    "RS_FABRIC_M3_REFUSED_AFTER_STOP_COMPLETION reason=%s%n", failure.replace(' ', '_'));
+            return;
+        }
+        M3_REFUSED_STOP.set(new RecordedRefusal(server, failure));
+    }
+
+    /**
+     * Takes the refusal recorded for the stop that is completing. The slot is cleared whatever its owner, so
+     * nothing survives the completion. A refusal owned by another server is discarded, not carried.
+     */
+    public static String consumeM3RefusedStopFailure(Object completedServer) {
+        M3_COMPLETED_STOP_SERVER = completedServer;
+        RecordedRefusal recorded = M3_REFUSED_STOP.getAndSet(null);
+        if (recorded == null) {
+            return null;
+        }
+        if (recorded.server() == completedServer) {
+            return recorded.failure();
+        }
+        System.err.printf("RS_FABRIC_M3_REFUSED_STOP_DISCARDED owner=other reason=%s%n",
+                recorded.failure().replace(' ', '_'));
+        return null;
     }
 
     /** Pure merge of the stop completion failure with a recorded refusal (both optional). */
@@ -2141,10 +2181,8 @@ public final class Phase4NativeEventBridge {
                 && SERVER_THREAD.get() == null
                 && JAVA_OBJECT_MATERIALIZER.get() == null
                 && RUST_EVENT_DISPATCHER.get() == null;
-        // The recorded refusal belongs to this stop only; clear it once the completion has consumed it.
-        String refusedStop = M3_REFUSED_STOP_FAILURE;
-        M3_REFUSED_STOP_FAILURE = null;
-        String completionFailure = combineStopFailure(failure, refusedStop);
+        // The refusal belongs to this stop only, and consuming it clears the slot.
+        String completionFailure = combineStopFailure(failure, consumeM3RefusedStopFailure(server));
         if (!referencesReleased) {
             String referenceFailure = "Fabric server-stop completion did not match the capture and release its lifecycle references";
             completionFailure = completionFailure == null || completionFailure.isBlank()
