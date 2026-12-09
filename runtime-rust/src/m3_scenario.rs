@@ -257,6 +257,8 @@ pub struct Plan {
     pub auth: Auth,
     pub activity: Activity,
     pub sessions: Sessions,
+    /// Probe inputs the profile cannot run without, as `(variable, value)`.
+    pub implied: &'static [(&'static str, &'static str)],
 }
 
 impl Profile {
@@ -270,6 +272,7 @@ impl Profile {
             auth,
             activity,
             sessions: Sessions::One,
+            implied: &[],
         };
         let act = |kind, durable, crash| Activity::Action {
             kind,
@@ -319,11 +322,11 @@ impl Profile {
                     Some(Crash::AfterFabricCallbackWrite),
                 ),
             ),
-            Self::OfflineDurableFabricCallbackAfterTravel => one(
+            Self::OfflineDurableFabricCallbackAfterTravel => Plan { implied: &[("RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL", "overworld-nether-end"), ("RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION", "minecraft:the_end")], ..one(
                 "offline-durable-fabric-block-callback-after-dimension-travel-with-rust-receipt",
                 Offline,
                 act(K::FabricCallback, true, None),
-            ),
+            ) },
             Self::OnlineInventoryCallback => one(
                 "online-authenticated-fabric-inventory-callback-with-rust-receipt",
                 Online,
@@ -339,16 +342,16 @@ impl Profile {
                 Offline,
                 act(inventory, true, None),
             ),
-            Self::OfflineDurableSequentialBlockBreak => one(
+            Self::OfflineDurableSequentialBlockBreak => Plan { implied: &[("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE", "1")], ..one(
                 "offline-durable-sequential-two-cell-glass-break-with-rust-receipts",
                 Offline,
                 act(K::TwoCellGlassBreak, true, None),
-            ),
-            Self::OfflineDurableJavaFallbackBlockBreak => one(
+            ) },
+            Self::OfflineDurableJavaFallbackBlockBreak => Plan { implied: &[("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE", "1"), ("RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE", "1")], ..one(
                 "offline-durable-glass-callback-java-gold-fallback-break-with-rust-receipts",
                 Offline,
                 act(K::TwoCellGlassBreak, true, None),
-            ),
+            ) },
             Self::OfflineDurableStonePlacement { support_position } => one(
                 "offline-durable-single-stone-placement-with-rust-receipts",
                 Offline,
@@ -373,16 +376,16 @@ impl Profile {
                     ),
                 )
             }
-            Self::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure => one(
+            Self::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure => Plan { implied: &[("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", "playerdata-file")], ..one(
                 "offline-playerdata-file-force-failure",
                 Offline,
                 act(inventory, true, None),
-            ),
-            Self::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection => one(
+            ) },
+            Self::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection => Plan { implied: &[("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT", "operation-sequence")], ..one(
                 "offline-playerdata-readback-receipt-rejection",
                 Offline,
                 act(inventory, true, None),
-            ),
+            ) },
             Self::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash => one(
                 "offline-playerdata-force-before-region-force-crash",
                 Offline,
@@ -443,11 +446,11 @@ impl Profile {
                 Online,
                 reload(position, R::Gold, I::Empty, true),
             ),
-            Self::VerifySavedEndGoldDurableRecovery { position } => one(
+            Self::VerifySavedEndGoldDurableRecovery { position } => Plan { implied: &[("RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION", "minecraft:the_end")], ..one(
                 "offline-end-gold-durable-recovery",
                 Offline,
                 reload(position, R::Gold, I::Empty, true),
-            ),
+            ) },
             Self::VerifySavedGlassDurableRecovery { position } => one(
                 "offline-playerdata-force-durable-recovery",
                 Offline,
@@ -458,11 +461,11 @@ impl Profile {
                 Offline,
                 reload(position, R::GoldReadbackOnly, I::Empty, true),
             ),
-            Self::VerifySavedSequentialAirDurableRecovery { position } => one(
+            Self::VerifySavedSequentialAirDurableRecovery { position } => Plan { implied: &[("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE", "1")], ..one(
                 "offline-sequential-two-cell-durable-recovery",
                 Offline,
                 reload(position, R::Air, I::Empty, true),
-            ),
+            ) },
             Self::VerifySavedStoneDurableRecovery { position } => one(
                 "offline-stone-placement-durable-recovery",
                 Offline,
@@ -578,7 +581,16 @@ impl ScenarioSpec {
                 path.display()
             ));
         }
-        let metadata = std::fs::symlink_metadata(path)
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        // Open once without following a symlink and check that same descriptor.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
+        let file = options
+            .open(path)
+            .map_err(|error| format!("cannot open M3 scenario {}: {error}", path.display()))?;
+        let metadata = file
+            .metadata()
             .map_err(|error| format!("cannot inspect M3 scenario {}: {error}", path.display()))?;
         if !metadata.is_file() || metadata.len() > MAX_SPEC_BYTES {
             return Err(format!(
@@ -586,8 +598,28 @@ impl ScenarioSpec {
                 path.display()
             ));
         }
-        let bytes = std::fs::read(path)
-            .map_err(|error| format!("cannot read M3 scenario {}: {error}", path.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if metadata.uid() != unsafe { libc::geteuid() } || metadata.mode() & 0o022 != 0 {
+                return Err(format!(
+                    "M3 scenario {} must be owned by this user and writable by no one else",
+                    path.display()
+                ));
+            }
+        }
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(file, MAX_SPEC_BYTES + 1),
+            &mut bytes,
+        )
+        .map_err(|error| format!("cannot read M3 scenario {}: {error}", path.display()))?;
+        if bytes.len() as u64 > MAX_SPEC_BYTES {
+            return Err(format!(
+                "M3 scenario {} grew while it was read",
+                path.display()
+            ));
+        }
         let spec: Self = serde_json::from_slice(&bytes)
             .map_err(|error| format!("invalid M3 scenario {}: {error}", path.display()))?;
         spec.validate()?;
@@ -807,86 +839,12 @@ impl ScenarioSpec {
     /// The probe inputs in the shape the shared embedded-launch code reads.
     /// Profiles imply the probes they cannot run without.
     pub fn probe_inputs(&self) -> BTreeMap<&'static str, String> {
-        use Profile as P;
         let fixture = &self.fixture;
         let mut inputs = BTreeMap::new();
         let mut set = |name: &'static str, value: String| {
             inputs.insert(name, value);
         };
-        let implied: &[(&'static str, &str)] = match self.profile {
-            P::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure => &[(
-                "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE",
-                "playerdata-file",
-            )],
-            P::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection => &[(
-                "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT",
-                "operation-sequence",
-            )],
-            P::OfflineDurableSequentialBlockBreak
-            | P::VerifySavedSequentialAirDurableRecovery { .. } => {
-                &[("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE", "1")]
-            }
-            P::OfflineDurableJavaFallbackBlockBreak => &[
-                ("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE", "1"),
-                (
-                    "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_PROBE",
-                    "1",
-                ),
-            ],
-            P::OfflineDurableFabricCallbackAfterTravel => &[
-                (
-                    "RS_FABRIC_M3_TEST_PLAYER_DIMENSION_TRAVEL",
-                    "overworld-nether-end",
-                ),
-                (
-                    "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION",
-                    "minecraft:the_end",
-                ),
-            ],
-            P::VerifySavedEndGoldDurableRecovery { .. } => &[(
-                "RS_FABRIC_M3_TEST_PLAYER_ACTION_DIMENSION",
-                "minecraft:the_end",
-            )],
-            P::TransportOnly
-            | P::ConcurrentTransportOnly
-            | P::OnlineTransportOnly
-            | P::OnlineGlassBreak
-            | P::OnlineDurableGlassBreak
-            | P::OnlineDurableFabricCallbackGlassBreak
-            | P::OnlineDurableFabricCallbackAfterWriteCrash
-            | P::OnlineInventoryCallback
-            | P::OnlineDurableInventoryCallback
-            | P::OfflineDurableInventoryCallback
-            | P::OfflineDurableStonePlacement { .. }
-            | P::OfflineDurableStonePlacementAfterPlayerDataForceCrash { .. }
-            | P::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash
-            | P::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash
-            | P::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash
-            | P::OnlineVerifySavedAir { .. }
-            | P::OnlineVerifySavedAirDurableRecovery { .. }
-            | P::OnlineVerifySavedAirAndInventory { .. }
-            | P::OnlineVerifySavedAirAndInventoryDurableRecovery { .. }
-            | P::VerifySavedAirAndInventoryDurableRecovery { .. }
-            | P::VerifySavedAirWithStoneInventoryDurableRecovery { .. }
-            | P::OnlineVerifySavedGlass { .. }
-            | P::OnlineVerifySavedGold { .. }
-            | P::OnlineVerifySavedGoldDurableRecovery { .. }
-            | P::VerifySavedGlassDurableRecovery { .. }
-            | P::VerifySavedJavaOwnerGoldDurableRecovery { .. }
-            | P::VerifySavedStoneDurableRecovery { .. }
-            | P::GlassBreak
-            | P::GlassBreakThenReconnect
-            | P::InventoryCallback
-            | P::InventoryCallbackOffThreadFault
-            | P::InventoryCallbackPostAckReplayFault
-            | P::PrepareSavedGlass
-            | P::VerifySavedAir { .. }
-            | P::VerifySavedAirReadbackOnly { .. }
-            | P::VerifySavedGlass { .. }
-            | P::VerifySavedGlassReadbackOnly { .. }
-            | P::VerifySavedAirAndInventory { .. } => &[],
-        };
-        for (name, value) in implied {
+        for (name, value) in self.plan().implied {
             set(name, (*value).to_owned());
         }
         for switch in &fixture.switches {
@@ -1083,6 +1041,31 @@ mod tests {
             "OnlineVerifySavedGold"
         );
         assert_eq!(parsed.plan().name, "saved-air-readback");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scenario_files_must_be_private_regular_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory =
+            std::env::temp_dir().join(format!("rs-fabric-m3-scenario-load-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("scenario.json");
+        std::fs::write(
+            &path,
+            r#"{"server_directory":"/fixture","profile":"GlassBreak"}"#,
+        )
+        .unwrap();
+        for (mode, accepted) in [(0o600, true), (0o644, true), (0o620, false), (0o666, false)] {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            assert_eq!(ScenarioSpec::load(&path).is_ok(), accepted, "mode {mode:o}");
+        }
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let link = directory.join("link.json");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(ScenarioSpec::load(&link).is_err());
+        assert!(ScenarioSpec::load(&directory).is_err());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -1285,97 +1268,125 @@ mod tests {
         );
     }
 
+    /// Every `.rs` file under `directory`.
+    fn rust_sources(directory: &Path) -> Vec<PathBuf> {
+        let (directories, files): (Vec<_>, Vec<_>) = std::fs::read_dir(directory)
+            .expect("source directory")
+            .map(|entry| entry.expect("source entry").path())
+            .partition(|path| path.is_dir());
+        files
+            .into_iter()
+            .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
+            .chain(directories.iter().flat_map(|child| rust_sources(child)))
+            .collect()
+    }
+
+    /// The `RS_FABRIC_M3_*` names one source file reads with `env::var*`, resolving
+    /// `const NAME: &str = "..."` arguments.
+    fn environment_reads(source: &str) -> Vec<String> {
+        let constant = |name: &str| {
+            let start = source.find(&format!("const {name}: &str ="))?;
+            Some(source[start..].split('"').nth(1)?.to_owned())
+        };
+        ["env::var(", "env::var_os("]
+            .into_iter()
+            .flat_map(|call| {
+                source
+                    .match_indices(call)
+                    .map(move |(index, _)| index + call.len())
+            })
+            .filter_map(|start| {
+                let argument = source[start..].split([')', ',']).next()?.trim();
+                match argument.strip_prefix('"') {
+                    Some(literal) => Some(literal.trim_end_matches('"').to_owned()),
+                    None => constant(argument),
+                }
+            })
+            .filter(|name| name.starts_with("RS_FABRIC_M3_"))
+            .collect()
+    }
+
+    /// `(file, variable)` for every `env::var*` read of an `RS_FABRIC_M3_*` name in `src/`.
+    fn environment_probe_reads() -> BTreeSet<(String, String)> {
+        let mut found = BTreeSet::new();
+        for path in rust_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) {
+            let source = std::fs::read_to_string(&path).expect("source file");
+            let file = path
+                .file_name()
+                .expect("file name")
+                .to_string_lossy()
+                .into_owned();
+            for name in environment_reads(&source) {
+                found.insert((file.clone(), name));
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn only_environment_driven_entry_points_read_m3_probes_from_the_environment() {
+        // Installed scenario runs refuse every RS_FABRIC_M3_* variable and pass their probes
+        // through ProbeInputs. The process environment stays the source only for the Hybrid
+        // entry (main.rs force-failure runner), the Phase 4 embedded path (main.rs world-time
+        // and player-action selection), the no-feature refusal list (main.rs) and the Phase 4
+        // outbound block-update trace (m3_player_transport.rs).
+        let main = [
+            "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY",
+            "RS_FABRIC_M3_PLAYER_ACTION_PROBE",
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE",
+            "RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION",
+            "RS_FABRIC_M3_RUST_WORLD_TIME",
+            "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE",
+            "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE",
+            "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE",
+            "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE",
+            "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE",
+            "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+            "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+            "RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT",
+            "RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE",
+            "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR",
+        ];
+        let allowed = main
+            .into_iter()
+            .map(|name| ("main.rs".to_owned(), name.to_owned()))
+            .chain([(
+                "m3_player_transport.rs".to_owned(),
+                "RS_FABRIC_M3_TRACE_OUTBOUND_BLOCK_UPDATES".to_owned(),
+            )])
+            .collect::<BTreeSet<_>>();
+        assert_eq!(environment_probe_reads(), allowed);
+    }
+
+    /// The JSON form of one `Profile` variant line, with a placeholder position.
+    fn profile_json(line: &str) -> String {
+        let name = line.split([' ', ',']).next().expect("variant name");
+        let Some((_, field)) = line.split_once("{ ") else {
+            return format!(r#""{name}""#);
+        };
+        let field = field.split(':').next().expect("field name");
+        format!(r#"{{"{name}":{{"{field}":[0,64,0]}}}}"#)
+    }
+
+    /// Every profile, read from the enum's source so the list cannot drift.
+    fn all_profiles() -> Vec<Profile> {
+        let source = include_str!("m3_scenario.rs");
+        let start = source.find("pub enum Profile {").expect("Profile enum");
+        let body = &source[start..start + source[start..].find("\n}\n").expect("enum end")];
+        body.lines()
+            .filter_map(|line| line.strip_prefix("    "))
+            .filter(|line| line.starts_with(|first: char| first.is_ascii_uppercase()))
+            .map(|line| serde_json::from_str(&profile_json(line)).expect("variant deserializes"))
+            .collect()
+    }
+
     #[test]
     fn every_profile_has_a_consistent_plan() {
-        let all = [
-            Profile::TransportOnly,
-            Profile::ConcurrentTransportOnly,
-            Profile::OnlineTransportOnly,
-            Profile::OnlineGlassBreak,
-            Profile::OnlineDurableGlassBreak,
-            Profile::OnlineDurableFabricCallbackGlassBreak,
-            Profile::OnlineDurableFabricCallbackAfterWriteCrash,
-            Profile::OfflineDurableFabricCallbackAfterTravel,
-            Profile::OnlineInventoryCallback,
-            Profile::OnlineDurableInventoryCallback,
-            Profile::OfflineDurableInventoryCallback,
-            Profile::OfflineDurableSequentialBlockBreak,
-            Profile::OfflineDurableJavaFallbackBlockBreak,
-            Profile::OfflineDurableStonePlacement {
-                support_position: (0, 64, 0),
-            },
-            Profile::OfflineDurableStonePlacementAfterPlayerDataForceCrash {
-                support_position: (0, 64, 0),
-            },
-            Profile::OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure,
-            Profile::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
-            Profile::OfflineDurableInventoryCallbackAfterPlayerDataForceCrash,
-            Profile::OnlineDurableInventoryCallbackAfterPlayerDataForceCrash,
-            Profile::OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash,
-            Profile::OnlineVerifySavedAir {
-                position: (0, 64, 0),
-            },
-            Profile::OnlineVerifySavedAirDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::OnlineVerifySavedAirAndInventory {
-                position: (0, 64, 0),
-            },
-            Profile::OnlineVerifySavedAirAndInventoryDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedAirAndInventoryDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedAirWithStoneInventoryDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::OnlineVerifySavedGlass {
-                position: (0, 64, 0),
-            },
-            Profile::OnlineVerifySavedGold {
-                position: (0, 64, 0),
-            },
-            Profile::OnlineVerifySavedGoldDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedEndGoldDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedGlassDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedJavaOwnerGoldDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedSequentialAirDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedStoneDurableRecovery {
-                position: (0, 64, 0),
-            },
-            Profile::GlassBreak,
-            Profile::GlassBreakThenReconnect,
-            Profile::InventoryCallback,
-            Profile::InventoryCallbackOffThreadFault,
-            Profile::InventoryCallbackPostAckReplayFault,
-            Profile::PrepareSavedGlass,
-            Profile::VerifySavedAir {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedAirReadbackOnly {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedGlass {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedGlassReadbackOnly {
-                position: (0, 64, 0),
-            },
-            Profile::VerifySavedAirAndInventory {
-                position: (0, 64, 0),
-            },
-        ];
+        let all = all_profiles();
+        assert_eq!(all.len(), 45);
         for profile in all {
             let plan = profile.plan();
             let named_online = format!("{profile:?}").starts_with("Online");

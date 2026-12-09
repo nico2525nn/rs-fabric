@@ -1,10 +1,14 @@
 package dev.rsfabric.frontend;
 
 import java.io.IOException;
-import java.io.Reader;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -72,7 +76,7 @@ public record M3FixtureScenario(
                 loaded = current;
                 if (loaded == null) {
                     String path = System.getProperty(PROPERTY);
-                    loaded = path == null ? from(System::getenv) : fromFile(Path.of(path));
+                    loaded = path == null ? from(System::getenv) : consume(Path.of(path));
                     current = loaded;
                 }
             }
@@ -84,27 +88,46 @@ public record M3FixtureScenario(
         return switches.contains(value);
     }
 
-    static M3FixtureScenario fromFile(Path path) {
+    /** Reads the runtime-written file once and deletes it: it is a one-shot launch input. */
+    static M3FixtureScenario consume(Path path) {
+        M3FixtureScenario scenario = fromFile(path);
         try {
-            if (!path.isAbsolute() || !Files.isRegularFile(path) || Files.size(path) > MAX_FILE_BYTES) {
-                throw new IllegalStateException("M3 fixture scenario must be a small absolute regular file: " + path);
+            Files.delete(path);
+        } catch (IOException error) {
+            throw new IllegalStateException("cannot delete M3 fixture scenario " + path, error);
+        }
+        return scenario;
+    }
+
+    static M3FixtureScenario fromFile(Path path) {
+        if (!path.isAbsolute()) {
+            throw new IllegalStateException("M3 fixture scenario path must be absolute: " + path);
+        }
+        Properties properties = new Properties();
+        try (SeekableByteChannel channel =
+                Files.newByteChannel(path, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || channel.size() > MAX_FILE_BYTES) {
+                throw new IllegalStateException("M3 fixture scenario must be a small regular file: " + path);
             }
-            Properties properties = new Properties();
-            try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-                properties.load(reader);
-            }
-            Map<String, String> values = new java.util.HashMap<>();
-            for (String name : properties.stringPropertyNames()) {
-                values.put(name, properties.getProperty(name));
-            }
-            M3FixtureScenario scenario = from(values::remove);
-            if (!values.isEmpty()) {
-                throw new IllegalStateException("M3 fixture scenario has unknown inputs " + values.keySet());
-            }
-            return scenario;
+            properties.load(Channels.newReader(channel, StandardCharsets.UTF_8));
         } catch (IOException error) {
             throw new IllegalStateException("cannot read M3 fixture scenario " + path, error);
         }
+        Map<String, String> values = new HashMap<>();
+        for (String name : properties.stringPropertyNames()) {
+            values.put(name, properties.getProperty(name));
+        }
+        for (Switch value : Switch.values()) {
+            String configured = values.get(value.input);
+            if (configured != null && !"1".equals(configured)) {
+                throw new IllegalStateException("M3 fixture switch " + value.input + " must be 1");
+            }
+        }
+        M3FixtureScenario scenario = from(values::remove);
+        if (!values.isEmpty()) {
+            throw new IllegalStateException("M3 fixture scenario has unknown inputs " + values.keySet());
+        }
+        return scenario;
     }
 
     static M3FixtureScenario from(UnaryOperator<String> input) {

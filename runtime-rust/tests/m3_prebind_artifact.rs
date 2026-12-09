@@ -120,6 +120,11 @@ mod tests {
             .to_string(),
         )
         .unwrap();
+        fs::set_permissions(
+            &scenario,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        )
+        .unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_rs-fabric-runtime"))
             .arg("--m3-scenario")
             .arg(&scenario)

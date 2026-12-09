@@ -7,8 +7,8 @@ environment into that file so callers keep their existing flag logic.
 
 from __future__ import annotations
 
+import atexit
 import os
-import tempfile
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -134,6 +134,13 @@ IMPLIED: dict[str, dict[str, str]] = {
 }
 
 
+def _canonical_delay(value: str) -> int:
+    """A positive decimal integer exactly as the old runtime accepted it (no sign, zeros or spaces)."""
+    if not value.isdigit() or str(int(value)) != value or int(value) <= 0:
+        raise ValueError(f"M3 delay must be a canonical positive millisecond value: {value!r}")
+    return int(value)
+
+
 def _position(value: str) -> list[int]:
     coordinates = [int(part) for part in value.split(",")]
     if len(coordinates) != 3 or ",".join(map(str, coordinates)) != value:
@@ -160,7 +167,10 @@ def _switches(pending: dict[str, str]) -> list[str]:
             raise ValueError(f"{variable} must be 1 when configured")
         if value is not None:
             switches.append(switch)
-    if pending.pop(TRAVEL, None) is not None:
+    travel = pending.pop(TRAVEL, None)
+    if travel is not None and travel != "overworld-nether-end":
+        raise ValueError(f"{TRAVEL} is restricted to overworld-nether-end, got {travel!r}")
+    if travel is not None:
         switches.append("dimension-travel")
     return sorted(switches)
 
@@ -171,7 +181,7 @@ def _region_write_delay(pending: dict[str, str]) -> dict[str, object] | None:
         return None
     if mode != "delay" or delay is None or arm_file is None or active_file is None:
         raise ValueError("M3 region-write fault needs mode delay, a delay and both arm files")
-    return {"delay-ms": int(delay), "arm-file": arm_file, "active-file": active_file}
+    return {"delay-ms": _canonical_delay(delay), "arm-file": arm_file, "active-file": active_file}
 
 
 def _fixture(pending: dict[str, str]) -> dict[str, object]:
@@ -182,7 +192,7 @@ def _fixture(pending: dict[str, str]) -> dict[str, object]:
     if switches:
         fixture["switches"] = switches
     values: list[tuple[str, str, Callable[[str], object]]] = [
-        *((variable, key, int) for variable, key in DELAYS.items()),
+        *((variable, key, _canonical_delay) for variable, key in DELAYS.items()),
         *((variable, key, _position) for variable, key in POSITIONS.items()),
         (DIMENSION, "action-dimension", str),
         (EXPECTATIONS, "dimension-scoped-recovery-expectations", str),
@@ -227,8 +237,31 @@ def rewrite(
     if len(arguments) < 2 or arguments[1] not in PROFILES:
         return arguments, dict(environment)
     spec, consumed = scenario(arguments[1:], environment, cwd)
-    directory = Path(environment.get("TMPDIR") or tempfile.gettempdir())
-    path = (directory / f"rs-fabric-m3-scenario-{uuid.uuid4().hex}.json").absolute()
-    write_new_json(path, spec, MAX_SCENARIO_BYTES)
+    path = write_spec(spec, _spec_directory(environment, str(spec["server_directory"])))
     remaining = {name: value for name, value in environment.items() if name not in consumed}
     return [arguments[0], "--m3-scenario", str(path)], remaining
+
+
+_WRITTEN: list[Path] = []
+
+
+def _spec_directory(environment: Mapping[str, str], server_directory: str) -> Path:
+    """TMPDIR when it is persistent, else the fixture's parent; never /tmp."""
+    for candidate in (environment.get("TMPDIR"), os.path.dirname(server_directory)):
+        if candidate and not Path(os.path.realpath(candidate)).is_relative_to("/tmp"):
+            return Path(candidate)
+    raise ValueError("M3 scenario files need a persistent TMPDIR or fixture parent outside /tmp")
+
+
+def write_spec(spec: Mapping[str, object], directory: Path) -> Path:
+    """Write a new private scenario file that is removed when this process exits."""
+    path = (directory / f"rs-fabric-m3-scenario-{uuid.uuid4().hex}.json").absolute()
+    write_new_json(path, spec, MAX_SCENARIO_BYTES)
+    _WRITTEN.append(path)
+    return path
+
+
+@atexit.register
+def _remove_written() -> None:
+    while _WRITTEN:
+        _WRITTEN.pop().unlink(missing_ok=True)

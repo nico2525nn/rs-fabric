@@ -16,6 +16,7 @@ from typing import Any
 import uuid
 
 from harness import load_script, marker_fields
+import m3_scenario
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,12 @@ ACTION_PROFILE = "OfflineDurableFabricCallbackAfterTravel"
 RECOVERY_PROFILE = "VerifySavedEndGoldDurableRecovery"
 PARTICIPANT_RELATIVE_PATH = Path("data") / "rsfabric_m3_world_commit.dat"
 PARTICIPANT_MAX_BYTES = 64 * 1024
+
+
+def replace_scenario(command: Sequence[object], old_path: Path, spec: dict[str, Any]) -> list[str]:
+    """Write the edited spec to a fresh bounded file and point the command at it."""
+    new_path = m3_scenario.write_spec(spec, old_path.parent)
+    return [str(new_path) if str(part) == str(old_path) else str(part) for part in command]
 
 
 def read_scenario(command: Sequence[object]) -> tuple[Path | None, dict[str, Any], str | None]:
@@ -499,7 +506,7 @@ def main():
                 raise RuntimeError("action runtime fixture differs from the tracked task-owned copy")
             fixture_inputs = spec.setdefault("fixture", {})
             fixture_inputs["switches"] = sorted({*fixture_inputs.get("switches", []), CAPTURE_SWITCH})
-            scenario_path.write_text(json.dumps(spec, sort_keys=True), encoding="utf-8")
+            command = replace_scenario(command, scenario_path, spec)
         elif profile_name == RECOVERY_PROFILE:
             fixture = Path(spec["server_directory"])
             if fixture.is_symlink():
@@ -519,7 +526,7 @@ def main():
                 evidence_root,
             )
             spec.setdefault("fixture", {})[EXPECTATIONS_FIELD] = encode_expectations(state["baselines"])
-            scenario_path.write_text(json.dumps(spec, sort_keys=True), encoding="utf-8")
+            command = replace_scenario(command, scenario_path, spec)
         return original_popen(command, *positional, **keywords)
 
     class Proxy:

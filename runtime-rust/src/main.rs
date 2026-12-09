@@ -2662,6 +2662,7 @@ fn preflight_m3_player_session(
             Runner::PlayerDataFileForceFailure
             | Runner::PlayerDataReceiptRejection
             | Runner::ParticipantForceFailure
+            // These runners end at their injected fault and never read a session limit.
             | Runner::RegionForceFailure => (None, 1),
         };
         return Ok(Some(M3PlayerSessionConfig {
@@ -2911,7 +2912,7 @@ fn make_network_settings(
 
 #[cfg(test)]
 mod tests {
-    use std::{net::SocketAddr, path::Path};
+    use std::net::SocketAddr;
 
     use valence::network::{ConnectionMode, NetworkSettings};
 
@@ -2953,7 +2954,7 @@ mod tests {
                 rust_player_action_repeat: false,
                 rust_player_action_repeat_with_fabric_after: false,
                 recover_missing_checkpoint_as_java: false,
-            } if server_directory == Path::new("/srv/fabric")
+            } if server_directory == std::path::Path::new("/srv/fabric")
         ));
 
         let action_command = parse_runtime_command(
@@ -3497,6 +3498,9 @@ mod tests {
             r#"{"server_directory":"/fixture","profile":{"VerifySavedGlass":{"position":[1,80,-2]}}}"#,
         )
         .unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .unwrap();
         let command = parse(&["--m3-scenario", path.to_str().unwrap()]).unwrap();
         let RuntimeCommand::M3InstalledPlayerSession { spec } = command else {
             panic!("--m3-scenario selects the installed profile");
