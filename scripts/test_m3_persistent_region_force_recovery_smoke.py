@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import unittest.mock
+from typing import Any
 
 
 SCRIPT = Path(__file__).with_name("m3-persistent-region-force-recovery-smoke.py")
@@ -231,7 +232,7 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
                 "position=-9,71,6 block=minecraft:stone state_id=112"
             )
 
-    def test_fault_run_is_one_client_session_that_logs_in_and_breaks_the_baseline(self):
+    def test_fault_run_is_one_client_session_that_logs_in_and_breaks_the_baseline(self) -> None:
         # The runtime admits one session for a region-force fault (the expected-failure
         # validator rejects a completed earlier session), so the baseline login and the
         # break must share one client. A second preparation client would be refused.
@@ -242,19 +243,20 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
         )
 
         class FakeProcess:
-            def __init__(self, command, **options):
+            def __init__(self, command: list[str], **options: Any) -> None:
                 launched.append(command)
-                self.pid = 1
+                # Never a live group: the error path would otherwise signal a real process group.
+                self.pid = 2_000_000_000
                 self.is_server = command[0] == "runtime"
                 if self.is_server:
                     options["stdout"].write((baseline + "\n").encode("ascii"))
                     options["stdout"].flush()
 
-            def wait(self, timeout=None):
+            def wait(self, **_options: Any) -> int:
                 # The injected fault stops the server with exit 1; the client exits cleanly.
                 return 1 if self.is_server else 0
 
-            def poll(self):
+            def poll(self) -> None:
                 return None
 
         ports = iter((25001, 25002))

@@ -11,11 +11,9 @@ use std::io::{self, Write};
 
 #[doc(hidden)]
 pub fn write_line(arguments: fmt::Arguments<'_>) {
-    let mut stdout = io::stdout().lock();
-    if let Err(error) = write_line_to(&mut stdout, arguments) {
-        // Match `println!`, which also fails on a closed or broken stdout.
-        panic!("failed printing to stdout: {error}");
-    }
+    // Unlike `println!`, a failed write is not turned into a panic: a closed stdout has
+    // no other channel to report it, and the marker is already lost either way.
+    let _ = write_line_to(&mut io::stdout().lock(), arguments);
 }
 
 fn write_line_to(out: &mut impl Write, arguments: fmt::Arguments<'_>) -> io::Result<()> {
@@ -50,26 +48,23 @@ mod tests {
         }
     }
 
+    fn write_marker_lines(recorder: &CallRecorder, writer: &str) {
+        for sequence in 0..500 {
+            let mut sink = recorder;
+            let payload = "x".repeat(300);
+            let _ = write_line_to(
+                &mut sink,
+                format_args!("RS_FABRIC_TEST_MARKER writer={writer} sequence={sequence} {payload}"),
+            );
+        }
+    }
+
     #[test]
     fn two_writers_interleave_only_between_whole_lines() {
         let recorder = CallRecorder::default();
         std::thread::scope(|scope| {
-            for writer in ["rust-a", "rust-b"] {
-                let recorder = &recorder;
-                scope.spawn(move || {
-                    for sequence in 0..500 {
-                        let mut sink = recorder;
-                        write_line_to(
-                            &mut sink,
-                            format_args!(
-                                "RS_FABRIC_TEST_MARKER writer={writer} sequence={sequence} {}",
-                                "x".repeat(300)
-                            ),
-                        )
-                        .expect("recording sink cannot fail");
-                    }
-                });
-            }
+            scope.spawn(|| write_marker_lines(&recorder, "rust-a"));
+            scope.spawn(|| write_marker_lines(&recorder, "rust-b"));
         });
         let calls = recorder
             .0
