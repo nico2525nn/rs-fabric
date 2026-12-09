@@ -2273,6 +2273,109 @@ def smoke_test_move_marker_after(output, marker, after_marker):
     return "\n".join(lines) + "\n"
 
 
+def java_fallback_break_evidence():
+    callback = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
+    x, y, z = POSITION
+    block_pos = f"class_2338{{x={x}, y={y}, z={z}}}"
+    xyz = f"{x},{y},{z}"
+    first_key = "1d0b8f1e-6a4e-4a55-9f0b-0f6f6f6f6f01"
+    second_key = "1d0b8f1e-6a4e-4a55-9f0b-0f6f6f6f6f02"
+    receipt = smoke.WORLD_DURABLE_RECEIPT
+    release = smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED
+
+    def write(operation, key, before, state):
+        return (
+            "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 "
+            f"operation_sequence={operation} idempotency_key={key} dimension=minecraft:overworld "
+            f"position={block_pos} before={before} before_state_id={state} after=minecraft:air "
+            "after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true"
+        )
+
+    lines = [
+        smoke.UNKNOWN_WORLD_CALLBACK_MOD_LOADED
+        + f"enabled=true callback_id={callback} handoff_failure=none deferred_ticks=12",
+        "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED "
+        f"position={block_pos} adjacent_fixture=false exact_player=true player_uuid={PLAYER_UUID}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        f"position={block_pos} before=minecraft:glass before_state_id=519 durable_handoff_required=true",
+        write(1, first_key, "minecraft:glass", 519),
+        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED operation_sequence=1",
+        smoke.UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED
+        + f"callback_id={callback} event=PlayerBlockBreakEvents.AFTER position={xyz} "
+        "before=minecraft:glass after=minecraft:air setter_deferred=true rust_write_permit=none",
+        receipt + "first",
+        release + "first",
+        smoke.UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT
+        + f"callback_id={callback} event=ServerTickEvents.END_SERVER_TICK "
+        f"setter=ServerWorld.setBlockState position={xyz} before=minecraft:air after=minecraft:gold_block "
+        "delay_ticks=12 handoff_failure=none rust_write_permit=none",
+        smoke.UNKNOWN_WORLD_CALLBACK_WRITE_RESULT
+        + f"callback_id={callback} setter_result=true applied=true after=minecraft:gold_block "
+        "state_id=2091 failure_expected=false",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED item=minecraft:diamond_pickaxe count=1 "
+        f"hotbar_slot=0 selected_slot=0 exact_player=true player_uuid={PLAYER_UUID}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline "
+        f"position={block_pos} before=minecraft:gold_block before_state_id=2091 durable_handoff_required=true",
+        "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED revision=1 candidate_revision=2 "
+        f"position={xyz} previous_after=minecraft:air previous_after_state_id=0 before=minecraft:gold_block "
+        "before_state_id=2091 participant_owner=java rust_checkpoint_empty=true same_target=true",
+        smoke.PLAYER_ACTION_DURABLE_INTENT + "first",
+        smoke.PLAYER_ACTION_DURABLE_INTENT + "second",
+        write(2, second_key, "minecraft:gold_block", 2091),
+        smoke.PLAYER_ACTION_WORLD_SNAPSHOT + "first",
+        smoke.PLAYER_ACTION_WORLD_SNAPSHOT + "second",
+        receipt + "second",
+        release + "second",
+    ]
+    client = "\n".join(["M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true"] * 2)
+    action = {
+        "position": list(POSITION),
+        "playerUuid": PLAYER_UUID,
+        "fallbackBaselineStateId": 2091,
+        "actionIdempotencyKeys": [first_key, second_key],
+        "durableCommit": {
+            "durableActions": [{"revision": 1, "beforeStateId": 519}, {"revision": 2, "beforeStateId": 2091}]
+        },
+    }
+    return "\n".join(lines), client, action
+
+
+class JavaFallbackBreakEvidenceTests(unittest.TestCase):
+    def verify(self, output):
+        _, client, action = java_fallback_break_evidence()
+        with mock.patch.object(smoke, "verify_offline_durable_sequential_break", return_value=action):
+            return smoke.verify_offline_durable_java_fallback_break(output, client, action)
+
+    def test_callback_fallback_then_java_owned_setter_needs_no_tracked_cell_handoff(self) -> None:
+        output, _, _ = java_fallback_break_evidence()
+        evidence = self.verify(output)["unknownCallbackWorldHandoff"]
+        self.assertEqual("player-block-break-callback-interest", evidence["firstActionJavaFallbackReason"])
+        self.assertTrue(evidence["javaOwnedSameCellContinuityAdmitted"])
+
+    def test_route_and_ownership_mutations_fail_closed(self) -> None:
+        output, _, _ = java_fallback_break_evidence()
+        lines = output.splitlines()
+        route = next(line for line in lines if "reason=player-block-break-callback-interest " in line)
+        authorized = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED "
+        first_write, second_write = (line for line in lines if line.startswith(authorized))
+        commit = next(line for line in lines if "TRANSACTION_COMMITTED " in line)
+        mutations = {
+            "missing first route": output.replace(route + "\n", ""),
+            "unexpected tracked-cell handoff": output + "\n" + smoke.WORLD_AUTHORITY_JAVA_FALLBACK
+            + "revision=1 reason=tracked-cell-java-write participant_readback=true "
+            "rust_map_invalidated=true before_write=true",
+            "missing first write": output.replace(first_write + "\n", ""),
+            "missing second write": output.replace(second_write + "\n", ""),
+            "extra write authorization": output + "\n" + first_write,
+            "write after its commit": output.replace(first_write + "\n" + commit, commit + "\n" + first_write),
+            "write before route": output.replace(route + "\n" + first_write, first_write + "\n" + route),
+            "participant not Java-owned": output.replace("participant_owner=java", "participant_owner=rust"),
+        }
+        for name, mutated in mutations.items():
+            with self.subTest(name), self.assertRaises(RuntimeError):
+                self.verify(mutated)
+
+
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
     def test_promoted_action_durable_release_matches_the_packet_gate_marker(self):
         marker = (
