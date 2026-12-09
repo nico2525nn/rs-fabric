@@ -241,7 +241,8 @@ class _StartBarrier:
                 raise TimeoutError("M3 player-action barrier did not finish reading a Protocol 763 frame in time")
             if not self._receive(0 if drained else min(0.05, remaining)) and drained:
                 break
-        _barrier_file_says(self.release, "release")
+        if not _barrier_file_says(self.release, "release"):
+            raise ValueError("M3 player-action barrier release must be a valid regular file")
         return {"keepAliveResponses": self.keep_alives, "packetsObserved": self.budget.packets}
 
     def _receive(self, wait: float) -> bool:
