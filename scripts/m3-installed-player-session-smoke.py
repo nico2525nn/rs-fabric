@@ -6737,7 +6737,7 @@ def verify_offline_playerdata_force_boundary_action_identity(
     }
 
 
-def fsync_delay_command(command):
+def fsync_delay_command(command: list[str]) -> list[str]:
     """Run the runtime with every fsync slowed, so a client close lands inside the durable intent force."""
     strace = shutil.which("strace")
     if strace is None:
@@ -6760,7 +6760,7 @@ def verify_offline_playerdata_close_deferral_action_identity(
     """
     uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 
-    def one(marker, label):
+    def one(marker: str, label: str) -> str:
         rows = _marker_lines(runtime_output, marker)
         if len(rows) != 1:
             raise RuntimeError(f"close-during-playerdata profile requires exactly one {label}; got {len(rows)}")
@@ -6927,6 +6927,7 @@ def verify_offline_playerdata_close_deferral_action_identity(
         "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ",
         "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
     )
+    orders: tuple[tuple[str, ...], ...]
     if close_before_gate:
         # The readback worker starts on its own thread, so it is ordered only against its completion.
         orders = (

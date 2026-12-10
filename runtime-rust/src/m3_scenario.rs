@@ -1693,7 +1693,7 @@ mod tests {
             };
             let actual = match profile.plan().activity {
                 Activity::Action { durable, .. } => Some(durable),
-                _ => None,
+                Activity::Transport | Activity::PrepareSavedGlass | Activity::Reload { .. } => None,
             };
             assert_eq!(actual, expected, "{name}");
         }
