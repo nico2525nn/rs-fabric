@@ -31,9 +31,11 @@ pub const MAX_DEDUP_INDEX_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_DEDUP_INDEX_ENTRY_BYTES: usize = 1_024;
 pub const TICK_PERMIT_DEADLINE: Duration = crate::tick_authority::TICK_PERMIT_DEADLINE;
 pub const CROSS_LANGUAGE_CALLBACK_DEADLINE: Duration = Duration::from_secs(5);
-/// Journal clock for one receipt save, from its save start. Kept at 30 s on purpose: it bounds receipt saves
-/// inside tick transactions, and no live run has measured those saves. The stop budget below does not change it.
-/// A stop that overlaps a pending transaction save still fails on this clock (W04.md 10e).
+/// Journal clock for one receipt save, from its save start. Kept at 30 s: raising it widens the window in which an
+/// unsaved receipt is outstanding, and the receipt-save durations are not measured. The stop saves in W03 and W04B
+/// peaked at 27 s, which is 3 s of margin here. A receipt save that queues behind a stop's overworld save can
+/// inherit that, so a stop overlapping a pending receipt save can still fail on this clock. That is a liveness risk,
+/// not a safety one (W04.md 10e).
 pub const WORLD_SAVE_DEADLINE: Duration = Duration::from_secs(30);
 /// Budget for a server stop, counted from the stop request. Measured in the W03 and W04B live logs, the longest
 /// stop that completed with an overworld save took 29 s (W03, n=74). The budget is twice that. Stop durations are in

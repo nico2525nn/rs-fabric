@@ -28,7 +28,7 @@ from harness import (
 
 
 FRONTEND_SHA256 = "bc4d67757c519c2586aeea6000b8527525bc6c852a8eebd2754161b3c0e1066f"
-BRIDGE_SHA256 = "11cf644bc6acfb9b7746c62dc1389f2469f51a4b484bdb069c2cc4e2d5d74bfd"
+BRIDGE_SHA256 = "a9d1e763e4527265bdde247f102f5771e5009775e634f14788e2de5a9b907743"
 RUST_TIME_PROFILE_SHA256 = "8ac09541eb191742c250d755babf729e941b1afdf04e77d753728fe4fe662132"
 CLASSPATH_PROFILE_SHA256 = "922e8c316d36c7338f68923a7d0806448df4c01a227aca92e7f6aea5bba480fa"
 OBSERVER_AGENT_SHA256 = "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f"
@@ -471,12 +471,10 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--active-seconds", type=float, default=3)
     args = parser.parse_args()
-    if args.timeout < 75:
-        # The runtime's stop budget is 60 s. A shorter harness timeout kills the server before that deadline,
-        # so the stop-deadline thread dump is never written and the failure is not diagnosable.
-        parser.error("--timeout must be at least 75 seconds")
-    if not 30 <= args.timeout <= 600 or not 2 <= args.active_seconds <= 30:
-        parser.error("timeout must be 30-600 seconds and active-seconds 2-30")
+    # The runtime's stop budget is 60 s. A shorter harness timeout kills the server before that deadline, so the
+    # stop-deadline thread dump is never written.
+    if not 75 <= args.timeout <= 600 or not 2 <= args.active_seconds <= 30:
+        parser.error("--timeout must be 75-600 seconds and --active-seconds 2-30")
     try:
         run(args)
     except (OSError, RuntimeError, TimeoutError, ValueError, subprocess.SubprocessError) as error:

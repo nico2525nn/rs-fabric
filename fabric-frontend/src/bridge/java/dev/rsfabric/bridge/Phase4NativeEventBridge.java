@@ -2111,8 +2111,8 @@ public final class Phase4NativeEventBridge {
 
     /**
      * Writes every live thread's stack, with the locks it holds or waits for and any deadlock, to stderr as one
-     * block. The write runs on a daemon thread with a timeout, so a thread stuck in a safepoint or on a monitor
-     * cannot hold the stop after its deadline.
+     * block. The write runs on a daemon thread with a timeout, so a writer stuck on a monitor or a blocked stderr
+     * pipe cannot hold the supervisor past its deadline. The supervisor's own wait is bounded by the same timeout.
      *
      * @return whether the dump was written before the timeout
      */
@@ -2192,6 +2192,15 @@ public final class Phase4NativeEventBridge {
     /** Test seam: runs in the refusal path between its completed-stop check and its store, under the lock. */
     static volatile Runnable refusalCheckedHook = () -> { };
 
+    /** Test seam: runs immediately before each refusal store. Production leaves it empty. */
+    static volatile Runnable refusalStoreSeam = () -> { };
+
+    /** The only write to the refused-stop slot. Callers must hold {@link #M3_REFUSAL_LOCK}. */
+    private static void storeRefusal(RecordedRefusal refusal) {
+        refusalStoreSeam.run();
+        m3RefusedStop = refusal;
+    }
+
     /** Reports a refusal that arrives after its stop completed. Production calls the native; unit tests replace it. */
     static volatile java.util.function.Consumer<String> lateRefusalSink =
             Phase4NativeEventBridge::onM3RefusedAfterStopCompletion;
@@ -2216,7 +2225,7 @@ public final class Phase4NativeEventBridge {
             afterCompletion = server == m3CompletedStopServer;
             refusalCheckedHook.run();
             if (!afterCompletion) {
-                m3RefusedStop = new RecordedRefusal(server, failure);
+                storeRefusal(new RecordedRefusal(server, failure));
             }
         }
         if (afterCompletion) {

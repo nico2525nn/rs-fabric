@@ -173,14 +173,6 @@ fn main() {
         let injected_durability_failure =
             env::var("RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE").ok();
         let region_failure = env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE").ok();
-        // The durability failures this run injects, read once above; a run that injects one expects it to fail.
-        let expected_durability_failure = matches!(
-            injected_durability_failure.as_deref(),
-            Some("participant-file" | "participant-directory" | "participant-published-directory")
-        ) || matches!(
-            region_failure.as_deref(),
-            Some("region-file" | "region-directory")
-        );
         let run_result = match injected_durability_failure.as_deref() {
             Some(
                 "participant-file" | "participant-directory" | "participant-published-directory",
@@ -216,7 +208,7 @@ fn main() {
         if let Err(error) = run_result {
             phase4_m3_player_session_failure(runtime, error);
         }
-        attest_clean_m3_server_stop(runtime, expected_durability_failure);
+        attest_clean_m3_server_stop(runtime, None);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -234,13 +226,8 @@ fn main() {
             .expect("installed M3 profile starts its embedded Fabric runtime");
         let config = m3_player_session_config
             .expect("installed M3 transport settings were validated before JVM startup");
-        let expected_durability_failure = matches!(
-            spec.runner(),
-            Runner::PlayerDataFileForceFailure
-                | Runner::PlayerDataReceiptRejection
-                | Runner::ParticipantForceFailure
-                | Runner::RegionForceFailure
-        );
+        let accepted_stop_failure =
+            rs_fabric_runtime::m3_player_transport::accepted_stop_failure(spec.runner());
         let (network, observation) = (config.network, config.action_observation);
         let player_session_result = match spec.runner() {
             Runner::PlayerDataFileForceFailure => {
@@ -296,7 +283,7 @@ fn main() {
                 Err(error) => phase4_smoke_failure(error),
             }
         }
-        attest_clean_m3_server_stop(runtime, expected_durability_failure);
+        attest_clean_m3_server_stop(runtime, accepted_stop_failure);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -2273,17 +2260,37 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// The failure the clean-stop attestation must fail on: a recorded Java failure in a run that expects none.
+/// What the clean-stop attestation does with the stop it is given.
 #[cfg(feature = "jvm-callback")]
-fn m3_unexpected_stop_failure(
+#[derive(Debug, PartialEq, Eq)]
+enum M3StopAttestation {
+    /// Join the captured server thread.
+    Join,
+    /// Skip the join. The line is the marker to print.
+    Skip(String),
+    /// Fail the run with this message.
+    Fail(String),
+}
+
+/// Decides the attestation. A recorded Java failure fails the run unless it is exactly the failure the run's
+/// profile accepts. This runs after the transport loop, so it also covers a failure that arrived after the loop's
+/// last check.
+#[cfg(feature = "jvm-callback")]
+fn m3_stop_attestation(
+    tick_gate_fault: Option<rs_fabric_runtime::tick_authority::TickGateFault>,
     phase4_failure: Option<&str>,
-    expected_durability_failure: bool,
-) -> Option<String> {
-    match phase4_failure {
-        Some(failure) if !expected_durability_failure => Some(format!(
-            "M3 server stop recorded a failure outside its expected durability profile: {failure}"
-        )),
-        _ => None,
+    accepted_stop_failure: Option<&str>,
+) -> M3StopAttestation {
+    if let Some(failure) = phase4_failure {
+        if accepted_stop_failure != Some(failure) {
+            return M3StopAttestation::Fail(format!(
+                "M3 server stop recorded a failure outside its accepted profile failure: {failure}"
+            ));
+        }
+    }
+    match m3_server_thread_join_skip_reason(tick_gate_fault, phase4_failure.is_some()) {
+        None => M3StopAttestation::Join,
+        Some(reason) => M3StopAttestation::Skip(m3_server_thread_join_skipped_line(&reason)),
     }
 }
 
@@ -2318,52 +2325,197 @@ fn m3_server_thread_join_skipped_line(reason: &str) -> String {
 #[cfg(feature = "jvm-callback")]
 fn attest_clean_m3_server_stop(
     runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime,
-    expected_durability_failure: bool,
+    accepted_stop_failure: Option<&str>,
 ) {
     let fault = runtime
         .m3_tick_gate_failure()
         .unwrap_or_else(|error| phase4_smoke_failure(error));
     let phase4_failure = runtime.phase4_failure();
-    // A failure recorded after the transport loop's last check still reaches this point. Failing here, not
-    // skipping the join, keeps the exit code non-zero for every run that does not expect a durability failure.
-    if let Some(message) =
-        m3_unexpected_stop_failure(phase4_failure.as_deref(), expected_durability_failure)
-    {
-        phase4_smoke_failure(message);
-    }
-    if let Some(failure) = &phase4_failure {
+    attest_stop_with(
+        fault,
+        phase4_failure.as_deref(),
+        accepted_stop_failure,
+        |message| phase4_smoke_failure(message),
+        || runtime.join_stopped_m3_server_thread(),
+        |line| println!("{line}"),
+    );
+}
+
+/// The attestation's wiring. `exit` must end the process in production, and this returns right after it, so a test
+/// can observe each path. Removing the exit on a failure would let the run continue to the join and exit 0.
+#[cfg(feature = "jvm-callback")]
+fn attest_stop_with(
+    tick_gate_fault: Option<rs_fabric_runtime::tick_authority::TickGateFault>,
+    phase4_failure: Option<&str>,
+    accepted_stop_failure: Option<&str>,
+    exit: impl FnOnce(String),
+    join: impl FnOnce() -> Result<(), String>,
+    mut print_line: impl FnMut(String),
+) {
+    if let Some(failure) = phase4_failure {
         eprintln!("RS_FABRIC_M3_PHASE4_FAILURE_AT_STOP {failure}");
     }
-    match m3_server_thread_join_skip_reason(fault, phase4_failure.is_some()) {
-        None => runtime
-            .join_stopped_m3_server_thread()
-            .unwrap_or_else(|error| phase4_smoke_failure(error)),
-        Some(reason) => println!("{}", m3_server_thread_join_skipped_line(&reason)),
+    match m3_stop_attestation(tick_gate_fault, phase4_failure, accepted_stop_failure) {
+        M3StopAttestation::Fail(message) => {
+            exit(message);
+        }
+        M3StopAttestation::Skip(line) => print_line(line),
+        M3StopAttestation::Join => {
+            if let Err(error) = join() {
+                exit(error);
+            }
+        }
     }
 }
 
 #[cfg(all(test, feature = "jvm-callback"))]
 mod m3_server_thread_join_skip_tests {
+    use std::cell::RefCell;
+
     use rs_fabric_runtime::tick_authority::TickGateFault;
 
     use super::{
-        m3_server_thread_join_skip_reason, m3_server_thread_join_skipped_line,
-        m3_unexpected_stop_failure, M3_SERVER_THREAD_JOIN_SKIPPED_MARKER,
+        attest_stop_with, m3_server_thread_join_skip_reason, m3_server_thread_join_skipped_line,
+        m3_stop_attestation, M3StopAttestation, M3_SERVER_THREAD_JOIN_SKIPPED_MARKER,
     };
 
+    const RECEIPT_REJECTION: &str =
+        "M3 playerdata readback receipt rejected: InvalidPlayerDataReadbackReceipt";
+
     #[test]
-    fn a_failure_recorded_after_the_transport_loop_fails_an_unexpected_run() {
-        let failure = "Fabric server-stop refusal recorded after stop completion: x";
-        let message = m3_unexpected_stop_failure(Some(failure), false)
-            .expect("a recorded failure must fail a run that expects none");
-        assert!(message.contains(failure), "{message}");
+    fn a_recorded_failure_fails_unless_it_is_the_accepted_one() {
+        let late_refusal = "Fabric server-stop refusal recorded after stop completion: x";
+        // (recorded failure, accepted failure, expected decision)
+        let cases = [
+            (None, None, M3StopAttestation::Join),
+            (
+                Some(late_refusal),
+                None,
+                M3StopAttestation::Fail(String::new()),
+            ),
+            (
+                Some(late_refusal),
+                Some(RECEIPT_REJECTION),
+                M3StopAttestation::Fail(String::new()),
+            ),
+            (
+                Some(RECEIPT_REJECTION),
+                None,
+                M3StopAttestation::Fail(String::new()),
+            ),
+            (
+                Some(RECEIPT_REJECTION),
+                Some(RECEIPT_REJECTION),
+                M3StopAttestation::Skip(String::new()),
+            ),
+        ];
+        for (failure, accepted, expected) in cases {
+            let decision = m3_stop_attestation(None, failure, accepted);
+            match (&decision, &expected) {
+                (M3StopAttestation::Fail(message), M3StopAttestation::Fail(_)) => {
+                    assert!(message.contains(failure.expect("a failure")), "{message}");
+                }
+                (M3StopAttestation::Skip(line), M3StopAttestation::Skip(_)) => {
+                    assert!(line.contains("phase4_failure_recorded"), "{line}");
+                }
+                _ => assert_eq!(
+                    decision, expected,
+                    "failure={failure:?} accepted={accepted:?}"
+                ),
+            }
+        }
     }
 
     #[test]
-    fn an_expected_durability_failure_may_record_its_failure() {
-        assert_eq!(m3_unexpected_stop_failure(Some("expected"), true), None);
-        assert_eq!(m3_unexpected_stop_failure(None, false), None);
-        assert_eq!(m3_unexpected_stop_failure(None, true), None);
+    fn a_tick_gate_fault_alone_skips_the_join() {
+        assert_eq!(
+            m3_stop_attestation(Some(TickGateFault::InvalidWorldCommitReceipt), None, None),
+            M3StopAttestation::Skip(m3_server_thread_join_skipped_line(
+                "tick_gate_fault=InvalidWorldCommitReceipt"
+            ))
+        );
+    }
+
+    /// The wiring: a failure the run does not accept must reach `exit` and must never reach the join. Removing the
+    /// exit, or sending the failure through the join path, makes this fail.
+    #[test]
+    fn an_unaccepted_failure_exits_the_run_and_never_joins() {
+        let exits = RefCell::new(Vec::new());
+        let joins = RefCell::new(0);
+        let prints = RefCell::new(Vec::new());
+        attest_stop_with(
+            None,
+            Some("late refusal"),
+            None,
+            |message| exits.borrow_mut().push(message),
+            || {
+                *joins.borrow_mut() += 1;
+                Ok(())
+            },
+            |line| prints.borrow_mut().push(line),
+        );
+        let exits = exits.into_inner();
+        assert_eq!(exits.len(), 1, "the failure must exit the run");
+        assert!(exits[0].contains("late refusal"), "{exits:?}");
+        assert_eq!(
+            joins.into_inner(),
+            0,
+            "a failing stop must not reach the join"
+        );
+        assert!(prints.into_inner().is_empty());
+    }
+
+    #[test]
+    fn an_accepted_failure_skips_the_join_with_its_marker_and_does_not_exit() {
+        let exits = RefCell::new(Vec::new());
+        let joins = RefCell::new(0);
+        let prints = RefCell::new(Vec::new());
+        attest_stop_with(
+            None,
+            Some(RECEIPT_REJECTION),
+            Some(RECEIPT_REJECTION),
+            |message| exits.borrow_mut().push(message),
+            || {
+                *joins.borrow_mut() += 1;
+                Ok(())
+            },
+            |line| prints.borrow_mut().push(line),
+        );
+        assert!(exits.into_inner().is_empty());
+        assert_eq!(joins.into_inner(), 0);
+        let prints = prints.into_inner();
+        assert_eq!(prints.len(), 1);
+        assert!(
+            prints[0].starts_with(M3_SERVER_THREAD_JOIN_SKIPPED_MARKER),
+            "{prints:?}"
+        );
+    }
+
+    #[test]
+    fn a_clean_stop_joins_once_and_a_join_error_exits() {
+        let exits = RefCell::new(Vec::new());
+        let joins = RefCell::new(0);
+        attest_stop_with(
+            None,
+            None,
+            None,
+            |message| exits.borrow_mut().push(message),
+            || {
+                *joins.borrow_mut() += 1;
+                Err("join timed out".to_owned())
+            },
+            |_| panic!("a clean stop prints no skip marker"),
+        );
+        assert_eq!(joins.into_inner(), 1);
+        assert_eq!(exits.into_inner(), vec!["join timed out".to_owned()]);
+    }
+
+    #[test]
+    fn the_receipt_rejection_sentence_is_the_only_accepted_failure() {
+        assert_eq!(
+            m3_server_thread_join_skip_reason(None, true).as_deref(),
+            Some("phase4_failure_recorded")
+        );
     }
 
     #[test]
