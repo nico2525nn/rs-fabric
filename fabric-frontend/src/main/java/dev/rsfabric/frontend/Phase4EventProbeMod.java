@@ -107,13 +107,11 @@ public final class Phase4EventProbeMod implements ModInitializer {
 
         // The overworld LOAD event fires before setupSpawn, so the tracked-cell state is registered before any
         // spawn worldgen, including the first generation of a fresh world.
-        if (M3SpawnPreparationRegistration.registersAtLoad(Boolean.getBoolean(M3_TICK_GATE_PROPERTY))) {
-            ServerWorldEvents.LOAD.register((server, world) -> {
-                if (M3SpawnPreparationRegistration.isOverworldLoad(M3WorldDimension.id(world))) {
-                    M3PlayerSessionBridge.registerWorldCellStateBeforeSpawnPreparation(server);
-                }
-            });
-        }
+        M3SpawnPreparationRegistration.registerLoadListener(
+                Boolean.getBoolean(M3_TICK_GATE_PROPERTY),
+                listener -> ServerWorldEvents.LOAD.register((server, world) ->
+                        listener.onWorldLoad(server, M3WorldDimension.id(world))),
+                M3PlayerSessionBridge::registerWorldCellStateBeforeSpawnPreparation);
 
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             ServerTickEvents.START_SERVER_TICK.register(server -> {

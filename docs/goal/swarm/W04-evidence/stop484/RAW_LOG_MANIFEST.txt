@@ -1,0 +1,20 @@
+# SHA-256 of raw logs from the counted round (e264705e7; code 9eafcd973), kept outside git
+aee30716dd219172226c0ade2942c626fdf4b0cc464175ab3faf03dd30cbd549  runs/stop484/evidence/console-setblock-attempt4/m3-console-setblock-518a07640c184f7493959c2496a16ae3/client-1.log
+ff571a9e8d9e6a7fd2ce268fe4d7b5bff5f674a8254b0cbf6480e8a3b3a3151e  runs/stop484/evidence/console-setblock-attempt4/m3-console-setblock-518a07640c184f7493959c2496a16ae3/client-2.log
+d4502396be1824f3f8c9bf545f1e22b0ad109662e5a94c8d3df155e3a43d6414  runs/stop484/evidence/console-setblock-attempt4/m3-console-setblock-518a07640c184f7493959c2496a16ae3/server-1.log
+28003a8a8e4304c6aad680a711baabeb178e4be9ab6b9fb33af85399d2e13184  runs/stop484/evidence/console-setblock-attempt4/m3-console-setblock-518a07640c184f7493959c2496a16ae3/server-2.log
+9713b29d3a4de418ed2c4fc6fb0c3589a194e395f83f7b59367448b77dc51278  runs/stop484/evidence/console-time/m3-console-time-6561de4d0ab647f0abd166acb3fd73e6/server-2.log
+9abe5f8010afb09d565f89b461b4d93d836233ee0bd397a64bc5231452fac273  runs/stop484/evidence/console-time/m3-console-time-6561de4d0ab647f0abd166acb3fd73e6/server-console.log
+632fbd0fe735d16f84bc6d9942d5a0e2fc1ec22c8f9ca910b9cb834a7aaa34ac  runs/stop484/evidence/direct-chunk-probe/m3-direct-chunk-probe-e23fe905ddf44d78b171e952a4dbdb70/client-1.log
+29c433a1a707707282eb342ed148394d5aa36ec2fbd5abd11db8038ab86d3124  runs/stop484/evidence/direct-chunk-probe/m3-direct-chunk-probe-e23fe905ddf44d78b171e952a4dbdb70/client-2.log
+078ba785cba2d90ac20726b97dae60a2caabbb524d80f73238de0002447e3bb5  runs/stop484/evidence/direct-chunk-probe/m3-direct-chunk-probe-e23fe905ddf44d78b171e952a4dbdb70/server-1.log
+265d1fb5b3ddb82bf1a35c54b0b59eebd4b84d666204971993d33e7c9f011c1f  runs/stop484/evidence/direct-chunk-probe/m3-direct-chunk-probe-e23fe905ddf44d78b171e952a4dbdb70/server-2.log
+c32b5206e22a8d60da1db068c1a0f7b160bcc988ac949800c3aa19fcd78c7d5a  runs/stop484/evidence/fresh-world/fresh-spawn-84bb354e7f3b4ac193e7aa71c0e1aa10/server.log
+3ddb3f9871b0d4b0c69b084422365bf5dff20ac00e268c363808ad773aa00d13  runs/stop484/evidence/fresh-world/fresh-spawn-84bb354e7f3b4ac193e7aa71c0e1aa10/server/logs/latest.log
+c1c7df8a5af048e709ccb6bac5dcdca151a14a4f286ba45cce36896d046ad424  runs/stop484/evidence/persistent-action-a0/m3-persistent-rust-action-9c4c85986a0f48839a5420a1162db1a9/client-1.log
+cf775861fc0a1f55d727a3ccd1170bc40f4cb6769247d63cd3718d007ea80e3c  runs/stop484/evidence/persistent-action-a0/m3-persistent-rust-action-9c4c85986a0f48839a5420a1162db1a9/client-2.log
+3a7bb06a858121697d7bf843f9c1f1607a294c38592d85ef69a1ff1996cedf9a  runs/stop484/evidence/persistent-action-a0/m3-persistent-rust-action-9c4c85986a0f48839a5420a1162db1a9/server-1.log
+79d628e7b962775faa23c20db6aee418c893a405b56fe573a92f773daa4d6ece  runs/stop484/evidence/persistent-action-a0/m3-persistent-rust-action-9c4c85986a0f48839a5420a1162db1a9/server-2.log
+52a7efbecf24097943105eb59582edf1299850385b9b87199e4881790b30bea5  runs/stop484/evidence/pinned-time/m3-rust-time-cc9c698b1c3e4be09cd11718dfa7b363/server-1.log
+592ca59152038f0e7ee25b3b1360fe837730de01b8fb70083cf6750f9364cff3  runs/stop484/evidence/pinned-time/m3-rust-time-cc9c698b1c3e4be09cd11718dfa7b363/server-2.log
+560f9817d64aa9603bd0a84898a2f2bcfe7208fd35bcea53f169a28cc1506edb  runs/W04B/evidence-final-r12/pinned-time/m3-rust-time-bca93be63b0b44fb8e52e71d1a8879aa/server-1.log  (residual 13, censored in SAVE_TIMING.txt)
