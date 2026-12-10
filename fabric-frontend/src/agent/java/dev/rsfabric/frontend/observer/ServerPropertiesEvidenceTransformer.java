@@ -10,10 +10,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassReader;
@@ -189,8 +187,9 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
             }
             throw new IllegalClassFormatException("unexpected server-properties evidence transform target");
         } catch (Throwable failure) {
+            // Kept as evidence: the failure reason is the only record that the pin rejected this class.
             System.err.printf(
-                    "RS_FABRIC_SERVER_PROPERTIES_EVIDENCE_TRANSFORM_FAILED class=%s reason=%s%n",
+                    "server-properties evidence transform failed class=%s reason=%s%n",
                     className, boundedFailure(failure));
             return REJECTED_CLASSFILE;
         }

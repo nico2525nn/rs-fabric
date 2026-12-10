@@ -1116,6 +1116,9 @@ fn drive_m3_bevy_tick_gate(
             let elapsed = harness.started_at.elapsed();
             harness.rust_tick_clock.resume_after_pause(elapsed);
             harness.clock_pause = None;
+            println!(
+                "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_CONFIRMED boundary={boundary} grants={grants_during_pause} java_acks={acknowledgements_during_pause} clock_opportunities={opportunities_during_pause}"
+            );
             harness.clock_pause_verified = true;
         } else {
             // A late Java request receives one current opportunity, never
