@@ -17362,7 +17362,7 @@ def main():
                 "--allow-uncompressed",
                 "--fabric-server-budget",
                 "--expect-block-update",
-                "auto",
+                f"{action_position[0]},{action_position[1]},{action_position[2]}",
                 "--hold-open-seconds",
                 "2",
                 "--report",
