@@ -49,6 +49,9 @@ M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABIL
 M3_REGION_WRITE_DELAY_MS = 7000
 M3_REGION_DURABILITY_DELAY_MS = 7000
 M3_PARTICIPANT_DURABILITY_DELAY_MS = 7000
+# Long enough for the 250 ms client close to land inside the intent force, short enough that the
+# whole save still meets its transaction deadline (300 ms per fsync did not).
+CLOSE_BEFORE_GATE_FSYNC_DELAY_MICROS = 100_000
 M3_TRANSACTION_SAVE_DEADLINE_NS = 30_000_000_000
 M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT = (
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION"
@@ -6734,8 +6737,27 @@ def verify_offline_playerdata_force_boundary_action_identity(
     }
 
 
-def verify_offline_playerdata_close_deferral_action_identity(runtime_output, client_output):
-    """Prove a client close is observed while playerdata I/O is pending and completed after receipt release."""
+def fsync_delay_command(command):
+    """Run the runtime with every fsync slowed, so a client close lands inside the durable intent force."""
+    strace = shutil.which("strace")
+    if strace is None:
+        raise RuntimeError("--close-before-durable-gate requires strace to delay fsync")
+    return [
+        strace, "-f", "--seccomp-bpf", "-qq", "-o", os.devnull,
+        "-e", "trace=fsync,fdatasync",
+        "-e", f"inject=fsync,fdatasync:delay_enter={CLOSE_BEFORE_GATE_FSYNC_DELAY_MICROS}",
+        *command,
+    ]
+
+
+def verify_offline_playerdata_close_deferral_action_identity(
+    runtime_output, client_output, *, close_before_gate=False
+):
+    """Prove Java defers a client close until the exact durable receipt releases the world gate.
+
+    By default the close arrives while playerdata I/O is pending. With close_before_gate it
+    overtakes the durable intent instead (#489), and the gate must still be armed for it.
+    """
     uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 
     def one(marker, label):
@@ -6857,11 +6879,18 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         r"rust_disconnect=true java_close=true",
         one("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ", "completed Rust/Java session close"),
     )
+    gate_armed = re.fullmatch(
+        re.escape(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) position=-?\d+,-?\d+,-?\d+",
+        one(PLAYER_ACTION_DURABILITY_GATE_ARMED, "armed durable gate"),
+    )
     sequence = int(snapshot.group(4))
     operation_sequence = int(action_commit.group(3))
     generation = int(snapshot.group(5))
     if (
-        any(value is None for value in (queued, disconnected, close_deferred, delay_started,
+        gate_armed is None
+        or tuple(map(int, gate_armed.groups())) != (sequence, operation_sequence, generation)
+        or any(value is None for value in (queued, disconnected, close_deferred, delay_started,
                                         delay_completed, accepted, close_completed, retired, world_save_deferred))
         or (int(queued.group(1)), int(queued.group(2))) != (sequence, operation_sequence)
         or (int(world_save_deferred.group(1)), int(world_save_deferred.group(2)))
@@ -6881,13 +6910,16 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         or retired.group(2).lower() != snapshot.group(6).lower()
     ):
         raise RuntimeError("close deferral, playerdata receipt, and action do not share one session identity")
-    ordered_markers = (
-        "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ",
+    readback_queued = "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED "
+    readback_deferrals = (
+        readback_queued,
         "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ",
         "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending ",
-        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ",
-        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
-        "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT ",
+    )
+    force_started = "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED "
+    client_closed = "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED "
+    java_deferred = "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT "
+    after_deferral = (
         "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ",
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
@@ -6895,9 +6927,19 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ",
         "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
     )
-    offsets = [runtime_output.index(marker) for marker in ordered_markers]
-    if any(left >= right for left, right in zip(offsets, offsets[1:])):
-        raise RuntimeError("player close did not remain deferred until the exact durable gate release")
+    if close_before_gate:
+        # The readback worker starts on its own thread, so it is ordered only against its completion.
+        orders = (
+            (client_closed, PLAYER_ACTION_DURABILITY_GATE_ARMED, *readback_deferrals, java_deferred,
+             *after_deferral),
+            (readback_queued, force_started, after_deferral[0]),
+        )
+    else:
+        orders = ((*readback_deferrals, force_started, client_closed, java_deferred, *after_deferral),)
+    for ordered_markers in orders:
+        offsets = [runtime_output.index(marker) for marker in ordered_markers]
+        if any(left >= right for left, right in zip(offsets, offsets[1:])):
+            raise RuntimeError("player close did not remain deferred until the exact durable gate release")
 
     action_receipt_text = snapshot.group(10)
     action_evidence = {
@@ -6931,7 +6973,8 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
             "stopAcknowledged": False,
         },
         "closeDeferral": {
-            "requestedWhileReadbackPending": True,
+            "requestedWhileReadbackPending": not close_before_gate,
+            "requestedBeforeDurableGate": close_before_gate,
             "completedAfterDurableReceipt": True,
             "worldSaveDeferred": True,
             "tickDeferredForDurableIo": True,
@@ -15830,6 +15873,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--close-before-durable-gate",
+        action="store_true",
+        help=(
+            "with the close-during-playerdata profile, delay the runtime's fsync under strace so the "
+            "disconnect overtakes the durable intent, and require the gate to be armed and deferred"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-live-tick-save-delay-and-reload",
         action="store_true",
         help=(
@@ -15849,6 +15900,10 @@ def main():
         help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
     )
     args = parser.parse_args()
+    if args.close_before_durable_gate and not (
+        args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
+    ):
+        parser.error("--close-before-durable-gate modifies only the close-during-playerdata profile")
     if args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload:
         # The delayed variant is the durable-receipt promotion pair plus exact durability delays.
         # Setting the base flag lets every existing profile list (client break arguments, mode, and
@@ -16539,6 +16594,8 @@ def main():
                 runtime_environment,
                 log=log,
             )
+            if args.close_before_durable_gate:
+                scenario_command = fsync_delay_command(scenario_command)
             process = subprocess.Popen(
                 scenario_command,
                 cwd=fixture,
@@ -17834,7 +17891,7 @@ def main():
                 if action_client_report is None or not action_client_report.is_file():
                     raise RuntimeError("close-deferral run did not retain its Protocol 763 action report")
                 action_evidence = verify_offline_playerdata_close_deferral_action_identity(
-                    output, client_output
+                    output, client_output, close_before_gate=args.close_before_durable_gate
                 )
                 action_client_report_data = json.loads(
                     action_client_report.read_text(encoding="utf-8")

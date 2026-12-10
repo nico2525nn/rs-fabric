@@ -5054,6 +5054,48 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             )
 
 
+    def test_close_that_overtakes_the_durable_intent_is_verified_only_in_its_own_mode(self) -> None:
+        verify = smoke.verify_offline_playerdata_close_deferral_action_identity
+        output, client_output = offline_playerdata_close_deferral_evidence()
+        closed = "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED "
+        deferred = "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT "
+        started = "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED "
+        armed = smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED
+        rows = output.splitlines()
+
+        def take(marker: str) -> str:
+            return rows.pop(next(index for index, row in enumerate(rows) if marker in row))
+
+        def put(row: str, before: str) -> None:
+            rows.insert(next(index for index, other in enumerate(rows) if before in other), row)
+
+        # The window's real order: close, gate, readback deferrals, Java deferral, playerdata force.
+        close_row, deferred_row, started_row = take(closed), take(deferred), take(started)
+        put(close_row, armed)
+        put(deferred_row, "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ")
+        put(started_row, "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ")
+        overtaking = "\n".join(rows) + "\n"
+
+        action = verify(overtaking, client_output, close_before_gate=True)
+        self.assertTrue(action["closeDeferral"]["requestedBeforeDurableGate"])
+        self.assertFalse(action["closeDeferral"]["requestedWhileReadbackPending"])
+        for name, evidence, before_gate in (
+            ("overtaking close in the default mode", overtaking, False),
+            ("late close in the before-gate mode", output, True),
+        ):
+            with self.subTest(name), self.assertRaisesRegex(RuntimeError, "did not remain deferred"):
+                verify(evidence, client_output, close_before_gate=before_gate)
+
+        armed_row = next(row for row in overtaking.splitlines() if armed in row)
+        other_gate = re.sub(r"generation=\d+", "generation=99", armed_row)
+        for name, mutated, message in (
+            ("no armed gate", overtaking.replace(armed_row + "\n", ""), "armed durable gate"),
+            ("another session's gate", overtaking.replace(armed_row, other_gate), "one session identity"),
+        ):
+            self.assertNotEqual(overtaking, mutated, name)
+            with self.subTest(name), self.assertRaisesRegex(RuntimeError, message):
+                verify(mutated, client_output, close_before_gate=True)
+
     def test_vanilla_playerdata_backup_crash_correlates_exact_backup_rename_boundary(self):
         output, _, client_report, _ = durable_inventory_callback_action_evidence(
             vanilla_playerdata_backup_crash=True
