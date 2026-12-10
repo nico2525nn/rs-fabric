@@ -5,10 +5,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
-import dev.rsfabric.m3ticktrace.mixin.AnvilChunkStorageAccessor;
-import dev.rsfabric.m3ticktrace.mixin.ChunkManagerAccessor;
 import dev.rsfabric.m3ticktrace.mixin.EntityAgeAccessor;
-import dev.rsfabric.m3ticktrace.mixin.TicketManagerAccessor;
 import dev.rsfabric.m3ticktrace.mixin.ServerWorldPropertiesAccessor;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
@@ -20,11 +17,7 @@ import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ChunkHolder;
-import net.minecraft.server.world.ChunkTicket;
-import net.minecraft.server.world.ChunkTicketManager;
 import net.minecraft.server.world.ChunkTicketType;
-import net.minecraft.util.collection.SortedArraySet;
 import net.minecraft.server.world.ServerChunkManager;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -253,11 +246,6 @@ public final class M3TickTrace {
         }
         long grant = activeGrant;
         try {
-            if (grant == 59 || grant == 60 || grant == 61 || grant == 299 || grant == 300 || grant == 301
-                    || grant == 330 || grant == 419 || grant == 420 || grant == 421 || grant == 1000
-                    || grant == 3000 || grant == 5000) {
-                logScenarioChunk(world, grant);
-            }
             if (grant == 40) {
                 world.setBlockState(new BlockPos(100, -60, 102), Blocks.GLASS.getDefaultState());
                 world.setBlockState(new BlockPos(101, -60, 102), Blocks.GLASS.getDefaultState());
@@ -286,29 +274,6 @@ public final class M3TickTrace {
         } catch (RuntimeException error) {
             emit("SCENARIO_FAILED", "step=grant_" + grant + " error=" + error.getClass().getName());
         }
-    }
-
-    /** Diagnostic only: vanilla tickets at the scenario chunk and its holder, outside the trace kinds. */
-    private static void logScenarioChunk(ServerWorld world, long grant) {
-        ServerChunkManager manager = world.getChunkManager();
-        ChunkTicketManager tickets = ((ChunkManagerAccessor) (Object) manager).rsfabric$getTicketManager();
-        long key = SCENARIO_CHUNK.toLong();
-        SortedArraySet<ChunkTicket<?>> set = ((TicketManagerAccessor) (Object) tickets)
-                .rsfabric$getTicketsByPosition().get(key);
-        StringBuilder list = new StringBuilder();
-        if (set != null) {
-            for (ChunkTicket<?> ticket : set) {
-                list.append(list.length() == 0 ? "" : "|").append(ticket);
-            }
-        }
-        ChunkHolder holder = ((AnvilChunkStorageAccessor) (Object) manager.threadedAnvilChunkStorage)
-                .rsfabric$getChunkHolder(key);
-        System.out.println("RS_FABRIC_M3_SCENARIO_CHUNK_STATE grant=" + grant
-                + " tickets=[" + list + "] holder="
-                + (holder == null ? "absent"
-                        : "level=" + holder.getLevel() + " type=" + holder.getLevelType()
-                                + " loaded=" + (holder.getWorldChunk() != null))
-                + " isChunkLoaded=" + world.isChunkLoaded(SCENARIO_CHUNK.x, SCENARIO_CHUNK.z));
     }
 
     private static ServerChunkManager chunkManager(ServerWorld world) {
