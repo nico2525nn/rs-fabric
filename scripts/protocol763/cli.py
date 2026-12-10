@@ -1,9 +1,10 @@
 """Command line of the Protocol 763 smoke client (`scripts/phase1-smoke.py`)."""
 
 import argparse
+import functools
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from protocol763.hooks import Hooks
@@ -35,6 +36,7 @@ from protocol763.options import (
     Target,
     UntilDisconnect,
 )
+from protocol763.prepared import TargetRecord, wait_for_target_record
 from protocol763.packets import (
     FACES,
     MINECRAFT_1_20_1_DIMENSION_BOUNDS,
@@ -64,6 +66,8 @@ OPTIONS: tuple[tuple[str, str, str], ...] = (
     ("--expect-empty-inventory-packet-id", INT, "require one empty player-inventory packet during login"),
     ("--expect-inventory-after-m3-break", FLAG, "expect the inventory packet after the break callback"),
     ("--m3-break-block", TEXT, "send a real start/stop break at x,y,z or `auto`"),
+    ("--m3-break-prepared-target-file", PATH, "with `auto`: break only the exact cell this server record names"),
+    ("--m3-break-prepared-target-timeout", INT, "seconds to wait for that record (1-600)"),
     ("--m3-break-block-state-id", TEXT, "exact initial block-state ID, or `auto`"),
     ("--m3-break-final-state-id", INT, "exact final state after a Fabric callback"),
     ("--m3-select-hotbar-slot", INT, "select this hotbar slot before the break"),
@@ -120,6 +124,8 @@ REQUIRES: dict[str, str] = {
         ),
         "m3_break_block",
     ),
+    "m3_break_prepared_target_file": "m3_break_block",
+    "m3_break_prepared_target_timeout": "m3_break_prepared_target_file",
     "m3_break_second_action_wait_file": "m3_break_second_block_forward",
     "m3_break_second_action_wait_for_replan": "m3_break_second_action_wait_file",
     "m3_break_second_action_stop_ready_file": "m3_break_second_block_forward",
@@ -210,6 +216,21 @@ def _target(text: str, option: str, *, forward: bool = False) -> Target:
     return Auto(forward) if text == "auto" else _triple(text, f"{option} must be auto or {option}")
 
 
+def _prepared_source(args: argparse.Namespace) -> Callable[[], TargetRecord] | None:
+    if args.m3_break_prepared_target_file is None:
+        return None
+    timeout = args.m3_break_prepared_target_timeout
+    if timeout is None or not 1 <= timeout <= 600:
+        raise ValueError("--m3-break-prepared-target-timeout must be between 1 and 600 seconds")
+    path = args.m3_break_prepared_target_file.expanduser()
+
+    @functools.cache
+    def load() -> TargetRecord:
+        return wait_for_target_record(path, timeout)
+
+    return load
+
+
 def _chunk_state(text: str, option: str) -> ChunkState:
     match = re.fullmatch(r"(-?\d+),(-?\d+),(-?\d+):(\d+)", text)
     if match is None:
@@ -281,6 +302,11 @@ def _break(args: argparse.Namespace) -> Break:
     target = _target(args.m3_break_block, "--m3-break-block", forward=args.m3_break_block_forward)
     if args.m3_break_block_forward and not isinstance(target, Auto):
         raise ValueError("--m3-break-block-forward requires --m3-break-block auto")
+    prepared = _prepared_source(args)
+    if prepared is not None:
+        if not isinstance(target, Auto) or target.forward:
+            raise ValueError("--m3-break-prepared-target-file requires --m3-break-block auto without forward")
+        target = Auto(prepared=prepared)
     if args.expect_inventory_after_m3_break and args.expect_inventory_item_id is None:
         raise ValueError("--expect-inventory-after-m3-break requires an exact expected inventory packet")
     return Break(

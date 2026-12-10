@@ -5,10 +5,12 @@ Every cross-option rule lives here, so an incompatible combination fails before 
 
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+
+from protocol763.prepared import TargetRecord
 
 from protocol763.packets import (
     FACES,
@@ -47,9 +49,13 @@ def validate_offline_username(username: str) -> None:
 
 @dataclass(frozen=True)
 class Auto:
-    """Target the block on the server-authoritative view ray; `forward` takes the cell behind it."""
+    """Target the block on the server-authoritative view ray; `forward` takes the cell behind it.
+
+    `prepared` loads the exact cell the server published. The target is then that cell and no other.
+    """
 
     forward: bool = False
+    prepared: Callable[[], TargetRecord] | None = None
 
 
 type Target = BlockPos | Auto
@@ -164,6 +170,7 @@ class Break:
 
     def __post_init__(self) -> None:
         end, second = self.end, self.second
+        prepared_target = isinstance(self.target, Auto) and self.target.prepared is not None
         needs_start = isinstance(end, AbortBarrier | DisconnectBeforeStop)
         isolated = needs_start or isinstance(end, RejectDuplicateStart | AbortHandoff)
         disconnects = isinstance(end, AbruptDisconnect | DisconnectAfterStop)
@@ -176,6 +183,10 @@ class Break:
                 "M3 player break final block-state ID is outside its bounded protocol range",
             ),
             (self.hotbar_slot is not None and not 0 <= self.hotbar_slot <= 8, "hotbar slot must be between 0 and 8"),
+            (
+                prepared_target and (isinstance(self.target, Auto) and (self.target.forward or second is not None)),
+                "a server-prepared M3 target is one unforwarded break of the exact published cell",
+            ),
             (second is not None and self.target != Auto(), "a second M3 break requires the automatic view target"),
             (
                 isolated and (second is not None or self.inventory_after is not None),
