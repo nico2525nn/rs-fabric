@@ -22,7 +22,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 TEST_CLASS = "dev.rsfabric.frontend.M3PlayerSessionBridgeTest"
 CARGO_TEST = "terminal_java_bridge_close_keeps_world_gate_then_rust_stop_drain_retires_sessions"
 EXPECTED_JAVA_TESTS = 9
-EXPECTED_BRIDGE_JAR_SHA256 = "4f0c15b462bbc0487ff799fc3d338c4dfd41fd9f98e7bb9ee1f073c06c935169"
+EXPECTED_BRIDGE_JAR_SHA256 = "ba82886844984ad2bae5c73ca4278a152d81d90cc5bcf3d0ccf7512ba27b0642"
 
 
 def run_logged(command: list[str], cwd: Path, environment: dict[str, str], log: Path, timeout: int) -> None:
