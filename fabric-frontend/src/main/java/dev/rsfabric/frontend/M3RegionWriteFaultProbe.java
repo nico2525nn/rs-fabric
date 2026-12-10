@@ -17,17 +17,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Arms a test-only write fault or storage-worker delay for one exact M3 region chunk. */
 public final class M3RegionWriteFaultProbe {
-    private static final String FAILURE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT";
-    private static final String ARM_FILE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE";
-    private static final String ACTIVE_FILE_ENV = "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE";
     private static final String SHUTDOWN_DELAY_PROPERTY = "rsfabric.m3.shutdownRegionWriteDelayProbe";
     private static final String JAVA_WORKER_DELAY_PROPERTY = "rsfabric.m3.regionWriteJavaWorkerDelayProbe";
     private static final AtomicBoolean javaWorkerDelayApplied = new AtomicBoolean();
 
     private M3RegionWriteFaultProbe() {}
 
+    private static String regionWriteFault(
+            java.util.function.Function<M3FixtureScenario.RegionWriteFault, String> field) {
+        M3FixtureScenario.RegionWriteFault fault = M3FixtureScenario.current().regionWriteFault();
+        return fault == null ? null : field.apply(fault);
+    }
+
     private static boolean enabled() {
-        String mode = System.getenv(FAILURE_ENV);
+        String mode = regionWriteFault(M3FixtureScenario.RegionWriteFault::mode);
         return "once".equals(mode) || "delay".equals(mode);
     }
 
@@ -57,7 +60,7 @@ public final class M3RegionWriteFaultProbe {
         if (!Boolean.getBoolean(SHUTDOWN_DELAY_PROPERTY)) {
             return;
         }
-        if (!enabled() || !"delay".equals(System.getenv(FAILURE_ENV))) {
+        if (!enabled() || !"delay".equals(regionWriteFault(M3FixtureScenario.RegionWriteFault::mode))) {
             throw new IllegalStateException("M3 shutdown region-write delay probe has no active delay shim");
         }
         if (M3WorldTimeSaveFence.pendingSequence(server) != 0 || M3WorldTimeSaveFence.isQuarantined(server)) {
@@ -119,7 +122,7 @@ public final class M3RegionWriteFaultProbe {
     }
 
     private static boolean armExactChunkWrite(Path worldRoot, Path region, ChunkPos position) {
-        String armFileValue = System.getenv(ARM_FILE_ENV);
+        String armFileValue = regionWriteFault(M3FixtureScenario.RegionWriteFault::armFile);
         if (armFileValue == null || armFileValue.isBlank()) {
             throw new IllegalStateException("M3 region-write fault simulation has no owned arm file");
         }
@@ -202,8 +205,8 @@ public final class M3RegionWriteFaultProbe {
         if (!enabled() || position == null || regionDirectory == null) {
             return;
         }
-        String armFileValue = System.getenv(ARM_FILE_ENV);
-        String activeFileValue = System.getenv(ACTIVE_FILE_ENV);
+        String armFileValue = regionWriteFault(M3FixtureScenario.RegionWriteFault::armFile);
+        String activeFileValue = regionWriteFault(M3FixtureScenario.RegionWriteFault::activeFile);
         if (armFileValue == null || activeFileValue == null) {
             throw new IllegalStateException("M3 region-write fault has incomplete arm paths");
         }
@@ -266,10 +269,10 @@ public final class M3RegionWriteFaultProbe {
 
     private static void delayExactRegionWorkerWriteIfEnabled(String regionPath) {
         if (!Boolean.getBoolean(JAVA_WORKER_DELAY_PROPERTY)
-                || !"delay".equals(System.getenv(FAILURE_ENV))) {
+                || !"delay".equals(regionWriteFault(M3FixtureScenario.RegionWriteFault::mode))) {
             return;
         }
-        String delayValue = System.getenv("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS");
+        String delayValue = regionWriteFault(M3FixtureScenario.RegionWriteFault::delayMillis);
         final long delayMillis;
         try {
             delayMillis = Long.parseLong(delayValue);

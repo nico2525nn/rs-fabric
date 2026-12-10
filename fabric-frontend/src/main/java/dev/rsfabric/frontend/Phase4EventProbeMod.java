@@ -82,6 +82,12 @@ public final class Phase4EventProbeMod implements ModInitializer {
             System.out.println("RS_FABRIC_PHASE4_PROBE_DISABLED reason=no-embedded-host");
             return;
         }
+        if (System.getProperty(M3FixtureScenario.PROPERTY) != null
+                && M3FixtureScenario.current().has(M3FixtureScenario.Switch.FULL_JAVA_HANDOFF)) {
+            // The bridge does this for the environment-driven fixtures before the server thread
+            // starts; scenario runs do it before Minecraft creates its console reader.
+            System.setIn(java.io.InputStream.nullInputStream());
+        }
 
         if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)) {
             ServerLifecycleEvents.SERVER_STARTING.register(Phase4EventProbeMod::preflightStartupWorldIdentity);
@@ -353,7 +359,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
                             M3TickTransactionApplier.completedWorldPhases()));
             failure = captureStopFailure(failure, () -> M3TickTransactionApplier.serverStopped(server));
         }
-        if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF"))) {
+        if (M3FixtureScenario.current().has(M3FixtureScenario.Switch.FULL_JAVA_HANDOFF)) {
             failure = captureStopFailure(failure, () -> {
                 try {
                     String receipt = M3WorldCommitPersistentState.verifyStoppedInventoryHandoff(server);

@@ -40,7 +40,7 @@ LEVEL_NAME = "rs-fabric-tick-trace"
 ENABLE_FILE = "rs-fabric-m3-tick-trace.enabled"
 SCENARIO_FILE = "rs-fabric-m3-tick-trace.scenario"
 PINNED_SHA256 = {
-    "frontend": "f8cf806671a20a092aea325de52a27a34095ec9acc6c750934586821082b6344",
+    "frontend": "e0bbc7ba1190f8ef2b51b7306d738feba7bebf587b1695a6e9dc943efd8564b1",
     "bridge": "c68a7efdbf35c127445865d62f5fb6c226a20a12fa7da632f8c938d36283502a",
     "agent": "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f",
     "worldAuthority": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",

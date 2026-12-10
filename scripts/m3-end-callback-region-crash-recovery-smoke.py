@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+import m3_scenario
 
 from harness import read_log, reserve_port, sha256_file, wait_for_file, wait_for_log
 
@@ -299,14 +300,19 @@ def main():
         )
         action_log = evidence / "action-runtime.log"
         with action_log.open("wb") as log:
-            action_runtime = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [
                     str(runtime),
                     "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke",
                     str(fixture),
                 ],
+                action_env,
+                log=log,
+            )
+            action_runtime = subprocess.Popen(
+                scenario_command,
                 cwd=fixture,
-                env=action_env,
+                env=scenario_environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
@@ -368,13 +374,18 @@ def main():
         )
         recovery_log = evidence / "recovery-runtime.log"
         with recovery_log.open("wb") as log:
-            recovery_runtime = subprocess.Popen(
+            scenario_command, scenario_environment = m3_scenario.rewrite(
                 [
                     str(runtime), "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload",
                     str(fixture), ",".join(map(str, POSITION)),
                 ],
+                recovery_env,
+                log=log,
+            )
+            recovery_runtime = subprocess.Popen(
+                scenario_command,
                 cwd=fixture,
-                env=recovery_env,
+                env=scenario_environment,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
