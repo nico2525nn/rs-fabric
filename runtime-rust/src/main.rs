@@ -2383,6 +2383,33 @@ mod m3_server_thread_join_skip_tests {
         "M3 playerdata readback receipt rejected: InvalidPlayerDataReadbackReceipt";
 
     #[test]
+    fn the_test_sentence_is_the_runners_accepted_failure() {
+        assert_eq!(
+            rs_fabric_runtime::m3_player_transport::accepted_stop_failure(
+                rs_fabric_runtime::m3_scenario::Runner::PlayerDataReceiptRejection
+            ),
+            Some(RECEIPT_REJECTION)
+        );
+    }
+
+    /// Only the exact accepted sentence is excused: a longer failure that starts with it, or a shorter one it
+    /// starts with, must fail the run (prefix, reverse-prefix and contains comparisons are all rejected).
+    #[test]
+    fn the_accepted_failure_is_compared_exactly() {
+        let longer = format!("{RECEIPT_REJECTION} and a late refusal");
+        let shorter = &RECEIPT_REJECTION[..RECEIPT_REJECTION.len() - 1];
+        for failure in [longer.as_str(), shorter] {
+            assert!(
+                matches!(
+                    m3_stop_attestation(None, Some(failure), Some(RECEIPT_REJECTION)),
+                    M3StopAttestation::Fail(_)
+                ),
+                "{failure}"
+            );
+        }
+    }
+
+    #[test]
     fn a_recorded_failure_fails_unless_it_is_the_accepted_one() {
         let late_refusal = "Fabric server-stop refusal recorded after stop completion: x";
         // (recorded failure, accepted failure, expected decision)
