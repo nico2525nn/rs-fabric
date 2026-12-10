@@ -1,23 +1,33 @@
 stop484 live attempts (#484, #485). Every attempt is listed, with the ones that did not count.
 Raw logs live under runs/stop484 and are not in git; RAW_LOG_MANIFEST.txt gives their SHA-256.
 
-## Counted round: head 0eff6c328 (rebased onto main 033f5f08c, which includes #481)
+## Counted round: head e264705e7 (code 9eafcd973; round 2 of review 494, on main 8f6d62843 which includes #493)
 
-Runtime sha256 ff9536e8..., frontend jar bc4d6775... (571,121 bytes), bridge jar 11cf644b... (121,096 bytes),
-modpack 8ac09541..., classpath 922e8c31... (computed by the runtime; unchanged by the rebase).
+Runtime sha256 6aa25904..., frontend jar bc4d6775... (571,121 bytes), bridge jar a9d1e763... (121,215 bytes),
+modpack 8ac09541..., classpath ab6ca81a... (computed by the runtime; the probe that read it is listed below).
 
 | Check | Attempts | Result | Numbers |
 |---|---|---|---|
-| 1 pinned Rust overworld time | 1 | PASS | 5801 -> 5844 (first run); restart readback 5844; 5884 after restart |
-| 2 console time add 6000 while Rust owns time | 1 | PASS | write refused; time stays 5801; 201 acknowledged Rust ticks |
+| 1 pinned Rust overworld time | 1 | PASS | 5801 -> 5844 (first run); restart readback 5844; 5898 after restart |
+| 2 console time add 6000 while Rust owns time | 1 | PASS | write refused; time 5801 -> 5803 (two Rust ticks); 201 acknowledged Rust ticks |
 | 3 durable persistent player action (Glass) | 1 | PASS | the first attempt passed |
-| 4 console setblock on the Rust-tracked cell | 1 | PASS | one Java handoff; console exit 0; readback stateId 1 |
+| 4 console setblock on the Rust-tracked cell | 4 (3 did not count) | PASS on attempt 4 | one Java handoff; console exit 0; readback stateId 1. See the attempts below |
 | 5 direct WorldChunk write to the committed cell | 1 | PASS | REFUSE_TRACKED_CELL on_server_thread=true; console exit 1; readback stateId 0 |
-| Fresh-world spawn preparation | 1 | PASS | Done (25.709 s); exit 0; 0 direct-chunk refusals; 0 unregistered refusals; tick gate lines 3 |
+| Fresh-world spawn preparation | 1 | PASS | Done (23.536 s); exit 0; 0 direct-chunk refusals; 0 unregistered refusals; tick gate lines 3 |
 
-Stop deadline: 0 expiries, so no thread dump was written. Every stop logged stop_deadline_seconds=60. No join was
-skipped, and nine clean stops logged CAPTURED_SERVER_THREAD_JOINED. The dump path and the native fail path were not
-run live (see W04.md 10e).
+Check 4 attempts that did not count:
+1. Driver run (evidence/console-setblock): client target discovery. The client targeted (-8,74,0), the server rejected it as an unexpected block, and the server stopped cleanly (saved-and-stopped, stop_error=None). Client flake, residual 11.
+2. Retry (evidence/console-setblock-attempt2): the runtime refused the evidence directory at launch because it was not mode 0700. Harness setup error.
+3. Retry (evidence/console-setblock-attempt3): the harness read its baseline count of RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK after the handoff had already been printed, on the break client's disconnect at 14:09:21. It then waited for a new marker that never came. Harness race; the setblock applied at 14:09:22 and the stop was clean.
+Attempt 4 passed.
+
+Stop deadline: 0 expiries, so no thread dump was written. Every stop logged stop_deadline_seconds=60. Ten clean stops logged CAPTURED_SERVER_THREAD_JOINED, and none skipped the join. The two intended fail-closed stop failures (the direct probe's refusal carried by the stop, and check 2's tick-permit refusal) are the only PHASE4_SMOKE_FAILED lines in counted runs. The dump path and the native fail path were not run live (see W04.md 10e).
+
+Pins check: the classpath probe for this bridge is evidence/pinned-time in runs/stop484/probe5 (before the pin was retaken), which failed on the stale pin, as expected. It reported ab6ca81a.
+
+## Superseded counted round: head 132de8832 (before round 2 of review 494)
+
+Its pins were the frontend bc4d6775 (unchanged) and bridge 11cf644b (before round 2 changed the dump and store code). Superseded by the round-2 fixes.
 
 ## Superseded counted round: head dbac991dd (before the rebase onto #481)
 

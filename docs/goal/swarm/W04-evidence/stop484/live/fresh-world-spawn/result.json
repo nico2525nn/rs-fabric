@@ -3,21 +3,21 @@
   "directChunkRefusalDetail": [],
   "directChunkRefusedLines": 0,
   "doneLine": [
-    "[13:23:00] [Server thread/INFO]: Done (25.709s)! For help, type \"help\""
+    "[14:07:33] [Server thread/INFO]: Done (23.536s)! For help, type \"help\""
   ],
   "doneReached": true,
   "exitCode": 0,
   "hybridProfileLines": [
-    "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=profile-gated java-other-domains=java-unless-admitted rust-transport=valence max_active_sessions=1 bind=127.0.0.1:37473"
+    "RS_FABRIC_M3_HYBRID_PROFILE mode=online-fabric-world authority=single-per-domain rust-overworld-time=profile-gated java-other-domains=java-unless-admitted rust-transport=valence max_active_sessions=1 bind=127.0.0.1:52307"
   ],
-  "logSha256": "3e1d6f0879cc60b1876bce0a68846582eff6928bc8c024368ccb49d82a09157a",
+  "logSha256": "c32b5206e22a8d60da1db068c1a0f7b160bcc988ac949800c3aa19fcd78c7d5a",
   "panics": [],
-  "run": "fresh-spawn-b0d39e15754841f683840c9cdabaf648",
-  "sourceRevision": "0eff6c32864f240b7c4c6d854ab58b844cd72d4b",
+  "run": "fresh-spawn-84bb354e7f3b4ac193e7aa71c0e1aa10",
+  "sourceRevision": "e264705e73b091cc2f027be809e931b2930336e5",
   "spawnPreparationFinal": [
-    "[13:22:59] [Worker-Main-1/INFO]: Preparing spawn area: 97%"
+    "[14:07:33] [Worker-Main-9/INFO]: Preparing spawn area: 99%"
   ],
-  "spawnPreparationLines": 46,
+  "spawnPreparationLines": 38,
   "tickGateLines": 3,
   "unregisteredRefusals": 0
 }
