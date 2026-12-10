@@ -2,6 +2,11 @@ package dev.rsfabric.bridge;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.management.LockInfo;
+import java.lang.management.ManagementFactory;
+import java.lang.management.MonitorInfo;
+import java.lang.management.ThreadInfo;
+import java.lang.management.ThreadMXBean;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -11,6 +16,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
@@ -75,6 +81,9 @@ public final class Phase4NativeEventBridge {
     public static native void onTickListenerRegistered();
 
     public static native void onLaunchFailure(String message);
+
+    /** Fails the process: the refusal arrived after its stop completed, so no stop can carry it any more. */
+    private static native void onM3RefusedAfterStopCompletion(String failure);
 
     private static native void onRuntimeRequirement(String kind, String subject);
 
@@ -2097,6 +2106,60 @@ public final class Phase4NativeEventBridge {
         return joinCapturedM3Thread(stopped, timeoutNanos);
     }
 
+    /** How long the supervisor waits for the stop-deadline dump before it lets the run fail without one. */
+    static volatile long stopDeadlineDumpTimeoutMillis = 5_000L;
+
+    /**
+     * Writes every live thread's stack, with the locks it holds or waits for and any deadlock, to stderr as one
+     * block. The write runs on a daemon thread with a timeout, so a thread stuck in a safepoint or on a monitor
+     * cannot hold the stop after its deadline.
+     *
+     * @return whether the dump was written before the timeout
+     */
+    public static boolean dumpThreadsOnStopDeadline() {
+        Thread writer = new Thread(() -> System.err.print(stopDeadlineThreadDump()), "rs-fabric-stop-deadline-dump");
+        writer.setDaemon(true);
+        writer.start();
+        try {
+            writer.join(stopDeadlineDumpTimeoutMillis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return !writer.isAlive();
+    }
+
+    static String stopDeadlineThreadDump() {
+        ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+        StringBuilder dump = new StringBuilder("RS_FABRIC_M3_STOP_DEADLINE_THREAD_DUMP begin\n");
+        for (ThreadInfo info : threads.dumpAllThreads(true, true)) {
+            dump.append('"').append(info.getThreadName()).append("\" id=").append(info.getThreadId())
+                    .append(" state=").append(info.getThreadState());
+            if (info.getLockName() != null) {
+                dump.append(" waiting_on=").append(info.getLockName())
+                        .append(" owner=").append(info.getLockOwnerName() == null ? "none" : info.getLockOwnerName());
+            }
+            dump.append('\n');
+            for (StackTraceElement frame : info.getStackTrace()) {
+                dump.append("\tat ").append(frame).append('\n');
+            }
+            for (MonitorInfo monitor : info.getLockedMonitors()) {
+                dump.append("\tlocked monitor ").append(monitor.getClassName()).append('@')
+                        .append(Integer.toHexString(monitor.getIdentityHashCode()))
+                        .append(" at ").append(monitor.getLockedStackFrame()).append('\n');
+            }
+            for (LockInfo lock : info.getLockedSynchronizers()) {
+                dump.append("\tlocked synchronizer ").append(lock.getClassName()).append('@')
+                        .append(Integer.toHexString(lock.getIdentityHashCode())).append('\n');
+            }
+        }
+        long[] deadlocked = threads.findDeadlockedThreads();
+        if (deadlocked != null) {
+            dump.append("deadlocked_thread_ids=").append(Arrays.toString(deadlocked)).append('\n');
+        }
+        return dump.append("RS_FABRIC_M3_STOP_DEADLINE_THREAD_DUMP end\n").toString();
+    }
+
     static boolean joinCapturedM3Thread(Thread captured, long timeoutNanos) throws InterruptedException {
         if (captured == null || captured == Thread.currentThread()
                 || timeoutNanos <= 0 || timeoutNanos > M3_MAX_THREAD_JOIN_NANOS) {
@@ -2114,10 +2177,24 @@ public final class Phase4NativeEventBridge {
      */
     record RecordedRefusal(Object server, String failure) {}
 
-    private static final AtomicReference<RecordedRefusal> M3_REFUSED_STOP = new AtomicReference<>();
+    /**
+     * Guards the refused-stop slot and the completed-stop marker together. A record and a consume never interleave:
+     * a refusal either lands before its stop completes and is carried, or it is reported after the stop.
+     */
+    static final Object M3_REFUSAL_LOCK = new Object();
 
-    /** The server whose stop completion most recently ran. A refusal for it arrives too late to be carried. */
-    private static volatile Object M3_COMPLETED_STOP_SERVER;
+    /** Guarded by {@link #M3_REFUSAL_LOCK}. */
+    private static RecordedRefusal m3RefusedStop;
+
+    /** Guarded by {@link #M3_REFUSAL_LOCK}: the server whose stop completion most recently ran. */
+    private static Object m3CompletedStopServer;
+
+    /** Test seam: runs in the refusal path between its completed-stop check and its store, under the lock. */
+    static volatile Runnable refusalCheckedHook = () -> { };
+
+    /** Reports a refusal that arrives after its stop completed. Production calls the native; unit tests replace it. */
+    static volatile java.util.function.Consumer<String> lateRefusalSink =
+            Phase4NativeEventBridge::onM3RefusedAfterStopCompletion;
 
     public static void recordM3RefusedStopFailure(Object server, String failure) {
         recordRefusal(server, failure);
@@ -2125,20 +2202,27 @@ public final class Phase4NativeEventBridge {
 
     /** Whether a refusal is recorded and waiting for the stop completion of its server. */
     public static boolean m3RefusedStopFailurePending() {
-        return M3_REFUSED_STOP.get() != null;
+        synchronized (M3_REFUSAL_LOCK) {
+            return m3RefusedStop != null;
+        }
     }
 
     static void recordRefusal(Object server, String failure) {
         if (server == null || failure == null || failure.isBlank()) {
             return;
         }
-        if (server == M3_COMPLETED_STOP_SERVER) {
-            // Nothing can consume a refusal for a stop that has completed. Report it instead of storing it.
-            System.err.printf(
-                    "RS_FABRIC_M3_REFUSED_AFTER_STOP_COMPLETION reason=%s%n", failure.replace(' ', '_'));
-            return;
+        boolean afterCompletion;
+        synchronized (M3_REFUSAL_LOCK) {
+            afterCompletion = server == m3CompletedStopServer;
+            refusalCheckedHook.run();
+            if (!afterCompletion) {
+                m3RefusedStop = new RecordedRefusal(server, failure);
+            }
         }
-        M3_REFUSED_STOP.set(new RecordedRefusal(server, failure));
+        if (afterCompletion) {
+            // Nothing can consume a refusal for a stop that has completed, so fail the process rather than drop it.
+            lateRefusalSink.accept(failure);
+        }
     }
 
     /**
@@ -2146,8 +2230,12 @@ public final class Phase4NativeEventBridge {
      * nothing survives the completion. A refusal owned by another server is discarded, not carried.
      */
     public static String consumeM3RefusedStopFailure(Object completedServer) {
-        M3_COMPLETED_STOP_SERVER = completedServer;
-        RecordedRefusal recorded = M3_REFUSED_STOP.getAndSet(null);
+        RecordedRefusal recorded;
+        synchronized (M3_REFUSAL_LOCK) {
+            m3CompletedStopServer = completedServer;
+            recorded = m3RefusedStop;
+            m3RefusedStop = null;
+        }
         if (recorded == null) {
             return null;
         }

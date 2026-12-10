@@ -1,0 +1,36 @@
+Overworld save and stop duration, measured from the live server logs of W03 and W04B (issue #485).
+
+Method. A stop is a log span that begins at "Stopping the server" or "Stopping server". The overworld save
+span runs from the "Saving chunks for level ... minecraft:overworld" line to the next "Saving chunks" line of
+any other dimension. Timestamps have one-second resolution.
+
+Stop total. Runs from the stop line to the last *timestamped* line of the log. Rust-side lines carry no timestamp,
+so the time after the last Java line is excluded. The stop total is therefore a lower bound on the real stop.
+The decision below uses this measure. Its lower bound is the number that matters for the budget.
+
+Deduplication. Each run is counted once. A run's copy of its launcher log, <run>/server/logs/latest.log next to
+<run>/server.log, is skipped (W04B: 10 copies). Files with byte-identical content are counted once (W03: 55, W04B: 29).
+Only stops whose overworld save completed inside the same log are counted. Saves outside a stop (autosave,
+save-all) are excluded.
+
+Censored runs. A log that ends during the overworld save has no completed span. W03: 5 killed runs (lower bounds
+13-14 s). W04B: the deadline-expired run evidence-final-r12/pinned-time/m3-rust-time-bca93be6... (sha256 560f9817...).
+Its overworld save began at 22:03:11, two seconds after the stop at 22:03:09. The stop budget expired at 22:03:39,
+so that save ran at least 28 s.
+
+W03:  completed stops with overworld save = 74; censored = 5
+      overworld span: median 10 s, p90 16 s, p99 24 s, max 27 s
+      stop start to overworld start: median 1 s, max 10 s
+      stop total: median 10 s, p90 16 s, max 29 s
+
+W04B: completed stops with overworld save = 118; censored = 1 (the expired run above)
+      overworld span: median 8 s, p90 13 s, p99 23 s, max 26 s
+      stop start to overworld start: median 1 s, max 4 s
+      stop total: median 9.5 s, p90 15 s, max 28 s
+
+Decision. The longest completed stop took 29 s from its request, against a 30 s budget. The W04B expired run
+needed at least 30 s. The stop budget is now 60 s (SERVER_STOP_DEADLINE), twice the longest completed stop.
+The journal's save clock (WORLD_SAVE_DEADLINE, 30 s) is unchanged; see W04.md 10e.
+
+Limits. These logs contain no thread dump, so a deadlock cannot be ruled out from them. The new budget still fails
+closed, and a Java thread dump is written when it expires (RS_FABRIC_M3_STOP_DEADLINE_THREAD_DUMP).

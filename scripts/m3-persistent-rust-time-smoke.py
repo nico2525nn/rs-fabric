@@ -27,10 +27,10 @@ from harness import (
 )
 
 
-FRONTEND_SHA256 = "e0bbc7ba1190f8ef2b51b7306d738feba7bebf587b1695a6e9dc943efd8564b1"
-BRIDGE_SHA256 = "c68a7efdbf35c127445865d62f5fb6c226a20a12fa7da632f8c938d36283502a"
-RUST_TIME_PROFILE_SHA256 = "9de8cdb6b0c6004b8e88789758b2ca018acd5a505b42b30872edaa6b985dc7ad"
-CLASSPATH_PROFILE_SHA256 = "784baee83a776eeec36ff215ff103059a72e50c567178ba8da8efd0285ef7de8"
+FRONTEND_SHA256 = "85af960e0f97c65f5794e7d4017bed3c69e49a91583b8c1d1c90885215b1a48a"
+BRIDGE_SHA256 = "11cf644bc6acfb9b7746c62dc1389f2469f51a4b484bdb069c2cc4e2d5d74bfd"
+RUST_TIME_PROFILE_SHA256 = "4ce0fc56cbd7868aab8e7b487d9e65abc80473f01ed5aafbd3af75cad7e6d30f"
+CLASSPATH_PROFILE_SHA256 = "922e8c316d36c7338f68923a7d0806448df4c01a227aca92e7f6aea5bba480fa"
 OBSERVER_AGENT_SHA256 = "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f"
 WORLD_AUTHORITY_AGENT_SHA256 = "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
 SERVER_JAR_SHA256 = "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0"
@@ -471,6 +471,10 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--active-seconds", type=float, default=3)
     args = parser.parse_args()
+    if args.timeout < 75:
+        # The runtime's stop budget is 60 s. A shorter harness timeout kills the server before that deadline,
+        # so the stop-deadline thread dump is never written and the failure is not diagnosable.
+        parser.error("--timeout must be at least 75 seconds")
     if not 30 <= args.timeout <= 600 or not 2 <= args.active_seconds <= 30:
         parser.error("timeout must be 30-600 seconds and active-seconds 2-30")
     try:

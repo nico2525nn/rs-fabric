@@ -60,9 +60,9 @@ use crate::{
 };
 
 const PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256: &str =
-    "9de8cdb6b0c6004b8e88789758b2ca018acd5a505b42b30872edaa6b985dc7ad";
+    "4ce0fc56cbd7868aab8e7b487d9e65abc80473f01ed5aafbd3af75cad7e6d30f";
 const PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256: &str =
-    "784baee83a776eeec36ff215ff103059a72e50c567178ba8da8efd0285ef7de8";
+    "922e8c316d36c7338f68923a7d0806448df4c01a227aca92e7f6aea5bba480fa";
 const PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256: &str =
     "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f";
 const PINNED_M3_RUST_TIME_WORLD_AUTHORITY_AGENT_SHA256: &str =
@@ -395,9 +395,9 @@ fn is_pinned_m3_persistent_rust_time_profile(
         && fabric_api.byte_length == 2_137_232
         && fabric_api.sha256 == "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
         && rs_fabric_frontend.relative_path == "rs-fabric-frontend-0.1.0.jar"
-        && rs_fabric_frontend.byte_length == 569_775
+        && rs_fabric_frontend.byte_length == 563_845
         && rs_fabric_frontend.sha256
-            == "e0bbc7ba1190f8ef2b51b7306d738feba7bebf587b1695a6e9dc943efd8564b1"
+            == "85af960e0f97c65f5794e7d4017bed3c69e49a91583b8c1d1c90885215b1a48a"
         && fingerprint.digest == PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256
         && classpath_profile_sha256 == PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256
         && observer_agent_sha256 == PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256
@@ -5842,8 +5842,8 @@ mod tests {
                 },
                 ModFileFingerprint {
                     relative_path: "rs-fabric-frontend-0.1.0.jar".into(),
-                    byte_length: 569_775,
-                    sha256: "e0bbc7ba1190f8ef2b51b7306d738feba7bebf587b1695a6e9dc943efd8564b1"
+                    byte_length: 563_845,
+                    sha256: "85af960e0f97c65f5794e7d4017bed3c69e49a91583b8c1d1c90885215b1a48a"
                         .into(),
                 },
             ],
