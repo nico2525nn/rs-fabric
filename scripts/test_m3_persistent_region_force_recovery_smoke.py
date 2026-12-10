@@ -642,19 +642,20 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             [-1, 76, -1], SMOKE.verify_faulted_action(log, WORLD_ID)["position"]
         )
 
-    def test_fault_server_stops_cleanly_with_only_the_injected_failure_text(self):
+    def test_fault_server_stops_cleanly_with_only_the_injected_failure_text(self) -> None:
         fault_log = "\n".join(
             (
                 "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=file",
                 "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=file error=java.io.IOException",
                 "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=0 chunk_z=0 durable_receipt=false",
-                "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation=1 durable_receipt=false packet_gate_released=false",
+                "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation=1 "
+                "durable_receipt=false packet_gate_released=false",
                 "RS_FABRIC_M3_TICK_SUMMARY tick_failure=None",
             )
         )
         SMOKE.verify_fault_server_exit_status(0, fault_log)
 
-    def test_fault_server_rejects_non_clean_exit_missing_marker_durable_receipt_or_other_failures(self):
+    def test_fault_server_rejects_non_clean_exit_missing_marker_durable_receipt_or_other_failures(self) -> None:
         clean = (
             "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation=1 "
             "durable_receipt=false packet_gate_released=false"

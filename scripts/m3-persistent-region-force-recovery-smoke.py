@@ -395,7 +395,9 @@ FAULT_ALLOWED_FAILURE_MARKERS = (
 
 def verify_fault_server_exit_status(exit_status: int | None, log: str) -> None:
     if exit_status != 0:
-        raise ValueError(f"injected region force failure must stop the faulted server cleanly, got exit status {exit_status}")
+        raise ValueError(
+            f"injected region force failure must stop the faulted server cleanly, got exit status {exit_status}"
+        )
     lines = log.splitlines()
     expected = [line for line in lines if FAULT_EXPECTED_MARKER in line]
     if len(expected) != 1:
