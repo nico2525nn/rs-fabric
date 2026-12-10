@@ -7,13 +7,35 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rsfabric.bridge.Phase4NativeEventBridge;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 final class M3OffThreadRejectionTest {
     @TempDir
     Path directory;
+
+    @Test
+    void aRefusalOffTheThreadOfAStoppedServerLogsExactlyOneLine() throws Exception {
+        M3OffThreadTestServer server = M3OffThreadTestServer.allocate(directory, true);
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            M3PlayerSessionBridge.rejectPlayerActionWriteIntent(server, "during-shutdown");
+        } finally {
+            System.setErr(originalErr);
+            Phase4NativeEventBridge.consumeM3RefusedStopFailure(server);
+        }
+        List<String> marked = captured.toString(StandardCharsets.UTF_8).lines()
+                .filter(line -> line.startsWith("RS_FABRIC_M3_REFUSED_ON_STOPPED_SERVER"))
+                .toList();
+        assertEquals(List.of("RS_FABRIC_M3_REFUSED_ON_STOPPED_SERVER reason=during-shutdown"), marked);
+    }
 
     @Test
     void aRefusalOffTheThreadOfAStoppedServerIsRecordedAndDoesNotRecurse() throws Exception {

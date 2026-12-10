@@ -3449,7 +3449,7 @@ public final class M3PlayerSessionBridge {
     private static void recordRefusedStop(MinecraftServer server, String reason) {
         try {
             invoke(RECORD_REFUSED_STOP, server, "M3 world write refused after a fail-closed stop: " + reason);
-        } catch (ReflectiveOperationException | RuntimeException error) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             System.err.printf(
                     "RS_FABRIC_M3_REFUSED_STOP_RECORD_FAILURE reason=%s mailbox_failure=%s%n",
                     reason.replace(' ', '_'),
@@ -3468,7 +3468,9 @@ public final class M3PlayerSessionBridge {
             if (server.isStopped()) {
                 // A stopped server runs execute() inline on this thread. Hopping would re-enter this branch
                 // without end (StackOverflowError). The refusal is already recorded, and no server thread is left
-                // to run side effects, so the refusal fails closed here.
+                // to run side effects, so the refusal fails closed here. One line says it happened.
+                System.err.printf(
+                        "RS_FABRIC_M3_REFUSED_ON_STOPPED_SERVER reason=%s%n", reason.replace(' ', '_'));
                 return;
             }
             if (OFF_THREAD_REJECTION_QUEUED.compareAndSet(false, true)) {

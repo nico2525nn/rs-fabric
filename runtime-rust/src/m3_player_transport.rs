@@ -1203,9 +1203,10 @@ fn run_on_app_profile(
                 .m3_server_stop_deadline()
                 .is_some_and(|deadline| Instant::now() >= deadline)
         {
-            return Err(
-                "M3 stop did not finish its Fabric lifecycle within the 30-second deadline".into(),
-            );
+            return Err(format!(
+                "M3 stop did not finish its Fabric lifecycle within the {}-second deadline",
+                crate::m3_receipt_journal::SERVER_STOP_DEADLINE.as_secs()
+            ));
         }
         if let Some(failure) = runtime.phase4_failure() {
             if !expected_playerdata_receipt_rejection
@@ -1876,6 +1877,53 @@ fn ensure_transport_profile_can_be_added(app: &App) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// The one Java failure a run's clean stop may carry, or `None` when no recorded failure is legitimate.
+///
+/// The transport loop already turns any recorded failure into an error, except the receipt-rejection profile's
+/// exact sentence. The stop attestation therefore accepts nothing else: a failure seen there after the loop
+/// returned is a late refusal, and it must fail the run for every runner.
+pub fn accepted_stop_failure(runner: crate::m3_scenario::Runner) -> Option<&'static str> {
+    use crate::m3_scenario::Runner;
+    match runner {
+        Runner::PlayerDataReceiptRejection => {
+            Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE)
+        }
+        Runner::RequiredSessions { .. }
+        | Runner::PlayerDataFileForceFailure
+        | Runner::ParticipantForceFailure
+        | Runner::RegionForceFailure => None,
+    }
+}
+
+#[cfg(test)]
+mod accepted_stop_failure_tests {
+    use super::{accepted_stop_failure, EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE};
+    use crate::m3_scenario::Runner;
+
+    #[test]
+    fn each_runner_accepts_exactly_its_own_stop_failure() {
+        let cases = [
+            (
+                Runner::RequiredSessions {
+                    required: 1,
+                    max_active: 1,
+                },
+                None,
+            ),
+            (Runner::PlayerDataFileForceFailure, None),
+            (
+                Runner::PlayerDataReceiptRejection,
+                Some(EXPECTED_PLAYERDATA_READBACK_RECEIPT_CALLBACK_FAILURE),
+            ),
+            (Runner::ParticipantForceFailure, None),
+            (Runner::RegionForceFailure, None),
+        ];
+        for (runner, accepted) in cases {
+            assert_eq!(accepted_stop_failure(runner), accepted, "{runner:?}");
+        }
+    }
 }
 
 #[cfg(test)]
