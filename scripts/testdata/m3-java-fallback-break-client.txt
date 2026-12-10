@@ -1,0 +1,7 @@
+M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(-106, 68, -46) state_id=519 ray_entry_distance=3.500000 candidate_update_count=1 source=block-update
+M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true
+M3_PLAYER_BLOCK_BREAK_OK position=(-106, 68, -46) glass_update=True initial_state_id=519 unpaired_abort_sent=True acknowledged_abort_handoff=False start_ack=True stop_ack=True sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=333
+M3_PLAYER_BLOCK_FALLBACK_BASELINE_OBSERVED position=(-106, 68, -46) previous_state_id=519 state_id=2091 packets=127
+M3_CLIENT_HOTBAR_SLOT_SELECTED slot=0 packet_id=40 exact_protocol=true
+M3_PLAYER_BLOCK_BREAK_OK position=(-106, 68, -46) baseline_update=True initial_state_id=2091 unpaired_abort_sent=True acknowledged_abort_handoff=False start_ack=True stop_ack=True sequence_start=4 sequence_end=6 ack_sequences=5,6 air_update=True final_state_id=0 packets=409
+M3_PLAYER_BLOCK_BREAK_FALLBACK_SEQUENCE_OK actions=2 position=(-106, 68, -46) initial_state_ids=519,2091 final_state_ids=0,0 same_connection=true sequence_ranges=1-3,4-6 state_transition_observed=true
