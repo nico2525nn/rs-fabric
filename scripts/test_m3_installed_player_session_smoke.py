@@ -12,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from typing import Any
 from unittest import mock
 
 
@@ -2087,7 +2088,7 @@ def offline_playerdata_receipt_rejection_evidence():
     return runtime_output, client_output
 
 
-def offline_playerdata_close_deferral_evidence():
+def offline_playerdata_close_deferral_evidence() -> tuple[str, str]:
     runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
     initial_disconnect_line = (
         f"M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP position={POSITION} "
@@ -2271,6 +2272,113 @@ def smoke_test_move_marker_after(output, marker, after_marker):
     target = [index for index, item in enumerate(lines) if after_marker in item]
     lines.insert(target[0] + 1, line)
     return "\n".join(lines) + "\n"
+
+
+def java_fallback_break_logs() -> tuple[str, str]:
+    """Rows of one passing non-crash java-fallback run, reduced to what its verifiers read."""
+    testdata = Path(__file__).resolve().parent / "testdata"
+    runtime_output, client_output = (
+        (testdata / f"m3-java-fallback-break-{name}.txt").read_text(encoding="utf-8")
+        for name in ("runtime", "client")
+    )
+    return runtime_output, client_output
+
+
+def edit_row(output: str, marker: str, old: str, new: str) -> str:
+    """Change one field of the first row carrying `marker`, leaving every other row alone."""
+    rows = output.splitlines()
+    index = next(index for index, row in enumerate(rows) if marker in row)
+    if old not in rows[index]:
+        raise AssertionError(f"{marker} row has no {old}")
+    rows[index] = rows[index].replace(old, new, 1)
+    return "\n".join(rows) + "\n"
+
+
+class JavaFallbackBreakEvidenceTests(unittest.TestCase):
+    AUTHORIZED = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED "
+    FIRST_ROUTE = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+
+    def identity(self, output: str) -> dict[str, Any]:
+        _, client_output = java_fallback_break_logs()
+        evidence: dict[str, Any] = smoke.verify_player_action_identity(
+            output, client_output, expected_action_count=2, fallback_sequence=True
+        )
+        return evidence
+
+    def verify(self, output: str, action: dict[str, Any]) -> dict[str, dict[str, object]]:
+        _, client_output = java_fallback_break_logs()
+        evidence: dict[str, dict[str, object]] = smoke.verify_offline_durable_java_fallback_break(
+            output, client_output, action
+        )
+        return evidence
+
+    def test_both_java_routes_bind_their_receipts_without_a_tracked_cell_handoff(self) -> None:
+        output, _ = java_fallback_break_logs()
+        action = self.identity(output)
+        self.assertEqual(["v4:", "v3:"], [receipt[:3] for receipt in action["worldReceipts"]])
+        evidence = self.verify(output, action)["unknownCallbackWorldHandoff"]
+        self.assertEqual("player-block-break-callback-interest", evidence["firstActionJavaFallbackReason"])
+        self.assertTrue(evidence["javaOwnedSameCellContinuityAdmitted"])
+
+    def test_first_route_and_authorization_identity_mutations_fail_closed(self) -> None:
+        output, _ = java_fallback_break_logs()
+        action = self.identity(output)
+        key = action["actionIdempotencyKeys"][0]
+        x, y, z = action["position"]
+        position, moved = f"x={x}, y={y}, z={z}", f"x={x + 1}, y={y}, z={z}"
+        mutations = {
+            "authorization key": edit_row(
+                output, self.AUTHORIZED, f"idempotency_key={key}",
+                "idempotency_key=00000000-0000-4000-8000-000000000000",
+            ),
+            "authorization position": edit_row(output, self.AUTHORIZED, position, moved),
+            "authorization before state": edit_row(
+                output, self.AUTHORIZED, "before_state_id=519", "before_state_id=520"
+            ),
+            "route position": edit_row(output, self.FIRST_ROUTE, position, moved),
+        }
+        for name, mutated in mutations.items():
+            with self.subTest(name), self.assertRaises(RuntimeError):
+                self.verify(mutated, action)
+
+    def test_route_order_and_ownership_mutations_fail_closed(self) -> None:
+        output, _ = java_fallback_break_logs()
+        action = self.identity(output)
+        rows = output.splitlines()
+        route = next(row for row in rows if self.FIRST_ROUTE in row)
+        first_write, second_write = (row for row in rows if self.AUTHORIZED in row)
+        commit = next(row for row in rows if "TRANSACTION_COMMITTED " in row)
+        mutations = {
+            "missing first route": output.replace(route + "\n", ""),
+            "unexpected tracked-cell handoff": output + smoke.WORLD_AUTHORITY_JAVA_FALLBACK
+            + "revision=1 reason=tracked-cell-java-write participant_readback=true "
+            "rust_map_invalidated=true before_write=true\n",
+            "missing first write": output.replace(first_write + "\n", ""),
+            "missing second write": output.replace(second_write + "\n", ""),
+            "extra write authorization": output + first_write + "\n",
+            "write after its commit": output.replace(first_write + "\n", "").replace(
+                commit + "\n", commit + "\n" + first_write + "\n", 1
+            ),
+            "write before its route": output.replace(first_write + "\n", "").replace(
+                route + "\n", first_write + "\n" + route + "\n", 1
+            ),
+            "participant not Java-owned": output.replace("participant_owner=java", "participant_owner=rust"),
+        }
+        for name, mutated in mutations.items():
+            self.assertNotEqual(output, mutated, name)
+            with self.subTest(name), self.assertRaises(RuntimeError):
+                self.verify(mutated, action)
+
+    def test_receipt_versions_are_those_of_the_two_java_routes(self) -> None:
+        output, _ = java_fallback_break_logs()
+        action = self.identity(output)
+        for version in ("v4:", "v3:"):
+            mutated = output.replace(f"action_receipt={version}", "action_receipt=v1:")
+            self.assertNotEqual(output, mutated)
+            with self.subTest(identity=version), self.assertRaises(RuntimeError):
+                self.identity(mutated)
+            with self.subTest(durability=version), self.assertRaisesRegex(RuntimeError, "receipt_version"):
+                smoke.verify_offline_durable_sequential_break(mutated, dict(action), java_fallback=True)
 
 
 class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
@@ -4946,6 +5054,48 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 client_output,
             )
 
+
+    def test_close_that_overtakes_the_durable_intent_is_verified_only_in_its_own_mode(self) -> None:
+        verify = smoke.verify_offline_playerdata_close_deferral_action_identity
+        output, client_output = offline_playerdata_close_deferral_evidence()
+        closed = "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED "
+        deferred = "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT "
+        started = "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED "
+        armed = smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED
+        rows: list[str] = output.splitlines()
+
+        def take(marker: str) -> str:
+            return rows.pop(next(index for index, row in enumerate(rows) if marker in row))
+
+        def put(row: str, before: str) -> None:
+            rows.insert(next(index for index, other in enumerate(rows) if before in other), row)
+
+        # The window's real order: close, gate, readback deferrals, Java deferral, playerdata force.
+        close_row, deferred_row, started_row = take(closed), take(deferred), take(started)
+        put(close_row, armed)
+        put(deferred_row, "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ")
+        put(started_row, "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ")
+        overtaking = "\n".join(rows) + "\n"
+
+        action = verify(overtaking, client_output, close_before_gate=True)
+        self.assertTrue(action["closeDeferral"]["requestedBeforeDurableGate"])
+        self.assertFalse(action["closeDeferral"]["requestedWhileReadbackPending"])
+        for name, evidence, before_gate in (
+            ("overtaking close in the default mode", overtaking, False),
+            ("late close in the before-gate mode", output, True),
+        ):
+            with self.subTest(name), self.assertRaisesRegex(RuntimeError, "did not remain deferred"):
+                verify(evidence, client_output, close_before_gate=before_gate)
+
+        armed_row = next(row for row in overtaking.splitlines() if armed in row)
+        other_gate = re.sub(r"generation=\d+", "generation=99", armed_row)
+        for name, mutated, message in (
+            ("no armed gate", overtaking.replace(armed_row + "\n", ""), "armed durable gate"),
+            ("another session's gate", overtaking.replace(armed_row, other_gate), "one session identity"),
+        ):
+            self.assertNotEqual(overtaking, mutated, name)
+            with self.subTest(name), self.assertRaisesRegex(RuntimeError, message):
+                verify(mutated, client_output, close_before_gate=True)
 
     def test_vanilla_playerdata_backup_crash_correlates_exact_backup_rename_boundary(self):
         output, _, client_report, _ = durable_inventory_callback_action_evidence(

@@ -49,6 +49,9 @@ M3_PARTICIPANT_DURABILITY_READBACK_COMPLETED = "RS_FABRIC_M3_PARTICIPANT_DURABIL
 M3_REGION_WRITE_DELAY_MS = 7000
 M3_REGION_DURABILITY_DELAY_MS = 7000
 M3_PARTICIPANT_DURABILITY_DELAY_MS = 7000
+# Long enough for the 250 ms client close to land inside the intent force, short enough that the
+# whole save still meets its transaction deadline (300 ms per fsync did not).
+CLOSE_BEFORE_GATE_FSYNC_DELAY_MICROS = 100_000
 M3_TRANSACTION_SAVE_DEADLINE_NS = 30_000_000_000
 M3_PLAYER_ACTION_PREPARE_POSITION_ENVIRONMENT = (
     "RS_FABRIC_M3_TEST_PLAYER_ACTION_PREPARE_POSITION"
@@ -5656,7 +5659,7 @@ def verify_java_fallback_player_action_identity(output, client_output, *, expect
         + r"world_id=([^ ]+) epoch=([^ ]+) idempotency_key=([^ ]+) sequence=(\d+) "
         r"generation=(\d+) player_uuid=([^ ]+) dimension=minecraft:overworld "
         r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:air state_id=0 "
-        r"action_receipt=v([13]):([^ ]+) inventory_callback_receipt=none"
+        r"action_receipt=v([34]):([^ ]+) inventory_callback_receipt=none"
     )
     commit_pattern = re.compile(
         r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
@@ -5710,7 +5713,7 @@ def verify_java_fallback_player_action_identity(output, client_output, *, expect
         zip(parsed_snapshots, parsed_commits, parsed_clients), start=1
     ):
         expected_before_block = "minecraft:glass" if index == 1 else "minecraft:gold_block"
-        expected_version = "1" if index == 1 else "3"
+        expected_version = "4" if index == 1 else "3"
         receipt = re.fullmatch(
             r"(\d+):([^:]+):(\d+):(\d+):([^:]+:[^:]+):(\d+)", snapshot.group(11)
         )
@@ -6734,11 +6737,30 @@ def verify_offline_playerdata_force_boundary_action_identity(
     }
 
 
-def verify_offline_playerdata_close_deferral_action_identity(runtime_output, client_output):
-    """Prove a client close is observed while playerdata I/O is pending and completed after receipt release."""
+def fsync_delay_command(command: list[str]) -> list[str]:
+    """Run the runtime with every fsync slowed, so a client close lands inside the durable intent force."""
+    strace = shutil.which("strace")
+    if strace is None:
+        raise RuntimeError("--close-before-durable-gate requires strace to delay fsync")
+    return [
+        strace, "-f", "--seccomp-bpf", "-qq", "-o", os.devnull,
+        "-e", "trace=fsync,fdatasync",
+        "-e", f"inject=fsync,fdatasync:delay_enter={CLOSE_BEFORE_GATE_FSYNC_DELAY_MICROS}",
+        *command,
+    ]
+
+
+def verify_offline_playerdata_close_deferral_action_identity(
+    runtime_output, client_output, *, close_before_gate=False
+):
+    """Prove Java defers a client close until the exact durable receipt releases the world gate.
+
+    By default the close arrives while playerdata I/O is pending. With close_before_gate it
+    overtakes the durable intent instead (#489), and the gate must still be armed for it.
+    """
     uuid_pattern = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 
-    def one(marker, label):
+    def one(marker: str, label: str) -> str:
         rows = _marker_lines(runtime_output, marker)
         if len(rows) != 1:
             raise RuntimeError(f"close-during-playerdata profile requires exactly one {label}; got {len(rows)}")
@@ -6857,11 +6879,18 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         r"rust_disconnect=true java_close=true",
         one("RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ", "completed Rust/Java session close"),
     )
+    gate_armed = re.fullmatch(
+        re.escape(PLAYER_ACTION_DURABILITY_GATE_ARMED)
+        + r"tick_sequence=(\d+) operation_sequence=(\d+) generation=(\d+) position=-?\d+,-?\d+,-?\d+",
+        one(PLAYER_ACTION_DURABILITY_GATE_ARMED, "armed durable gate"),
+    )
     sequence = int(snapshot.group(4))
     operation_sequence = int(action_commit.group(3))
     generation = int(snapshot.group(5))
     if (
-        any(value is None for value in (queued, disconnected, close_deferred, delay_started,
+        gate_armed is None
+        or tuple(map(int, gate_armed.groups())) != (sequence, operation_sequence, generation)
+        or any(value is None for value in (queued, disconnected, close_deferred, delay_started,
                                         delay_completed, accepted, close_completed, retired, world_save_deferred))
         or (int(queued.group(1)), int(queued.group(2))) != (sequence, operation_sequence)
         or (int(world_save_deferred.group(1)), int(world_save_deferred.group(2)))
@@ -6881,13 +6910,16 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         or retired.group(2).lower() != snapshot.group(6).lower()
     ):
         raise RuntimeError("close deferral, playerdata receipt, and action do not share one session identity")
-    ordered_markers = (
-        "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED ",
+    readback_queued = "RS_FABRIC_M3_PLAYERDATA_READBACK_ASYNC_QUEUED "
+    readback_deferrals = (
+        readback_queued,
         "RS_FABRIC_M3_WORLD_SAVE_DEFERRED_FOR_PLAYERDATA ",
         "RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending ",
-        "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED ",
-        "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ",
-        "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT ",
+    )
+    force_started = "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED "
+    client_closed = "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED "
+    java_deferred = "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT "
+    after_deferral = (
         "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_COMPLETED ",
         "RS_FABRIC_M3_RUST_PLAYERDATA_READBACK_ACCEPTED ",
         WORLD_COMMIT_DURABLE_ACCEPTED,
@@ -6895,9 +6927,20 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         "RS_FABRIC_M3_PLAYER_CLOSE_COMPLETED_AFTER_DURABLE_COMMIT ",
         "RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED ",
     )
-    offsets = [runtime_output.index(marker) for marker in ordered_markers]
-    if any(left >= right for left, right in zip(offsets, offsets[1:])):
-        raise RuntimeError("player close did not remain deferred until the exact durable gate release")
+    orders: tuple[tuple[str, ...], ...]
+    if close_before_gate:
+        # The readback worker starts on its own thread, so it is ordered only against its completion.
+        orders = (
+            (client_closed, PLAYER_ACTION_DURABILITY_GATE_ARMED, *readback_deferrals, java_deferred,
+             *after_deferral),
+            (readback_queued, force_started, after_deferral[0]),
+        )
+    else:
+        orders = ((*readback_deferrals, force_started, client_closed, java_deferred, *after_deferral),)
+    for ordered_markers in orders:
+        offsets = [runtime_output.index(marker) for marker in ordered_markers]
+        if any(left >= right for left, right in zip(offsets, offsets[1:])):
+            raise RuntimeError("player close did not remain deferred until the exact durable gate release")
 
     action_receipt_text = snapshot.group(10)
     action_evidence = {
@@ -6931,7 +6974,8 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
             "stopAcknowledged": False,
         },
         "closeDeferral": {
-            "requestedWhileReadbackPending": True,
+            "requestedWhileReadbackPending": not close_before_gate,
+            "requestedBeforeDurableGate": close_before_gate,
             "completedAfterDurableReceipt": True,
             "worldSaveDeferred": True,
             "tickDeferredForDurableIo": True,
@@ -8648,7 +8692,7 @@ def verify_offline_durable_sequential_break(
                 "3"
                 if java_fallback and index == 1
                 else "4"
-                if callback_fallback and index == 1
+                if java_fallback or (callback_fallback and index == 1)
                 else "1"
             ),
             "tick_key": intent.group(5) == snapshot.group(3),
@@ -9104,7 +9148,7 @@ def verify_player_break_callback_fallback(runtime_output, client_output, client_
 
 
 def verify_offline_durable_java_fallback_break(runtime_output, client_output, action_evidence):
-    """Prove the unpermitted Fabric setter handed a Rust cell to Java before the v3 fallback break."""
+    """Prove the unpermitted Fabric setter wrote a Java-owned cell before the v3 fallback break."""
     action_evidence = verify_offline_durable_sequential_break(
         runtime_output,
         action_evidence,
@@ -9168,12 +9212,15 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         + r"after=minecraft:gold_block state_id=(\d+) failure_expected=false",
         results[0] if len(results) == 1 else "",
     )
-    authority_handoffs = _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
-    handoff_match = re.fullmatch(
-        re.escape(WORLD_AUTHORITY_JAVA_FALLBACK)
-        + r"revision=(\d+) reason=tracked-cell-java-write participant_readback=true "
-        + r"rust_map_invalidated=true before_write=true",
-        authority_handoffs[0] if len(authority_handoffs) == 1 else "",
+    first_routes = _marker_lines(
+        runtime_output,
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest ",
+    )
+    first_route = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) durable_handoff_required=true",
+        first_routes[0] if len(first_routes) == 1 else "",
     )
     fallback_actions = _marker_lines(
         runtime_output,
@@ -9189,6 +9236,14 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         runtime_output,
         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ",
     )
+    first_write = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        + rf"idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+        + r"ownership_handoff_before_write=true vanilla_writer=true",
+        writes[0] if len(writes) == 2 else "",
+    )
     fallback_write = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=(\d+) "
         + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) "
@@ -9196,7 +9251,7 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         + r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
         + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air "
         + r"after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
-        writes[0] if len(writes) == 1 else "",
+        writes[1] if len(writes) == 2 else "",
     )
     java_continuities = _marker_lines(
         runtime_output,
@@ -9212,15 +9267,17 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
     )
     try:
         observed_state_id = int(result_match.group(1)) if result_match is not None else None
-        fallback_receipt_key = action_evidence["actionIdempotencyKeys"][1]
-    except (KeyError, IndexError, TypeError) as error:
+        first_receipt_key, fallback_receipt_key = action_evidence["actionIdempotencyKeys"]
+    except (KeyError, IndexError, TypeError, ValueError) as error:
         raise RuntimeError("Java fallback evidence omitted its exact second action identity") from error
     if (
         loaded_match is None
         or captured_match is None
         or attempt_match is None
         or result_match is None
-        or handoff_match is None
+        or first_route is None
+        or first_write is None
+        or _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
         or same_cell_prepared is None
         or fallback_tool is None
         or fallback_action is None
@@ -9237,7 +9294,11 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         ]
         or tuple(map(int, attempt_match.groups()[:3])) != expected_position
         or int(attempt_match.group(4)) < 12
-        or int(handoff_match.group(1)) != action_evidence["durableCommit"]["durableActions"][0]["revision"]
+        or tuple(map(int, first_route.groups()[:3])) != expected_position
+        or int(first_route.group(4)) != action_evidence["durableCommit"]["durableActions"][0]["beforeStateId"]
+        or first_write.group(1) != first_receipt_key
+        or tuple(map(int, first_write.groups()[1:4])) != expected_position
+        or int(first_write.group(5)) != int(first_route.group(4))
         or tuple(map(int, fallback_action.groups()[:3])) != expected_position
         or tuple(map(int, fallback_write.groups()[3:6])) != expected_position
         or int(fallback_action.group(4)) != observed_state_id
@@ -9270,21 +9331,25 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
     same_cell_prepared_offset = runtime_output.index(same_cell_prepared_rows[0])
     captured_offset = runtime_output.index(captured[0])
     attempt_offset = runtime_output.index(attempts[0])
-    handoff_offset = runtime_output.index(authority_handoffs[0])
+    first_route_offset = runtime_output.index(first_routes[0])
+    first_write_offset = runtime_output.index(writes[0])
     result_offset = runtime_output.index(results[0])
     fallback_action_offset = runtime_output.index(fallback_actions[0])
     java_continuity_offset = runtime_output.index(java_continuities[0])
     fallback_tool_offset = runtime_output.index(fallback_tool_rows[0])
-    fallback_write_offset = runtime_output.index(writes[0])
+    fallback_write_offset = runtime_output.index(writes[1])
+    first_commit_offset = runtime_output.find("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
     second_intent_offset = runtime_output.index(
         _marker_lines(runtime_output, PLAYER_ACTION_DURABLE_INTENT)[1]
     )
     second_snapshot_offset = runtime_output.index(_marker_lines(runtime_output, PLAYER_ACTION_WORLD_SNAPSHOT)[1])
     if not (
-        same_cell_prepared_offset < captured_offset < first_release_offset
-        < attempt_offset < handoff_offset < result_offset < fallback_tool_offset
+        same_cell_prepared_offset < first_route_offset < first_write_offset
+        < captured_offset < first_release_offset
+        < attempt_offset < result_offset < fallback_tool_offset
         < fallback_action_offset < java_continuity_offset < second_intent_offset
         < fallback_write_offset < second_snapshot_offset
+        and first_write_offset < first_commit_offset < first_release_offset
     ):
         raise RuntimeError(
             "Java ownership handoff, fallback intent, Vanilla write, and Rust readback were not ordered safely"
@@ -9294,8 +9359,7 @@ def verify_offline_durable_java_fallback_break(runtime_output, client_output, ac
         "position": list(expected_position),
         "setter": "ServerWorld.setBlockState",
         "callbackSource": "ServerTickEvents.END_SERVER_TICK",
-        "rustAuthorityHandoffBeforeWrite": True,
-        "rustMapInvalidated": True,
+        "firstActionJavaFallbackReason": "player-block-break-callback-interest",
         "javaOwnedSameCellContinuityAdmitted": True,
         "resultingBlock": "minecraft:gold_block",
         "resultingStateId": observed_state_id,
@@ -15810,6 +15874,14 @@ def main():
         ),
     )
     parser.add_argument(
+        "--close-before-durable-gate",
+        action="store_true",
+        help=(
+            "with the close-during-playerdata profile, delay the runtime's fsync under strace so the "
+            "disconnect overtakes the durable intent, and require the gate to be armed and deferred"
+        ),
+    )
+    parser.add_argument(
         "--player-durable-inventory-callback-live-tick-save-delay-and-reload",
         action="store_true",
         help=(
@@ -15829,6 +15901,10 @@ def main():
         help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
     )
     args = parser.parse_args()
+    if args.close_before_durable_gate and not (
+        args.player_durable_inventory_callback_close_during_playerdata_force_and_reload
+    ):
+        parser.error("--close-before-durable-gate modifies only the close-during-playerdata profile")
     if args.player_concurrent_action_durable_receipt_delayed_save_promotion_and_reload:
         # The delayed variant is the durable-receipt promotion pair plus exact durability delays.
         # Setting the base flag lets every existing profile list (client break arguments, mode, and
@@ -16519,6 +16595,8 @@ def main():
                 runtime_environment,
                 log=log,
             )
+            if args.close_before_durable_gate:
+                scenario_command = fsync_delay_command(scenario_command)
             process = subprocess.Popen(
                 scenario_command,
                 cwd=fixture,
@@ -17342,7 +17420,7 @@ def main():
                 "--allow-uncompressed",
                 "--fabric-server-budget",
                 "--expect-block-update",
-                "auto",
+                f"{action_position[0]},{action_position[1]},{action_position[2]}",
                 "--hold-open-seconds",
                 "2",
                 "--report",
@@ -17522,10 +17600,13 @@ def main():
                     else PLAYER_ACTION_RECEIPTS_ACCEPTED
                 ) not in output
                 or PLAYER_ACTION_WORLD_SNAPSHOT not in output
-                or (
-                    "action_receipt=v4:" not in output
-                    if player_break_callback_fallback_any_profile
-                    else "action_receipt=v1:" not in output
+                or any(
+                    f"action_receipt={version}:" not in output
+                    for version in (
+                        ("v4",) if player_break_callback_fallback_any_profile
+                        else ("v4", "v3") if offline_durable_java_fallback_profile
+                        else ("v1",)
+                    )
                 )
                 or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
                 or "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE " not in output
@@ -17811,7 +17892,7 @@ def main():
                 if action_client_report is None or not action_client_report.is_file():
                     raise RuntimeError("close-deferral run did not retain its Protocol 763 action report")
                 action_evidence = verify_offline_playerdata_close_deferral_action_identity(
-                    output, client_output
+                    output, client_output, close_before_gate=args.close_before_durable_gate
                 )
                 action_client_report_data = json.loads(
                     action_client_report.read_text(encoding="utf-8")
@@ -18841,7 +18922,7 @@ def main():
                     [
                         (
                             "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=2 required=2"
-                            if offline_durable_sequential_break_profile
+                            if offline_durable_two_action_profile
                             else PLAYER_ACTION_RECEIPTS_ACCEPTED
                         ),
                         PLAYER_ACTION_WORLD_SNAPSHOT,

@@ -1651,6 +1651,54 @@ mod tests {
             .collect()
     }
 
+    /// A durable action ends at Java's durable receipt; a non-durable one at the live receipt.
+    /// Moving a profile between these lists changes when Rust releases action ownership.
+    #[test]
+    fn every_profile_has_a_pinned_durable_commit_classification() {
+        const DURABLE: [&str; 15] = [
+            "OfflineDurableFabricCallbackAfterTravel",
+            "OfflineDurableInventoryCallback",
+            "OfflineDurableInventoryCallbackAfterPlayerDataForceCrash",
+            "OfflineDurableInventoryCallbackWithPlayerDataFileForceFailure",
+            "OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection",
+            "OfflineDurableJavaFallbackBlockBreak",
+            "OfflineDurableSequentialBlockBreak",
+            "OfflineDurableStonePlacement",
+            "OfflineDurableStonePlacementAfterPlayerDataForceCrash",
+            "OnlineDurableFabricCallbackAfterWriteCrash",
+            "OnlineDurableFabricCallbackGlassBreak",
+            "OnlineDurableGlassBreak",
+            "OnlineDurableInventoryCallback",
+            "OnlineDurableInventoryCallbackAfterPlayerDataForceCrash",
+            "OnlineDurableInventoryCallbackAfterVanillaPlayerDataBackupCrash",
+        ];
+        const NON_DURABLE: [&str; 7] = [
+            "GlassBreak",
+            "GlassBreakThenReconnect",
+            "InventoryCallback",
+            "InventoryCallbackOffThreadFault",
+            "InventoryCallbackPostAckReplayFault",
+            "OnlineGlassBreak",
+            "OnlineInventoryCallback",
+        ];
+        for profile in all_profiles() {
+            let debug = format!("{profile:?}");
+            let name = debug.split(' ').next().expect("variant name");
+            let expected = if DURABLE.contains(&name) {
+                Some(true)
+            } else if NON_DURABLE.contains(&name) {
+                Some(false)
+            } else {
+                None
+            };
+            let actual = match profile.plan().activity {
+                Activity::Action { durable, .. } => Some(durable),
+                Activity::Transport | Activity::PrepareSavedGlass | Activity::Reload { .. } => None,
+            };
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
+
     #[test]
     fn every_profile_has_a_consistent_plan() {
         let all = all_profiles();

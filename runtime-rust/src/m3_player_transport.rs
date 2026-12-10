@@ -600,6 +600,9 @@ struct M3PlayerTransportState {
     pause_packet_drain_after_player_action: bool,
     require_player_action_world_receipt: bool,
     require_abort_consumption_acknowledgement: bool,
+    // Without Java's durable commit policy no durable receipt is ever produced, so the live
+    // world receipt is the action's only commit boundary.
+    durable_world_commit: bool,
     packet_drain_paused: bool,
     action_owner_generation: Option<u64>,
     action_owner_awaiting_receipt: bool,
@@ -746,6 +749,7 @@ impl M3PlayerTransportState {
             pause_packet_drain_after_player_action,
             require_player_action_world_receipt,
             require_abort_consumption_acknowledgement,
+            durable_world_commit: true,
             packet_drain_paused: false,
             action_owner_generation: None,
             action_owner_awaiting_receipt: false,
@@ -775,6 +779,24 @@ impl M3PlayerTransportState {
         self.require_player_action_world_receipt = false;
         self.require_abort_consumption_acknowledgement = false;
     }
+}
+
+/// The launched Java runtime's durable-commit policy, as the transport reads it.
+trait M3DurableCommitPolicy {
+    fn m3_player_action_durable_commit(&self) -> bool;
+}
+
+impl M3DurableCommitPolicy for JavaCallbackRuntime {
+    fn m3_player_action_durable_commit(&self) -> bool {
+        JavaCallbackRuntime::m3_player_action_durable_commit(self)
+    }
+}
+
+fn adopt_durable_commit_policy(
+    state: &mut M3PlayerTransportState,
+    java: &impl M3DurableCommitPolicy,
+) {
+    state.durable_world_commit = java.m3_player_action_durable_commit();
 }
 
 /// Runs the Valence authentication/transport profile on the root-owned runtime application.
@@ -1161,9 +1183,9 @@ fn run_on_app_profile(
             .after(SpawnClientsSet),
     )
     .add_systems(EventLoopPostUpdate, collect_player_packets);
-    app.world_mut()
-        .resource_mut::<M3PlayerTransportState>()
-        .repeat_action_route = repeat_action_route.clone();
+    let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+    state.repeat_action_route = repeat_action_route.clone();
+    adopt_durable_commit_policy(&mut state, runtime);
 
     app.finish();
     app.cleanup();
@@ -2840,7 +2862,6 @@ fn confirm_player_action_world_snapshot(
         let action_receipt = snapshot
             .player_action_receipt()
             .ok_or_else(|| "accepted M3 action snapshot lost its action receipt".to_string())?;
-        state.pending_durable_action_snapshot = Some(snapshot.clone());
         println!(
             "RS_FABRIC_M3_PLAYER_ACTION_LIVE_WORLD_RECEIPT_ACCEPTED generation={} operation_sequence={} idempotency_key={} world_sequence={} durable_receipt=false packet_gate_released=false",
             snapshot.session_generation(),
@@ -2848,6 +2869,15 @@ fn confirm_player_action_world_snapshot(
             action_receipt.idempotency_key(),
             snapshot.sequence(),
         );
+        if state.durable_world_commit {
+            state.pending_durable_action_snapshot = Some(snapshot.clone());
+        } else {
+            release_action_owner_after_dispatch(
+                state,
+                snapshot.session_generation(),
+                "live-world-receipt",
+            )?;
+        }
     }
     Ok(receipt_accepted)
 }
@@ -6224,6 +6254,80 @@ mod tests {
             next_start_error.contains("before the prior action completed"),
             "{next_start_error}"
         );
+    }
+
+    #[test]
+    fn the_transport_adopts_the_launched_java_durable_commit_policy() {
+        struct Java(bool);
+        impl super::M3DurableCommitPolicy for Java {
+            fn m3_player_action_durable_commit(&self) -> bool {
+                self.0
+            }
+        }
+        for durable in [false, true] {
+            let mut state = receipt_backpressure_state();
+            state.durable_world_commit = !durable;
+            super::adopt_durable_commit_policy(&mut state, &Java(durable));
+            assert_eq!(state.durable_world_commit, durable);
+        }
+    }
+
+    #[test]
+    fn non_durable_profile_close_after_its_live_world_receipt_is_not_refused() {
+        let mut state = receipt_backpressure_state();
+        state.durable_world_commit = false;
+        let position = BlockPos::new(1, 70, 2);
+        let mut stop = None;
+        for (action, sequence) in [
+            (PlayerAction::StartDestroyBlock, 10),
+            (PlayerAction::StopDestroyBlock, 11),
+        ] {
+            stop = observe_deferred_action(
+                &mut state,
+                1,
+                Uuid::from_u128(1),
+                Some(DeferredAction::BlockAction(player_action_packet(
+                    action, position, sequence,
+                ))),
+            )
+            .unwrap();
+        }
+        let expectation = stop.unwrap().world_expectation.unwrap();
+        let snapshot = M3WorldSnapshot::new_at(
+            Uuid::from_u128(101),
+            Uuid::from_u128(102),
+            Uuid::from_u128(103),
+            1,
+            1,
+            Uuid::from_u128(1),
+            "minecraft:overworld".into(),
+            1,
+            70,
+            2,
+            "minecraft:air".into(),
+            0,
+            M3PlayerActionWorldReceipt::new(
+                1,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                expectation.start_packet_sequence(),
+                expectation.completion_packet_sequence(),
+                "minecraft:glass".into(),
+                21,
+            )
+            .unwrap(),
+            Instant::now(),
+        )
+        .unwrap();
+        state.action_owner_commit_dispatched = true;
+        assert!(confirm_player_action_world_snapshot(&mut state, &snapshot).unwrap());
+
+        assert_eq!(
+            finish_action_owner_after_session_close(&mut state, 1, false).unwrap(),
+            ClosedActionOwnerDisposition::None
+        );
+        assert_eq!(state.action_owner_generation, None);
+        assert!(state.pending_durable_action_snapshot.is_none());
     }
 
     #[test]
