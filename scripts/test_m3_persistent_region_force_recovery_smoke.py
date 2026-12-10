@@ -688,9 +688,11 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             ("participant-published-directory", successful_participant_fault_log(), REGION_EXPECTED),
         )
         for boundary, log, marker in cases:
-            with self.subTest(boundary=boundary, marker=marker):
-                with self.assertRaisesRegex(ValueError, "expected exactly one"):
-                    SMOKE.verify_fault_server_exit_status(0, log + "\n" + expected_line(marker), boundary)
+            with (
+                self.subTest(boundary=boundary, marker=marker),
+                self.assertRaisesRegex(ValueError, "expected exactly one"),
+            ):
+                SMOKE.verify_fault_server_exit_status(0, log + "\n" + expected_line(marker), boundary)
 
     def test_participant_boundary_rejects_region_failure_text(self) -> None:
         log = (
@@ -724,9 +726,8 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             ("none", clean),
             ("two", clean + "\n" + expected_line(REGION_EXPECTED) + "\n" + expected_line(REGION_EXPECTED)),
         ):
-            with self.subTest(case=label):
-                with self.assertRaisesRegex(ValueError, "expected exactly one"):
-                    SMOKE.verify_fault_server_exit_status(0, log, "region-file")
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, "expected exactly one"):
+                SMOKE.verify_fault_server_exit_status(0, log, "region-file")
 
     def test_expected_line_must_report_no_durable_receipt_or_packet_release(self) -> None:
         clean = successful_fault_log("file")
@@ -735,9 +736,8 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             ("packet gate", expected_line(REGION_EXPECTED, packet_gate_released="true")),
             ("missing fields", REGION_EXPECTED + " generation=1"),
         ):
-            with self.subTest(case=label):
-                with self.assertRaisesRegex(ValueError, "must not release a durable receipt"):
-                    SMOKE.verify_fault_server_exit_status(0, clean + "\n" + line, "region-file")
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, "must not release a durable receipt"):
+                SMOKE.verify_fault_server_exit_status(0, clean + "\n" + line, "region-file")
 
     def test_any_durable_true_marker_fails_the_fault_run(self) -> None:
         log = successful_fault_log("file") + "\n" + expected_line(REGION_EXPECTED)
@@ -755,13 +755,14 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             ("unexpected failure", clean + "\nRS_FABRIC_M3_OTHER_FAILED reason=unknown"),
         )
         for label, log in cases:
-            with self.subTest(case=label):
-                with self.assertRaises(ValueError):
-                    SMOKE.verify_fault_server_exit_status(0, log, "region-file")
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                SMOKE.verify_fault_server_exit_status(0, log, "region-file")
         for boundary in SMOKE.FAULT_EXPECTATIONS:
-            with self.subTest(exit_status=1, boundary=boundary):
-                with self.assertRaisesRegex(ValueError, "must stop the faulted server cleanly"):
-                    SMOKE.verify_fault_server_exit_status(1, expected_line(REGION_EXPECTED), boundary)
+            with (
+                self.subTest(exit_status=1, boundary=boundary),
+                self.assertRaisesRegex(ValueError, "must stop the faulted server cleanly"),
+            ):
+                SMOKE.verify_fault_server_exit_status(1, expected_line(REGION_EXPECTED), boundary)
         with self.assertRaisesRegex(ValueError, "unsupported persistent M3 force failure boundary"):
             SMOKE.verify_fault_server_exit_status(0, clean, "participant-everything")
 
@@ -817,7 +818,7 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
 
     def test_client_login_failure_is_reported_as_a_login_failure_not_a_timeout(self) -> None:
         class FailedLoginProcess:
-            def __init__(self, command: list[str], **options: Any) -> None:
+            def __init__(self, command: list[str], **_options: Any) -> None:
                 self.pid = 2_000_000_000
                 self.exit_code = 0 if command[0] == "runtime" else 1
 
@@ -827,7 +828,7 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             def wait(self, **_options: Any) -> int:
                 return self.exit_code
 
-        def wait_for_log(_path, _process, markers, _timeout, _label):
+        def wait_for_log(_path: Path, _process: object, markers: list[str], _timeout: float, _label: str) -> str:
             if list(markers) == [SMOKE.FORCE_INJECTED]:
                 raise TimeoutError("runtime did not emit the injection")
             return ""

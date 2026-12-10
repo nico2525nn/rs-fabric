@@ -813,6 +813,26 @@ def _start_recovery_server(
     }
 
 
+def _wait_for_injection(
+    server_log: Path,
+    server: subprocess.Popen[bytes],
+    client: subprocess.Popen[bytes],
+    client_log: Path,
+    timeout: float,
+) -> None:
+    try:
+        wait_for_log(server_log, server, [FORCE_INJECTED], timeout, "runtime")
+    except (RuntimeError, TimeoutError) as error:
+        # A login failure leaves the server waiting for the injection; report the client, not a timeout.
+        client_status = client.poll()
+        if client_status not in (None, 0):
+            raise RuntimeError(
+                "baseline preparation Protocol 763 login failed; "
+                f"see {client_log} (exit={client_status})"
+            ) from error
+        raise
+
+
 def _start_faulted_server(
     runtime: Path,
     fixture: Path,
@@ -873,17 +893,7 @@ def _start_faulted_server(
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-            try:
-                wait_for_log(server_log, server, [FORCE_INJECTED], timeout, "runtime")
-            except (RuntimeError, TimeoutError) as error:
-                # A login failure leaves the server waiting for the injection; report the client, not a timeout.
-                client_status = client.poll() if client is not None else None
-                if client_status not in (None, 0):
-                    raise RuntimeError(
-                        "baseline preparation Protocol 763 login failed; "
-                        f"see {client_log} (exit={client_status})"
-                    ) from error
-                raise
+            _wait_for_injection(server_log, server, client, client_log, timeout)
             wait_for_log(server_log, server, [failed_marker], timeout, "runtime")
             try:
                 server_status = server.wait(timeout=timeout)
@@ -1180,6 +1190,12 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     return report
 
 
+def require_evidence_off_tmp(parser: argparse.ArgumentParser, evidence_directory: Path) -> None:
+    evidence = evidence_directory.expanduser().resolve()
+    if Path("/tmp") in (evidence, *evidence.parents):
+        parser.error("M3 smoke output must remain off /tmp")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_server_arguments(parser)
@@ -1198,9 +1214,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be greater than zero and no more than 120 seconds")
-    evidence = args.evidence_directory.expanduser().resolve()
-    if Path("/tmp") in (evidence, *evidence.parents):
-        parser.error("M3 smoke output must remain off /tmp")
+    require_evidence_off_tmp(parser, args.evidence_directory)
     run(args)
 
 
