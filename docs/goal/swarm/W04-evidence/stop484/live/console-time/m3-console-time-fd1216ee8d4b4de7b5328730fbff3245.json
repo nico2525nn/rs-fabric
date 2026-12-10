@@ -2,9 +2,9 @@
   "acknowledgedRustTicks": 201,
   "artifactSha256": {
     "bridge": "11cf644bc6acfb9b7746c62dc1389f2469f51a4b484bdb069c2cc4e2d5d74bfd",
-    "frontend": "85af960e0f97c65f5794e7d4017bed3c69e49a91583b8c1d1c90885215b1a48a",
+    "frontend": "bc4d67757c519c2586aeea6000b8527525bc6c852a8eebd2754161b3c0e1066f",
     "observerAgent": "2ac437a56504474131da181ee1c597885fd596ac574867cf1a868ece32973b6f",
-    "runtime": "70990dc62ecdf2b088dfa65561137309a07966efcd2b9811f124100438639b4d",
+    "runtime": "ff9536e8e8bdfdc3df76f1a4c4c9159c6d0ccf4fcb73835ffef589a7aeeb37c3",
     "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
   },
   "audioUsed": false,
@@ -38,7 +38,7 @@
     "exitCode": 1,
     "javaWriteBlockedLine": "RS_FABRIC_M3_WORLD_TIME_JAVA_WRITE_BLOCKED sequence=202 field=day_time value=12003 thread=Server thread",
     "log": "server-console.log",
-    "logSha256": "fcd51c8e4873d23745476e654caaa2135eae96dda1242a0ed0fe45a551af34d1",
+    "logSha256": "fb0b9507f2ae6325d6b11381d5d636b6b180ed8713d2c6f8ff369aee2a6972c5",
     "setTheTimeMessages": 1
   },
   "consoleCommand": "time add 6000",
@@ -53,18 +53,18 @@
   },
   "minecraft": "1.20.1",
   "protocol": 763,
-  "rawLogDirectory": "m3-console-time-7401d5f73b694e21bbc560b476d84a22",
+  "rawLogDirectory": "m3-console-time-fd1216ee8d4b4de7b5328730fbff3245",
   "restart": {
-    "javaAcks": 44,
-    "javaServerTicks": 44,
+    "javaAcks": 59,
+    "javaServerTicks": 59,
     "javaTimeFallbackTicks": {
-      "minecraft:the_end": 44,
-      "minecraft:the_nether": 44
+      "minecraft:the_end": 59,
+      "minecraft:the_nether": 59
     },
-    "javaWorldDomainTicks": 132,
+    "javaWorldDomainTicks": 177,
     "log": "server-2.log",
-    "logSha256": "d08a921846fc1d39332928d68dcc2c5e1180d2cad7c6431bb349d123278b4eaa",
-    "modpackFingerprintSha256": "4ce0fc56cbd7868aab8e7b487d9e65abc80473f01ed5aafbd3af75cad7e6d30f",
+    "logSha256": "7662c553da9863938d51abdc75367b701479e37abb078f711066dd1453885153",
+    "modpackFingerprintSha256": "8ac09541eb191742c250d755babf729e941b1afdf04e77d753728fe4fe662132",
     "owners": {
       "minecraft:overworld": {
         "javaMask": 2043,
@@ -79,13 +79,13 @@
         "rustMask": 0
       }
     },
-    "rustGrants": 44,
-    "rustOverworldTimeTicks": 44
+    "rustGrants": 59,
+    "rustOverworldTimeTicks": 59
   },
   "result": "passed",
   "savedRustTicks": 0,
   "schemaVersion": 1,
-  "sourceRevision": "dbac991dd88e6053084b88ef2f1c3e4540d88184",
+  "sourceRevision": "0eff6c32864f240b7c4c6d854ab58b844cd72d4b",
   "timeAfterConsole": {
     "DayTime": 5801,
     "Time": 5801,

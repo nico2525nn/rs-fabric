@@ -1,21 +1,28 @@
 stop484 live attempts (#484, #485). Every attempt is listed, with the ones that did not count.
 Raw logs live under runs/stop484 and are not in git; RAW_LOG_MANIFEST.txt gives their SHA-256.
 
-## Counted round: head dbac991dd (runtime sha256 70990dc6..., frontend jar 85af960e..., bridge jar 11cf644b...,
-## modpack 4ce0fc56..., classpath 922e8c31...)
+## Counted round: head 0eff6c328 (rebased onto main 033f5f08c, which includes #481)
+
+Runtime sha256 ff9536e8..., frontend jar bc4d6775... (571,121 bytes), bridge jar 11cf644b... (121,096 bytes),
+modpack 8ac09541..., classpath 922e8c31... (computed by the runtime; unchanged by the rebase).
 
 | Check | Attempts | Result | Numbers |
 |---|---|---|---|
-| 1 pinned Rust overworld time | 1 | PASS | 5801 -> 5852 (first run); restart readback 5852; 5901 after restart |
+| 1 pinned Rust overworld time | 1 | PASS | 5801 -> 5844 (first run); restart readback 5844; 5884 after restart |
 | 2 console time add 6000 while Rust owns time | 1 | PASS | write refused; time stays 5801; 201 acknowledged Rust ticks |
 | 3 durable persistent player action (Glass) | 1 | PASS | the first attempt passed |
 | 4 console setblock on the Rust-tracked cell | 1 | PASS | one Java handoff; console exit 0; readback stateId 1 |
 | 5 direct WorldChunk write to the committed cell | 1 | PASS | REFUSE_TRACKED_CELL on_server_thread=true; console exit 1; readback stateId 0 |
-| Fresh-world spawn preparation | 1 | PASS | Done (14.904 s); exit 0; 0 direct-chunk refusals; 0 unregistered refusals; tick gate lines 3 |
+| Fresh-world spawn preparation | 1 | PASS | Done (25.709 s); exit 0; 0 direct-chunk refusals; 0 unregistered refusals; tick gate lines 3 |
 
-Stop deadline: 0 expiries in the counted round, so no thread dump was written. Every stop logged
-stop_deadline_seconds=60. No join was skipped (no JOIN_SKIPPED marker). The dump path and the native fail path
-were not run live (see W04.md 10e).
+Stop deadline: 0 expiries, so no thread dump was written. Every stop logged stop_deadline_seconds=60. No join was
+skipped, and nine clean stops logged CAPTURED_SERVER_THREAD_JOINED. The dump path and the native fail path were not
+run live (see W04.md 10e).
+
+## Superseded counted round: head dbac991dd (before the rebase onto #481)
+
+All five checks and the fresh-world proof passed on the first attempt. Superseded because main moved (#481 merged) and
+the branch had to be rebased. Its pins were the pre-#481 frontend (85af960e) and classpath 922e8c31.
 
 ## Superseded counted round: head 8b34f1bac (before the lint-driven rewrite of one predicate)
 
