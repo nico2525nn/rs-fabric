@@ -2293,7 +2293,6 @@ fn hybrid_run_expects_durability_failure() -> bool {
         .is_ok_and(|boundary| matches!(boundary.as_str(), "region-file" | "region-directory"))
 }
 
-
 /// Prefix of the stop marker printed when the captured server thread is not joined.
 #[cfg(feature = "jvm-callback")]
 const M3_SERVER_THREAD_JOIN_SKIPPED_MARKER: &str =
