@@ -555,7 +555,7 @@ def assert_recorded_markers_present(markers, logs):
         )
 
 
-def _marker_lines(runtime_output, marker):
+def _marker_lines(runtime_output: str, marker: str) -> list[str]:
     return [
         line[line.index(marker):]
         for line in runtime_output.splitlines()
@@ -5771,7 +5771,7 @@ def verify_java_fallback_player_action_identity(output, client_output, *, expect
     target_discovery = re.fullmatch(
         r"M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
         + r"position=\((-?\d+), (-?\d+), (-?\d+)\) state_id=(\d+) "
-        + r"ray_entry_distance=(\d+(?:\.\d+)?) candidate_update_count=(\d+)",
+        + r"ray_entry_distance=(\d+(?:\.\d+)?) candidate_update_count=(\d+) source=(?:block-update|chunk-data)",
         target_discovery_rows[0] if len(target_discovery_rows) == 1 else "",
     )
     if (
@@ -6815,12 +6815,14 @@ def verify_offline_playerdata_close_deferral_action_identity(runtime_output, cli
         line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_TICK_DEFERRED ")
         if re.fullmatch(
             r"RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
-            r"region_write_pending=(?:true|false) playerdata_readback_pending=true revision=\d+",
+            r"region_write_pending=(?:true|false) playerdata_readback_pending=true "
+            r"participant_readback_pending=(?:true|false) revision=\d+",
             line,
         )
     ]
     disconnected = re.fullmatch(
-        r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+) dropped_java_frames=\d+ dropped_java_bytes=\d+",
+        r"RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=(\d+) dropped_java_frames=\d+ dropped_java_bytes=\d+ "
+        r"dropped_rust_frames=\d+ dropped_rust_bytes=\d+",
         one("RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED ", "Rust transport disconnect"),
     )
     close_deferred = re.fullmatch(
@@ -7968,7 +7970,8 @@ def verify_playerdata_force_delay(runtime_output, expected_delay_millis):
         line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_TICK_DEFERRED ")
         if re.fullmatch(
             r"RS_FABRIC_M3_TICK_DEFERRED reason=durable-commit-io-pending "
-            r"region_write_pending=(?:true|false) playerdata_readback_pending=true revision=\d+",
+            r"region_write_pending=(?:true|false) playerdata_readback_pending=true "
+            r"participant_readback_pending=(?:true|false) revision=\d+",
             line,
         )
     ]
@@ -9569,7 +9572,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         + rf"world_id=({uuid_pattern}) epoch=({uuid_pattern}) idempotency_key=({uuid_pattern}) "
         + rf"sequence=(\d+) generation=(\d+) player_uuid=({uuid_pattern}) "
         + r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
-        + r"block=minecraft:air state_id=0 action_receipt=v1:([^ ]+) inventory_callback_receipt=none",
+        + r"block=minecraft:air state_id=0 action_receipt=v4:([^ ]+) inventory_callback_receipt=none",
         snapshots[0],
     )
     commit = re.fullmatch(
@@ -9765,7 +9768,9 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             < runtime_output.index(WORLD_DURABLE_RECEIPT_SCOPE)
             < runtime_output.index(WORLD_DURABLE_RECEIPT)
             < runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ")
+            < runtime_output.find(
+                "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=2 "
+            )
             < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ")
         )
     ):
@@ -9793,7 +9798,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
     target_discovery = re.fullmatch(
         r"M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE "
         + r"position=\((-?\d+), (-?\d+), (-?\d+)\) state_id=(\d+) "
-        + r"ray_entry_distance=(\d+(?:\.\d+)?) candidate_update_count=(\d+)",
+        + r"ray_entry_distance=(\d+(?:\.\d+)?) candidate_update_count=(\d+) source=(?:block-update|chunk-data)",
         one(client_output, "M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE ", "authoritative target discovery"),
     )
     if (
@@ -9865,12 +9870,6 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             "forced Java-owned Gold crash baseline",
         ),
     )
-    handoff = re.fullmatch(
-        re.escape(WORLD_AUTHORITY_JAVA_FALLBACK)
-        + r"revision=(\d+) reason=tracked-cell-java-write participant_readback=true "
-        + r"rust_map_invalidated=true before_write=true",
-        one(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK, "Java ownership handoff"),
-    )
     prepared = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED "
         + r"position=(?:BlockPos|class_2338|class_2339)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
@@ -9922,8 +9921,6 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         or attempted is None
         or tuple(map(int, attempted.groups()[:3])) != position
         or int(attempted.group(4)) < 12
-        or handoff is None
-        or handoff.group(1) != first_intent.group(2)
         or prepared is None
         or tuple(map(int, prepared.groups()[:3])) != position
         or prepared.group(4).lower() != player_uuid
@@ -9947,16 +9944,36 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             if "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED" in line
         )
     ):
-        raise RuntimeError("unknown Fabric setter did not hand the exact tracked cell to Java before Gold was written")
+        raise RuntimeError("unknown Fabric setter callback did not bind its exact tracked Gold target")
 
+    fallback_routes = [
+        line for line in _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK ")
+        if " reason=player-block-break-callback-interest " in line
+    ]
+    first_route = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) durable_handoff_required=true",
+        fallback_routes[0] if len(fallback_routes) == 1 else "",
+    )
+    write_rows = _marker_lines(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ")
+    first_write = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        + rf"idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
+        + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air "
+        + r"after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
+        write_rows[0] if len(write_rows) == 2 else "",
+    )
     fallback_write = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=(\d+) "
         + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air after_state_id=0 "
-        + r"ownership_handoff_before_write=true vanilla_writer=true",
-        one(runtime_output, "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED ", "fallback write authorization"),
+        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air "
+        + r"after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
+        write_rows[1] if len(write_rows) == 2 else "",
     )
+    setter_attempts = _marker_lines(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT)
     crash = re.fullmatch(
         r"RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT exit=89 "
         + rf"tick_sequence=(\d+) operation_sequence=(\d+) world_id=({uuid_pattern}) epoch=({uuid_pattern}) "
@@ -9968,6 +9985,23 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
     if (
         fallback_write is None
         or crash is None
+        or first_route is None
+        or first_write is None
+        or len(fallback_routes) != 1
+        or len(write_rows) != 2
+        or len(setter_attempts) != 1
+        or _marker_lines(runtime_output, WORLD_AUTHORITY_JAVA_FALLBACK)
+        or tuple(map(int, first_route.groups()[:3])) != position
+        or int(first_route.group(4)) != int(client.group(4))
+        or first_write.group(1).lower() != action_key
+        or tuple(map(int, first_write.groups()[1:4])) != position
+        or int(first_write.group(5)) != int(client.group(4))
+        or not (
+            runtime_output.index(fallback_routes[0])
+            < runtime_output.index(write_rows[0])
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+            < runtime_output.index(setter_attempts[0])
+        )
         or fallback_write.group(1) != "1"
         or fallback_write.group(2) != "2"
         or fallback_write.group(3) != fallback_intent.group(4)
@@ -9980,7 +10014,6 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         or crash.group(5) != "1"
         or tuple(map(int, crash.groups()[5:8])) != position
         or int(crash.group(9)) != int(fallback_intent.group(10))
-        or len(_marker_lines(runtime_output, "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK ")) != 1
         or len(_marker_lines(runtime_output, "RS_FABRIC_M3_JAVA_OWNER_MUTATION_CONTINUITY_ADMITTED ")) != 1
         or len(_marker_lines(runtime_output, "RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ")) != 1
         or len(_marker_lines(runtime_output, PLAYER_ACTION_WORLD_CHANGE)) != 1
@@ -18768,7 +18801,7 @@ def main():
                         "RS_FABRIC_M3_ACTION_BACKPRESSURE_RELEASED ",
                         "RS_FABRIC_M3_PLAYER_ACTION_INTENT ",
                         "RS_FABRIC_M3_ACTION_ABORT_CONSUMED_BY_JAVA ",
-                        "RS_FABRIC_M3_PLAYER_ACTION_DURABILITY_GATE_RELEASED ",
+                        PLAYER_ACTION_DURABILITY_GATE_RELEASED,
                         SESSION_COMPLETE,
                         PROFILE_COMPLETE,
                     ]
@@ -18837,7 +18870,6 @@ def main():
                         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED ",
                         UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED,
                         UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT,
-                        WORLD_AUTHORITY_JAVA_FALLBACK,
                         UNKNOWN_WORLD_CALLBACK_WRITE_RESULT,
                         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_TOOL_PREPARED ",
                         "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=unsupported-block-baseline ",
