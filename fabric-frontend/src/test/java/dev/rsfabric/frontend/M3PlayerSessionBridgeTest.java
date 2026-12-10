@@ -3,6 +3,7 @@ package dev.rsfabric.frontend;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -370,69 +371,225 @@ final class M3PlayerSessionBridgeTest {
 
     @Test
     void exactDurableReceiptReleasesAJavaFallbackBaselineAfterItsTickStateWasCleared() throws Exception {
-        long generation = System.currentTimeMillis() * 1_000 + 900;
-        String uuid = UUID.randomUUID().toString();
-        String worldId = UUID.randomUUID().toString();
-        String epoch = UUID.randomUUID().toString();
-        M3PlayerActionTransaction transaction = M3PlayerActionTransaction.decode(
-                "RSFM|2|763|" + worldId + "|" + epoch + "|2|" + UUID.randomUUID() + "|" + generation + "|" + uuid
-                        + "|minecraft:overworld|-16|70|32|up|1|stop|2|minecraft:glass|minecraft:air|2000|30000",
-                worldId,
-                epoch,
-                generation,
-                UUID.fromString(uuid),
-                new PlayerActionC2SPacket(
-                        PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK, new BlockPos(-16, 70, 32), Direction.UP, 2));
-        // The second same-cell fallback breaks the Gold block the first one left behind.
-        M3WorldCommitPersistentState.Snapshot candidate = M3WorldCommitPersistentState.Snapshot.create(
-                UUID.fromString(worldId),
-                UUID.fromString(epoch),
-                UUID.randomUUID(),
-                generation,
-                2,
-                "minecraft:overworld",
-                -16,
-                70,
-                32,
-                "minecraft:gold_block",
-                2091,
-                "minecraft:air",
-                0);
-        MinecraftServer server = (MinecraftServer) allocateServerSentinel();
-        java.lang.reflect.Field serverThread = MinecraftServer.class.getDeclaredField("serverThread");
-        serverThread.setAccessible(true);
-        serverThread.set(server, Thread.currentThread());
-        java.util.Map<String, Object> statics = new java.util.LinkedHashMap<>();
-        statics.put("boundServer", server);
-        statics.put("boundGeneration", generation);
-        statics.put("pendingDurableOutboundTransaction", transaction);
-        statics.put("pendingDurableOutboundCandidate", candidate);
-        // The tick that submitted the world snapshot has already cleared its fallback flags.
-        statics.put("pendingJavaFallbackAction", false);
-        statics.put("pendingJavaFallbackReason", null);
-        java.util.Map<String, Object> prior = new java.util.LinkedHashMap<>();
-        for (var entry : statics.entrySet()) {
-            prior.put(entry.getKey(), bridgeField(entry.getKey()).get(null));
-        }
-        String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
-        System.setProperty("rsfabric.m3.tickGate", "true");
-        try {
-            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(generation, uuid, "Fallback", "[]", "127.0.0.1"));
-            assertTrue(Phase4NativeEventBridge.beginM3PlayerActionDurabilityGate(generation, generation));
-            for (var entry : statics.entrySet()) {
-                setStatic(bridgeField(entry.getKey()), entry.getValue());
-            }
+        try (ArmedGate gate = new ArmedGate(false)) {
+            M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(gate.server, gate.candidate);
 
-            M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(server, candidate);
-
-            assertNull(Phase4NativeEventBridge.m3PlayerSessionFailure(generation));
+            assertNull(Phase4NativeEventBridge.m3PlayerSessionFailure(gate.generation));
             assertNull(bridgeField("pendingDurableOutboundCandidate").get(null));
-        } finally {
+            assertArrayEquals(gate.siblingFrame, Phase4NativeEventBridge.pollM3PlayerPacket(gate.sibling));
+        }
+    }
+
+    @Test
+    void durableReceiptWithAnotherRevisionNeverOpensTheGate() throws Exception {
+        try (ArmedGate gate = new ArmedGate(false)) {
+            gate.assertQuarantinedWithoutRelease(gate.snapshot(3, "minecraft:gold_block", 2091));
+        }
+    }
+
+    @Test
+    void durableReceiptWithAnotherDigestNeverOpensTheGate() throws Exception {
+        try (ArmedGate gate = new ArmedGate(false)) {
+            M3WorldCommitPersistentState.Snapshot receipt = gate.snapshot(2, "minecraft:stone", 1);
+            assertNotEquals(gate.candidate.digest(), receipt.digest());
+            gate.assertQuarantinedWithoutRelease(receipt);
+        }
+    }
+
+    @Test
+    void durableReceiptFromAnotherSessionNeverOpensTheGate() throws Exception {
+        try (ArmedGate gate = new ArmedGate(true)) {
+            // Only the session named by the playerdata transition differs from the armed candidate.
+            gate.assertQuarantinedWithoutRelease(gate.callbackSnapshot(gate.generation + 1));
+        }
+    }
+
+    @Test
+    void closeDuringAJavaFallbackDurableCommitDefersAndThenCompletes() throws Exception {
+        try (ArmedGate gate = new ArmedGate(false)) {
+            assertTrue(Phase4NativeEventBridge.closeM3PlayerSession(gate.generation));
+
+            gate.serviceDeferredTick();
+
+            assertNull(Phase4NativeEventBridge.m3PlayerSessionFailure(gate.generation));
+            assertTrue((Boolean) bridgeField("closeRequestedDuringDurableCommitIo").get(null));
+            assertTrue(gate.serverRunning());
+
+            M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(gate.server, gate.candidate);
+
+            assertEquals(0, Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(gate.generation));
+            assertTrue(gate.serverRunning());
+        }
+    }
+
+    @Test
+    void closeWithAPlayerDataReadbackForAnotherTickThanTheArmedActionIsRefused() throws Exception {
+        try (ArmedGate gate = new ArmedGate(false)) {
+            gate.pendPlayerDataReadback(gate.candidate.sequence() + 1);
+            assertTrue(Phase4NativeEventBridge.closeM3PlayerSession(gate.generation));
+
+            gate.serviceDeferredTick();
+
+            assertEquals(
+                    "IllegalStateException: Rust requested player close while the pending durable action "
+                            + "identity was incomplete",
+                    Phase4NativeEventBridge.m3PlayerSessionFailure(gate.generation));
+            assertFalse(gate.serverRunning());
+        }
+    }
+
+    /**
+     * A Java-fallback action armed behind its durable gate, after the snapshot tick cleared its
+     * fallback flags, with one frame of another session held behind the same gate.
+     */
+    private static final class ArmedGate implements AutoCloseable {
+        private static long lastGeneration;
+
+        final long generation = Math.max(lastGeneration + 10, System.currentTimeMillis() * 1_000 + 900);
+        final long sibling = generation + 1;
+        final byte[] siblingFrame = {2, 1, 2};
+        final MinecraftServer server;
+        final M3PlayerActionTransaction transaction;
+        final M3WorldCommitPersistentState.Snapshot candidate;
+        private final UUID uuid = UUID.randomUUID();
+        private final UUID worldId = UUID.randomUUID();
+        private final UUID epoch = UUID.randomUUID();
+        private final UUID tickKey = UUID.randomUUID();
+        private final UUID actionKey = UUID.randomUUID();
+        private final java.util.Map<String, Object> prior = new java.util.LinkedHashMap<>();
+        private final String priorTickGate = System.getProperty("rsfabric.m3.tickGate");
+
+        ArmedGate(boolean inventoryCallback) throws Exception {
+            lastGeneration = generation;
+            transaction = M3PlayerActionTransaction.decode(
+                    "RSFM|2|763|" + worldId + "|" + epoch + "|2|" + actionKey + "|" + generation + "|" + uuid
+                            + "|minecraft:overworld|-16|70|32|up|1|stop|2|minecraft:glass|minecraft:air|2000|30000",
+                    worldId.toString(),
+                    epoch.toString(),
+                    generation,
+                    uuid,
+                    new PlayerActionC2SPacket(
+                            PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK,
+                            new BlockPos(-16, 70, 32),
+                            Direction.UP,
+                            2));
+            // The second same-cell fallback breaks the Gold block the first one left behind.
+            candidate = inventoryCallback ? callbackSnapshot(generation) : snapshot(2, "minecraft:gold_block", 2091);
+            server = (MinecraftServer) allocateServerSentinel();
+            setServerField("serverThread", server, Thread.currentThread());
+            setServerField("running", server, true);
+            Object players = allocateSentinel(net.minecraft.server.dedicated.DedicatedPlayerManager.class);
+            var playerList = net.minecraft.server.PlayerManager.class.getDeclaredField("players");
+            playerList.setAccessible(true);
+            playerList.set(players, new java.util.ArrayList<>());
+            setServerField("playerManager", server, players);
+
+            System.setProperty("rsfabric.m3.tickGate", "true");
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(
+                    generation, uuid.toString(), "Fallback", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.openM3PlayerSession(
+                    sibling, UUID.randomUUID().toString(), "Sibling", "[]", "127.0.0.1"));
+            assertTrue(Phase4NativeEventBridge.beginM3PlayerActionDurabilityGate(generation, generation));
+            assertTrue(Phase4NativeEventBridge.publishM3PlayerPacket(sibling, siblingFrame));
+            set("boundServer", server);
+            set("boundGeneration", generation);
+            set("boundPlayer", null);
+            set("boundConnection", null);
+            set("boundChannel", null);
+            set("pendingDurableOutboundTransaction", transaction);
+            set("pendingDurableOutboundCandidate", candidate);
+            set("pendingJavaFallbackAction", false);
+            set("pendingJavaFallbackReason", null);
+            set("pendingInventoryCallbackPlayerDataIo", null);
+            set("closeRequestedDuringDurableCommitIo", false);
+        }
+
+        M3WorldCommitPersistentState.Snapshot snapshot(long revision, String before, int beforeStateId) {
+            return M3WorldCommitPersistentState.Snapshot.create(
+                    worldId, epoch, tickKey, generation, revision, "minecraft:overworld",
+                    -16, 70, 32, before, beforeStateId, "minecraft:air", 0);
+        }
+
+        M3WorldCommitPersistentState.Snapshot callbackSnapshot(long sessionGeneration) {
+            return M3WorldCommitPersistentState.Snapshot.createWithPlayerInventoryTransition(
+                    worldId, epoch, tickKey, generation, 2, "minecraft:overworld",
+                    -16, 70, 32, "minecraft:glass", 519, "minecraft:air", 0,
+                    new M3WorldCommitPersistentState.PlayerInventoryTransition(
+                            2, actionKey, sessionGeneration, uuid,
+                            M3PlayerInventoryCallbackReceipt.VERSION,
+                            M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
+                            M3PlayerInventoryCallbackReceipt.DOMAIN_ID,
+                            M3PlayerInventoryCallbackReceipt.SLOT,
+                            "minecraft:air", 0, "minecraft:diamond", 1));
+        }
+
+        void assertQuarantinedWithoutRelease(M3WorldCommitPersistentState.Snapshot receipt) throws Exception {
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> M3PlayerSessionBridge.releaseDurablePlayerActionOutbound(server, receipt));
+
+            assertEquals(
+                    "durable player-action outbound gate rejected: "
+                            + "durable-receipt-does-not-match-pending-player-action-gate",
+                    Phase4NativeEventBridge.m3PlayerSessionFailure(generation));
+            assertNull(bridgeField("pendingDurableOutboundTransaction").get(null));
+            assertNull(bridgeField("pendingDurableOutboundCandidate").get(null));
+            assertNull(Phase4NativeEventBridge.pollM3PlayerPacket(sibling), "the world gate stays closed");
+            assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+            assertFalse(serverRunning());
+        }
+
+        void serviceDeferredTick() throws Exception {
+            var method = M3PlayerSessionBridge.class.getDeclaredMethod(
+                    "serviceKeepAliveForBoundSession", MinecraftServer.class, long.class);
+            method.setAccessible(true);
+            method.invoke(null, server, generation);
+        }
+
+        void pendPlayerDataReadback(long tickSequence) throws Exception {
+            Object expected = construct("PendingInventoryCallbackPlayerDataReadback", server, tickSequence, transaction);
+            set(
+                    "pendingInventoryCallbackPlayerDataIo",
+                    construct("PendingInventoryCallbackPlayerDataIo", expected, new CompletableFuture<>()));
+        }
+
+        boolean serverRunning() throws Exception {
+            var running = MinecraftServer.class.getDeclaredField("running");
+            running.setAccessible(true);
+            return running.getBoolean(server);
+        }
+
+        private static Object construct(String record, Object... arguments) throws Exception {
+            Class<?> type = Class.forName(M3PlayerSessionBridge.class.getName() + "$" + record);
+            var constructor = type.getDeclaredConstructors()[0];
+            constructor.setAccessible(true);
+            return constructor.newInstance(arguments);
+        }
+
+        private static void setServerField(String name, MinecraftServer server, Object value) throws Exception {
+            var field = MinecraftServer.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(server, value);
+        }
+
+        private void set(String name, Object value) throws Exception {
+            var field = bridgeField(name);
+            if (!prior.containsKey(name)) {
+                prior.put(name, field.get(null));
+            }
+            field.set(null, value);
+        }
+
+        @Override
+        public void close() throws Exception {
             for (var entry : prior.entrySet()) {
-                setStatic(bridgeField(entry.getKey()), entry.getValue());
+                bridgeField(entry.getKey()).set(null, entry.getValue());
             }
             Phase4NativeEventBridge.releaseM3PlayerActionDurabilityGate(generation, generation);
-            Phase4NativeEventBridge.finishM3PlayerSessionCloseAfterServerStop(generation, 0);
+            for (long session : new long[] {generation, sibling}) {
+                Phase4NativeEventBridge.finishM3PlayerSessionCloseAfterServerStop(session, 0);
+                Phase4NativeEventBridge.m3PlayerSessionClosedPlayerCount(session);
+            }
             if (priorTickGate == null) {
                 System.clearProperty("rsfabric.m3.tickGate");
             } else {
