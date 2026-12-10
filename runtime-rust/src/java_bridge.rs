@@ -555,55 +555,6 @@ fn m3_chunk_region_write_crash_jvm_options(
     }
 }
 
-fn m3_region_write_delay_probe_jvm_options(
-    isolated_offline_durable_inventory_action: bool,
-    fault_mode: Option<&str>,
-    delay_ms: Option<&str>,
-    arm_file: Option<&str>,
-    active_file: Option<&str>,
-) -> Result<Vec<String>, String> {
-    let configured = [fault_mode, delay_ms, arm_file, active_file]
-        .iter()
-        .any(Option::is_some);
-    if !configured {
-        return Ok(Vec::new());
-    }
-    if !isolated_offline_durable_inventory_action {
-        return Err(
-            "M3 region-write delay probe requires the isolated offline durable inventory action"
-                .into(),
-        );
-    }
-    if fault_mode != Some("delay") {
-        return Err("M3 region-write delay probe requires fault mode `delay`".into());
-    }
-    // The short delay exercises a successful transaction. The long delay
-    // exercises expiration of the production transaction save deadline.
-    if !matches!(delay_ms, Some("7000" | "52000")) {
-        return Err("M3 region-write delay probe requires 7000 or 52000 ms".into());
-    }
-    let arm_file =
-        arm_file.ok_or_else(|| "M3 region-write delay probe has no arm-file path".to_string())?;
-    let active_file = active_file
-        .ok_or_else(|| "M3 region-write delay probe has no active-file path".to_string())?;
-    let arm_path = Path::new(arm_file);
-    let active_path = Path::new(active_file);
-    if !arm_path.is_absolute()
-        || !active_path.is_absolute()
-        || arm_path == active_path
-        || arm_file.bytes().any(|byte| byte == b'\n' || byte == b'\r')
-        || active_file
-            .bytes()
-            .any(|byte| byte == b'\n' || byte == b'\r')
-        || arm_path.parent().is_none()
-        || arm_path.parent() != active_path.parent()
-        || !arm_path.parent().is_some_and(Path::is_dir)
-    {
-        return Err("M3 region-write delay arm paths must be distinct absolute files in one existing directory".into());
-    }
-    Ok(vec!["-Drsfabric.m3.regionWriteFaultProbe=true".into()])
-}
-
 fn m3_player_persistence_jvm_options(
     mode: Option<&str>,
     position: Option<&str>,
@@ -1811,6 +1762,28 @@ struct Phase4CallbackState {
     runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
     deferred_startup_rejection: Mutex<Option<String>>,
+    m3_probes: M3CallbackProbes,
+}
+
+/// Probe inputs that JNI callbacks need after the JVM starts. They are read once from the
+/// launch's [`ProbeInputs`], so a scenario run never consults the process environment.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct M3CallbackProbes {
+    full_java_handoff: bool,
+    reject_playerdata_readback_receipt: Option<String>,
+    durable_commit_receipt_trace: bool,
+}
+
+impl M3CallbackProbes {
+    fn from_inputs(inputs: &ProbeInputs) -> Result<Self, String> {
+        Ok(Self {
+            full_java_handoff: inputs.is("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF", "1")?,
+            reject_playerdata_readback_receipt: inputs
+                .get("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT")?,
+            durable_commit_receipt_trace: inputs
+                .is("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT", "1")?,
+        })
+    }
 }
 
 impl Phase4CallbackState {
@@ -1863,6 +1836,7 @@ impl Phase4CallbackState {
             runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
             deferred_startup_rejection: Mutex::new(None),
+            m3_probes: M3CallbackProbes::default(),
         }
     }
 
@@ -2581,6 +2555,7 @@ pub struct JavaCallbackRuntime {
     // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
     jni_owner_thread: thread::ThreadId,
     _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
+    _m3_fixture_scenario: Option<M3FixtureScenarioFile>,
 }
 
 impl Drop for JavaCallbackRuntime {
@@ -2589,45 +2564,134 @@ impl Drop for JavaCallbackRuntime {
     }
 }
 
-/// Persisted block state required by an installed-player-session reload profile.
+pub use crate::m3_scenario::ReloadExpectation as M3PlayerActionReloadExpectation;
+
+/// Java system property naming the resolved fixture scenario file.
+const M3_FIXTURE_SCENARIO_PROPERTY: &str = "rsfabric.m3.scenario";
+
+/// The persistent Hybrid entry's optional Rust-owned player action.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum M3PlayerActionReloadExpectation {
-    Air,
-    AirReadbackOnly,
-    Glass,
-    GlassReadbackOnly,
-    Gold,
-    GoldReadbackOnly,
-    Stone,
+pub enum M3HybridAction {
+    Once,
+    Repeat,
+    RepeatWithFabricAfter,
 }
 
-impl M3PlayerActionReloadExpectation {
-    fn persistence_mode(self) -> &'static str {
+/// Which installed Fabric launch to start.
+#[derive(Debug)]
+pub enum M3InstalledLaunch<'a> {
+    Hybrid {
+        action: Option<M3HybridAction>,
+        recover_missing_checkpoint_as_java: bool,
+    },
+    Scenario(&'a crate::m3_scenario::ScenarioSpec),
+}
+
+/// Where fixture probe inputs come from. Phase 4 and the Hybrid entry still
+/// read the process environment; an installed scenario carries its own.
+enum ProbeInputs {
+    Environment,
+    Scenario(std::collections::BTreeMap<&'static str, String>),
+}
+
+impl ProbeInputs {
+    fn get(&self, name: &str) -> Result<Option<String>, String> {
         match self {
-            Self::Air => "reload-air",
-            Self::AirReadbackOnly => "reload-air-readback",
-            Self::Glass => "reload-glass",
-            Self::GlassReadbackOnly => "reload-glass-readback",
-            Self::Gold => "reload-gold",
-            Self::GoldReadbackOnly => "reload-gold-readback",
-            Self::Stone => "reload-stone",
+            Self::Environment => match std::env::var(name) {
+                Ok(value) => Ok(Some(value)),
+                Err(std::env::VarError::NotPresent) => Ok(None),
+                Err(std::env::VarError::NotUnicode(_)) => {
+                    Err(format!("{name} must be valid UTF-8"))
+                }
+            },
+            Self::Scenario(values) => Ok(values.get(name).cloned()),
         }
     }
 
-    fn expects_air_state(self) -> bool {
-        matches!(self, Self::Air | Self::AirReadbackOnly)
+    fn is(&self, name: &str, expected: &str) -> Result<bool, String> {
+        Ok(self.get(name)?.as_deref() == Some(expected))
     }
+}
 
-    fn requires_empty_inventory_verification(self) -> bool {
-        matches!(
-            self,
-            Self::Glass
-                | Self::GlassReadbackOnly
-                | Self::Gold
-                | Self::GoldReadbackOnly
-                | Self::Stone
-        )
+/// Probe inputs that Java reads itself (`dev.rsfabric.frontend.M3FixtureScenario`).
+const JAVA_FIXTURE_INPUTS: [&str; 13] = [
+    "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE",
+    "RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE",
+    "RS_FABRIC_M3_TEST_PLAYERDATA_FORCE_DELAY_MS",
+    "RS_FABRIC_M3_TEST_REGION_DURABILITY_DELAY_MS",
+    "RS_FABRIC_M3_TEST_PARTICIPANT_DURABILITY_DELAY_MS",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+    "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE",
+    "RS_FABRIC_M3_TEST_CONCURRENT_ACTION_START_OVERLAP",
+    "RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY",
+    "RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD",
+    "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF",
+];
+
+/// Writes the probe inputs Java reads for one installed scenario as a
+/// `java.util.Properties` file and returns its path.
+/// The Rust-to-Java fixture scenario file. Java deletes it once it has read it at mod
+/// init. Dropping this removes it too, so a launch that fails, or a JVM that dies before
+/// mod init, leaves nothing behind.
+struct M3FixtureScenarioFile(PathBuf);
+
+impl Drop for M3FixtureScenarioFile {
+    fn drop(&mut self) {
+        let _missing_or_removed = std::fs::remove_file(&self.0);
     }
+}
+
+fn write_m3_fixture_scenario(
+    directory: &Path,
+    values: &std::collections::BTreeMap<&'static str, String>,
+) -> Result<M3FixtureScenarioFile, String> {
+    use std::io::Write;
+    let path = directory.join(format!(
+        "rs-fabric-m3-scenario-{}-{}.properties",
+        std::process::id(),
+        Uuid::new_v4().simple()
+    ));
+    let mut contents = String::new();
+    for (name, value) in values
+        .iter()
+        .filter(|(name, _)| JAVA_FIXTURE_INPUTS.contains(name))
+    {
+        let escaped = value
+            .chars()
+            .map(|character| match character {
+                '\\' => "\\\\".to_owned(),
+                '\n' => "\\n".to_owned(),
+                '\r' => "\\r".to_owned(),
+                other => other.to_string(),
+            })
+            .collect::<String>();
+        contents.push_str(&format!("{name}={escaped}\n"));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options.open(&path).map_err(|error| {
+        format!(
+            "cannot create M3 fixture scenario {}: {error}",
+            path.display()
+        )
+    })?;
+    let scenario = M3FixtureScenarioFile(path);
+    file.write_all(contents.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|error| {
+            format!(
+                "cannot write M3 fixture scenario {}: {error}",
+                scenario.0.display()
+            )
+        })?;
+    Ok(scenario)
 }
 
 fn m3_durable_startup_recovery_profile_is_isolated(
@@ -2805,59 +2869,6 @@ mod m3_durable_startup_recovery_profile_tests {
     }
 }
 
-#[cfg(test)]
-mod m3_player_action_reload_expectation_tests {
-    use super::M3PlayerActionReloadExpectation;
-
-    #[test]
-    fn saved_block_expectations_select_the_exact_persistence_readback_mode() {
-        assert_eq!(
-            "reload-air",
-            M3PlayerActionReloadExpectation::Air.persistence_mode()
-        );
-        assert_eq!(
-            "reload-air-readback",
-            M3PlayerActionReloadExpectation::AirReadbackOnly.persistence_mode()
-        );
-        assert_eq!(
-            "reload-glass",
-            M3PlayerActionReloadExpectation::Glass.persistence_mode()
-        );
-        assert_eq!(
-            "reload-glass-readback",
-            M3PlayerActionReloadExpectation::GlassReadbackOnly.persistence_mode()
-        );
-        assert_eq!(
-            "reload-gold",
-            M3PlayerActionReloadExpectation::Gold.persistence_mode()
-        );
-        assert_eq!(
-            "reload-gold-readback",
-            M3PlayerActionReloadExpectation::GoldReadbackOnly.persistence_mode()
-        );
-        assert_eq!(
-            "reload-stone",
-            M3PlayerActionReloadExpectation::Stone.persistence_mode()
-        );
-    }
-
-    #[test]
-    fn air_readback_can_pair_with_a_restored_stone_inventory() {
-        assert!(M3PlayerActionReloadExpectation::AirReadbackOnly.expects_air_state());
-        assert!(!M3PlayerActionReloadExpectation::AirReadbackOnly
-            .requires_empty_inventory_verification());
-        assert!(M3PlayerActionReloadExpectation::Air.expects_air_state());
-        assert!(!M3PlayerActionReloadExpectation::Air.requires_empty_inventory_verification());
-        assert!(M3PlayerActionReloadExpectation::Glass.requires_empty_inventory_verification());
-        assert!(M3PlayerActionReloadExpectation::GlassReadbackOnly
-            .requires_empty_inventory_verification());
-        assert!(M3PlayerActionReloadExpectation::Gold.requires_empty_inventory_verification());
-        assert!(M3PlayerActionReloadExpectation::GoldReadbackOnly
-            .requires_empty_inventory_verification());
-        assert!(M3PlayerActionReloadExpectation::Stone.requires_empty_inventory_verification());
-    }
-}
-
 /// Mutually constrained probes selected for an embedded Fabric fixture launch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EmbeddedFabricProbes {
@@ -2936,6 +2947,7 @@ impl JavaCallbackRuntime {
             embedded_fabric: false,
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
+            _m3_fixture_scenario: None,
         })
     }
 
@@ -2985,6 +2997,7 @@ impl JavaCallbackRuntime {
             embedded_fabric: false,
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
+            _m3_fixture_scenario: None,
         })
     }
 
@@ -3109,261 +3122,103 @@ impl JavaCallbackRuntime {
     ) -> Result<Self, String> {
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
-        Self::start_embedded_fabric_config(&config_bytes, game_directory, probes)
+        Self::start_embedded_fabric_config(
+            &config_bytes,
+            game_directory,
+            probes,
+            &ProbeInputs::Environment,
+        )
     }
 
+    /// Starts the installed Fabric server for the persistent Hybrid entry or
+    /// one validated fixture scenario.
     #[cfg(feature = "jvm-callback")]
-    pub fn start_m3_player_session_installed_fabric(
+    pub fn start_m3_installed(
         server_directory: &Path,
-        java_online_mode: bool,
-        player_action_transaction_probe: bool,
-        player_inventory_callback_probe: bool,
-        player_inventory_callback_off_thread_fault: bool,
-        player_inventory_callback_post_ack_replay_fault: bool,
-        player_persistence_verify_empty: bool,
-        player_persistence_verify_stone: bool,
-        player_action_target_prepare: bool,
-        player_action_reload_position: Option<(i32, i32, i32)>,
-        player_action_reload_expectation: M3PlayerActionReloadExpectation,
-        player_inventory_callback_reload: bool,
-        durable_player_action: bool,
-        persistent_server_rust_world_time: bool,
-        player_fabric_mod_mutation_probe: bool,
-        player_block_placement_probe: bool,
-        player_action_seed_position: Option<(i32, i32, i32)>,
-        player_fabric_callback_after_write_crash: bool,
-        playerdata_after_force_before_region_crash: bool,
-        playerdata_after_vanilla_backup_crash: bool,
-        durable_startup_recovery: bool,
-        player_action_repeat: bool,
-        player_action_repeat_known_fabric_after: bool,
-        recover_missing_checkpoint_as_java: bool,
+        launch: &M3InstalledLaunch<'_>,
     ) -> Result<Self, String> {
-        let persistent_server_rust_world_time_requested = persistent_server_rust_world_time;
-        let persistent_server_rust_player_action =
-            player_action_transaction_probe && durable_player_action;
-        if persistent_server_rust_world_time
-            && (!java_online_mode
-                || (player_action_transaction_probe != persistent_server_rust_player_action)
-                || (durable_player_action != persistent_server_rust_player_action)
-                || player_inventory_callback_probe
-                || player_inventory_callback_off_thread_fault
-                || player_inventory_callback_post_ack_replay_fault
-                || player_persistence_verify_empty
-                || player_persistence_verify_stone
-                || player_action_target_prepare
-                || player_action_reload_position.is_some()
-                || player_inventory_callback_reload
-                || (player_fabric_mod_mutation_probe && !player_action_repeat_known_fabric_after)
-                || player_block_placement_probe
-                || player_action_seed_position.is_some()
-                || player_fabric_callback_after_write_crash
-                || playerdata_after_force_before_region_crash
-                || playerdata_after_vanilla_backup_crash
-                || durable_startup_recovery)
-        {
-            return Err(
-                "persistent Rust world-time authority requires either the isolated time-only profile or the exact durable player-action profile"
-                    .into(),
-            );
-        }
-        if durable_player_action && !player_action_transaction_probe {
-            return Err(
-                "M3 installed durable action profile requires a player-action transaction".into(),
-            );
-        }
-        if player_block_placement_probe
-            && (!player_action_transaction_probe
-                || !durable_player_action
-                || player_inventory_callback_probe
-                || player_fabric_mod_mutation_probe
-                || player_action_seed_position.is_none())
-        {
-            return Err(
-                "M3 player block placement requires an isolated durable Rust player-action transaction".into(),
-            );
-        }
-        if !player_block_placement_probe && player_action_seed_position.is_some() {
-            return Err(
-                "M3 player-action seed position is reserved for the placement profile".into(),
-            );
-        }
-        let region_write_delay_options = m3_region_write_delay_probe_jvm_options(
-            !java_online_mode
-                && durable_player_action
-                && player_action_transaction_probe
-                && player_inventory_callback_probe
-                && !player_inventory_callback_reload
-                && !durable_startup_recovery,
-            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT")
-                .ok()
-                .as_deref(),
-            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_DELAY_MS")
-                .ok()
-                .as_deref(),
-            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE")
-                .ok()
-                .as_deref(),
-            std::env::var("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE")
-                .ok()
-                .as_deref(),
-        )?;
-        let m3_region_write_delay_probe = !region_write_delay_options.is_empty();
-        if player_action_transaction_probe && player_action_reload_position.is_some() {
-            return Err(
-                "M3 player-action transaction and saved-world reload profiles must run separately"
-                    .into(),
-            );
-        }
-        if player_inventory_callback_probe
-            && !player_action_transaction_probe
-            && !player_inventory_callback_reload
-        {
-            return Err(
-                "M3 inventory callback requires a Rust-authorized player-action transaction".into(),
-            );
-        }
-        if player_inventory_callback_off_thread_fault
-            && (!player_inventory_callback_probe || player_inventory_callback_reload)
-        {
-            return Err(
-                "M3 off-thread inventory callback fault requires an initial inventory callback action"
-                    .into(),
-            );
-        }
-        if player_inventory_callback_post_ack_replay_fault
-            && (!player_inventory_callback_off_thread_fault
-                || !player_action_transaction_probe
-                || !player_inventory_callback_probe)
-        {
-            return Err(
-                "M3 post-ACK replay fault requires an initial off-thread inventory callback action"
-                    .into(),
-            );
-        }
-        if player_inventory_callback_reload && player_action_reload_position.is_none() {
-            return Err("M3 inventory callback reload requires the saved world position".into());
-        }
-        if player_inventory_callback_reload && player_action_transaction_probe {
-            return Err("M3 inventory callback reload cannot issue a new action permit".into());
-        }
-        if durable_startup_recovery
-            && !m3_durable_startup_recovery_profile_is_isolated(
+        use crate::m3_scenario::{
+            ActionKind, Activity, Auth, Crash, InventoryCheck, InventoryFault,
+        };
+        let (activity, java_online_mode, inputs) = match launch {
+            M3InstalledLaunch::Hybrid { action, .. } => (
+                action.map_or(Activity::Transport, |_| Activity::Action {
+                    kind: ActionKind::GlassBreak,
+                    durable: true,
+                    crash: None,
+                }),
                 true,
-                player_action_transaction_probe,
-                player_inventory_callback_probe,
-                player_persistence_verify_empty,
-                player_persistence_verify_stone,
-                player_action_reload_position,
-                player_action_reload_expectation,
-                player_inventory_callback_reload,
-                durable_player_action,
-                durable_player_action,
-                player_fabric_mod_mutation_probe,
+                ProbeInputs::Environment,
+            ),
+            M3InstalledLaunch::Scenario(spec) => (
+                spec.plan().activity,
+                spec.plan().auth == Auth::Online,
+                ProbeInputs::Scenario(spec.probe_inputs()),
+            ),
+        };
+        let hybrid_action = match launch {
+            M3InstalledLaunch::Hybrid { action, .. } => *action,
+            M3InstalledLaunch::Scenario(_) => None,
+        };
+        let repeat = matches!(
+            hybrid_action,
+            Some(M3HybridAction::Repeat | M3HybridAction::RepeatWithFabricAfter)
+        );
+        let known_fabric_after = hybrid_action == Some(M3HybridAction::RepeatWithFabricAfter);
+        let persistent_server_rust_world_time_requested =
+            matches!(launch, M3InstalledLaunch::Hybrid { .. });
+        let recover_missing_checkpoint_as_java = matches!(
+            launch,
+            M3InstalledLaunch::Hybrid {
+                recover_missing_checkpoint_as_java: true,
+                ..
+            }
+        );
+        let (action, reload) = match activity {
+            Activity::Action {
+                kind,
+                durable,
+                crash,
+            } => (Some((kind, durable, crash)), None),
+            Activity::Reload {
+                position,
+                expect,
+                inventory,
+                recovery,
+            } => (None, Some((position, expect, inventory, recovery))),
+            Activity::Transport | Activity::PrepareSavedGlass => (None, None),
+        };
+        let durable = action.is_some_and(|(_, durable, _)| durable);
+        let crash = action.and_then(|(_, _, crash)| crash);
+        let kind = action.map(|(kind, _, _)| kind);
+        let inventory_fault = match kind {
+            Some(ActionKind::Inventory(fault)) => Some(fault),
+            Some(
+                ActionKind::GlassBreak
+                | ActionKind::TwoCellGlassBreak
+                | ActionKind::FabricCallback
+                | ActionKind::StonePlacement { .. },
             )
-        {
-            return Err(
-                "M3 durable startup recovery requires an isolated saved-state reload".into(),
-            );
-        }
-        if player_persistence_verify_empty
-            && (player_action_transaction_probe || player_inventory_callback_reload)
-        {
-            return Err("M3 empty player inventory readback cannot run during an action or populated inventory reload".into());
-        }
-        if player_persistence_verify_stone
-            && (!durable_startup_recovery
-                || player_action_transaction_probe
-                || player_inventory_callback_probe
-                || player_inventory_callback_reload
-                || player_persistence_verify_empty
-                || !player_action_reload_expectation.expects_air_state()
-                || player_action_reload_position.is_none())
-        {
-            return Err("M3 Stone inventory readback requires an isolated Air recovery without another inventory probe".into());
-        }
-        if player_action_reload_expectation != M3PlayerActionReloadExpectation::Air
-            && player_action_reload_position.is_none()
-        {
-            return Err("M3 saved block readback requires the saved world position".into());
-        }
-        if player_action_reload_expectation.requires_empty_inventory_verification()
-            && !player_persistence_verify_empty
-        {
-            return Err(
-                "M3 saved block readback requires empty player inventory verification".into(),
-            );
-        }
-        if player_fabric_mod_mutation_probe
-            && (!durable_player_action || !player_action_transaction_probe)
-        {
-            return Err(
-                "M3 Fabric Mod block mutation requires a durable player-action transaction".into(),
-            );
-        }
-        if player_fabric_callback_after_write_crash
-            && (!durable_player_action
-                || !player_action_transaction_probe
-                || !player_fabric_mod_mutation_probe)
-        {
-            return Err(
-                "M3 Fabric callback after-write crash requires the durable callback action profile"
-                    .into(),
-            );
-        }
-        if playerdata_after_force_before_region_crash
-            && (!durable_player_action
-                || !player_action_transaction_probe
-                || !((player_inventory_callback_probe
-                    && !player_block_placement_probe
-                    && !player_fabric_mod_mutation_probe)
-                    || (player_block_placement_probe
-                        && !player_inventory_callback_probe
-                        && player_action_seed_position.is_some())))
-        {
-            return Err(
-                "M3 playerdata force-before-region crash requires a durable inventory callback or Vanilla placement action"
-                    .into(),
-            );
-        }
-        if playerdata_after_vanilla_backup_crash
-            && (!durable_player_action
-                || !player_action_transaction_probe
-                || !player_inventory_callback_probe
-                || player_fabric_mod_mutation_probe)
-        {
-            return Err(
-                "M3 vanilla playerdata backup crash requires a durable inventory callback action"
-                    .into(),
-            );
-        }
-        if player_action_target_prepare
-            && (!player_persistence_verify_empty
-                || player_action_transaction_probe
-                || player_inventory_callback_probe
-                || player_inventory_callback_off_thread_fault
-                || player_action_reload_position.is_some()
-                || player_inventory_callback_reload
-                || player_action_reload_expectation != M3PlayerActionReloadExpectation::Air)
-        {
-            return Err(
-                "M3 Glass baseline preparation requires an isolated empty-inventory player session"
-                    .into(),
-            );
-        }
-        let action_dimension = std::env::var_os(M3_TEST_PLAYER_ACTION_DIMENSION_ENV)
-            .map(|value| {
-                value.into_string().map_err(|_| {
-                    format!("{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} must be valid UTF-8")
-                })
-            })
-            .transpose()?;
-        let mut launch = crate::execution_profile::inspect_m3_embedded_fabric_installation(
+            | None => None,
+        };
+        let inventory_check = reload.map(|(_, _, inventory, _)| inventory);
+        let placement_support = match kind {
+            Some(ActionKind::StonePlacement { support }) => Some(support),
+            Some(
+                ActionKind::GlassBreak
+                | ActionKind::TwoCellGlassBreak
+                | ActionKind::FabricCallback
+                | ActionKind::Inventory(_),
+            )
+            | None => None,
+        };
+        let fabric_mod_mutation = kind == Some(ActionKind::FabricCallback) || known_fabric_after;
+        let mut launch_profile = crate::execution_profile::inspect_m3_embedded_fabric_installation(
             server_directory,
             java_online_mode,
         )?;
         let persistent_server_rust_world_time = persistent_server_rust_world_time_requested
-            && launch.rust_overworld_time_profile_admitted;
+            && launch_profile.rust_overworld_time_profile_admitted;
         if persistent_server_rust_world_time_requested {
             println!(
                 "RS_FABRIC_M3_HYBRID_TIME_AUTHORITY rust_overworld_time={} modpack_fingerprint_sha256={} classpath_profile_sha256={} observer_agent_sha256={} world_authority_native_agent_sha256={} server_jar_sha256={}",
@@ -3372,143 +3227,61 @@ impl JavaCallbackRuntime {
                 } else {
                     "java_fallback"
                 },
-                launch.modpack_fingerprint,
-                launch.classpath_profile_sha256,
-                launch.observer_agent_sha256,
-                launch.world_authority_native_agent_sha256,
-                launch.server_jar_sha256,
+                launch_profile.modpack_fingerprint,
+                launch_profile.classpath_profile_sha256,
+                launch_profile.observer_agent_sha256,
+                launch_profile.world_authority_native_agent_sha256,
+                launch_profile.server_jar_sha256,
             );
         }
         let dimension_travel_options = m3_player_dimension_travel_jvm_options(
-            std::env::var(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)
-                .ok()
-                .as_deref(),
+            inputs.get(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)?.as_deref(),
         )?;
-        let durable_end_dimension_travel_profile = !dimension_travel_options.is_empty()
-            && !java_online_mode
-            && player_action_transaction_probe
-            && durable_player_action
-            && !player_inventory_callback_probe
-            && !player_action_target_prepare
-            && player_action_reload_position.is_none()
-            && !player_inventory_callback_reload
-            && !player_block_placement_probe
-            && player_action_seed_position.is_none()
-            && !player_fabric_mod_mutation_probe
-            && !player_fabric_callback_after_write_crash
-            && !playerdata_after_force_before_region_crash
-            && !playerdata_after_vanilla_backup_crash
-            && !durable_startup_recovery
-            && action_dimension.as_deref() == Some("minecraft:the_end")
-            && std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).as_deref() == Ok("1")
-            && std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).is_err()
-            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
-            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
-            && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
-        let durable_end_dimension_fabric_callback_profile = !dimension_travel_options.is_empty()
-            && !java_online_mode
-            && player_action_transaction_probe
-            && durable_player_action
-            && !player_inventory_callback_probe
-            && !player_action_target_prepare
-            && player_action_reload_position.is_none()
-            && !player_inventory_callback_reload
-            && !player_block_placement_probe
-            && player_action_seed_position.is_none()
-            && player_fabric_mod_mutation_probe
-            && !player_fabric_callback_after_write_crash
-            && !playerdata_after_force_before_region_crash
-            && !playerdata_after_vanilla_backup_crash
-            && !durable_startup_recovery
-            && action_dimension.as_deref() == Some("minecraft:the_end")
-            && std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).is_err()
-            && std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).is_err()
-            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK").is_err()
-            && std::env::var("RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN").is_err()
-            && std::env::var("RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE").is_err();
         if !dimension_travel_options.is_empty()
-            && !durable_end_dimension_travel_profile
-            && !durable_end_dimension_fabric_callback_profile
-            && (java_online_mode
-                || player_action_transaction_probe
-                || player_inventory_callback_probe
-                || durable_player_action
-                || player_action_target_prepare
-                || durable_startup_recovery)
+            && action.is_some()
+            && [
+                "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK",
+                "RS_FABRIC_PLAYER_BREAK_CALLBACK_FALLBACK_REPLAN",
+                "RS_FABRIC_PLAYER_BREAK_LATE_CALLBACK_WRITE_PROBE",
+            ]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some())
         {
             return Err(
-                "M3 dimension travel probe requires an isolated offline transport-only session, exact durable End-action profile, or exact durable End Fabric-callback profile"
+                "M3 dimension travel probe cannot be combined with player-break callback fallback probes"
                     .into(),
             );
         }
-        launch.jvm_args.extend(dimension_travel_options);
-        if player_fabric_callback_after_write_crash {
-            launch
-                .jvm_args
-                .push("-Drsfabric.m3.crashAfterFabricGoldCallbackWrite=true".into());
-        }
-        if player_block_placement_probe {
-            launch
+        launch_profile.jvm_args.extend(dimension_travel_options);
+        let crash_property = match crash {
+            Some(Crash::AfterFabricCallbackWrite) => Some("crashAfterFabricGoldCallbackWrite"),
+            Some(Crash::PlayerDataForceBeforeRegionForce) => {
+                Some("crashAfterPlayerDataForceBeforeRegionForce")
+            }
+            Some(Crash::VanillaPlayerDataBackup) => Some("crashAfterVanillaPlayerDataBackup"),
+            None => None,
+        };
+        if let Some((x, y, z)) = placement_support {
+            launch_profile
                 .jvm_args
                 .push("-Drsfabric.m3.playerPlacementProbe=true".into());
-            let (x, y, z) = player_action_seed_position.expect("validated placement seed position");
-            let position = format!("{x},{y},{z}");
-            launch
+            launch_profile
                 .jvm_args
                 .extend(m3_player_action_persistence_jvm_options(
-                    player_action_transaction_probe,
+                    true,
                     Some("seed"),
-                    Some(&position),
+                    Some(&format!("{x},{y},{z}")),
                 )?);
         }
-        if playerdata_after_force_before_region_crash {
-            launch
+        if let Some(property) = crash_property {
+            launch_profile
                 .jvm_args
-                .push("-Drsfabric.m3.crashAfterPlayerDataForceBeforeRegionForce=true".into());
+                .push(format!("-Drsfabric.m3.{property}=true"));
         }
-        if playerdata_after_vanilla_backup_crash {
-            launch
-                .jvm_args
-                .push("-Drsfabric.m3.crashAfterVanillaPlayerDataBackup=true".into());
-        }
-        let launch_lifetime = launch.lifetime;
-        let observer_reports = launch
-            .jvm_args
-            .iter()
-            .filter_map(|argument| argument.strip_prefix("-Drsfabric.observer.output="))
-            .collect::<Vec<_>>();
-        let [observer_report] = observer_reports.as_slice() else {
-            return Err(format!(
-                "installed M3 launch requires exactly one reserved observer report path, found {}",
-                observer_reports.len()
-            ));
-        };
-        println!("RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path={observer_report}");
         let temporary_directory = std::env::var_os("TMPDIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| launch.game_directory.join(".rs-fabric-tmp"));
+            .unwrap_or_else(|| launch_profile.game_directory.join(".rs-fabric-tmp"));
         ensure_persistent_temporary_directory(&temporary_directory)?;
-        let game_directory = launch.game_directory;
-        let expected_server_properties_sha256 = launch.expected_server_properties_sha256;
-        let expected_server_bind_address = launch.expected_server_bind_address;
-        let expected_server_port = launch.expected_server_port;
-        let authorized_server_properties_input = launch.authorized_server_properties_input;
-        let authorized_server_properties_snapshot_hex =
-            encode_lowercase_hex_bytes(&authorized_server_properties_input);
-        let config_bytes = serde_json::to_vec(&serde_json::json!({
-            "launchKind": "fabric-installer",
-            "mainClass": launch.main_class,
-            "classpath": launch.classpath,
-            "jvmArgs": launch.jvm_args,
-            "programArgs": launch.program_args,
-            "workingDirectory": game_directory.clone(),
-            "m3ServerBindAddress": expected_server_bind_address,
-            "m3ServerPort": expected_server_port,
-            "m3JavaOnlineMode": launch.java_online_mode,
-            "m3ServerPropertiesSha256": expected_server_properties_sha256,
-            "m3ServerPropertiesSnapshotHex": authorized_server_properties_snapshot_hex,
-        }))
-        .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
         let probes = EmbeddedFabricProbes {
             tick_dispatch: false,
             phase5: false,
@@ -3521,36 +3294,103 @@ impl JavaCallbackRuntime {
             m3_tick_gate: true,
             m3_startup_authority: true,
             m3_java_world_authority: true,
-            m3_rust_world_time: durable_player_action || persistent_server_rust_world_time,
+            m3_rust_world_time: durable || persistent_server_rust_world_time,
             m3_persistent_server_rust_world_time: persistent_server_rust_world_time,
             m3_persistent_server_rust_world_time_requested:
                 persistent_server_rust_world_time_requested,
             m3_rust_world_time_state_divergence: false,
             m3_rust_world_time_finish_failure: false,
             m3_player_session_runtime: true,
-            m3_player_action_transaction_probe: player_action_transaction_probe,
-            m3_player_inventory_callback_probe: player_inventory_callback_probe,
-            m3_player_inventory_callback_off_thread_fault:
-                player_inventory_callback_off_thread_fault,
-            m3_player_inventory_callback_post_ack_replay_fault:
-                player_inventory_callback_post_ack_replay_fault,
-            m3_player_inventory_callback_reload: player_inventory_callback_reload,
-            m3_player_persistence_verify_empty: player_persistence_verify_empty,
-            m3_player_persistence_verify_stone: player_persistence_verify_stone,
-            m3_player_action_target_prepare: player_action_target_prepare,
-            m3_player_action_reload_expectation: player_action_reload_expectation,
-            m3_player_action_reload_position: player_action_reload_position,
-            m3_player_action_durable_commit: durable_player_action,
-            m3_player_action_durable_commit_recovery: durable_startup_recovery,
-            m3_player_action_repeat: player_action_repeat,
-            m3_player_action_repeat_known_fabric_after: player_action_repeat_known_fabric_after,
+            m3_player_action_transaction_probe: action.is_some(),
+            m3_player_inventory_callback_probe: inventory_fault.is_some()
+                || inventory_check == Some(InventoryCheck::CallbackReload),
+            m3_player_inventory_callback_off_thread_fault: matches!(
+                inventory_fault,
+                Some(InventoryFault::OffThread | InventoryFault::PostAckReplay)
+            ),
+            m3_player_inventory_callback_post_ack_replay_fault: inventory_fault
+                == Some(InventoryFault::PostAckReplay),
+            m3_player_inventory_callback_reload: inventory_check
+                == Some(InventoryCheck::CallbackReload),
+            m3_player_persistence_verify_empty: activity == Activity::PrepareSavedGlass
+                || inventory_check == Some(InventoryCheck::Empty),
+            m3_player_persistence_verify_stone: inventory_check == Some(InventoryCheck::Stone),
+            m3_player_action_target_prepare: activity == Activity::PrepareSavedGlass,
+            m3_player_action_reload_expectation: reload
+                .map_or(M3PlayerActionReloadExpectation::Air, |(_, expect, _, _)| {
+                    expect
+                }),
+            m3_player_action_reload_position: reload.map(|(position, _, _, _)| position),
+            m3_player_action_durable_commit: durable,
+            m3_player_action_durable_commit_recovery: reload
+                .is_some_and(|(_, _, _, recovery)| recovery),
+            m3_player_action_repeat: repeat,
+            m3_player_action_repeat_known_fabric_after: known_fabric_after,
             m3_recover_missing_checkpoint_as_java: recover_missing_checkpoint_as_java,
-            m3_region_write_delay_probe,
-            m3_rust_player_action_mutation: durable_player_action,
-            m3_player_fabric_mod_mutation: player_fabric_mod_mutation_probe,
+            m3_region_write_delay_probe: inputs
+                .get("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT")?
+                .is_some(),
+            m3_rust_player_action_mutation: durable,
+            m3_player_fabric_mod_mutation: fabric_mod_mutation,
         };
-        let mut runtime =
-            Self::start_embedded_fabric_config(&config_bytes, Some(&game_directory), probes)?;
+        let scenario_file = match &inputs {
+            ProbeInputs::Scenario(values) => {
+                let scenario = write_m3_fixture_scenario(&temporary_directory, values)?;
+                launch_profile.jvm_args.push(format!(
+                    "-D{M3_FIXTURE_SCENARIO_PROPERTY}={}",
+                    scenario.0.display()
+                ));
+                Some(scenario)
+            }
+            ProbeInputs::Environment => None,
+        };
+        let mut runtime = Self::start_installed_with_profile(launch_profile, probes, &inputs)?;
+        runtime._m3_fixture_scenario = scenario_file;
+        Ok(runtime)
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn start_installed_with_profile(
+        launch_profile: crate::execution_profile::M3EmbeddedFabricLaunch,
+        probes: EmbeddedFabricProbes,
+        inputs: &ProbeInputs,
+    ) -> Result<Self, String> {
+        let launch_lifetime = launch_profile.lifetime;
+        let observer_reports = launch_profile
+            .jvm_args
+            .iter()
+            .filter_map(|argument| argument.strip_prefix("-Drsfabric.observer.output="))
+            .collect::<Vec<_>>();
+        let [observer_report] = observer_reports.as_slice() else {
+            return Err(format!(
+                "installed M3 launch requires exactly one reserved observer report path, found {}",
+                observer_reports.len()
+            ));
+        };
+        println!("RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path={observer_report}");
+        let game_directory = launch_profile.game_directory;
+        let config_bytes = serde_json::to_vec(&serde_json::json!({
+            "launchKind": "fabric-installer",
+            "mainClass": launch_profile.main_class,
+            "classpath": launch_profile.classpath,
+            "jvmArgs": launch_profile.jvm_args,
+            "programArgs": launch_profile.program_args,
+            "workingDirectory": game_directory.clone(),
+            "m3ServerBindAddress": launch_profile.expected_server_bind_address,
+            "m3ServerPort": launch_profile.expected_server_port,
+            "m3JavaOnlineMode": launch_profile.java_online_mode,
+            "m3ServerPropertiesSha256": launch_profile.expected_server_properties_sha256,
+            "m3ServerPropertiesSnapshotHex": encode_lowercase_hex_bytes(
+                &launch_profile.authorized_server_properties_input
+            ),
+        }))
+        .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
+        let mut runtime = Self::start_embedded_fabric_config(
+            &config_bytes,
+            Some(&game_directory),
+            probes,
+            inputs,
+        )?;
         runtime._embedded_launch_lifetime = Some(launch_lifetime);
         Ok(runtime)
     }
@@ -3559,6 +3399,7 @@ impl JavaCallbackRuntime {
         config_bytes: &[u8],
         game_directory: Option<&Path>,
         probes: EmbeddedFabricProbes,
+        inputs: &ProbeInputs,
     ) -> Result<Self, String> {
         let EmbeddedFabricProbes {
             tick_dispatch: tick_probe,
@@ -3599,13 +3440,13 @@ impl JavaCallbackRuntime {
             m3_player_fabric_mod_mutation: m3_player_fabric_mod_mutation_requested,
         } = probes;
         let m3_player_action_durable_commit_probe = m3_player_action_durable_commit_requested
-            || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
+            || inputs.is("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT", "1")?;
         let durable_startup_recovery = m3_player_action_durable_commit_recovery_requested;
         let m3_rust_world_time_probe = m3_rust_world_time_probe || durable_startup_recovery;
         let m3_rust_player_action_mutation_probe = m3_rust_player_action_mutation_requested
-            || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION").as_deref() == Ok("1");
+            || inputs.is("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION", "1")?;
         let m3_player_fabric_mod_mutation_probe = m3_player_fabric_mod_mutation_requested
-            || std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1");
+            || inputs.is("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION", "1")?;
         let m3_persistent_server_rust_player_action_requested =
             m3_persistent_server_rust_world_time_requested
                 && m3_player_action_transaction_probe
@@ -3670,8 +3511,7 @@ impl JavaCallbackRuntime {
             m3_player_action_durable_commit_capability_enabled(
                 m3_player_action_durable_commit_probe,
                 durable_startup_recovery
-                    || std::env::var(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV).as_deref()
-                        == Ok("1"),
+                    || inputs.is(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV, "1")?,
             );
         if m3_player_action_durable_commit_capability {
             println!(
@@ -4029,15 +3869,15 @@ impl JavaCallbackRuntime {
                     .ok_or_else(|| "Fabric JVM argument is not a string".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let save_timing_probe_requested = std::env::var(M3_SAVE_TIMING_PROBE_ENV).ok();
+        let save_timing_probe_requested = inputs.get(M3_SAVE_TIMING_PROBE_ENV)?;
         let save_timing_probe_runtime_allowed = m3_save_timing_probe_runtime_allowed(
             m3_player_session_runtime_probe,
-            std::env::var("RS_FABRIC_PHASE4_MODE").ok().as_deref(),
+            inputs.get("RS_FABRIC_PHASE4_MODE")?.as_deref(),
             m3_tick_gate_probe,
             m3_java_world_authority_probe,
             m3_rust_world_time_probe,
-            std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
-            std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref() == Ok("1"),
+            inputs.is(M3_PLAYER_ACTION_PROBE_ENV, "1")?,
+            inputs.is("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE", "1")?,
             m3_player_action_durable_commit_probe,
         );
         jvm_options.extend(m3_save_timing_probe_jvm_options(
@@ -4197,44 +4037,30 @@ impl JavaCallbackRuntime {
             }
             jvm_options.extend(m3_world_time_test_injection_jvm_options(
                 m3_rust_world_time_probe,
-                std::env::var(M3_WORLD_TIME_FINISH_FAILURE_ENV)
-                    .ok()
-                    .as_deref(),
-                std::env::var(M3_WORLD_TIME_FAILURE_EVENT_ENV)
-                    .ok()
-                    .as_deref(),
-                std::env::var(M3_WORLD_TIME_STATE_DIVERGENCE_ENV)
-                    .ok()
-                    .as_deref(),
-                std::env::var(M3_WORLD_TIME_DISCONNECT_SAVE_ENV)
-                    .ok()
-                    .as_deref(),
-                std::env::var(M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV)
-                    .ok()
+                inputs.get(M3_WORLD_TIME_FINISH_FAILURE_ENV)?.as_deref(),
+                inputs.get(M3_WORLD_TIME_FAILURE_EVENT_ENV)?.as_deref(),
+                inputs.get(M3_WORLD_TIME_STATE_DIVERGENCE_ENV)?.as_deref(),
+                inputs.get(M3_WORLD_TIME_DISCONNECT_SAVE_ENV)?.as_deref(),
+                inputs
+                    .get(M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV)?
                     .as_deref(),
             )?);
             jvm_options.extend(m3_world_time_callback_write_jvm_options(
                 m3_rust_world_time_probe,
-                std::env::var(M3_WORLD_TIME_CALLBACK_WRITE_ENV)
-                    .ok()
-                    .as_deref(),
+                inputs.get(M3_WORLD_TIME_CALLBACK_WRITE_ENV)?.as_deref(),
             )?);
             jvm_options.extend(m3_world_time_unknown_callback_write_jvm_options(
                 m3_rust_world_time_probe,
-                std::env::var(M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV)
-                    .ok()
+                inputs
+                    .get(M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV)?
                     .as_deref(),
             )?);
-            if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
+            if inputs.is("RS_FABRIC_M3_PLAYER_ACTION_PROBE", "1")? {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
-                if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()
-                    == Ok("1")
-                {
+                if inputs.is("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE", "1")? {
                     jvm_options.push("-Drsfabric.m3.playerActionTransactionProbe=true".into());
                 }
-                if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS").as_deref()
-                    == Ok("1")
-                {
+                if inputs.is("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS", "1")? {
                     jvm_options.push("-Drsfabric.m3.playerInteractionPreexistingGlass=true".into());
                 }
             }
@@ -4280,85 +4106,32 @@ impl JavaCallbackRuntime {
                     "-Drsfabric.m3.playerActionPersistencePosition={x},{y},{z}"
                 ));
             }
-            let persistence_mode = std::env::var_os(M3_PLAYER_PERSISTENCE_MODE_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_PLAYER_PERSISTENCE_MODE_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
-            let persistence_position = std::env::var_os(M3_PLAYER_PERSISTENCE_POSITION_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
+            let persistence_mode = inputs.get(M3_PLAYER_PERSISTENCE_MODE_ENV)?;
+            let persistence_position = inputs.get(M3_PLAYER_PERSISTENCE_POSITION_ENV)?;
             jvm_options.extend(m3_player_persistence_jvm_options(
                 persistence_mode.as_deref(),
                 persistence_position.as_deref(),
             )?);
-            let action_persistence_mode = std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
+            let action_persistence_mode = inputs.get(M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV)?;
             let action_persistence_position =
-                std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV)
-                    .map(|value| {
-                        value.into_string().map_err(|_| {
-                            format!(
-                                "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be valid UTF-8"
-                            )
-                        })
-                    })
-                    .transpose()?;
+                inputs.get(M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV)?;
             jvm_options.extend(m3_player_action_persistence_jvm_options(
-                std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
+                inputs.is(M3_PLAYER_ACTION_PROBE_ENV, "1")?,
                 action_persistence_mode.as_deref(),
                 action_persistence_position.as_deref(),
             )?);
-            let action_dimension = std::env::var_os(M3_TEST_PLAYER_ACTION_DIMENSION_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_TEST_PLAYER_ACTION_DIMENSION_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
+            let action_dimension = inputs.get(M3_TEST_PLAYER_ACTION_DIMENSION_ENV)?;
             jvm_options.extend(m3_player_action_dimension_jvm_options(
                 action_dimension.as_deref(),
             )?);
-            let action_prepare_position =
-                std::env::var_os(M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV)
-                    .map(|value| {
-                        value.into_string().map_err(|_| {
-                            format!(
-                                "{M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV} must be valid UTF-8"
-                            )
-                        })
-                    })
-                    .transpose()?;
+            let action_prepare_position = inputs.get(M3_TEST_PLAYER_ACTION_PREPARE_POSITION_ENV)?;
             jvm_options.extend(m3_player_action_prepare_position_jvm_options(
                 action_dimension.as_deref(),
                 action_prepare_position.as_deref(),
             )?);
-            let dimension_travel_sequence = std::env::var_os(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)
-                .map(|value| value.into_string())
-                .transpose()
-                .map_err(|_| {
-                    format!("{M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV} must be valid UTF-8")
-                })?;
+            let dimension_travel_sequence = inputs.get(M3_TEST_PLAYER_DIMENSION_TRAVEL_ENV)?;
             let dimension_scoped_capture =
-                std::env::var_os(M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV)
-                    .map(|value| value.into_string())
-                    .transpose()
-                    .map_err(|_| {
-                        format!(
-                            "{M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV} must be valid UTF-8"
-                        )
-                    })?;
+                inputs.get(M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE_ENV)?;
             let exact_end_dimension_travel_capture_profile = m3_player_session_runtime_probe
                 && m3_player_action_transaction_probe
                 && m3_player_action_durable_commit_probe
@@ -4377,14 +4150,8 @@ impl JavaCallbackRuntime {
                 dimension_travel_sequence.as_deref(),
                 action_prepare_position.as_deref(),
             )?);
-            let dimension_scoped_expectations = std::env::var_os(
-                M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV,
-            )
-            .map(|value| value.into_string())
-            .transpose()
-            .map_err(|_| {
-                format!("{M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV} must be valid UTF-8")
-            })?;
+            let dimension_scoped_expectations =
+                inputs.get(M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS_ENV)?;
             let exact_end_gold_recovery_profile = durable_startup_recovery
                 && m3_player_session_runtime_probe
                 && !m3_player_action_transaction_probe
@@ -4402,106 +4169,60 @@ impl JavaCallbackRuntime {
                 action_dimension.as_deref(),
             )?);
             let cross_target_position =
-                std::env::var_os("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION")
-                    .map(|value| {
-                        value.into_string().map_err(|_| {
-                            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION must be valid UTF-8"
-                                .to_string()
-                        })
-                    })
-                    .transpose()?;
+                inputs.get("RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_POSITION")?;
             jvm_options.extend(m3_player_action_cross_target_jvm_options(
-                std::env::var(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV).as_deref() == Ok("1"),
+                inputs.is(M3_PLAYER_ACTION_CROSS_TARGET_PROBE_ENV, "1")?,
                 cross_target_position.as_deref(),
-                std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).as_deref() == Ok("1"),
+                inputs.is(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV, "1")?,
             )?);
             jvm_options.extend(m3_java_fallback_after_write_crash_jvm_options(
-                std::env::var(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV).as_deref() == Ok("1"),
-                std::env::var(M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV).as_deref() == Ok("1"),
+                inputs.is(M3_PLAYER_ACTION_SAME_CELL_JAVA_FALLBACK_ENV, "1")?,
+                inputs.is(M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_ENV, "1")?,
             )?);
-            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
-                == Ok("1")
-            {
+            if inputs.is("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE", "1")? {
                 jvm_options.push("-Drsfabric.m3.injectPlayerSessionFailureAfterBind=true".into());
             }
-            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_SETUP_FAILURE").as_deref()
-                == Ok("1")
-            {
+            if inputs.is(
+                "RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_SETUP_FAILURE",
+                "1",
+            )? {
                 jvm_options.push(
                     "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation=true".into(),
                 );
             }
-            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_BIND_FAILURE").as_deref()
-                == Ok("1")
-            {
+            if inputs.is(
+                "RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_BIND_FAILURE",
+                "1",
+            )? {
                 jvm_options.push(
                     "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect=true".into(),
                 );
             }
         }
         if m3_startup_authority_probe && !m3_tick_gate_probe {
-            let action_persistence_mode = std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
+            let action_persistence_mode = inputs.get(M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV)?;
             let action_persistence_position =
-                std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV)
-                    .map(|value| {
-                        value.into_string().map_err(|_| {
-                            format!(
-                                "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be valid UTF-8"
-                            )
-                        })
-                    })
-                    .transpose()?;
+                inputs.get(M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV)?;
             jvm_options.extend(m3_player_action_persistence_jvm_options(
                 false,
                 action_persistence_mode.as_deref(),
                 action_persistence_position.as_deref(),
             )?);
         }
-        let m3_chunk_serializer_failure = std::env::var_os(M3_CHUNK_SERIALIZER_FAILURE_ENV)
-            .map(|value| {
-                value
-                    .into_string()
-                    .map_err(|_| format!("{M3_CHUNK_SERIALIZER_FAILURE_ENV} must be valid UTF-8"))
-            })
-            .transpose()?;
+        let m3_chunk_serializer_failure = inputs.get(M3_CHUNK_SERIALIZER_FAILURE_ENV)?;
         let m3_chunk_serializer_crash_after_failure =
-            std::env::var_os(M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
+            inputs.get(M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV)?;
         jvm_options.extend(m3_chunk_serializer_failure_jvm_options(
             m3_chunk_serializer_failure.as_deref(),
             m3_chunk_serializer_crash_after_failure.as_deref(),
             m3_tick_gate_probe,
         )?);
-        let m3_chunk_serializer_queued_crash =
-            std::env::var_os(M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV)
-                .map(|value| {
-                    value.into_string().map_err(|_| {
-                        format!("{M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV} must be valid UTF-8")
-                    })
-                })
-                .transpose()?;
+        let m3_chunk_serializer_queued_crash = inputs.get(M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV)?;
         jvm_options.extend(m3_chunk_serializer_queued_crash_jvm_options(
             m3_chunk_serializer_queued_crash.as_deref(),
             m3_tick_gate_probe,
         )?);
-        let m3_chunk_region_write_crash = std::env::var_os(M3_CHUNK_REGION_WRITE_CRASH_ENV)
-            .map(|value| {
-                value
-                    .into_string()
-                    .map_err(|_| format!("{M3_CHUNK_REGION_WRITE_CRASH_ENV} must be valid UTF-8"))
-            })
-            .transpose()?;
+        let m3_chunk_region_write_crash = inputs.get(M3_CHUNK_REGION_WRITE_CRASH_ENV)?;
         jvm_options.extend(m3_chunk_region_write_crash_jvm_options(
             m3_chunk_region_write_crash.as_deref(),
             m3_tick_gate_probe,
@@ -4651,7 +4372,7 @@ impl JavaCallbackRuntime {
         } else {
             None
         };
-        let callbacks = Arc::new(Phase4CallbackState::new(
+        let mut callback_state = Phase4CallbackState::new(
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
@@ -4659,7 +4380,9 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_finish_failure_probe,
             promotion_context,
             m3_tick_gate,
-        ));
+        );
+        callback_state.m3_probes = M3CallbackProbes::from_inputs(inputs)?;
+        let callbacks = Arc::new(callback_state);
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
@@ -4722,6 +4445,7 @@ impl JavaCallbackRuntime {
             embedded_fabric: true,
             jni_owner_thread: thread::current().id(),
             _embedded_launch_lifetime: None,
+            _m3_fixture_scenario: None,
         })
     }
 
@@ -6576,7 +6300,7 @@ extern "system" fn phase4_m3_stopped_inventory_handoff<'local>(
                     jstring_to_rust(environment, &encoded, "M3 stopped inventory receipt")?;
                 let receipt =
                     crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
-                if std::env::var("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF").as_deref() != Ok("1")
+                if !callbacks.m3_probes.full_java_handoff
                     || !callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
                     || callbacks.server_stopped.load(Ordering::Acquire)
                     || callbacks.m3_stop_started_at.get().is_none_or(|start| {
@@ -8124,8 +7848,7 @@ extern "system" fn m3_record_world_commit_receipt<'local>(
                 Ok(()) => {
                     if sequence == 1
                         || sequence % 100 == 0
-                        || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref()
-                            == Ok("1")
+                        || callbacks.m3_probes.durable_commit_receipt_trace
                     {
                         println!(
                             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence={sequence} revision={revision} live_applied=true durable=false"
@@ -8767,8 +8490,7 @@ extern "system" fn m3_record_playerdata_readback<'local>(
                     &encoded_receipt,
                     "M3 playerdata readback receipt",
                 )?;
-                let reject_receipt =
-                    std::env::var("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").ok();
+                let reject_receipt = callbacks.m3_probes.reject_playerdata_readback_receipt.clone();
                 let encoded = if reject_receipt.as_deref() == Some("operation-sequence") {
                     let original = crate::m3_playerdata::M3PlayerDataReadbackReceipt::decode(&encoded)?;
                     let expected_operation_sequence = original.operation_sequence();
@@ -8811,7 +8533,7 @@ extern "system" fn m3_record_playerdata_readback<'local>(
                     Ok(true)
                 }
                 Err(error) => {
-                    if std::env::var_os("RS_FABRIC_M3_TEST_REJECT_PLAYERDATA_READBACK_RECEIPT").is_some() {
+                    if callbacks.m3_probes.reject_playerdata_readback_receipt.is_some() {
                         println!(
                             "RS_FABRIC_M3_TEST_PLAYERDATA_READBACK_RECEIPT_REJECTION observed=true error={error}"
                         );
@@ -10541,7 +10263,7 @@ mod m3_player_action_persistence_probe_tests {
 mod m3_chunk_serializer_failure_probe_tests {
     use super::{
         m3_chunk_region_write_crash_jvm_options, m3_chunk_serializer_failure_jvm_options,
-        m3_chunk_serializer_queued_crash_jvm_options, m3_region_write_delay_probe_jvm_options,
+        m3_chunk_serializer_queued_crash_jvm_options,
     };
 
     #[test]
@@ -10598,67 +10320,6 @@ mod m3_chunk_serializer_failure_probe_tests {
         );
         assert!(m3_chunk_region_write_crash_jvm_options(Some("1"), false).is_err());
         assert!(m3_chunk_region_write_crash_jvm_options(Some("true"), true).is_err());
-    }
-
-    #[test]
-    fn region_write_delay_probe_is_bounded_and_requires_the_offline_durable_inventory_action() {
-        assert_eq!(
-            m3_region_write_delay_probe_jvm_options(false, None, None, None, None).unwrap(),
-            Vec::<String>::new()
-        );
-        for delay in ["7000", "52000"] {
-            assert_eq!(
-                m3_region_write_delay_probe_jvm_options(
-                    true,
-                    Some("delay"),
-                    Some(delay),
-                    Some("/arm"),
-                    Some("/active"),
-                )
-                .unwrap(),
-                ["-Drsfabric.m3.regionWriteFaultProbe=true"]
-            );
-        }
-        assert!(m3_region_write_delay_probe_jvm_options(
-            false,
-            Some("delay"),
-            Some("52000"),
-            Some("/arm"),
-            Some("/active"),
-        )
-        .is_err());
-        assert!(m3_region_write_delay_probe_jvm_options(
-            true,
-            Some("once"),
-            Some("52000"),
-            Some("/arm"),
-            Some("/active"),
-        )
-        .is_err());
-        assert!(m3_region_write_delay_probe_jvm_options(
-            true,
-            Some("delay"),
-            Some("52001"),
-            Some("/arm"),
-            Some("/active"),
-        )
-        .is_err());
-        assert!(m3_region_write_delay_probe_jvm_options(
-            true,
-            Some("delay"),
-            Some("52000"),
-            Some("relative-arm"),
-            Some("relative-active"),
-        )
-        .is_err());
-        assert!(m3_region_write_delay_probe_jvm_options(
-            true,
-            Some("delay"),
-            Some("52000"),
-            Some("/arm"),
-            Some("/arm"),
-        )
-        .is_err());
     }
 }
 
@@ -11117,5 +10778,77 @@ mod phase4_stop_lifecycle_tests {
         ));
         assert!(!is_expected_fabric_server_class("net.minecraft.class_3174"));
         assert!(!is_expected_fabric_server_class("java.lang.Object"));
+    }
+}
+
+#[cfg(test)]
+mod m3_fixture_scenario_file_tests {
+    use super::write_m3_fixture_scenario;
+
+    #[test]
+    fn scenario_file_holds_only_java_inputs_with_properties_escaping() {
+        let directory =
+            std::env::temp_dir().join(format!("rs-fabric-m3-scenario-file-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let values = std::collections::BTreeMap::from([
+            (
+                "RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE",
+                "/run/a\\b".to_owned(),
+            ),
+            (
+                "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PROBE",
+                "1".to_owned(),
+            ),
+            ("RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF", "1".to_owned()),
+        ]);
+        let scenario = write_m3_fixture_scenario(&directory, &values).unwrap();
+        let path = scenario.0.clone();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "RS_FABRIC_M3_TEST_FULL_JAVA_HANDOFF=1\nRS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE=/run/a\\\\b\n"
+        );
+        // A JVM that never reached mod init leaves the file; dropping the runtime removes it.
+        drop(scenario);
+        assert!(!path.exists());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod m3_callback_probe_tests {
+    use super::{M3CallbackProbes, ProbeInputs};
+    use crate::m3_scenario::{Profile, ScenarioSpec};
+
+    fn probes(profile: Profile, switches: &str) -> M3CallbackProbes {
+        let spec: ScenarioSpec = serde_json::from_str(&format!(
+            r#"{{"server_directory":"/fixture","profile":{},"fixture":{{"switches":{switches}}}}}"#,
+            serde_json::to_string(&format!("{profile:?}")).unwrap()
+        ))
+        .unwrap();
+        spec.validate().unwrap();
+        M3CallbackProbes::from_inputs(&ProbeInputs::Scenario(spec.probe_inputs())).unwrap()
+    }
+
+    #[test]
+    fn scenario_callbacks_see_the_full_java_handoff_and_receipt_rejection() {
+        let handoff = probes(
+            Profile::OfflineDurableInventoryCallback,
+            r#"["full-java-handoff"]"#,
+        );
+        assert!(handoff.full_java_handoff);
+        assert_eq!(handoff.reject_playerdata_readback_receipt, None);
+        let rejection = probes(
+            Profile::OfflineDurableInventoryCallbackWithPlayerDataReceiptRejection,
+            "[]",
+        );
+        assert!(!rejection.full_java_handoff);
+        assert_eq!(
+            rejection.reject_playerdata_readback_receipt.as_deref(),
+            Some("operation-sequence")
+        );
+        assert_eq!(
+            probes(Profile::GlassBreak, "[]"),
+            M3CallbackProbes::default()
+        );
     }
 }

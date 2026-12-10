@@ -1,5 +1,6 @@
 package dev.rsfabric.m3inventory;
 
+import dev.rsfabric.frontend.M3FixtureScenario;
 import dev.rsfabric.frontend.M3DurableReceiptReplayProbe;
 import dev.rsfabric.frontend.M3PlayerBreakFenceTestAccess;
 import dev.rsfabric.frontend.M3PlayerPersistenceProbe;
@@ -145,10 +146,10 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
                 Boolean.getBoolean(OFF_THREAD_INJECTION_PROPERTY));
         if (enabled) {
             PlayerBlockBreakEvents.AFTER.register(M3InventoryCallbackProbeMod::afterBlockBreak);
-            if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_DURABLE_RECEIPT_REPLAY"))) {
+            if (M3FixtureScenario.current().has(M3FixtureScenario.Switch.DURABLE_RECEIPT_REPLAY)) {
                 ServerTickEvents.START_SERVER_TICK.register(new M3DurableReceiptReplayProbe()::afterCommit);
             }
-            if ("1".equals(System.getenv("RS_FABRIC_M3_TEST_HOLD_STOPPED_SERVER_THREAD"))) {
+            if (M3FixtureScenario.current().has(M3FixtureScenario.Switch.HOLD_STOPPED_SERVER_THREAD)) {
                 Identifier phase = new Identifier("rsfabric_m3_inventory_probe", "hold_stopped_server_thread");
                 ServerLifecycleEvents.SERVER_STOPPED.addPhaseOrdering(Event.DEFAULT_PHASE, phase);
                 ServerLifecycleEvents.SERVER_STOPPED.register(

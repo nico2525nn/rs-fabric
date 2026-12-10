@@ -30,6 +30,7 @@ import socket
 import subprocess
 import sys
 import uuid as uuid_module
+import m3_scenario
 
 from harness import load_script, sha256_file
 from protocol763.options import Auto, Break, ChunkState, Session
@@ -172,8 +173,13 @@ def run(args: argparse.Namespace) -> dict:
     command = [str(runtime), "--m3-player-action-offline-durable-inventory-callback-smoke", str(fixture)]
     log = root / "runtime.log"
     with log.open("xb") as output:
+        scenario_command, scenario_environment = m3_scenario.rewrite(
+            command,
+            env,
+            log=output,
+        )
         process = subprocess.Popen(
-            command, cwd=fixture, env=env, stdin=subprocess.PIPE, stdout=output,
+            scenario_command, cwd=fixture, env=scenario_environment, stdin=subprocess.PIPE, stdout=output,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
 

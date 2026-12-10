@@ -2,27 +2,29 @@
 """Verify first-receipt End WAL promotion and cross-dimension cell preservation."""
 
 import argparse
+from collections.abc import Sequence
 from contextlib import redirect_stdout
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from typing import IO, Any
 import uuid
 
 from harness import load_script, marker_fields
+import m3_scenario
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 BASE_SMOKE = SCRIPTS / "m3-end-callback-region-crash-recovery-smoke.py"
 PHASE4 = SCRIPTS / "phase4-smoke.py"
-CAPTURE_ENV = "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_CAPTURE"
-EXPECTATIONS_ENV = "RS_FABRIC_M3_TEST_DIMENSION_SCOPED_RECOVERY_EXPECTATIONS"
+CAPTURE_SWITCH = "dimension-scoped-recovery-capture"
+EXPECTATIONS_FIELD = "dimension-scoped-recovery-expectations"
 BASELINE_MARKER = "RS_FABRIC_M3_DIMENSION_SCOPED_CELL_BASELINE "
 RECOVERED_MARKER = "RS_FABRIC_M3_DIMENSION_SCOPED_CELL_RECOVERED "
 RECOVERY_MARKER = "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED "
@@ -30,10 +32,27 @@ CHECKPOINT_MARKER = "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
 BASELINE_RESTORED_MARKER = "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
 POSITION = (100, 200, 0)
 DIMENSIONS = ("minecraft:overworld", "minecraft:the_nether")
-ACTION_MODE = "--m3-player-action-offline-durable-fabric-callback-after-travel-smoke"
-RECOVERY_MODE = "--m3-player-action-offline-end-gold-durable-recovery-smoke-reload"
+ACTION_PROFILE = "OfflineDurableFabricCallbackAfterTravel"
+RECOVERY_PROFILE = "VerifySavedEndGoldDurableRecovery"
 PARTICIPANT_RELATIVE_PATH = Path("data") / "rsfabric_m3_world_commit.dat"
 PARTICIPANT_MAX_BYTES = 64 * 1024
+
+
+def replace_scenario(command: Sequence[object], old_path: Path, spec: dict[str, Any], log: IO[bytes]) -> list[str]:
+    """Write the edited spec to a fresh bounded file and point the command at it."""
+    new_path = m3_scenario.write_spec(spec, old_path.parent, log)
+    return [str(new_path) if str(part) == str(old_path) else str(part) for part in command]
+
+
+def read_scenario(command: Sequence[object]) -> tuple[Path | None, dict[str, Any], str | None]:
+    """Return the ``--m3-scenario`` path, its spec and profile name, or Nones."""
+    arguments = [str(part) for part in command]
+    if "--m3-scenario" not in arguments:
+        return None, {}, None
+    path = Path(arguments[arguments.index("--m3-scenario") + 1])
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    profile = spec["profile"]
+    return path, spec, profile if isinstance(profile, str) else next(iter(profile))
 
 
 def marker_rows(text, prefix):
@@ -475,10 +494,9 @@ def main():
         )
 
     def intercepted_popen(command, *positional, **keywords):
-        arguments = [str(part) for part in command]
-        environment = dict(keywords.get("env") or os.environ)
-        if ACTION_MODE in arguments:
-            fixture = Path(arguments[-1])
+        scenario_path, spec, profile_name = read_scenario(command)
+        if profile_name == ACTION_PROFILE:
+            fixture = Path(spec["server_directory"])
             if fixture.is_symlink():
                 raise ValueError("action runtime fixture path must not be a symbolic link")
             fixture = fixture.resolve(strict=True)
@@ -486,10 +504,11 @@ def main():
                 raise ValueError("action runtime fixture is outside the task-owned cache")
             if state["fixture"] != fixture or not state["fixtureOwned"]:
                 raise RuntimeError("action runtime fixture differs from the tracked task-owned copy")
-            environment[CAPTURE_ENV] = "1"
-            keywords["env"] = environment
-        elif RECOVERY_MODE in arguments:
-            fixture = Path(arguments[-2])
+            fixture_inputs = spec.setdefault("fixture", {})
+            fixture_inputs["switches"] = sorted({*fixture_inputs.get("switches", []), CAPTURE_SWITCH})
+            command = replace_scenario(command, scenario_path, spec, keywords["stdout"])
+        elif profile_name == RECOVERY_PROFILE:
+            fixture = Path(spec["server_directory"])
             if fixture.is_symlink():
                 raise ValueError("recovery runtime fixture path must not be a symbolic link")
             fixture = fixture.resolve(strict=True)
@@ -506,8 +525,8 @@ def main():
                 state["evidenceDirectory"],
                 evidence_root,
             )
-            environment[EXPECTATIONS_ENV] = encode_expectations(state["baselines"])
-            keywords["env"] = environment
+            spec.setdefault("fixture", {})[EXPECTATIONS_FIELD] = encode_expectations(state["baselines"])
+            command = replace_scenario(command, scenario_path, spec, keywords["stdout"])
         return original_popen(command, *positional, **keywords)
 
     class Proxy:
