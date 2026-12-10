@@ -48,6 +48,17 @@ def air_login(*extra: bytes) -> bytes:
     return login_frames(*extra, chunks=chunks_with((0, 65, 1), 0))
 
 
+def prepared_cell(position: packets.BlockPos) -> Callable[[], dict[str, Any]]:
+    """The server-published exact Glass cell, as the automatic client reads it from the target file."""
+    record = {
+        "schemaVersion": 1,
+        "worldId": "5f2b6f4e-1f3a-4d8e-9b8a-1c2d3e4f5a6b",
+        "position": (position[0], position[1], position[2]),
+        "stateId": 519,
+    }
+    return lambda: record
+
+
 class LoginTest(unittest.TestCase):
     def test_a_fixed_spawn_login_reports_the_49_chunk_view(self) -> None:
         report, sock, output = run_login(login_frames(), Session())
@@ -190,6 +201,22 @@ class AutomaticTargetTest(unittest.TestCase):
         _report, requests, output = self.run_break(air_login(*updates), self.breaking())
         self.assertEqual([(0, 65, 3)], [request.position for request in requests])
         self.assertIn("ray_entry_distance=2.500000 candidate_update_count=2 source=block-update", output)
+
+    def prepared_breaking(self, position: packets.BlockPos) -> Session:
+        return Session(require_fixed_spawn=False, action=Break(Auto(prepared=prepared_cell(position))))
+
+    def test_a_prepared_cell_beats_a_nearer_chunk_data_candidate(self) -> None:
+        # Chunk Data holds a nearer Glass-like candidate. The server prepared the cell behind it.
+        incoming = login_frames(solid((0, 65, 4)), chunks=chunks_with((0, 65, 3), 519))
+        _report, requests, output = self.run_break(incoming, self.prepared_breaking((0, 65, 4)))
+        self.assertEqual([(0, 65, 4)], [request.position for request in requests])
+        self.assertIn("source=server-prepared-glass-baseline", output)
+
+    def test_a_prepared_cell_beats_a_nearer_block_update_decoy(self) -> None:
+        # The prepared Glass is the farther chunk entry; the nearer decoy is a later block update.
+        incoming = login_frames(solid((0, 65, 3)), chunks=chunks_with((0, 65, 5), 519))
+        _report, requests, _output = self.run_break(incoming, self.prepared_breaking((0, 65, 5)))
+        self.assertEqual([(0, 65, 5)], [request.position for request in requests])
 
     def test_off_ray_updates_do_not_fill_the_observation_buffer(self) -> None:
         noise = b"".join(solid((100 + index, 65, 2)) for index in range(1200))
