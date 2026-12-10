@@ -9768,7 +9768,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
             < runtime_output.index(WORLD_DURABLE_RECEIPT_SCOPE)
             < runtime_output.index(WORLD_DURABLE_RECEIPT)
             < runtime_output.index(PLAYER_ACTION_DURABILITY_GATE_RELEASED)
-            < runtime_output.index(
+            < runtime_output.find(
                 "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=2 "
             )
             < runtime_output.index("RS_FABRIC_M3_JAVA_FALLBACK_AFTER_WRITE_CRASH_HALT ")
@@ -9961,14 +9961,16 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
         + rf"idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0.*",
+        + r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air "
+        + r"after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
         write_rows[0] if len(write_rows) == 2 else "",
     )
     fallback_write = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=(\d+) "
         + rf"operation_sequence=(\d+) idempotency_key=({uuid_pattern}) dimension=minecraft:overworld "
         + r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air after_state_id=0.*",
+        + r"before=minecraft:gold_block before_state_id=(\d+) after=minecraft:air "
+        + r"after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
         write_rows[1] if len(write_rows) == 2 else "",
     )
     setter_attempts = _marker_lines(runtime_output, UNKNOWN_WORLD_CALLBACK_WRITE_ATTEMPT)
@@ -9997,6 +9999,7 @@ def verify_offline_java_fallback_after_write_crash(runtime_output, client_output
         or not (
             runtime_output.index(fallback_routes[0])
             < runtime_output.index(write_rows[0])
+            < runtime_output.index("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
             < runtime_output.index(setter_attempts[0])
         )
         or fallback_write.group(1) != "1"

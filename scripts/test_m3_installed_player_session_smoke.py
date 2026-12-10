@@ -612,6 +612,15 @@ def _duplicate_line(prefix: str) -> Callable[[list[str]], None]:
     return mutate
 
 
+def _move_lines_after(target: str, *prefixes: str) -> Callable[[list[str]], None]:
+    def mutate(lines: list[str]) -> None:
+        moved = [lines.pop(_first_index(lines, prefix)) for prefix in prefixes]
+        index = _first_index(lines, target) + 1
+        lines[index:index] = moved
+
+    return mutate
+
+
 def java_fallback_after_write_crash_evidence():
     fallback_action_key = "b28f3d73-8a87-4817-b06d-6f377aab9891"
     fallback_tick_key = "fe4d8b2a-94dd-4758-a5ce-12ef35db6795"
@@ -633,6 +642,9 @@ def java_fallback_after_write_crash_evidence():
         f"{smoke.PLAYER_ACTION_BASELINE_PREPARED}position={x},{y},{z} block=minecraft:glass "
         f"state_id=519 region_file_force=true region_directory_force=true region_readback=true "
         f"pre_mutation=true exact_player=true player_uuid={PLAYER_UUID}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
+        f"position=class_2338{{x={x}, y={y}, z={z}}} before=minecraft:glass before_state_id=519 "
+        "durable_handoff_required=true",
         f"{smoke.PLAYER_ACTION_DURABLE_INTENT}sequence=374 revision=1 operation_sequence=1 "
         f"action_idempotency_key={ACTION_IDEMPOTENCY_KEY} tick_idempotency_key={SNAPSHOT_IDEMPOTENCY_KEY} "
         f"dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass before_state_id=519 "
@@ -640,6 +652,10 @@ def java_fallback_after_write_crash_evidence():
         f"file_force=true directory_force=true chunk_save_held_until_ack=true before_vanilla_write=true digest={first_digest}",
         f"{smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED}tick_sequence=374 operation_sequence=1 "
         f"generation=1 position={x},{y},{z}",
+        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
+        f"idempotency_key={ACTION_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
+        f"position=class_2338{{x={x}, y={y}, z={z}}} before=minecraft:glass before_state_id=519 "
+        "after=minecraft:air after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
         f"world_id={WORLD_ID} epoch={EPOCH} operation_sequence=1 idempotency_key={ACTION_IDEMPOTENCY_KEY} "
         f"generation=1 uuid={PLAYER_UUID} dimension=minecraft:overworld "
@@ -680,13 +696,6 @@ def java_fallback_after_write_crash_evidence():
         "RS_FABRIC_M3_PLAYER_ACTION_SAME_CELL_FALLBACK_PREPARED "
         f"position=BlockPos{{x={x}, y={y}, z={z}}} adjacent_fixture=false "
         f"exact_player=true player_uuid={PLAYER_UUID}",
-        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
-        f"position=class_2338{{x={x}, y={y}, z={z}}} before=minecraft:glass before_state_id=519 "
-        "durable_handoff_required=true",
-        "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1 "
-        f"idempotency_key={ACTION_IDEMPOTENCY_KEY} dimension=minecraft:overworld "
-        f"position=class_2338{{x={x}, y={y}, z={z}}} before=minecraft:glass before_state_id=519 "
-        "after=minecraft:air after_state_id=0 ownership_handoff_before_write=true vanilla_writer=true",
         f"{smoke.UNKNOWN_WORLD_CALLBACK_TARGET_CAPTURED}"
         "callback_id=rsfabric_m3_inventory_probe:unknown_server_tick_world_write "
         "event=PlayerBlockBreakEvents.AFTER "
@@ -2787,6 +2796,8 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
             ("setter write moved before the Java-owned route", _move_line_before(attempt, fallback)),
             ("handoff row after the setter write", _insert_line_after(attempt, handoff + "true")),
             ("extra Glass write authorization", _duplicate_line(first_auth)),
+            ("fallback route and authorization moved after the durable receipt",
+             _move_lines_after(smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED, fallback, first_auth)),
         ]
         evidence: Callable[[], tuple[str, str, object]] = java_fallback_after_write_crash_evidence
         verify: Callable[[str, str], object] = smoke.verify_offline_java_fallback_after_write_crash
@@ -2796,6 +2807,42 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 lines = runtime_output.splitlines()
                 mutate(lines)
                 with self.assertRaises(RuntimeError):
+                    verify("\n".join(lines), client_output)
+
+    def test_java_fallback_crash_rejects_missing_or_mismatched_authorization_identity(self) -> None:
+        first_auth = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=1"
+        second_auth = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 operation_sequence=2"
+        x, y, z = POSITION
+
+        def drop_second(lines: list[str]) -> None:
+            del lines[_first_index(lines, second_auth)]
+
+        def other_key(lines: list[str]) -> None:
+            index = _first_index(lines, first_auth)
+            lines[index] = lines[index].replace(
+                f"idempotency_key={ACTION_IDEMPOTENCY_KEY}",
+                "idempotency_key=00000000-0000-4000-8000-000000000000",
+            )
+
+        def other_position(lines: list[str]) -> None:
+            index = _first_index(lines, first_auth)
+            lines[index] = lines[index].replace(f"x={x}, y={y}, z={z}", f"x={x + 1}, y={y}, z={z}")
+
+        cases = [
+            ("missing operation 2 Gold authorization", drop_second, "did not follow one exact forced receipt"),
+            ("operation 1 authorization with another action key",
+             other_key, "did not bind the unreceipted v3 Gold-to-Air write"),
+            ("operation 1 authorization at another position",
+             other_position, "did not bind the unreceipted v3 Gold-to-Air write"),
+        ]
+        evidence: Callable[[], tuple[str, str, object]] = java_fallback_after_write_crash_evidence
+        verify: Callable[[str, str], object] = smoke.verify_offline_java_fallback_after_write_crash
+        for name, mutate, message in cases:
+            with self.subTest(case=name):
+                runtime_output, client_output, _client_report = evidence()
+                lines = runtime_output.splitlines()
+                mutate(lines)
+                with self.assertRaisesRegex(RuntimeError, message):
                     verify("\n".join(lines), client_output)
 
     def test_uncommitted_stone_crash_recovery_waits_for_wal_reconciliation_not_checkpoint_restore(self):
