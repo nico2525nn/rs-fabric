@@ -12,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from typing import Any
 from unittest import mock
 
 
@@ -2087,7 +2088,7 @@ def offline_playerdata_receipt_rejection_evidence():
     return runtime_output, client_output
 
 
-def offline_playerdata_close_deferral_evidence():
+def offline_playerdata_close_deferral_evidence() -> tuple[str, str]:
     runtime_output, client_output = offline_durable_inventory_callback_action_evidence()
     initial_disconnect_line = (
         f"M3_PLAYER_BLOCK_BREAK_CLIENT_DISCONNECT_AFTER_STOP position={POSITION} "
@@ -2297,14 +2298,14 @@ class JavaFallbackBreakEvidenceTests(unittest.TestCase):
     AUTHORIZED = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED "
     FIRST_ROUTE = "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=player-block-break-callback-interest "
 
-    def identity(self, output: str) -> dict[str, object]:
+    def identity(self, output: str) -> dict[str, Any]:
         _, client_output = java_fallback_break_logs()
-        evidence: dict[str, object] = smoke.verify_player_action_identity(
+        evidence: dict[str, Any] = smoke.verify_player_action_identity(
             output, client_output, expected_action_count=2, fallback_sequence=True
         )
         return evidence
 
-    def verify(self, output: str, action: dict[str, object]) -> dict[str, dict[str, object]]:
+    def verify(self, output: str, action: dict[str, Any]) -> dict[str, dict[str, object]]:
         _, client_output = java_fallback_break_logs()
         evidence: dict[str, dict[str, object]] = smoke.verify_offline_durable_java_fallback_break(
             output, client_output, action
@@ -5061,7 +5062,7 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
         deferred = "RS_FABRIC_M3_PLAYER_CLOSE_DEFERRED_FOR_DURABLE_COMMIT "
         started = "RS_FABRIC_M3_PLAYERDATA_FORCE_DELAY_STARTED "
         armed = smoke.PLAYER_ACTION_DURABILITY_GATE_ARMED
-        rows = output.splitlines()
+        rows: list[str] = output.splitlines()
 
         def take(marker: str) -> str:
             return rows.pop(next(index for index, row in enumerate(rows) if marker in row))
