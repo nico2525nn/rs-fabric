@@ -379,11 +379,34 @@ def verify_client_action_attempt(client_log: str, server_log: str, position: lis
         raise ValueError(f"persistent server did not receive and commit the one client break action: {summary}")
 
 
-def verify_fault_server_exit_status(exit_status: int | None) -> None:
-    if exit_status != 1:
-        raise ValueError(
-            f"injected durability force failure must terminate the faulted server with exit status 1, got {exit_status}"
-        )
+# The injected fault fails closed and the runner stops with status 0; it is not a
+# process failure. See #494 for the stop contract this relies on.
+FAULT_EXPECTED_MARKER = "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED"
+FAULT_FAILURE_PATTERN = re.compile(r"FAILED|FAILURE|REFUSED|Exception")
+# The only failure text an injected region fault may print: the injected chain and its expected marker.
+FAULT_ALLOWED_FAILURE_MARKERS = (
+    "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED",
+    "RS_FABRIC_M3_DURABILITY_FORCE_FAILED",
+    "RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED",
+    "RS_FABRIC_M3_REGION_DURABILITY_FAILED",
+    FAULT_EXPECTED_MARKER,
+)
+
+
+def verify_fault_server_exit_status(exit_status: int | None, log: str) -> None:
+    if exit_status != 0:
+        raise ValueError(f"injected region force failure must stop the faulted server cleanly, got exit status {exit_status}")
+    lines = log.splitlines()
+    expected = [line for line in lines if FAULT_EXPECTED_MARKER in line]
+    if len(expected) != 1:
+        raise ValueError(f"expected exactly one {FAULT_EXPECTED_MARKER} marker, found {len(expected)}")
+    if "durable_receipt=false" not in expected[0] or "packet_gate_released=false" not in expected[0]:
+        raise ValueError("the injected fault must not release a durable receipt or the packet gate")
+    if any("durable_receipt=true" in line or "durable=true" in line for line in lines):
+        raise ValueError("the faulted server printed a durable receipt for the injected write")
+    for line in lines:
+        if FAULT_FAILURE_PATTERN.search(line) and not any(marker in line for marker in FAULT_ALLOWED_FAILURE_MARKERS):
+            raise ValueError(f"unexpected failure text in the faulted server log: {line[:200]}")
 
 
 def verify_pending_participant(data: dict, world_id: str, action: dict[str, object]) -> list[str]:
@@ -919,7 +942,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             username,
             args.failure_boundary,
         )
-        verify_fault_server_exit_status(faulted["serverStatus"])
+        verify_fault_server_exit_status(faulted["serverStatus"], faulted["text"])
         world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
         if world_identity_path.is_symlink() or not world_identity_path.is_file():
             raise ValueError("faulted run did not retain its exact world identity")

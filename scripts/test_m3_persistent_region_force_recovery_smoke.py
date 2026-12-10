@@ -642,12 +642,34 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             [-1, 76, -1], SMOKE.verify_faulted_action(log, WORLD_ID)["position"]
         )
 
-    def test_fault_server_must_exit_with_expected_failure_status(self):
-        SMOKE.verify_fault_server_exit_status(1)
-        for unexpected in (None, 0, 76, -9):
-            with self.subTest(exit_status=unexpected):
-                with self.assertRaisesRegex(ValueError, "exit status 1"):
-                    SMOKE.verify_fault_server_exit_status(unexpected)
+    def test_fault_server_stops_cleanly_with_only_the_injected_failure_text(self):
+        fault_log = "\n".join(
+            (
+                "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=file",
+                "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=file error=java.io.IOException",
+                "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=0 chunk_z=0 durable_receipt=false",
+                "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation=1 durable_receipt=false packet_gate_released=false",
+                "RS_FABRIC_M3_TICK_SUMMARY tick_failure=None",
+            )
+        )
+        SMOKE.verify_fault_server_exit_status(0, fault_log)
+
+    def test_fault_server_rejects_non_clean_exit_missing_marker_durable_receipt_or_other_failures(self):
+        clean = (
+            "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED generation=1 "
+            "durable_receipt=false packet_gate_released=false"
+        )
+        cases = (
+            ("exit status 1", 1, clean),
+            ("exit status None", None, clean),
+            ("exactly one", 0, "no marker here"),
+            ("durable receipt", 0, clean + "\nRS_FABRIC_M3_X durable_receipt=true"),
+            ("unexpected failure", 0, clean + "\nRS_FABRIC_M3_OTHER_FAILED reason=unknown"),
+        )
+        for label, exit_status, log in cases:
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    SMOKE.verify_fault_server_exit_status(exit_status, log)
 
     def test_client_attempt_allows_connection_close_before_durability_gate_release(self):
         client_log = "STATUS_OK version=1.20.1 protocol=763\n"
