@@ -14,6 +14,8 @@ import stat
 import subprocess
 import sys
 import uuid
+from typing import NamedTuple
+
 import m3_scenario
 
 from harness import (
@@ -381,33 +383,86 @@ def verify_client_action_attempt(client_log: str, server_log: str, position: lis
 
 # The injected fault fails closed and the runner stops with status 0; it is not a
 # process failure. See #494 for the stop contract this relies on.
-FAULT_EXPECTED_MARKER = "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED"
+REGION_FAULT_EXPECTED_MARKER = "RS_FABRIC_M3_REGION_FORCE_FAILURE_EXPECTED"
+PARTICIPANT_FAULT_EXPECTED_MARKER = "RS_FABRIC_M3_PARTICIPANT_FORCE_FAILURE_EXPECTED"
 FAULT_FAILURE_PATTERN = re.compile(r"FAILED|FAILURE|REFUSED|Exception")
-# The only failure text an injected region fault may print: the injected chain and its expected marker.
-FAULT_ALLOWED_FAILURE_MARKERS = (
+_DURABLE_FIELD = re.compile(r"\b(durable_receipt|packet_gate_released)=(\S+)")
+_INJECTED_FAILURE_MARKERS = (
     "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED",
     "RS_FABRIC_M3_DURABILITY_FORCE_FAILED",
+)
+_REGION_FAILURE_MARKERS = (
+    *_INJECTED_FAILURE_MARKERS,
     "RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED",
     "RS_FABRIC_M3_REGION_DURABILITY_FAILED",
-    FAULT_EXPECTED_MARKER,
+)
+_PARTICIPANT_FAILURE_MARKERS = (
+    *_INJECTED_FAILURE_MARKERS,
+    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILED",
+    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_FAILURE_LATCHED",
+)
+_PUBLISHED_DIRECTORY_FAILURE_MARKERS = (
+    *_PARTICIPANT_FAILURE_MARKERS,
+    "RS_FABRIC_M3_PARTICIPANT_DURABILITY_PUBLISH_FAILED",
 )
 
 
-def verify_fault_server_exit_status(exit_status: int | None, log: str) -> None:
+class FaultExpectation(NamedTuple):
+    """What one failure boundary's faulted server must print.
+
+    It prints exactly one expected marker, and the only failure text it may print is its own
+    failure chain. The region and participant chains do not share markers.
+    """
+
+    expected_marker: str
+    failure_markers: tuple[str, ...]
+
+
+FAULT_EXPECTATIONS: dict[str, FaultExpectation] = {
+    "region-file": FaultExpectation(REGION_FAULT_EXPECTED_MARKER, _REGION_FAILURE_MARKERS),
+    "region-directory": FaultExpectation(REGION_FAULT_EXPECTED_MARKER, _REGION_FAILURE_MARKERS),
+    "participant-file": FaultExpectation(PARTICIPANT_FAULT_EXPECTED_MARKER, _PARTICIPANT_FAILURE_MARKERS),
+    "participant-directory": FaultExpectation(PARTICIPANT_FAULT_EXPECTED_MARKER, _PARTICIPANT_FAILURE_MARKERS),
+    "participant-published-directory": FaultExpectation(
+        PARTICIPANT_FAULT_EXPECTED_MARKER, _PUBLISHED_DIRECTORY_FAILURE_MARKERS
+    ),
+}
+
+
+def fault_expectation(failure_boundary: str) -> FaultExpectation:
+    try:
+        return FAULT_EXPECTATIONS[failure_boundary]
+    except KeyError:
+        raise ValueError(f"unsupported persistent M3 force failure boundary: {failure_boundary}") from None
+
+
+def verify_fault_server_exit_status(exit_status: int | None, log: str, failure_boundary: str) -> None:
+    expectation = fault_expectation(failure_boundary)
     if exit_status != 0:
         raise ValueError(
-            f"injected region force failure must stop the faulted server cleanly, got exit status {exit_status}"
+            f"injected {failure_boundary} force failure must stop the faulted server cleanly, "
+            f"got exit status {exit_status}"
         )
     lines = log.splitlines()
-    expected = [line for line in lines if FAULT_EXPECTED_MARKER in line]
+    expected = [index for index, line in enumerate(lines) if expectation.expected_marker in line]
     if len(expected) != 1:
-        raise ValueError(f"expected exactly one {FAULT_EXPECTED_MARKER} marker, found {len(expected)}")
-    if "durable_receipt=false" not in expected[0] or "packet_gate_released=false" not in expected[0]:
+        raise ValueError(f"expected exactly one {expectation.expected_marker} marker, found {len(expected)}")
+    expected_index = expected[0]
+    fields = dict(_DURABLE_FIELD.findall(lines[expected_index]))
+    if fields.get("durable_receipt") != "false" or fields.get("packet_gate_released") != "false":
         raise ValueError("the injected fault must not release a durable receipt or the packet gate")
+    late = [
+        line
+        for index, line in enumerate(lines)
+        if index > expected_index and any(marker in line for marker in expectation.failure_markers)
+    ]
+    if late:
+        raise ValueError(f"the expected marker printed before its failure markers: {late[0][:200]}")
     if any("durable_receipt=true" in line or "durable=true" in line for line in lines):
         raise ValueError("the faulted server printed a durable receipt for the injected write")
+    allowed = (*expectation.failure_markers, expectation.expected_marker)
     for line in lines:
-        if FAULT_FAILURE_PATTERN.search(line) and not any(marker in line for marker in FAULT_ALLOWED_FAILURE_MARKERS):
+        if FAULT_FAILURE_PATTERN.search(line) and not any(marker in line for marker in allowed):
             raise ValueError(f"unexpected failure text in the faulted server log: {line[:200]}")
 
 
@@ -818,7 +873,17 @@ def _start_faulted_server(
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-            wait_for_log(server_log, server, [FORCE_INJECTED], timeout, "runtime")
+            try:
+                wait_for_log(server_log, server, [FORCE_INJECTED], timeout, "runtime")
+            except (RuntimeError, TimeoutError) as error:
+                # A login failure leaves the server waiting for the injection; report the client, not a timeout.
+                client_status = client.poll() if client is not None else None
+                if client_status not in (None, 0):
+                    raise RuntimeError(
+                        "baseline preparation Protocol 763 login failed; "
+                        f"see {client_log} (exit={client_status})"
+                    ) from error
+                raise
             wait_for_log(server_log, server, [failed_marker], timeout, "runtime")
             try:
                 server_status = server.wait(timeout=timeout)
@@ -904,8 +969,6 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     if evidence.is_symlink():
         raise ValueError("M3 smoke evidence directory must not be a symbolic link")
     evidence = evidence.resolve()
-    if Path("/tmp") in (evidence, *evidence.parents):
-        raise ValueError("M3 smoke output must remain off /tmp")
     if not runtime.is_file() or not os.access(runtime, os.X_OK) or not all(
         path.is_dir() for path in (template, artifacts, java_home)
     ):
@@ -944,7 +1007,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             username,
             args.failure_boundary,
         )
-        verify_fault_server_exit_status(faulted["serverStatus"], faulted["text"])
+        verify_fault_server_exit_status(faulted["serverStatus"], faulted["text"], args.failure_boundary)
         world_identity_path = fixture / world_name / ".rs-fabric-world-identity.json"
         if world_identity_path.is_symlink() or not world_identity_path.is_file():
             raise ValueError("faulted run did not retain its exact world identity")
@@ -1135,6 +1198,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be greater than zero and no more than 120 seconds")
+    evidence = args.evidence_directory.expanduser().resolve()
+    if Path("/tmp") in (evidence, *evidence.parents):
+        parser.error("M3 smoke output must remain off /tmp")
     run(args)
 
 
