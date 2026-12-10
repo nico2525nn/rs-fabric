@@ -781,6 +781,24 @@ impl M3PlayerTransportState {
     }
 }
 
+/// The launched Java runtime's durable-commit policy, as the transport reads it.
+trait M3DurableCommitPolicy {
+    fn m3_player_action_durable_commit(&self) -> bool;
+}
+
+impl M3DurableCommitPolicy for JavaCallbackRuntime {
+    fn m3_player_action_durable_commit(&self) -> bool {
+        JavaCallbackRuntime::m3_player_action_durable_commit(self)
+    }
+}
+
+fn adopt_durable_commit_policy(
+    state: &mut M3PlayerTransportState,
+    java: &impl M3DurableCommitPolicy,
+) {
+    state.durable_world_commit = java.m3_player_action_durable_commit();
+}
+
 /// Runs the Valence authentication/transport profile on the root-owned runtime application.
 ///
 /// This profile intentionally installs only the server, event-loop, and network
@@ -1167,7 +1185,7 @@ fn run_on_app_profile(
     .add_systems(EventLoopPostUpdate, collect_player_packets);
     let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
     state.repeat_action_route = repeat_action_route.clone();
-    state.durable_world_commit = runtime.m3_player_action_durable_commit();
+    adopt_durable_commit_policy(&mut state, runtime);
 
     app.finish();
     app.cleanup();
@@ -6236,6 +6254,22 @@ mod tests {
             next_start_error.contains("before the prior action completed"),
             "{next_start_error}"
         );
+    }
+
+    #[test]
+    fn the_transport_adopts_the_launched_java_durable_commit_policy() {
+        struct Java(bool);
+        impl super::M3DurableCommitPolicy for Java {
+            fn m3_player_action_durable_commit(&self) -> bool {
+                self.0
+            }
+        }
+        for durable in [false, true] {
+            let mut state = receipt_backpressure_state();
+            state.durable_world_commit = !durable;
+            super::adopt_durable_commit_policy(&mut state, &Java(durable));
+            assert_eq!(state.durable_world_commit, durable);
+        }
     }
 
     #[test]
