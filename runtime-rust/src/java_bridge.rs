@@ -8967,20 +8967,28 @@ extern "system" fn phase4_m3_refused_after_stop<'local>(
                 eprintln!("RS_FABRIC_M3_REFUSED_AFTER_STOP_UNRECORDED callback_state=missing");
                 return Ok(());
             };
-            // `callbacks.fail` keeps only the first failure. Print every late refusal, so one that arrives after
-            // an earlier failure, such as the receipt-rejection sentence, still leaves a trace in the log.
+            use std::io::Write as _;
+            // Record the failure before printing: a failed stderr write must not lose the refusal.
+            // `callbacks.fail` keeps only the first failure, so every late refusal is also printed,
+            // and one that follows an earlier failure (the receipt-rejection sentence) still leaves a trace.
             match message.try_to_string(environment) {
                 Ok(message) => {
-                    eprintln!("RS_FABRIC_M3_REFUSED_AFTER_STOP_COMPLETION message={message}");
                     callbacks.fail(format!(
                         "Fabric server-stop refusal recorded after stop completion: {message}"
-                    ))
+                    ));
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "RS_FABRIC_M3_REFUSED_AFTER_STOP_COMPLETION message={message}"
+                    );
                 }
                 Err(error) => {
-                    eprintln!("RS_FABRIC_M3_REFUSED_AFTER_STOP_COMPLETION unreadable={error}");
                     callbacks.fail(format!(
                         "could not read M3 refusal recorded after stop completion: {error}"
-                    ))
+                    ));
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "RS_FABRIC_M3_REFUSED_AFTER_STOP_COMPLETION unreadable={error}"
+                    );
                 }
             }
             Ok(())
