@@ -2273,7 +2273,7 @@ def smoke_test_move_marker_after(output, marker, after_marker):
     return "\n".join(lines) + "\n"
 
 
-def java_fallback_break_evidence():
+def java_fallback_break_evidence() -> tuple[str, str, dict[str, object]]:
     callback = "rsfabric_m3_inventory_probe:unknown_server_tick_world_write"
     x, y, z = POSITION
     block_pos = f"class_2338{{x={x}, y={y}, z={z}}}"
@@ -2283,7 +2283,7 @@ def java_fallback_break_evidence():
     receipt = smoke.WORLD_DURABLE_RECEIPT
     release = smoke.PLAYER_ACTION_DURABILITY_GATE_RELEASED
 
-    def write(operation, key, before, state):
+    def write(operation: int, key: str, before: str, state: int) -> str:
         return (
             "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK_WRITE_AUTHORIZED generation=1 "
             f"operation_sequence={operation} idempotency_key={key} dimension=minecraft:overworld "
@@ -2341,10 +2341,13 @@ def java_fallback_break_evidence():
 
 
 class JavaFallbackBreakEvidenceTests(unittest.TestCase):
-    def verify(self, output):
+    def verify(self, output: str) -> dict[str, dict[str, object]]:
         _, client, action = java_fallback_break_evidence()
         with mock.patch.object(smoke, "verify_offline_durable_sequential_break", return_value=action):
-            return smoke.verify_offline_durable_java_fallback_break(output, client, action)
+            evidence: dict[str, dict[str, object]] = smoke.verify_offline_durable_java_fallback_break(
+                output, client, action
+            )
+            return evidence
 
     def test_callback_fallback_then_java_owned_setter_needs_no_tracked_cell_handoff(self) -> None:
         output, _, _ = java_fallback_break_evidence()
