@@ -7,7 +7,10 @@
     "MinecraftServerTickTraceMixin",
     "ServerWorldTickTraceMixin",
     "EntityAgeAccessor",
-    "ServerWorldPropertiesAccessor"
+    "ServerWorldPropertiesAccessor",
+    "ChunkManagerAccessor",
+    "TicketManagerAccessor",
+    "AnvilChunkStorageAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

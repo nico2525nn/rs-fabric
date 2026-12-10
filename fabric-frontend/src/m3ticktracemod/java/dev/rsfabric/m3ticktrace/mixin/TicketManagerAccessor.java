@@ -1,0 +1,15 @@
+package dev.rsfabric.m3ticktrace.mixin;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.minecraft.server.world.ChunkTicket;
+import net.minecraft.server.world.ChunkTicketManager;
+import net.minecraft.util.collection.SortedArraySet;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+
+/** Reads the tickets by chunk position for the chunk-state trace only. */
+@Mixin(ChunkTicketManager.class)
+public interface TicketManagerAccessor {
+    @Accessor("ticketsByPosition")
+    Long2ObjectOpenHashMap<SortedArraySet<ChunkTicket<?>>> rsfabric$getTicketsByPosition();
+}
