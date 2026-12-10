@@ -172,7 +172,15 @@ fn main() {
             .expect("M3 Hybrid server settings were validated before JVM startup");
         let injected_durability_failure =
             env::var("RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE").ok();
-        let expected_durability_failure = hybrid_run_expects_durability_failure();
+        let region_failure = env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE").ok();
+        // The durability failures this run injects, read once above; a run that injects one expects it to fail.
+        let expected_durability_failure = matches!(
+            injected_durability_failure.as_deref(),
+            Some("participant-file" | "participant-directory" | "participant-published-directory")
+        ) || matches!(
+            region_failure.as_deref(),
+            Some("region-file" | "region-directory")
+        );
         let run_result = match injected_durability_failure.as_deref() {
             Some(
                 "participant-file" | "participant-directory" | "participant-published-directory",
@@ -186,8 +194,6 @@ fn main() {
                 )
             }
             _ => {
-                let region_failure =
-                    env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE").ok();
                 match region_failure.as_deref() {
                     Some("region-file" | "region-directory") => {
                         rs_fabric_runtime::m3_player_transport::run_on_app_until_region_force_failure(
@@ -2279,18 +2285,6 @@ fn m3_unexpected_stop_failure(
         )),
         _ => None,
     }
-}
-
-/// Whether the Hybrid run injects a durability failure. Mirrors the run arms in `run` below.
-#[cfg(feature = "jvm-callback")]
-fn hybrid_run_expects_durability_failure() -> bool {
-    matches!(
-        env::var("RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE")
-            .ok()
-            .as_deref(),
-        Some("participant-file" | "participant-directory" | "participant-published-directory")
-    ) || env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE")
-        .is_ok_and(|boundary| matches!(boundary.as_str(), "region-file" | "region-directory"))
 }
 
 /// Prefix of the stop marker printed when the captured server thread is not joined.
