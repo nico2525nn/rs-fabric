@@ -3543,7 +3543,7 @@ mod tests {
             ),
             (
                 "TMPDIR".to_string(),
-                "/home/nico/dev/rs-fabric-cache/tmp/task-owned".to_string(),
+                "/home/user/rs-fabric-cache/tmp/task-owned".to_string(),
             ),
         ];
         assert!(validate_m3_hybrid_environment(base_variables.clone(), false, false).is_ok());

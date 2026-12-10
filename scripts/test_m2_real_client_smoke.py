@@ -247,17 +247,17 @@ class PrismInstanceSettingsTest(unittest.TestCase):
             """
             [General]
             OverrideJavaLocation=true
-            JavaPath=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17/bin/java
+            JavaPath=/home/user/rs-fabric-cache/toolchains/jdk-17/bin/java
             JavaVersion=17.0.15
 
             [UI]
-            JavaPath=/run/media/nico/d/obsolete/jdk-17/bin/java
+            JavaPath=/run/media/user/d/obsolete/jdk-17/bin/java
             """
         )
 
         self.assertEqual("true", settings["OverrideJavaLocation"])
         self.assertEqual(
-            "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17/bin/java",
+            "/home/user/rs-fabric-cache/toolchains/jdk-17/bin/java",
             settings["JavaPath"],
         )
 

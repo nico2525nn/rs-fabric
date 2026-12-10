@@ -23,7 +23,7 @@ Usage:
   m3_live_os_fault_matrix.py --case CASE_ID [--case ...]
   m3_live_os_fault_matrix.py --matrix
 
-Evidence lives under --run-root (default /home/nico/.cache/rs-fabric-swarm/runs/W03).
+Evidence lives under --run-root (default ~/.cache/rs-fabric-swarm/runs/W03).
 """
 
 import argparse
@@ -44,12 +44,12 @@ SCRIPTS = Path(__file__).resolve().parent
 REPOSITORY = SCRIPTS.parent
 SMOKE_WINDOW = SCRIPTS / "m3_swarm_smoke_window.py"
 READBACK = SCRIPTS / "m3-independent-world-readback.py"
-LIVE_SLOT = Path("/home/nico/.cache/rs-fabric-swarm/bin/live-slot.sh")
-DEFAULT_RUN_ROOT = Path("/home/nico/.cache/rs-fabric-swarm/runs/W03")
-DEFAULT_SERVER_TEMPLATE = Path("/home/nico/.cache/rs-fabric-m3-stop-regression-template.H1fLsM/fixture")
-DEFAULT_JDK17 = Path("/home/nico/dev/rs-fabric-cache/toolchains/jdk-17")
+LIVE_SLOT = Path.home() / ".cache/rs-fabric-swarm/bin/live-slot.sh"
+DEFAULT_RUN_ROOT = Path.home() / ".cache/rs-fabric-swarm/runs/W03"
+DEFAULT_SERVER_TEMPLATE = Path.home() / ".cache/rs-fabric-m3-stop-regression-template.H1fLsM/fixture"
+DEFAULT_JDK17 = Path.home() / "dev/rs-fabric-cache/toolchains/jdk-17"
 DEFAULT_GRADLE_JDK = Path("/usr/lib/jvm/java-25-openjdk-amd64")
-DEFAULT_GRADLE_HOME = Path("/home/nico/dev/rs-fabric-cache/gradle-home")
+DEFAULT_GRADLE_HOME = Path.home() / "dev/rs-fabric-cache/gradle-home"
 RELOAD_OPTION = "--m3-player-inventory-callback-offline-durable-recovery-smoke-reload"
 TARGET_POSITION = (-9, 79, 14)
 PRIOR_BLOCK = "minecraft:glass"

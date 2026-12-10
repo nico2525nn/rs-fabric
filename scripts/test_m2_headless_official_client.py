@@ -744,7 +744,7 @@ class ClientDisplayIsolationTests(unittest.TestCase):
     def test_system_tmp_detection_allows_internal_tmpdir_but_rejects_tmp_paths(self):
         self.assertFalse(
             runner.contains_system_tmp_path(
-                "-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal/tmp"
+                "-Djava.io.tmpdir=/home/user/rs-fabric-cache/goal/tmp"
             )
         )
         self.assertTrue(runner.contains_system_tmp_path("-Djava.io.tmpdir=/tmp/client"))

@@ -42,10 +42,11 @@ from protocol763.wire import FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
-DEFAULT_FIXTURE_SOURCE = Path(
-    "/home/nico/.cache/rs-fabric-m3-current-stop.rb6cHbAT/inventory-region-force.Ttp2FPHg/input-fixture"
+DEFAULT_FIXTURE_SOURCE = (
+    Path.home()
+    / ".cache/rs-fabric-m3-current-stop.rb6cHbAT/inventory-region-force.Ttp2FPHg/input-fixture"
 )
-DEFAULT_JDK17 = Path("/home/nico/dev/rs-fabric-cache/toolchains/jdk-17")
+DEFAULT_JDK17 = Path.home() / "dev/rs-fabric-cache/toolchains/jdk-17"
 PORT_WINDOW_SIZE = 50
 OFFLINE_PLAYER = "M3Installed"
 ORDERED_MARKERS = (
