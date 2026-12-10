@@ -916,13 +916,16 @@ final class WorldAuthoritySessionTransformerTest {
             byte[] original = classBytes.readAllBytes();
             var originalFingerprints = PinnedMinecraft1201Methods.fingerprintsForClass(
                     PinnedMinecraft1201Methods.MINECRAFT_SERVER, original);
-            assertEquals(8, originalFingerprints.size(),
-                    "the direct lifecycle methods and readiness-critical world-load path must be pinned");
+            assertEquals(10, originalFingerprints.size(),
+                    "the direct lifecycle methods, world accessors, and world-load path must be pinned");
             for (String[] method : List.of(
                     new String[] {"stop", "(Z)V"},
                     new String[] {"runServer", "()V"},
                     new String[] {"shutdown", "()V"},
                     new String[] {"save", "(ZZZ)Z"},
+                    new String[] {"saveAll", "(ZZZ)Z"},
+                    new String[] {"getNetworkIo", "()Lnet/minecraft/server/ServerNetworkIo;"},
+                    new String[] {"getWorlds", "()Ljava/lang/Iterable;"},
                     new String[] {"startServer", PinnedMinecraft1201Methods.START_SERVER_DESCRIPTOR},
                     new String[] {"loadWorld", "()V"})) {
                 assertNotEquals(originalFingerprints, PinnedMinecraft1201Methods.fingerprintsForClass(
@@ -956,6 +959,232 @@ final class WorldAuthoritySessionTransformerTest {
                 "net/minecraft/server/ServerNetworkIo.class",
                 "bind",
                 "(Ljava/net/InetAddress;I)V");
+        for (String[] method : List.of(
+                new String[] {"<init>", "(Lnet/minecraft/server/MinecraftServer;)V"},
+                new String[] {"<clinit>", "()V"},
+                new String[] {"stop", "()V"})) {
+            assertReadinessClosureRejectsChangedMethod(
+                    PinnedMinecraft1201Methods.SERVER_NETWORK_IO,
+                    "net/minecraft/server/ServerNetworkIo.class",
+                    method[0],
+                    method[1]);
+        }
+    }
+
+    @Test
+    void serverNetworkIoReadinessPinLeavesGameplayAndLocalBindMethodsOpen() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "net/minecraft/server/ServerNetworkIo.class")) {
+            assertNotNull(classBytes);
+            byte[] original = classBytes.readAllBytes();
+            var baseline = PinnedMinecraft1201Methods.fingerprintsForClass(
+                    PinnedMinecraft1201Methods.SERVER_NETWORK_IO, original);
+            for (String[] method : List.of(
+                    new String[] {"tick", "()V"},
+                    new String[] {"getConnections", "()Ljava/util/List;"},
+                    new String[] {"bindLocal", "()V"})) {
+                byte[] changed = changeMethodBytecode(original, method[0], method[1]);
+                assertEquals(baseline, PinnedMinecraft1201Methods.fingerprintsForClass(
+                        PinnedMinecraft1201Methods.SERVER_NETWORK_IO, changed),
+                        "ordinary gameplay/API method must remain outside the readiness pin: " + method[0]);
+            }
+        }
+    }
+
+    @Test
+    void serverNetworkIoReadinessFieldFingerprintMatchesTheSupportedMinecraftProfile() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "net/minecraft/server/ServerNetworkIo.class")) {
+            assertNotNull(classBytes);
+            byte[] original = classBytes.readAllBytes();
+            var fingerprints = PinnedMinecraft1201Methods.fingerprintsForClass(
+                    PinnedMinecraft1201Methods.SERVER_NETWORK_IO, original);
+            assertEquals(
+                    "d982261dd9ecc425a54dff1afe9c305705d552c94f09255c1997f4541479b137",
+                    fingerprints.get("net/minecraft/server/ServerNetworkIo#<readiness-fields>()V"));
+            assertEquals(
+                    "bc4b590e40177ba10ffc3b7d9ce005481df8a21c467e80ef62457d2c2f4cecb8",
+                    fingerprints.get("net/minecraft/server/ServerNetworkIo#<readiness-closure>()V"));
+            var runtimeProfile = PinnedMinecraft1201Methods.expectedFingerprintsForClass(
+                    PinnedMinecraft1201Methods.SERVER_NETWORK_IO);
+            assertEquals(
+                    "76c98a2ceca7f8e36317e509d32e59f5dea7a926ae7c205a16bdfdc1994f26d2",
+                    runtimeProfile.get("net/minecraft/server/ServerNetworkIo#<readiness-fields>()V"));
+            assertEquals(
+                    "74ebe6cc186371e5411e97983ffcdab0a9beac451bf603ecb6877046cedabb08",
+                    runtimeProfile.get("net/minecraft/server/ServerNetworkIo#<readiness-closure>()V"));
+            assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+                    PinnedMinecraft1201Methods.SERVER_NETWORK_IO, original),
+                    "raw Loom bytes must not stand in for the verified post-Mixin runtime profile");
+            assertTrue(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+                    PinnedMinecraft1201Methods.SERVER_NETWORK_IO, original, fingerprints));
+        }
+    }
+
+    @Test
+    void serverNetworkIoRunsAndSynchronizesTheScopedExactBindBeforeMutableRegistryInsertion() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "net/minecraft/server/ServerNetworkIo.class")) {
+            assertNotNull(classBytes);
+            byte[] rewritten = WorldAuthoritySessionTransformer.transformServerNetworkIoBind(
+                    classBytes.readAllBytes());
+            List<String> events = new ArrayList<>();
+            new ClassReader(rewritten).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    if (!"bind".equals(name)
+                            || !"(Ljava/net/InetAddress;I)V".equals(descriptor)) return null;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitLdcInsn(Object value) {
+                            if ("bindServerNetworkIoAndSync".equals(value)) events.add("scoped-bind-and-sync");
+                        }
+
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode, String owner, String calledName, String calledDescriptor,
+                                boolean isInterface) {
+                            if ("io/netty/bootstrap/ServerBootstrap".equals(owner)
+                                    && "bind".equals(calledName)) events.add("netty-bind");
+                            if ("java/lang/reflect/Method".equals(owner)
+                                    && "invoke".equals(calledName)) events.add("bridge-bind-invoke");
+                            if ("io/netty/channel/ChannelFuture".equals(owner)
+                                    && "syncUninterruptibly".equals(calledName)) events.add("unexpected-original-sync");
+                            if ("java/util/List".equals(owner) && "add".equals(calledName)) {
+                                events.add("registry-add");
+                            }
+                        }
+                    };
+                }
+            }, 0);
+            assertEquals(
+                    List.of("scoped-bind-and-sync", "bridge-bind-invoke", "registry-add"),
+                    events,
+                    "the bridge must bind and synchronize before mutable registry insertion, with no "
+                            + "second virtual future wait after the verified wrapper returns");
+            assertVerifiesWithAsm(rewritten);
+        }
+    }
+
+    @Test
+    void abstractBootstrapChecksRegistrationFutureAgainstTheFactoryChannelBeforeReturning() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "io/netty/bootstrap/AbstractBootstrap.class")) {
+            assertNotNull(classBytes, "pinned Netty AbstractBootstrap class must be on the test classpath");
+            byte[] rewritten = WorldAuthoritySessionTransformer.transformAbstractBootstrapRegistration(
+                    classBytes.readAllBytes());
+            ClassNode type = new ClassNode(Opcodes.ASM9);
+            new ClassReader(rewritten).accept(type, 0);
+            MethodNode method = type.methods.stream()
+                    .filter(candidate -> "initAndRegister".equals(candidate.name)
+                            && "()Lio/netty/channel/ChannelFuture;".equals(candidate.desc))
+                    .findFirst()
+                    .orElseThrow();
+            int factoryChannelIndex = -1;
+            int beginRegistrationIndex = -1;
+            int registrationIndex = -1;
+            int identityGuardIndex = -1;
+            int returnAfterGuardIndex = -1;
+            int instructionIndex = 0;
+            for (AbstractInsnNode instruction = method.instructions.getFirst(); instruction != null;
+                    instruction = instruction.getNext(), instructionIndex++) {
+                if (instruction instanceof MethodInsnNode call
+                        && "io/netty/bootstrap/ChannelFactory".equals(call.owner)
+                        && "newChannel".equals(call.name)) {
+                    factoryChannelIndex = instructionIndex;
+                }
+                if (instruction instanceof MethodInsnNode call
+                        && "io/netty/channel/EventLoopGroup".equals(call.owner)
+                        && "register".equals(call.name)) {
+                    registrationIndex = instructionIndex;
+                }
+                if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode constant
+                        && "beginServerBindRegistration".equals(constant.cst)) {
+                    beginRegistrationIndex = instructionIndex;
+                }
+                if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode constant
+                        && "assertRegisteredServerChannelMatchesFactory".equals(constant.cst)) {
+                    identityGuardIndex = instructionIndex;
+                }
+                if (instruction.getOpcode() == Opcodes.ARETURN && identityGuardIndex >= 0) {
+                    returnAfterGuardIndex = instructionIndex;
+                }
+            }
+            assertTrue(factoryChannelIndex >= 0);
+            assertTrue(beginRegistrationIndex > factoryChannelIndex,
+                    "the one-shot registration attempt is armed from the channel factory result");
+            assertTrue(registrationIndex > beginRegistrationIndex,
+                    "the event-loop register call cannot run before its receipt is armed");
+            assertTrue(registrationIndex > factoryChannelIndex);
+            assertTrue(identityGuardIndex > registrationIndex,
+                    "the exact registration future is checked only after EventLoopGroup.register returns");
+            assertTrue(returnAfterGuardIndex > identityGuardIndex,
+                    "Netty cannot return to doBind until the future channel identity has been checked");
+
+            MethodNode doBind0 = type.methods.stream()
+                    .filter(candidate -> "doBind0".equals(candidate.name)
+                            && ("(Lio/netty/channel/ChannelFuture;Lio/netty/channel/Channel;Ljava/net/SocketAddress;"
+                                    + "Lio/netty/channel/ChannelPromise;)V").equals(candidate.desc))
+                    .findFirst()
+                    .orElseThrow();
+            int preBindReceiptGuardIndex = -1;
+            int eventLoopDispatchIndex = -1;
+            instructionIndex = 0;
+            for (AbstractInsnNode instruction = doBind0.instructions.getFirst(); instruction != null;
+                    instruction = instruction.getNext(), instructionIndex++) {
+                if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode constant
+                        && "assertServerChannelRegisteredBeforeBootstrapBind".equals(constant.cst)) {
+                    preBindReceiptGuardIndex = instructionIndex;
+                }
+                if (instruction instanceof MethodInsnNode call
+                        && "execute".equals(call.name)
+                        && "(Ljava/lang/Runnable;)V".equals(call.desc)) {
+                    eventLoopDispatchIndex = instructionIndex;
+                }
+            }
+            assertTrue(preBindReceiptGuardIndex >= 0,
+                    "AbstractBootstrap must authenticate the registration receipt before scheduling channel.bind");
+            assertTrue(eventLoopDispatchIndex > preBindReceiptGuardIndex,
+                    "a fabricated successful promise cannot enqueue the external socket bind");
+            assertVerifiesWithAsm(rewritten);
+        }
+    }
+
+    @Test
+    void abstractChannelRecordsOnlyTheSuccessfulRegister0PathBeforePromiseCompletion() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "io/netty/channel/AbstractChannel$AbstractUnsafe.class")) {
+            assertNotNull(classBytes, "pinned Netty AbstractUnsafe class must be on the test classpath");
+            byte[] rewritten = WorldAuthoritySessionTransformer.transformAbstractChannelRegistration(
+                    classBytes.readAllBytes());
+            ClassNode type = new ClassNode(Opcodes.ASM9);
+            new ClassReader(rewritten).accept(type, 0);
+            MethodNode register0 = type.methods.stream()
+                    .filter(candidate -> "register0".equals(candidate.name)
+                            && "(Lio/netty/channel/ChannelPromise;)V".equals(candidate.desc))
+                    .findFirst()
+                    .orElseThrow();
+            int receiptIndex = -1;
+            int successIndex = -1;
+            int instructionIndex = 0;
+            for (AbstractInsnNode instruction = register0.instructions.getFirst(); instruction != null;
+                    instruction = instruction.getNext(), instructionIndex++) {
+                if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode constant
+                        && "recordServerChannelRegistration".equals(constant.cst)) {
+                    receiptIndex = instructionIndex;
+                }
+                if (instruction instanceof MethodInsnNode call
+                        && "safeSetSuccess".equals(call.name)
+                        && "(Lio/netty/channel/ChannelPromise;)V".equals(call.desc)) {
+                    successIndex = instructionIndex;
+                }
+            }
+            assertTrue(receiptIndex >= 0);
+            assertTrue(successIndex > receiptIndex,
+                    "the channel receipt follows doRegister and precedes registration promise completion");
+            assertVerifiesWithAsm(rewritten);
+        }
     }
 
     @Test
@@ -972,7 +1201,9 @@ final class WorldAuthoritySessionTransformerTest {
                     "stop", "(Z)V",
                     "runServer", "()V",
                     "save", "(ZZZ)Z",
-                    "saveAll", "(ZZZ)Z");
+                    "saveAll", "(ZZZ)Z",
+                    "getNetworkIo", "()Lnet/minecraft/server/ServerNetworkIo;",
+                    "getWorlds", "()Ljava/lang/Iterable;");
             for (Map.Entry<String, String> lifecycleOverride : lifecycleOverrides.entrySet()) {
                 byte[] withVirtualOverride = addTypedMethod(
                         original, lifecycleOverride.getKey(), lifecycleOverride.getValue());
@@ -1018,6 +1249,84 @@ final class WorldAuthoritySessionTransformerTest {
         assertFalse(WorldAuthoritySessionTransformer.isLoaderGuardTarget("net/minecraft/server/PlayerManager"));
     }
 
+    @Test
+    void nettyBindProducerPromiseAndSocketClassesArePinnedAfterMixin() throws Exception {
+        assertNettyClassPin(
+                PinnedNetty4182Classes.ABSTRACT_BOOTSTRAP,
+                "io/netty/bootstrap/AbstractBootstrap.class",
+                "bind",
+                "()Lio/netty/channel/ChannelFuture;");
+        assertNettyClassPin(
+                PinnedNetty4182Classes.DEFAULT_CHANNEL_PROMISE,
+                "io/netty/channel/DefaultChannelPromise.class",
+                "channel",
+                "()Lio/netty/channel/Channel;");
+        assertNettyClassPin(
+                PinnedNetty4182Classes.DEFAULT_PROMISE,
+                "io/netty/util/concurrent/DefaultPromise.class",
+                "awaitUninterruptibly",
+                "()Lio/netty/util/concurrent/Promise;");
+        assertNettyClassPin(
+                PinnedNetty4182Classes.NETTY_FILE_DESCRIPTOR,
+                "io/netty/channel/unix/FileDescriptor.class",
+                "intValue",
+                "()I");
+        assertNettyClassPin(
+                PinnedNetty4182Classes.EPOLL_EVENT_LOOP,
+                "io/netty/channel/epoll/EpollEventLoop.class",
+                "add",
+                "(Lio/netty/channel/epoll/AbstractEpollChannel;)V");
+        assertNettyClassPin(
+                PinnedNetty4182Classes.EPOLL_NATIVE,
+                "io/netty/channel/epoll/Native.class",
+                "epollCtlAdd",
+                "(III)V");
+        assertNettyClassPin(
+                PinnedNetty4182Classes.NIO_EVENT_LOOP,
+                "io/netty/channel/nio/NioEventLoop.class",
+                "unwrappedSelector",
+                "()Ljava/nio/channels/Selector;");
+        for (String className : List.of(
+                PinnedNetty4182Classes.SERVER_BOOTSTRAP,
+                PinnedNetty4182Classes.PENDING_REGISTRATION_PROMISE,
+                PinnedNetty4182Classes.REFLECTIVE_CHANNEL_FACTORY,
+                PinnedNetty4182Classes.ABSTRACT_CHANNEL,
+                PinnedNetty4182Classes.ABSTRACT_CHANNEL_UNSAFE,
+                PinnedNetty4182Classes.DEFAULT_CHANNEL_PIPELINE,
+                PinnedNetty4182Classes.DEFAULT_CHANNEL_PIPELINE_HEAD,
+                PinnedNetty4182Classes.DEFAULT_PROMISE,
+                PinnedNetty4182Classes.NIO_SERVER_SOCKET_CHANNEL,
+                PinnedNetty4182Classes.ABSTRACT_NIO_CHANNEL,
+                PinnedNetty4182Classes.ABSTRACT_NIO_MESSAGE_CHANNEL,
+                PinnedNetty4182Classes.NIO_EVENT_LOOP,
+                PinnedNetty4182Classes.EPOLL_SERVER_SOCKET_CHANNEL,
+                PinnedNetty4182Classes.ABSTRACT_EPOLL_CHANNEL,
+                PinnedNetty4182Classes.EPOLL_EVENT_LOOP,
+                PinnedNetty4182Classes.EPOLL_NATIVE,
+                PinnedNetty4182Classes.LINUX_SOCKET,
+                PinnedNetty4182Classes.NETTY_SOCKET,
+                PinnedNetty4182Classes.NETTY_FILE_DESCRIPTOR)) {
+            try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(className + ".class")) {
+                assertNotNull(classBytes, "pinned Netty 4.1.82.Final class must be available: " + className);
+                assertTrue(PinnedNetty4182Classes.matches(className, classBytes.readAllBytes()));
+                assertTrue(PinnedNetty4182Classes.isPinnedClass(className));
+                assertTrue(WorldAuthoritySessionTransformer.isLoaderGuardTarget(className));
+            }
+        }
+    }
+
+    private void assertNettyClassPin(String className, String resourceName, String methodName, String descriptor)
+            throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(resourceName)) {
+            assertNotNull(classBytes, "pinned Netty class must be available: " + resourceName);
+            byte[] original = classBytes.readAllBytes();
+            assertTrue(PinnedNetty4182Classes.matches(className, original));
+            assertFalse(PinnedNetty4182Classes.matches(
+                    className, changeMethodBytecode(original, methodName, descriptor)),
+                    "post-Mixin changes to " + className + "#" + methodName + descriptor + " must fail closed");
+        }
+    }
+
     private void assertReadinessClosureRejectsChangedMethod(
             String className, String resourceName, String methodName, String descriptor) throws Exception {
         try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(resourceName)) {
@@ -1040,8 +1349,8 @@ final class WorldAuthoritySessionTransformerTest {
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER, mixinNamedServerFixture("def456", false, false));
         assertEquals(first, second,
                 "Mixin IDs must not change pinned behavior hashes when generated method ordinals are stable");
-        assertEquals(17, first.size(),
-                "the direct control bodies, fixed Fabric callbacks, and readiness closure must be pinned");
+        assertEquals(19, first.size(),
+                "the direct control bodies, world accessors, fixed Fabric callbacks, and readiness closure must be pinned");
         assertFalse(first.keySet().stream().anyMatch(key -> key.contains("#tick(")),
                 "ordinary server tick methods must stay outside the readiness fingerprint");
         assertTrue(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
@@ -1102,6 +1411,8 @@ final class WorldAuthoritySessionTransformerTest {
         writeVoidMethod(writer, owner, "runServer", "()V", rootHelperName, false);
         writeVoidMethod(writer, owner, "shutdown", "()V", null, false);
         writeBooleanMethod(writer, owner, "setupServer", "()Z");
+        writeReferenceMethod(writer, owner, "getNetworkIo", "()Lnet/minecraft/server/ServerNetworkIo;");
+        writeReferenceMethod(writer, owner, "getWorlds", "()Ljava/lang/Iterable;");
         writeVoidMethod(writer, owner, "loadWorld", "()V", null, false);
         writeVoidMethod(writer, owner, "tick",
                 "(Ljava/util/function/BooleanSupplier;)V", null, false);
@@ -1294,6 +1605,15 @@ final class WorldAuthoritySessionTransformerTest {
         method.visitInsn(Opcodes.ICONST_1);
         method.visitInsn(Opcodes.IRETURN);
         method.visitMaxs(1, 4);
+        method.visitEnd();
+    }
+
+    private static void writeReferenceMethod(ClassWriter writer, String owner, String methodName, String descriptor) {
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, methodName, descriptor, null, null);
+        method.visitCode();
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ARETURN);
+        method.visitMaxs(1, 1);
         method.visitEnd();
     }
 

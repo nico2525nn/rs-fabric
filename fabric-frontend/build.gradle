@@ -44,10 +44,32 @@ def nettyBindNoopProbeEnabled = providers.gradleProperty('rsfabric.nettyBindNoop
         .map { it.toBoolean() }.getOrElse(false)
 def nettyNioVirtualBindSpoofProbeEnabled = providers.gradleProperty('rsfabric.nettyNioVirtualBindSpoofProbe')
         .map { it.toBoolean() }.getOrElse(false)
+def nettyForceNioProbeEnabled = providers.gradleProperty('rsfabric.nettyForceNioProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def nettyDecoyListenerBindProbeEnabled = providers.gradleProperty('rsfabric.nettyDecoyListenerBindProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def nettyPromiseChannelOverwriteProbeEnabled = providers.gradleProperty('rsfabric.nettyPromiseChannelOverwriteProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def nettyEventLoopRegistrationDecoyProbeEnabled = providers.gradleProperty(
+        'rsfabric.nettyEventLoopRegistrationDecoyProbe').map { it.toBoolean() }.getOrElse(false)
+def nettyEventLoopRegistrationFakeSuccessProbeEnabled = providers.gradleProperty(
+        'rsfabric.nettyEventLoopRegistrationFakeSuccessProbe').map { it.toBoolean() }.getOrElse(false)
+def nettyPromiseEarlyReturnProbeEnabled = providers.gradleProperty('rsfabric.nettyPromiseEarlyReturnProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def nettyFileDescriptorValueSpoofProbeEnabled = providers.gradleProperty(
+        'rsfabric.nettyFileDescriptorValueSpoofProbe').map { it.toBoolean() }.getOrElse(false)
+def minecraftServerNetworkIoGetterOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.minecraftServerNetworkIoGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def minecraftServerWorldsGetterOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.minecraftServerWorldsGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
 def phase8PropertiesRaceProbeEnabled = providers.gradleProperty('rsfabric.phase8PropertiesRaceProbe')
         .map { it.toBoolean() }.getOrElse(false)
 def phase8BenignTickMixinEnabled = providers.gradleProperty('rsfabric.phase8BenignTickMixin')
         .map { it.toBoolean() }.getOrElse(false)
+def nettyLocalBootstrapPositiveProbeEnabled = providers.gradleProperty(
+        'rsfabric.nettyLocalBootstrapPositiveProbe').map { it.toBoolean() }.getOrElse(false)
+def nettyEarlyLocalBootstrapProbeEnabled = providers.gradleProperty(
+        'rsfabric.nettyEarlyLocalBootstrapProbe').map { it.toBoolean() }.getOrElse(false)
 def phase8MalformedReadinessProbeEnabled = providers.gradleProperty('rsfabric.phase8MalformedReadinessProbe')
         .map { it.toBoolean() }.getOrElse(false)
 def phase2RunDirectoryName = providers.gradleProperty('rsfabric.phase2RunDirectoryName').getOrElse('phase2-run')
@@ -1694,6 +1716,12 @@ loom {
             if (phase8BenignTickMixinEnabled) {
                 systemProperties.put('rsfabric.test.phase8BenignTickMixin', 'true')
             }
+            if (nettyLocalBootstrapPositiveProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyLocalBootstrapPositiveProbe', 'true')
+            }
+            if (nettyEarlyLocalBootstrapProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyEarlyLocalBootstrapProbe', 'true')
+            }
             if (readinessMarkerSpoofProbeEnabled) {
                 systemProperties.put('rsfabric.test.readinessMarkerSpoof', 'true')
             }
@@ -1747,6 +1775,33 @@ loom {
             }
             if (nettyNioVirtualBindSpoofProbeEnabled) {
                 systemProperties.put('rsfabric.test.nettyNioVirtualBindSpoofProbe', 'true')
+            }
+            if (nettyForceNioProbeEnabled) {
+                systemProperties.put('io.netty.transport.noNative', 'true')
+            }
+            if (nettyDecoyListenerBindProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyDecoyListenerBindProbe', 'true')
+            }
+            if (nettyPromiseChannelOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyPromiseChannelOverwriteProbe', 'true')
+            }
+            if (nettyEventLoopRegistrationDecoyProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyEventLoopRegistrationDecoyProbe', 'true')
+            }
+            if (nettyEventLoopRegistrationFakeSuccessProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyEventLoopRegistrationFakeSuccessProbe', 'true')
+            }
+            if (nettyPromiseEarlyReturnProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyPromiseEarlyReturnProbe', 'true')
+            }
+            if (nettyFileDescriptorValueSpoofProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyFileDescriptorValueSpoofProbe', 'true')
+            }
+            if (minecraftServerNetworkIoGetterOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.minecraftServerNetworkIoGetterOverwriteProbe', 'true')
+            }
+            if (minecraftServerWorldsGetterOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.minecraftServerWorldsGetterOverwriteProbe', 'true')
             }
             if (phase8PropertiesRaceProbeEnabled) {
                 systemProperties.put('rsfabric.test.propertiesStartupRaceProbe', 'true')

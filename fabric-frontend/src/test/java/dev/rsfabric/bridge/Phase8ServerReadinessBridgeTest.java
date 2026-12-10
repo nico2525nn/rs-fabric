@@ -3,14 +3,18 @@ package dev.rsfabric.bridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Constructor;
 import java.net.InetAddress;
 import java.util.Properties;
+import io.netty.channel.DefaultChannelPromise;
+import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.Test;
 
 final class Phase8ServerReadinessBridgeTest {
@@ -25,6 +29,105 @@ final class Phase8ServerReadinessBridgeTest {
                 receiver, "dev.rsfabric.bridge.OtherNetworkIo", loader));
         assertFalse(Phase8ServerReadinessBridge.isExactClassFromLoader(
                 receiver, FixtureNetworkIo.class.getName(), null));
+    }
+
+    @Test
+    void completedBindPromiseChannelComesFromItsDeclaredPinnedField() {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        DefaultChannelPromise promise = new DefaultChannelPromise(channel);
+        try {
+            assertSame(channel, Phase8ServerReadinessBridge.channelStoredInPinnedBindFuture(
+                    promise, getClass().getClassLoader()));
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("pinned Netty promise channel field could not be read", failure);
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    void genericBootstrapRegistrationGuardIsANoOpOutsideAnAuthenticatedMinecraftBind() {
+        assertDoesNotThrow(() -> Phase8ServerReadinessBridge.assertRegisteredServerChannelMatchesFactory(
+                new Object(), new Object(), new Object()));
+    }
+
+    @Test
+    void bindRegistrationScopeIsReceiverBoundAndCanBeConsumedOnlyOnce() {
+        Object bootstrap = new Object();
+        Object channel = new Object();
+        var scope = new Phase8ServerReadinessBridge.ServerBindRegistrationScope(
+                bootstrap,
+                new Object(),
+                InetAddress.getLoopbackAddress(),
+                25565,
+                Thread.currentThread(),
+                false,
+                channel);
+
+        assertTrue(Phase8ServerReadinessBridge.registrationScopeMatchesBootstrap(scope, bootstrap));
+        assertFalse(Phase8ServerReadinessBridge.registrationScopeMatchesBootstrap(scope, new Object()));
+        var consumed = Phase8ServerReadinessBridge.markServerBindRegistrationVerified(
+                scope, bootstrap, Thread.currentThread(), channel);
+        assertTrue(consumed.registrationVerified());
+        assertSame(channel, consumed.factoryChannel());
+        assertThrows(IllegalStateException.class, () ->
+                Phase8ServerReadinessBridge.markServerBindRegistrationVerified(
+                        consumed, bootstrap, Thread.currentThread(), channel));
+        assertThrows(IllegalStateException.class, () ->
+                Phase8ServerReadinessBridge.markServerBindRegistrationVerified(
+                        scope, new Object(), Thread.currentThread(), channel));
+    }
+
+    @Test
+    void eventLoopRegistrationProofRequiresTheExactFutureAndSuccessfulTransportReceipt() {
+        Object bootstrap = new Object();
+        Object channel = new Object();
+        Object eventLoop = new Object();
+        Object future = new Object();
+        var attempt = new Phase8ServerReadinessBridge.ServerBindRegistrationAttempt(bootstrap, channel);
+
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProves(
+                attempt, bootstrap, channel, eventLoop), "an armed attempt alone is not registration proof");
+        assertTrue(attempt.verifyFuture(bootstrap, channel, future));
+        assertFalse(attempt.verifyFuture(bootstrap, channel, future), "future verification is one shot");
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProves(
+                attempt, bootstrap, channel, eventLoop), "a successful promise alone may be fabricated");
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProvesBeforeBind(
+                attempt, future, channel, eventLoop), "a successful future cannot authorize bind by itself");
+        assertFalse(attempt.record(new Object(), eventLoop), "a different channel cannot consume the receipt");
+        assertTrue(attempt.record(channel, eventLoop));
+        assertFalse(attempt.record(channel, eventLoop), "transport completion is one shot");
+        assertTrue(Phase8ServerReadinessBridge.serverBindRegistrationProvesBeforeBind(
+                attempt, future, channel, eventLoop));
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProvesBeforeBind(
+                attempt, new Object(), channel, eventLoop), "the pre-bind check requires the exact future");
+        assertTrue(Phase8ServerReadinessBridge.serverBindRegistrationProves(
+                attempt, bootstrap, channel, eventLoop));
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProves(
+                attempt, new Object(), channel, eventLoop), "the proof is bound to the exact bootstrap");
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProves(
+                attempt, bootstrap, new Object(), eventLoop), "the proof is bound to the exact channel");
+        assertFalse(Phase8ServerReadinessBridge.serverBindRegistrationProves(
+                attempt, bootstrap, channel, new Object()), "the proof is bound to the actual event loop");
+    }
+
+    @Test
+    void pendingRegistrationPromiseUsesTheSamePinnedDeclaredChannelField() throws Exception {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        Class<?> pendingType = Class.forName(
+                "io.netty.bootstrap.AbstractBootstrap$PendingRegistrationPromise",
+                false,
+                getClass().getClassLoader());
+        Constructor<?> constructor = pendingType.getDeclaredConstructor(
+                io.netty.channel.Channel.class);
+        constructor.setAccessible(true);
+        Object promise = constructor.newInstance(channel);
+        try {
+            assertSame(channel, Phase8ServerReadinessBridge.channelStoredInPinnedBindFuture(
+                    promise, getClass().getClassLoader()));
+        } finally {
+            channel.finishAndReleaseAll();
+        }
     }
 
     @Test

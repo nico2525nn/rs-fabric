@@ -1960,12 +1960,62 @@ native agentはdescriptorを複製して、TCP stream socketであること、`S
 socket inodeを同期確認する。JDK17とpinned Netty版のchannel descriptor layoutもreadiness契約に含め、
 クラスやfield構造が異なる場合はbindを証明せずfail-closedにする。成功したときだけ、実endpointとinodeを
 認証済みprivate readiness pipeへ記録する。
+Netty 4.1.82.Finalの`AbstractBootstrap`/`ServerBootstrap` bind producer、channel factory、
+`DefaultChannelPromise`と完了状態を実装する`DefaultPromise`、NIO/Epoll server channelと実bind
+pipelineのpost-Mixin class fingerprintも固定する。`syncUninterruptibly()`が依存する
+`awaitUninterruptibly()`を早期returnするMixinを実起動fixtureで与え、実登録完了前のbindをreadyとして
+扱わないことを確認する。
+`AbstractBootstrap.initAndRegister()`では、`ChannelFactory.newChannel()`が作ったserver socket channelと
+`EventLoopGroup.register(channel)`が返したfutureのchannelを、exact `DefaultChannelPromise`または
+exact final `AbstractBootstrap$PendingRegistrationPromise` (superclassも固定済み
+`DefaultChannelPromise`) の宣言済み `private final channel` fieldから直接読み、同一objectであることを
+`doBind`へ戻る前に確認する。そのうえで試行単位のone-shot receiptをarmし、exact
+`AbstractChannel$AbstractUnsafe.register0`の`doRegister()`成功後・registration promiseのsuccess前に
+実channel registrationを記録する。bind futureのsuccessだけでなく、このreceiptと同じchannelおよび
+実際のNIO/Epoll event loop identityをそろえた場合だけregistrationを証明する。future accessorや
+event-loop accessorは証明に使わない。
+さらに、固定した`AbstractBootstrap.doBind0`のentryで、同じ登録future・factory channel・完了済み
+transport receiptを照合してからevent loopへ`channel.bind()`をscheduleする。正しいchannelを含む
+既成功promiseを`EventLoopGroup.register()`から返しても、`register0`を通らなければsocket bindより前に拒否する。
+NIO selector registration (`NioEventLoop.unwrappedSelector`) と、Epollの
+`EpollEventLoop.add`→`LinuxSocket`/`Socket`/`FileDescriptor.intValue`→`Native.epollCtlAdd`の
+descriptor registration chainも固定する。Epollではnative descriptor検査に渡すFDがNettyのregistration
+で使われたFDと一致することを含め、`FileDescriptor.intValue()`差替えを実起動fixtureで拒否する。
+`ServerNetworkIo`の全メソッドはfingerprintしない。constructor、`<clinit>`、`bind`、`stop`と、
+それらから到達する同class helperのclosureに加え、`server`、`active`、`channels`、`connections`、
+`DEFAULT_CHANNEL`、`EPOLL_CHANNEL`の宣言形状を固定する。これはevent-loop選択、external bind、
+listener registry、shutdownのreadiness契約を保ちながら、gameplay tick、`getConnections()`、
+`bindLocal()`と追加fieldをreadiness pinから外し、通常のgameplay/API Mixinを許す境界である。
+固定された`ServerNetworkIo.bind` call siteは、bridge内の同期try/finally wrapperを通して
+`ServerBootstrap.bind()`を実行する。wrapperは認証済みKnot callerとexact bootstrap receiverを検証し、
+登録guardをそのreceiver/threadだけに有効化する。`AbstractBootstrap.initAndRegister()`は
+`ChannelFactory.newChannel()`が作ったchannelと`EventLoopGroup.register(channel)`が返したfutureの
+channelを、exact `DefaultChannelPromise`またはexact final
+`AbstractBootstrap$PendingRegistrationPromise` (superclassも固定済み`DefaultChannelPromise`)の
+宣言済み`private final channel` fieldから直接読み、同一objectであることを`doBind`へ戻る前に確認する。
+登録確認はscope内で一度だけ成功できる。wrapperはbind futureを直接検証・捕捉してから元のfutureを返し、
+正常・例外のどちらでもscopeを消去する。scope外のMod用Bootstrapと`LocalServerChannel`を使う
+`bindLocal()`はreadiness検査に入らず、別の実起動positive probeで動作を確認する。`doBind0` guardは
+exact channelにMinecraft bind registration attemptがarmされていない場合、Knot loader/caller認証より前に
+returnする。これによりLevelStorage検証前に起動するMod PreLaunchからのLocalServerChannel bindを許し、
+同じPreLaunch fixtureの実bind成功とLevelStorage hookより前の完了順序をlive smokeで確認する。
+native descriptor検証は捕捉futureのchannelだけを対象にし、virtual`ChannelFuture.channel()`を証拠に使わない。
+IPv4要求に対するLinuxのIPv4-mapped IPv6 socketは、
+mapped prefixと要求IPv4 addressが一致し、`IPV6_V6ONLY=0`の場合だけ同じendpointとして認証する。
+`MinecraftServer.getNetworkIo()`と`getWorlds()`もlifecycle control method fingerprintへ含め、dedicated
+server subclassによる同名overrideも拒否する。bind producerのdecoy listener/promise、event-loop registration
+futureのchannel差替え、同じfactory channelを含む既成功promiseの偽装、future accessor overwrite、
+network-I/O/world getter overwriteを実起動fixtureで与え、
+channel bindのschedule前に失敗し、
+readiness BIND/READY、world load、成功saveの前にfail-closedすることを確認する。
 Linux supervisorはreceipt内の同じinodeが`/proc/<child>/fd`で子に所有され、
 `/proc/<child>/net/tcp{,6}`で記録済みaddress/portのLISTEN entryであることをready公開前に確認する。
 空の`server-ip`はwildcard address、数値の`server-ip`はそのaddress、hostnameはMinecraftのbind引数として
 渡された解決済みaddress、`server-port=0`は割当済みの非zero portとして検証する。
-この確認はNettyのMixinが成功futureだけを返す場合や、実socketのないNIO channelのvirtual bind状態を
-成功に見せる場合を拒否する。
+Nettyのbind producerを変更して成功futureだけを返すMixinと、NIO server channelのvirtual bind状態を
+成功に偽装するMixinは、それぞれ変更対象Netty classのpost-Mixin fingerprintでmethod実行前に拒否する。
+この確認自体はNettyのvirtual active/address状態をsocketの根拠にせず、捕捉した実channelのnative descriptorと
+kernel listener tableを直接照合する。
 このpipeはstdout/stderr markerや通常のexec子孫processからreadiness recordを分離するが、
 Java child内の悪意あるMod/native codeが同じprocess内で継承FDへ直接writeする攻撃を認証・防止するものではない。
 そのような同一OS user権限のModはPhase 8.3のsandbox境界外である。
