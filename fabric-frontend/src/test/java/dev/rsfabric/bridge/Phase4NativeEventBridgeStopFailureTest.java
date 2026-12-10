@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -211,6 +212,27 @@ final class Phase4NativeEventBridgeStopFailureTest {
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
         assertFalse(written, "a dump stuck on its write must report that it was not written");
         assertTrue(elapsedMillis < 5_000, "the call must return near its timeout, took " + elapsedMillis + " ms");
+    }
+
+    /**
+     * The refusal slot is written only while the lock is held. Splitting the check from the store, or storing after
+     * the lock is released, lets a stop completion run between them. This test catches that directly: every store
+     * must observe the lock as held.
+     */
+    @Test
+    void everyRefusalIsStoredWhileTheLockIsHeld() {
+        AtomicBoolean heldAtStore = new AtomicBoolean(false);
+        Runnable previous = Phase4NativeEventBridge.refusalStoreSeam;
+        Object server = new Object();
+        Phase4NativeEventBridge.refusalStoreSeam = () -> heldAtStore.set(Thread.holdsLock(Phase4NativeEventBridge.M3_REFUSAL_LOCK));
+        try {
+            Phase4NativeEventBridge.recordM3RefusedStopFailure(server, "refused");
+            assertTrue(heldAtStore.get(), "the refusal must be stored while the refusal lock is held");
+            assertTrue(Phase4NativeEventBridge.m3RefusedStopFailurePending());
+        } finally {
+            Phase4NativeEventBridge.refusalStoreSeam = previous;
+            Phase4NativeEventBridge.consumeM3RefusedStopFailure(server);
+        }
     }
 
     @Test

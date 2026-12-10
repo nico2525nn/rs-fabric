@@ -57,22 +57,25 @@ final class M3SpawnPreparationRegistrationTest {
     }
 
     /**
-     * The Fabric event itself cannot run in a unit test, so the mod's wiring is checked in its source with comments
-     * removed: the LOAD event must be adapted into the tested registrar, and the registrar must be the state's one.
+     * The Fabric event itself cannot run in a unit test, so the mod's wiring is checked in its source. Comments and
+     * whitespace are removed first. The whole wiring expression must match exactly, which pins the gate argument, the
+     * overworld dimension source and the state registrar. A statically dead block is rejected separately.
      */
     @Test
     void theModWiresTheFabricLoadEventIntoTheTestedRegistrar() throws IOException {
         String source = withoutComments(
                 Files.readString(Path.of("src/main/java/dev/rsfabric/frontend/Phase4EventProbeMod.java")));
-        assertTrue(source.contains("M3SpawnPreparationRegistration.registerLoadListener("), "LOAD wiring is missing");
-        assertTrue(source.contains("ServerWorldEvents.LOAD.register("), "the Fabric LOAD event is not registered");
-        assertTrue(
-                source.contains("M3PlayerSessionBridge::registerWorldCellStateBeforeSpawnPreparation"),
-                "the LOAD listener must register the tracked-cell state before spawn");
+        String wiring = "M3SpawnPreparationRegistration.registerLoadListener("
+                + "Boolean.getBoolean(M3_TICK_GATE_PROPERTY),"
+                + "listener->ServerWorldEvents.LOAD.register((server,world)->"
+                + "listener.onWorldLoad(server,M3WorldDimension.id(world))),"
+                + "M3PlayerSessionBridge::registerWorldCellStateBeforeSpawnPreparation);";
+        assertTrue(source.contains(wiring), "the LOAD wiring must match exactly");
+        assertFalse(source.contains("if(false)"), "the LOAD wiring must not sit in a dead block");
     }
 
     private static String withoutComments(String source) {
         return Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL).matcher(source).replaceAll("")
-                .replaceAll("(?m)//.*$", "");
+                .replaceAll("(?m)//.*$", "").replaceAll("\\s+", "");
     }
 }
