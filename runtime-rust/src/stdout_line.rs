@@ -81,4 +81,17 @@ mod tests {
             assert!(text.ends_with("x\n"), "{text:?}");
         }
     }
+
+    /// Both crate roots must define the `println!` override that routes here (the #491 wiring). A behavioural
+    /// test cannot read the process's stdout, so this checks the two definitions directly.
+    #[test]
+    fn both_crate_roots_route_println_through_the_one_write_line_writer() {
+        for (root, source) in [("lib.rs", include_str!("lib.rs")), ("main.rs", include_str!("main.rs"))] {
+            assert!(source.contains("macro_rules! println {"), "{root} must define the crate's println! override");
+            assert!(
+                source.contains("write_line(format_args!("),
+                "{root}'s println! must route through write_line"
+            );
+        }
+    }
 }
