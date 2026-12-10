@@ -1,0 +1,49 @@
+stop484 live attempts (#484, #485). Every attempt is listed, with the ones that did not count.
+Raw logs live under runs/stop484 and are not in git; RAW_LOG_MANIFEST.txt gives their SHA-256.
+
+## Counted round: head dbac991dd (runtime sha256 70990dc6..., frontend jar 85af960e..., bridge jar 11cf644b...,
+## modpack 4ce0fc56..., classpath 922e8c31...)
+
+| Check | Attempts | Result | Numbers |
+|---|---|---|---|
+| 1 pinned Rust overworld time | 1 | PASS | 5801 -> 5852 (first run); restart readback 5852; 5901 after restart |
+| 2 console time add 6000 while Rust owns time | 1 | PASS | write refused; time stays 5801; 201 acknowledged Rust ticks |
+| 3 durable persistent player action (Glass) | 1 | PASS | the first attempt passed |
+| 4 console setblock on the Rust-tracked cell | 1 | PASS | one Java handoff; console exit 0; readback stateId 1 |
+| 5 direct WorldChunk write to the committed cell | 1 | PASS | REFUSE_TRACKED_CELL on_server_thread=true; console exit 1; readback stateId 0 |
+| Fresh-world spawn preparation | 1 | PASS | Done (14.904 s); exit 0; 0 direct-chunk refusals; 0 unregistered refusals; tick gate lines 3 |
+
+Stop deadline: 0 expiries in the counted round, so no thread dump was written. Every stop logged
+stop_deadline_seconds=60. No join was skipped (no JOIN_SKIPPED marker). The dump path and the native fail path
+were not run live (see W04.md 10e).
+
+## Superseded counted round: head 8b34f1bac (before the lint-driven rewrite of one predicate)
+
+All five checks and the fresh-world proof passed on the first attempt: pinned time 5801 -> 5844, restart 5889;
+console 201 acknowledged ticks; Done (16.006 s). The round was superseded because the lint ratchet caught a wildcard
+match in the installed-run predicate (13 -> 14). Behaviour was unchanged by the rewrite, but the head was re-tested.
+Evidence: runs/stop484/superseded-8b34f1bac.
+
+## Superseded counted round: head 286287071 (before the review-494 fixes)
+
+All five checks and the fresh-world proof passed on the first attempt, except persistent action attempt 0, which
+hit the client target-discovery flake (residual 11). The client targeted (-8,70,0), the server rejected it as an
+unexpected block, and the server stopped cleanly (saved-and-stopped, acknowledged_ticks=290, stop_error=None).
+Attempt 1 passed. Superseded when review 494 changed the attestation, the dump, and the tests.
+Evidence: runs/stop484/superseded-286287071.
+
+## Attempts on earlier heads (not counted)
+
+1. Head 16b8f5462 (classpath pin still 784baee8): pinned-time FAIL, "did not start the exact split-domain profile".
+   The runtime computed classpath c34c9dd8 (modpack 74ddc7e4 matched). Cause: stale classpath pin.
+2. Head 04ae43096, runtime built without the jvm-callback feature (harness error: `cargo test -p` rebuilt the debug
+   binary with default features). Every check failed at launch with "requires the jvm-callback Cargo feature".
+3. Head 04ae43096, feature build: pinned-time FAIL with the same profile message. Cause: the frontend jar byte length
+   was still 562,472 in the admission check (the SHA had moved, the length had not). Fixed in 903a08e0e.
+4. Head 903a08e0e: pinned-time PASS on attempt 1. The round was then stopped, because RS_FABRIC_M3_SERVER_STOPPING still
+   printed stop_deadline_seconds=30. Fixed in 286287071.
+5. Head a8d2043d4 (review-fix commit, before the classpath pin was retaken): pinned-time FAIL with the same profile
+   message. Cause: the classpath pin still held c34c9dd8; the runtime computed 922e8c31 with the new jars. Fixed in 8b34f1bac.
+
+Harness notes: Gradle runs were interrupted twice by the agent session (no Gradle process was left behind and no code
+cause was found), and one daemon start hung for several minutes. Each was rerun to completion.

@@ -172,6 +172,7 @@ fn main() {
             .expect("M3 Hybrid server settings were validated before JVM startup");
         let injected_durability_failure =
             env::var("RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE").ok();
+        let expected_durability_failure = hybrid_run_expects_durability_failure();
         let run_result = match injected_durability_failure.as_deref() {
             Some(
                 "participant-file" | "participant-directory" | "participant-published-directory",
@@ -209,7 +210,7 @@ fn main() {
         if let Err(error) = run_result {
             phase4_m3_player_session_failure(runtime, error);
         }
-        attest_clean_m3_server_stop(runtime);
+        attest_clean_m3_server_stop(runtime, expected_durability_failure);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -227,6 +228,13 @@ fn main() {
             .expect("installed M3 profile starts its embedded Fabric runtime");
         let config = m3_player_session_config
             .expect("installed M3 transport settings were validated before JVM startup");
+        let expected_durability_failure = matches!(
+            spec.runner(),
+            Runner::PlayerDataFileForceFailure
+                | Runner::PlayerDataReceiptRejection
+                | Runner::ParticipantForceFailure
+                | Runner::RegionForceFailure
+        );
         let (network, observation) = (config.network, config.action_observation);
         let player_session_result = match spec.runner() {
             Runner::PlayerDataFileForceFailure => {
@@ -282,7 +290,7 @@ fn main() {
                 Err(error) => phase4_smoke_failure(error),
             }
         }
-        attest_clean_m3_server_stop(runtime);
+        attest_clean_m3_server_stop(runtime, expected_durability_failure);
         println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
         runtime
             .flush_m3_tick_gate_observation()
@@ -2259,6 +2267,33 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// The failure the clean-stop attestation must fail on: a recorded Java failure in a run that expects none.
+#[cfg(feature = "jvm-callback")]
+fn m3_unexpected_stop_failure(
+    phase4_failure: Option<&str>,
+    expected_durability_failure: bool,
+) -> Option<String> {
+    match phase4_failure {
+        Some(failure) if !expected_durability_failure => Some(format!(
+            "M3 server stop recorded a failure outside its expected durability profile: {failure}"
+        )),
+        _ => None,
+    }
+}
+
+/// Whether the Hybrid run injects a durability failure. Mirrors the run arms in `run` below.
+#[cfg(feature = "jvm-callback")]
+fn hybrid_run_expects_durability_failure() -> bool {
+    matches!(
+        env::var("RS_FABRIC_M3_TEST_INJECT_PARTICIPANT_DURABILITY_FORCE_FAILURE")
+            .ok()
+            .as_deref(),
+        Some("participant-file" | "participant-directory" | "participant-published-directory")
+    ) || env::var("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE")
+        .is_ok_and(|boundary| matches!(boundary.as_str(), "region-file" | "region-directory"))
+}
+
+
 /// Prefix of the stop marker printed when the captured server thread is not joined.
 #[cfg(feature = "jvm-callback")]
 const M3_SERVER_THREAD_JOIN_SKIPPED_MARKER: &str =
@@ -2288,12 +2323,25 @@ fn m3_server_thread_join_skipped_line(reason: &str) -> String {
 }
 
 #[cfg(feature = "jvm-callback")]
-fn attest_clean_m3_server_stop(runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime) {
+fn attest_clean_m3_server_stop(
+    runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime,
+    expected_durability_failure: bool,
+) {
     let fault = runtime
         .m3_tick_gate_failure()
         .unwrap_or_else(|error| phase4_smoke_failure(error));
-    let phase4_failure_recorded = runtime.phase4_failure().is_some();
-    match m3_server_thread_join_skip_reason(fault, phase4_failure_recorded) {
+    let phase4_failure = runtime.phase4_failure();
+    // A failure recorded after the transport loop's last check still reaches this point. Failing here, not
+    // skipping the join, keeps the exit code non-zero for every run that does not expect a durability failure.
+    if let Some(message) =
+        m3_unexpected_stop_failure(phase4_failure.as_deref(), expected_durability_failure)
+    {
+        phase4_smoke_failure(message);
+    }
+    if let Some(failure) = &phase4_failure {
+        eprintln!("RS_FABRIC_M3_PHASE4_FAILURE_AT_STOP {failure}");
+    }
+    match m3_server_thread_join_skip_reason(fault, phase4_failure.is_some()) {
         None => runtime
             .join_stopped_m3_server_thread()
             .unwrap_or_else(|error| phase4_smoke_failure(error)),
@@ -2307,8 +2355,23 @@ mod m3_server_thread_join_skip_tests {
 
     use super::{
         m3_server_thread_join_skip_reason, m3_server_thread_join_skipped_line,
-        M3_SERVER_THREAD_JOIN_SKIPPED_MARKER,
+        m3_unexpected_stop_failure, M3_SERVER_THREAD_JOIN_SKIPPED_MARKER,
     };
+
+    #[test]
+    fn a_failure_recorded_after_the_transport_loop_fails_an_unexpected_run() {
+        let failure = "Fabric server-stop refusal recorded after stop completion: x";
+        let message = m3_unexpected_stop_failure(Some(failure), false)
+            .expect("a recorded failure must fail a run that expects none");
+        assert!(message.contains(failure), "{message}");
+    }
+
+    #[test]
+    fn an_expected_durability_failure_may_record_its_failure() {
+        assert_eq!(m3_unexpected_stop_failure(Some("expected"), true), None);
+        assert_eq!(m3_unexpected_stop_failure(None, false), None);
+        assert_eq!(m3_unexpected_stop_failure(None, true), None);
+    }
 
     #[test]
     fn clean_stop_runs_the_join_and_skips_nothing() {
@@ -2366,7 +2429,7 @@ fn phase4_m3_player_session_failure(
     const GRACEFUL_STOP_TIMEOUT: Duration =
         rs_fabric_runtime::m3_player_transport::M3_SERVER_STOP_TIMEOUT;
     use rs_fabric_runtime::{
-        m3_receipt_journal::WORLD_SAVE_DEADLINE, tick_authority::TickGateFault,
+        m3_receipt_journal::SERVER_STOP_DEADLINE, tick_authority::TickGateFault,
     };
     let transaction_expired = matches!(
         runtime.m3_tick_gate_failure(),
@@ -2375,7 +2438,7 @@ fn phase4_m3_player_session_failure(
                 | TickGateFault::TransactionSaveDeadlineExpired
         ))
     );
-    let stop_deadline = transaction_expired.then(|| Instant::now() + WORLD_SAVE_DEADLINE);
+    let stop_deadline = transaction_expired.then(|| Instant::now() + SERVER_STOP_DEADLINE);
     let mut shutdown_detail = None;
 
     let shutdown = if runtime.phase4_server_stopped() {
@@ -2455,6 +2518,12 @@ fn phase4_m3_player_session_failure(
         }
     };
 
+    if matches!(
+        shutdown,
+        "server-stop-deadline-expired" | "transaction-timeout-shutdown-incomplete"
+    ) {
+        runtime.dump_java_threads_on_stop_deadline();
+    }
     let acknowledged_ticks = runtime.m3_tick_gate_acknowledged_ticks().ok();
     let observation_flush = if runtime.phase4_server_stopped() {
         runtime.flush_m3_tick_gate_observation().err()

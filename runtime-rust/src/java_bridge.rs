@@ -4525,7 +4525,33 @@ impl JavaCallbackRuntime {
             .as_ref()?
             .m3_stop_started_at
             .get()
-            .map(|start| *start + crate::m3_receipt_journal::WORLD_SAVE_DEADLINE)
+            .map(|start| *start + crate::m3_receipt_journal::SERVER_STOP_DEADLINE)
+    }
+
+    /// Writes a Java thread dump to the process log. The supervisor calls it once when the M3 stop deadline
+    /// expires, so the next occurrence shows whether the server thread was still saving or was deadlocked.
+    pub fn dump_java_threads_on_stop_deadline(&self) {
+        let outcome = self.require_bridge_class().and_then(|bridge_class| {
+            self.java_vm
+                .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                    environment
+                        .call_static_method(
+                            bridge_class,
+                            jni_str!("dumpThreadsOnStopDeadline"),
+                            jni_sig!("()Z"),
+                            &[],
+                        )?
+                        .z()
+                })
+                .map_err(|error| error.to_string())
+        });
+        match outcome {
+            Ok(true) => {}
+            Ok(false) => eprintln!("RS_FABRIC_M3_STOP_DEADLINE_THREAD_DUMP_TIMED_OUT"),
+            Err(error) => {
+                eprintln!("RS_FABRIC_M3_STOP_DEADLINE_THREAD_DUMP_UNAVAILABLE error={error}")
+            }
+        }
     }
 
     /// Joins the exact thread captured by Java only after both M3 stop callbacks succeeded.
@@ -4550,6 +4576,7 @@ impl JavaCallbackRuntime {
         if !stop_verified() {
             return Err("M3 stop has no verified Fabric lifecycle completion".into());
         }
+        // Java refuses any single join longer than M3_MAX_THREAD_JOIN_NANOS (30 s), so the wait is capped there.
         let remaining = deadline
             .saturating_duration_since(Instant::now())
             .min(crate::m3_receipt_journal::WORLD_SAVE_DEADLINE);
@@ -5939,6 +5966,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase4_launch_failed as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("onM3RefusedAfterStopCompletion"),
+                            jni_str!("(Ljava/lang/String;)V"),
+                            phase4_m3_refused_after_stop as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onRuntimeRequirement"),
                             jni_str!("(Ljava/lang/String;Ljava/lang/String;)V"),
                             phase8_runtime_requirement as *mut std::ffi::c_void,
@@ -6259,7 +6291,10 @@ extern "system" fn phase4_m3_server_stopping<'local>(
                         && !callbacks.server_stopped.load(Ordering::Acquire)
                     {
                         callbacks.start_m3_stop_budget();
-                        println!("RS_FABRIC_M3_SERVER_STOPPING stop_deadline_seconds=30");
+                        println!(
+                            "RS_FABRIC_M3_SERVER_STOPPING stop_deadline_seconds={}",
+                            crate::m3_receipt_journal::SERVER_STOP_DEADLINE.as_secs()
+                        );
                         Ok(())
                     } else {
                         Err("M3 server-stopping callback was repeated or outside the captured lifecycle".into())
@@ -6304,7 +6339,7 @@ extern "system" fn phase4_m3_stopped_inventory_handoff<'local>(
                     || !callbacks.m3_server_stopping_seen.load(Ordering::Acquire)
                     || callbacks.server_stopped.load(Ordering::Acquire)
                     || callbacks.m3_stop_started_at.get().is_none_or(|start| {
-                        start.elapsed() >= crate::m3_receipt_journal::WORLD_SAVE_DEADLINE
+                        start.elapsed() >= crate::m3_receipt_journal::SERVER_STOP_DEADLINE
                     })
                     || gate.failure().is_some()
                     || gate.granted_ticks() != gate.acknowledged_ticks()
@@ -8914,6 +8949,31 @@ extern "system" fn phase4_launch_failed<'local>(
                 Err(error) => {
                     callbacks.fail(format!("could not read Fabric launch failure: {error}"))
                 }
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// A refusal recorded after its stop completed has no stop left to carry it. Failing the process here makes the
+/// stop verification in `join_stopped_m3_server_thread` fail, so the exit code is non-zero.
+extern "system" fn phase4_m3_refused_after_stop<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    message: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                eprintln!("RS_FABRIC_M3_REFUSED_AFTER_STOP_UNRECORDED callback_state=missing");
+                return Ok(());
+            };
+            match message.try_to_string(environment) {
+                Ok(message) => callbacks.fail(format!(
+                    "Fabric server-stop refusal recorded after stop completion: {message}"
+                )),
+                Err(error) => callbacks.fail(format!(
+                    "could not read M3 refusal recorded after stop completion: {error}"
+                )),
             }
             Ok(())
         })

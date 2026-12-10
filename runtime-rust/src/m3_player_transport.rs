@@ -1203,9 +1203,10 @@ fn run_on_app_profile(
                 .m3_server_stop_deadline()
                 .is_some_and(|deadline| Instant::now() >= deadline)
         {
-            return Err(
-                "M3 stop did not finish its Fabric lifecycle within the 30-second deadline".into(),
-            );
+            return Err(format!(
+                "M3 stop did not finish its Fabric lifecycle within the {}-second deadline",
+                crate::m3_receipt_journal::SERVER_STOP_DEADLINE.as_secs()
+            ));
         }
         if let Some(failure) = runtime.phase4_failure() {
             if !expected_playerdata_receipt_rejection
