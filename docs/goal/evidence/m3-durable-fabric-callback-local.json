@@ -37,7 +37,7 @@
     "reload_protocol_client_state_id": 2091,
     "final_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
     "log": {
-      "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-fabric-callback-local-minecraft-ext4-final5.log",
+      "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-fabric-callback-local-minecraft-ext4-final5.log",
       "bytes": 190853,
       "sha256": "4776410b32b3df4868aab683787770ef727bad42a8a1be0ba1a9b6c2c1ce0762"
     }
@@ -50,7 +50,7 @@
       "command": "python3 scripts/test_phase4_smoke.py",
       "passed": 100,
       "result": "pass",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-fabric-callback-python-tests.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-fabric-callback-python-tests.log",
       "log_sha256": "14918d9bc485f0701a313add4695a88b59c55dddd7713b2b549867b5edb69957"
     },
     "rustfmt": {"command": "cargo fmt --all --check", "result": "pass"},

@@ -9,7 +9,7 @@
   },
   "source": {
     "branch": "goal/m3-rust-authority-state",
-    "worktree": "/home/nico/dev/rs-fabric-m3-rust-authority-state",
+    "worktree": "/home/user/dev/rs-fabric-m3-rust-authority-state",
     "base_commit": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
     "product_test_commit": "4f6d50874428ba39cefce720120f20c0eb790421",
     "product_test_tree": "ca5f4b031e865e9edd84db6350c046e285346159",
@@ -39,21 +39,21 @@
     "host": "Linux x86_64 on internal NVMe ext4",
     "rust_cargo": "1.98.1",
     "build_jdk": "OpenJDK 25 at /usr/lib/jvm/java-25-openjdk-amd64",
-    "minecraft_runtime_jdk": "Java 17 at /home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
-    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/gradle-home",
-    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/tmp",
+    "minecraft_runtime_jdk": "Java 17 at /home/user/dev/rs-fabric-cache/toolchains/jdk-17",
+    "gradle_user_home": "/home/user/dev/rs-fabric-cache/gradle-home",
+    "task_tmpdir": "/home/user/dev/rs-fabric-cache/tmp",
     "python_phase4": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
       "result": "137 tests passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-guard-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-guard-final.log",
       "log_bytes": 729,
       "log_sha256": "3d8b3f718d6abf7f1c89cf2b96d1a61389936c94972544e7c8946da08e47cfbe"
     },
     "integrated_runner": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
       "exit_code": 0,
       "terminal_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
       "log_bytes": 586382,
       "log_sha256": "5871eb6f110a699410320acc82b65a261711c407a1191a7f8606d77aef334520",
       "gradle_junit": {
@@ -137,7 +137,7 @@
   "workspace": {
     "root_main": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
     "root_user_owned_untracked_plans_preserved": ["PLAN2.md", "plan.md"],
-    "worktree_storage_root": "/home/nico/dev",
+    "worktree_storage_root": "/home/user/dev",
     "external_disk_used": false,
     "large_task_output_in_tmp": false,
     "generated_zero_byte_frontend_latest_log_removed": true,

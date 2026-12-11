@@ -1,7 +1,7 @@
 Cargo target cleanup record
 ===========================
 
-Command: cargo clean --manifest-path /home/nico/dev/rs-fabric/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target
+Command: cargo clean --manifest-path /home/user/dev/rs-fabric/Cargo.toml --target-dir /home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target
 Exit status: 0
 Tool stdout:      Removed 6847 files, 5.0GiB total
 

@@ -33,7 +33,7 @@ The pinned Create stress/parity fixture also passed on the M0 current-main test 
 | 64 | 5,495 | 7,900 | 8,440 | 300 | 542 | 0.651 | 0.554 |
 | 1,024 | 36,991 | 45,272 | 53,756 | 762 | 1,663 | 0.688 | 0.458 |
 
-Ratios below 1 mean Java was faster. The Rust snapshot/JNI path and Rust kernel were slower at both sizes. The candidate remains unconnected to production. This local one-process microbenchmark is not a representative server workload and does not satisfy M9's end-to-end MSPT requirement. Raw output is `/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase11-benchmark-2026-11-03.log` (267,745 bytes; SHA-256 `18fe9c44aaf8075b5a74d85d9fa5c81af5182a8bde20545056cdaf9b421de619`); the complete audit artifact table is in [the M0 manifest](evidence/m0-baseline-audit-2026-11-03.json).
+Ratios below 1 mean Java was faster. The Rust snapshot/JNI path and Rust kernel were slower at both sizes. The candidate remains unconnected to production. This local one-process microbenchmark is not a representative server workload and does not satisfy M9's end-to-end MSPT requirement. Raw output is `/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase11-benchmark-2026-11-03.log` (267,745 bytes; SHA-256 `18fe9c44aaf8075b5a74d85d9fa5c81af5182a8bde20545056cdaf9b421de619`); the complete audit artifact table is in [the M0 manifest](evidence/m0-baseline-audit-2026-11-03.json).
 
 ## M9 measurement contract
 

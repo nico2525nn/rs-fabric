@@ -8,7 +8,7 @@ Repository and merge identity
 - The PR remains a bounded M3 test-only transport/travel slice. The M0–M12 Goal remains active and M3 remains blocked on its other acceptance criteria.
 
 Generated-output cleanup
-- Before cleanup, the task-specific Cargo target occupied `4.2G` as reported by `du -sh`; `cargo clean --manifest-path Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target` removed 5,843 files / 4.7 GiB as reported by Cargo.
+- Before cleanup, the task-specific Cargo target occupied `4.2G` as reported by `du -sh`; `cargo clean --manifest-path Cargo.toml --target-dir /home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-target` removed 5,843 files / 4.7 GiB as reported by Cargo.
 - Before cleanup, this worktree's `fabric-frontend/build` occupied `17M` as reported by `du -sh` (rounded). From `fabric-frontend/`, `./gradlew --no-daemon --console=plain clean` ran with Java 25 and internal TMPDIR/Gradle home; it completed `BUILD SUCCESSFUL` with one actionable task.
 - The runtime binary and task-local Gradle build directory are absent after cleanup. The runtime's size and SHA-256 remain recorded in the source-bound evidence manifest as historical run-artifact identity; it was not duplicated.
 - The four small Java/native run artifacts remain in the internal evidence cache archive, with the previously verified SHA-256 hashes and byte counts.

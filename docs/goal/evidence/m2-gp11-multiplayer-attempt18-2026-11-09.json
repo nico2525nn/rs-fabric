@@ -7,7 +7,7 @@
   "protocol": 763,
   "worldAuthority": "FULL_JAVA; one Java world owns all shared block, inventory, entity, and chunk state",
   "report": {
-    "originalPath": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/report.json",
+    "originalPath": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/report.json",
     "sha256": "d86dc87fb577d005e71a1253357a54e84bda95059f0b506f9dc31afe7c7a74c6",
     "bytes": 56137,
     "failure": null,
@@ -111,12 +111,12 @@
     },
     "persistedWorld": {
       "targetRegion": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/region/r.0.0.mca",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/region/r.0.0.mca",
         "bytes": 2179072,
         "sha256": "0c2dde428993654ea3c56d0ff8dbf5f8624ae2395680f5a1e44f69b98c7cf8cf"
       },
       "entityRegion": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/entities/r.0.0.mca",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/entities/r.0.0.mca",
         "bytes": 16384,
         "sha256": "c61cba1a0d3022c9f5157829ace855ce471d5db43bee45910da3989f94bc0c8b"
       },
@@ -125,13 +125,13 @@
       "cowHealth": 8.0,
       "playerdata": {
         "M2MultiA": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/playerdata/9f8b0776-c789-3166-8abb-4223f6261045.dat",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/playerdata/9f8b0776-c789-3166-8abb-4223f6261045.dat",
           "bytes": 765,
           "sha256": "8b841de9322fc2481bc33d39e8b10e96a07395569674c073fe8e5c8c69888eee",
           "dirtCount": 0
         },
         "M2MultiB": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/playerdata/40bc84d4-0c50-3644-9fde-6962f27d0d1a.dat",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/java-server-fixture/m2-multiplayer-77d360caada8/playerdata/40bc84d4-0c50-3644-9fde-6962f27d0d1a.dat",
           "bytes": 790,
           "sha256": "5a3f1b432408292f28b373e3d83311b9fb30aeddea7755b13406976ed306fccc",
           "dirtCount": 1
@@ -161,43 +161,43 @@
     "method": "Manual inspection of lossless-converted previews of the exact hash-verified XWD captures; originals remain in persistent task cache.",
     "screenshots": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-a/m2-official-client-before-place.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-a/m2-official-client-before-place.xwd",
         "bytes": 3689579,
         "sha256": "65d0e4f5cd2086afd24aff49edc884b0bd5552aa833d6b2b4349a170b0086167",
         "observation": "Crosshair is centered on Bedrock support; Dirt is selected."
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-a/m2-official-client-after-place.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-a/m2-official-client-after-place.xwd",
         "bytes": 3689579,
         "sha256": "76153a30f6d1f4cff7e961c472682da3a2e9d0ea7466c0e7ab53906b5f7fb95f",
         "observation": "World rendered, but target is outside crosshair; not used as placement proof."
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-b/m2-official-client-before-action.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/block-client-b/m2-official-client-before-action.xwd",
         "bytes": 3689579,
         "sha256": "503d07d32fc7a4cf6f91fbed10ac180bc24a56dc3c64a4e6b9c9eb0f8e9bdac1",
         "observation": "Dirt target is centered under crosshair before B breaks it."
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-a/m2-official-client-before-action.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-a/m2-official-client-before-action.xwd",
         "bytes": 3689579,
         "sha256": "94784703650e405f8913ec13b33a829cf754c304be0bab9ff0dee4b4a4e35cb6",
         "observation": "Tagged cow is centered under crosshair; shared bossbar shows 10/10."
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-b/m2-official-client-before-action.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-b/m2-official-client-before-action.xwd",
         "bytes": 3689579,
         "sha256": "b22d1f3b60cb0e9388ef0c93492e8938d4c3bcd84bd1376d9453a9c61f869ec9",
         "observation": "Same tagged cow is centered under crosshair; shared bossbar shows 9/10."
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-a/m2-headless-official-client.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-a/m2-headless-official-client.xwd",
         "bytes": 3689579,
         "sha256": "140decf676e33673820d5529ed9f493f8238d7653e2e93e62b1cc9e9b3c56fd1",
         "observation": "Cow remains under crosshair; shared bossbar shows 8/10 after both attacks."
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-b/m2-headless-official-client.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt18/entity-client-b/m2-headless-official-client.xwd",
         "bytes": 3689579,
         "sha256": "730d49c3d985f3d37d112ff1d370265ccb9ad5804445092b2faf9971be8dc45a",
         "observation": "Loaded world and cow rendered after B attack; server readback confirms 8/10."
@@ -225,7 +225,7 @@
   "verification": {
     "m2UnitTests": "130/130 passed",
     "unitTestLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-complete-unit-suite-attempt18-2026-11-09.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-complete-unit-suite-attempt18-2026-11-09.log",
       "bytes": 606,
       "sha256": "2e5d2ef43399108a6e70d5a1f7bb3c3518bceb3d214336b706c520250b1cbc4e"
     },

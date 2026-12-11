@@ -12,7 +12,7 @@
   },
   "source": {
     "branch": "goal/m3-rust-world-transaction",
-    "worktree": "/home/nico/dev/rs-fabric-m3-rust-world-transaction",
+    "worktree": "/home/user/dev/rs-fabric-m3-rust-world-transaction",
     "base": "ea2bd8861ebaf473bc347bc5e67bade95ddaa419",
     "productCommits": [
       {
@@ -35,7 +35,7 @@
   },
   "verification": {
     "rustDefault": {
-      "command": "CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp cargo test --offline --locked -p rs-fabric-runtime --quiet -- --test-threads=1",
+      "command": "CARGO_HOME=/home/user/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp cargo test --offline --locked -p rs-fabric-runtime --quiet -- --test-threads=1",
       "libraryPassed": 314,
       "libraryIgnored": 1,
       "binaryPassed": 14,
@@ -43,13 +43,13 @@
       "doctestPassed": 1,
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo-default-test.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo-default-test.log",
         "bytes": 11475,
         "sha256": "b91500070f1ee7906ba79cdea119b13a899fde0e31aec7811c1ff3c672d350ef"
       }
     },
     "rustJvmCallback": {
-      "command": "CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime --quiet -- --test-threads=1",
+      "command": "CARGO_HOME=/home/user/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime --quiet -- --test-threads=1",
       "libraryPassed": 366,
       "libraryIgnored": 1,
       "binaryPassed": 29,
@@ -57,7 +57,7 @@
       "doctestPassed": 1,
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo-jvm-callback-test.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo-jvm-callback-test.log",
         "bytes": 1782,
         "sha256": "dfc3f22e265a8eadc4e374d977afb4fb472010e5e04960e682047e1556ec23b6"
       }
@@ -66,13 +66,13 @@
       "command": "Local M3 smoke build: cargo build --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo.log",
         "bytes": 10878,
         "sha256": "086fbecfee820f4af26264226cddefbbe6b32b4b6016f6001be27b8daef7d2a4"
       }
     },
     "gradle": {
-      "command": "From fabric-frontend: GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp ./gradlew --no-daemon --console=plain test build",
+      "command": "From fabric-frontend: GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp ./gradlew --no-daemon --console=plain test build",
       "build": "PASS",
       "actionableTasks": 55,
       "executedTasks": 35,
@@ -84,32 +84,32 @@
       "skipped": 0,
       "result": "PASS",
       "buildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/gradle.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/gradle.log",
         "bytes": 1476,
         "sha256": "9742011fd0761b94aa77636812c28701ee6e3ef038593d8323b0c318a95535dc"
       },
       "testBuildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/gradle-test-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/gradle-test-build.log",
         "bytes": 6781,
         "sha256": "242011110b434896702a8eaf611ab8bd4be19d550cbb5b4365d7ba10f6878910"
       }
     },
     "pythonM2": {
-      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/pycache TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp python3 -B scripts/test_m2_real_client_smoke.py",
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/pycache TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp python3 -B scripts/test_m2_real_client_smoke.py",
       "passed": 13,
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/python-m2-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/python-m2-tests.log",
         "bytes": 112,
         "sha256": "cfe2b90fc477e574d8917b77593043fa76590d28b9c7e5464ef91261360e6712"
       }
     },
     "pythonM3": {
-      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/pycache TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/pycache TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "passed": 15,
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/python-m3-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/python-m3-tests.log",
         "bytes": 114,
         "sha256": "975e0425226508b074cb5b4fb8ecbac30d3972e91ff2267af8c7849169c920bb"
       }
@@ -118,18 +118,18 @@
       "cargoFmtCheck": "PASS",
       "gitDiffCheck": "PASS",
       "formatLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo-fmt-check.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/cargo-fmt-check.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       "diffLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/git-diff-check.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/git-diff-check.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
     "minecraftIntegration": {
-      "command": "DISPLAY=:0 XAUTHORITY=/run/user/1000/.mutter-Xwaylandauth.53LAY3 PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/pycache TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-player-action --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --online-auth-player-action",
+      "command": "DISPLAY=:0 XAUTHORITY=/run/user/1000/.mutter-Xwaylandauth.53LAY3 PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/pycache TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-online-player-action --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --online-auth-player-action",
       "gameVersion": "Minecraft 1.20.1",
       "fabricLoader": "0.19.5",
       "protocol": 763,
@@ -166,42 +166,42 @@
       "manualVisualReview": "PASS; in-world first-person HUD/terrain visible; target block state not asserted from image",
       "result": "PASS",
       "resultReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/result.json",
         "bytes": 3994,
         "sha256": "94a23010c2c874bca61dabb98350a5bff41e365fd3303ad93df2324c8afe6560"
       },
       "clientReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/online-real-client.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/online-real-client.json",
         "bytes": 1443,
         "sha256": "90bb6b4fc016950b25421e6f7f3e4d8b89f26ebe004eccc22278c8fb7aebcd59"
       },
       "runtimeLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/action-runtime.log",
         "bytes": 30387,
         "sha256": "dc6f4a9facea500496f0fa16d5c8c56bf4c78c5edaa7634ff77037436f565298"
       },
       "clientActionLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/action-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/action-client.log",
         "bytes": 178,
         "sha256": "987274688f9eb1af88ec12638994274d0d582fcb7b8772f9887db8a5f1efc675"
       },
       "screenshotXwd": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/m2-real-client-d22b34e30cd4.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/m2-real-client-d22b34e30cd4.xwd",
         "bytes": 3689579,
         "sha256": "80c49a76e16a5cbad80c180c8518050e1e6d78a4b61cd2ac8306f42cd2b49619"
       },
       "screenshotPreviewPng": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/m2-real-client-d22b34e30cd4.png",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/m2-real-client-d22b34e30cd4.png",
         "bytes": 182556,
         "sha256": "0f89b8c77d6846d1b3031782385e028284464f4f69aff8f9b81226a76b199674"
       },
       "manualVisualReviewRecord": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/manual-visual-review.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/manual-visual-review.json",
         "bytes": 751,
         "sha256": "07e4a61a055c47dfad0d3aaa2a2bb3eeb82171de29d534e0718893296a79140f"
       },
       "xvfbLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/m2-real-client-xvfb-d22b34e30cd4.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68/m2-real-client-xvfb-d22b34e30cd4.log",
         "bytes": 1026,
         "sha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850"
       }
@@ -221,17 +221,17 @@
   ],
   "cleanup": {
     "cleanedAtUtc": "2026-10-28T12:17:58.745392+00:00",
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action",
-    "evidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action",
+    "evidenceDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/evidence/d40e299f5df147efb87afe43e98eec68",
     "evidenceArtifactsRetained": true,
     "largeGeneratedBuildArtifactsRetained": false,
     "removedPaths": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/cargo-target",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/tmp",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action/fixtures",
-      "/home/nico/dev/rs-fabric-m3-rust-world-transaction/fabric-frontend/.gradle",
-      "/home/nico/dev/rs-fabric-m3-rust-world-transaction/fabric-frontend/build",
-      "/home/nico/dev/rs-fabric-m3-rust-world-transaction/fabric-frontend/logs/latest.log"
+      "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/cargo-target",
+      "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/tmp",
+      "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action/fixtures",
+      "/home/user/dev/rs-fabric-m3-rust-world-transaction/fabric-frontend/.gradle",
+      "/home/user/dev/rs-fabric-m3-rust-world-transaction/fabric-frontend/build",
+      "/home/user/dev/rs-fabric-m3-rust-world-transaction/fabric-frontend/logs/latest.log"
     ],
     "cargoTargetFilesRemovedBytes": 4790553604,
     "frontendGradleCacheFilesRemovedBytes": 59374785,

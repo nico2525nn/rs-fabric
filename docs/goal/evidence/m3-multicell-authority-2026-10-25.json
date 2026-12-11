@@ -35,7 +35,7 @@
     "branch": "goal/m3-multicell-authority",
     "commit": "5282d5688f6f858757c8d0e19c9f17001e998ada",
     "tree": "a49ecfe560abebd50b479de0d85a96ecfc769a3c",
-    "worktree": "/home/nico/dev/rs-fabric-m3-multicell-authority"
+    "worktree": "/home/user/dev/rs-fabric-m3-multicell-authority"
   },
   "verification": {
     "gradle": {
@@ -552,7 +552,7 @@
         "complete": true,
         "revision": 2
       },
-      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit (with TMPDIR, Java, Cargo, Gradle, and run caches under /home/nico/dev/rs-fabric-cache)",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit (with TMPDIR, Java, Cargo, Gradle, and run caches under /home/user/dev/rs-fabric-cache)",
       "completion_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
       "environment": {
         "client": "Valence harness, not official Mojang client",
@@ -563,7 +563,7 @@
       },
       "exit_code": 0,
       "log_bytes": 215892,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/cross-target-integration-final-source.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/cross-target-integration-final-source.log",
       "log_sha256": "c0e8a76b9b58b98e68355f6a91b9eb83b76aaf38e34a9b58d7d2d57b55ca0071",
       "positions": {
         "primary": [
@@ -589,7 +589,7 @@
     },
     "python_phase4": {
       "log_bytes": 730,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-final.log",
       "log_sha256": "8da6760a88105838803e430fb5e0dc78b328bed73997939e6c37e53bb6993395",
       "tests_passed": 138
     },
@@ -602,7 +602,7 @@
       "log_line": 1170
     },
     "rust_format": {
-      "command": "CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home TMPDIR=/home/nico/dev/rs-fabric-cache/tmp cargo fmt --all --check",
+      "command": "CARGO_HOME=/home/user/dev/rs-fabric-cache/cargo-home TMPDIR=/home/user/dev/rs-fabric-cache/tmp cargo fmt --all --check",
       "result": "passed"
     },
     "rust_jvm_callback": {
@@ -631,102 +631,102 @@
     ],
     "prune_dry_run_output": "",
     "registered_worktrees": 16,
-    "root": "/home/nico/dev",
+    "root": "/home/user/dev",
     "worktrees": [
       {
         "branch": "refs/heads/main",
         "head": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
-        "path": "/home/nico/dev/rs-fabric",
+        "path": "/home/user/dev/rs-fabric",
         "porcelain_entries": 2
       },
       {
         "branch": "detached",
         "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
-        "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+        "path": "/home/user/dev/pumpkin-1.21.1-reference",
         "porcelain_entries": 0
       },
       {
         "branch": "refs/heads/goal/m3-multicell-authority",
         "head": "5282d5688f6f858757c8d0e19c9f17001e998ada",
-        "path": "/home/nico/dev/rs-fabric-m3-multicell-authority",
+        "path": "/home/user/dev/rs-fabric-m3-multicell-authority",
         "porcelain_entries": 0
       },
       {
         "branch": "refs/heads/phase-8/runtime-deoptimization",
         "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
-        "path": "/home/nico/dev/rs-fabric-phase8",
+        "path": "/home/user/dev/rs-fabric-phase8",
         "porcelain_entries": 0
       },
       {
         "branch": "refs/heads/phase-8/06-class-origin-containment",
         "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
-        "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+        "path": "/home/user/dev/rs-fabric-phase8-07-native-runtime-guard",
         "porcelain_entries": 84
       },
       {
         "branch": "refs/heads/phase8/definition-admission-integration",
         "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
-        "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+        "path": "/home/user/dev/rs-fabric-phase8-definition-admission",
         "porcelain_entries": 17
       },
       {
         "branch": "refs/heads/phase8/f-promotion-v1",
         "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
-        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+        "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v1",
         "porcelain_entries": 20
       },
       {
         "branch": "refs/heads/phase8/f-fulljava-promotion-refresh",
         "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
-        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+        "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v2",
         "porcelain_entries": 18
       },
       {
         "branch": "refs/heads/phase8/f-supervisor-v4",
         "head": "932afa296abc55b366a085c1a281e1f389cd4157",
-        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+        "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v3",
         "porcelain_entries": 22
       },
       {
         "branch": "refs/heads/phase8/full-java-readiness",
         "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
-        "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+        "path": "/home/user/dev/rs-fabric-phase8-full-java-readiness",
         "porcelain_entries": 25
       },
       {
         "branch": "refs/heads/phase8/02-runtime-definition-admission",
         "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
-        "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+        "path": "/home/user/dev/rs-fabric-phase8-origin-admission",
         "porcelain_entries": 21
       },
       {
         "branch": "refs/heads/phase-8/07-class-origin-snapshot",
         "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
-        "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+        "path": "/home/user/dev/rs-fabric-phase8-pr1",
         "porcelain_entries": 11
       },
       {
         "branch": "refs/heads/phase8/full-java-readiness-bind-failure-proof",
         "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
-        "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+        "path": "/home/user/dev/rs-fabric-phase8-readiness-clean",
         "porcelain_entries": 2
       },
       {
         "branch": "refs/heads/wip/phase8-integrated-split",
         "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
-        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+        "path": "/home/user/dev/rs-fabric-phase8-supervisor-full-java",
         "porcelain_entries": 48
       },
       {
         "branch": "refs/heads/phase8/supervisor-full-java-promotion-rebased",
         "head": "f543065ccc1c97a939b573338109581051569309",
-        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+        "path": "/home/user/dev/rs-fabric-phase8-supervisor-full-java-v2",
         "porcelain_entries": 1
       },
       {
         "branch": "refs/heads/poc/phase8-full-java-selection",
         "head": "b4653bc540155dd5898a5217689fecf8780f096d",
-        "path": "/home/nico/dev/rs-fabric-poc-full-java",
+        "path": "/home/user/dev/rs-fabric-poc-full-java",
         "porcelain_entries": 14
       }
     ]

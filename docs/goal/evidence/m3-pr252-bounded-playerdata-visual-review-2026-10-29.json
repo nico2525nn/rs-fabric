@@ -7,7 +7,7 @@
   "screenshots": [
     {
       "phase": "callback-action",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/m2-real-client-752bd3606274.xwd",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/m2-real-client-752bd3606274.xwd",
       "bytes": 3689579,
       "sha256": "f021640c1202c8d353a5079c16679df967d8814d0b815242028ebf0279153f75",
       "observed": [
@@ -20,7 +20,7 @@
     },
     {
       "phase": "same-world-reload",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/m2-real-client-bb1de0957c8a.xwd",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/m2-real-client-bb1de0957c8a.xwd",
       "bytes": 3689579,
       "sha256": "04a9460682e13a96a444b3fa12cecfa908792bc71e47ff0c260f4c8963d7a4d5",
       "observed": [

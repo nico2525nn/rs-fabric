@@ -22,7 +22,7 @@
     }
   },
   "report": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/report.json",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/report.json",
     "bytes": 32439,
     "sha256": "d067e5c0d1e00dda028f92ad8dd12a0b3fe582e468422e9068a3b3195c721ab3",
     "failure": "TimeoutError: Minecraft server did not log expected evidence 'has the following entity data:'",
@@ -60,15 +60,15 @@
   },
   "evidence": {
     "serverLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/java-server-cycle-1.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/java-server-cycle-1.log",
       "sha256": "3580de520d19efb9139e767526e5180876c2db7ce74ac6dad0e2874dc1aeca27"
     },
     "clientABeforeActionScreenshot": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/entity-client-a/m2-official-client-before-action.xwd",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/entity-client-a/m2-official-client-before-action.xwd",
       "sha256": "53aaa331a366c9902bc70d618aedc1fe6ef26e25e578a47d9e63f6a1e014705f"
     },
     "clientAWrapperLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/entity-client-a/wrapper.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/multiplayer-attempt14/entity-client-a/wrapper.log",
       "sha256": "4b202b1d7b4efc713b1f9d5938cae8e4938342c8ec3664e82c0cbec97ced251f"
     }
   },

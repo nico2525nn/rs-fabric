@@ -63,21 +63,21 @@
     "tested_product_commit": "25c9b682a0fdadb2669eae478875740c38534109",
     "tested_product_tree": "195672696f9fcd0be9da6c8d955ecce45801ac09",
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test",
+      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test",
       "gradle_tasks": "43 actionable tasks executed",
       "junit_suites": 52,
       "tests": 335,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-exact-25c9b682-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-exact-25c9b682-20261025.log",
       "log_sha256": "cbe719cfff89faa673fc5779325ee97484f1b32b910bb28e29ef148fe58d9667"
     },
     "rust_jvm_callback": {
       "library_tests": "312 passed, 1 ignored",
       "binary_tests": "15 passed",
       "doc_tests": "1 passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-jvm-callback-exact-25c9b682-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-rust-jvm-callback-exact-25c9b682-20261025.log",
       "log_sha256": "e6999d0ac53ba32226bf16746eb04126388f1b8487b83fb1f442975c123f40f4"
     },
     "rust_default": {
@@ -85,13 +85,13 @@
       "binary_tests": "4 passed",
       "cli_integration_tests": "1 passed",
       "doc_tests": "1 passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-default-exact-25c9b682-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-rust-default-exact-25c9b682-20261025.log",
       "log_sha256": "ba54b771eabc14d8002a913f12f057c9edd673fd87a655dc26bac2532c25d48b"
     },
     "python_phase4": {
       "tests": 123,
       "result": "passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-exact-25c9b682-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-exact-25c9b682-20261025.log",
       "log_sha256": "296f03e180fc2f0e494108a24ad34e2a26e2e31d15093ce653678b3ab9430ee8"
     },
     "format_and_whitespace": {
@@ -127,7 +127,7 @@
         "No normal all-dimensions-saved marker or tick-gate-complete marker was accepted",
         "Protocol 763 status, login, chunks, compression, and keepalive completed before shutdown"
       ],
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-reentrancy-smoke-exact-25c9b682-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-reentrancy-smoke-exact-25c9b682-20261025.log",
       "log_sha256": "a92c487be92eb4b57ad4c544b37aa3501c19a6fdffb364ee5ffc105af45bcc11"
     },
     "authorized_scheduled_callback_regression": {
@@ -138,7 +138,7 @@
       "rust_grants": 224,
       "java_acks": 224,
       "protocol_763": "status, login, chunks, compression, and keepalive passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-authorized-scheduled-callback-success-exact-25c9b682-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-authorized-scheduled-callback-success-exact-25c9b682-20261025.log",
       "log_sha256": "7ef4cfe4bc7459f54c7bae4a0861b34e0ba5e6904910f030be1fa8e4647f599e"
     }
   },
@@ -150,14 +150,14 @@
     "historical_verification": {
       "local_verification": {
         "gradle": {
-          "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2,/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test",
+          "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2,/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test",
           "gradle_tasks": "43 actionable tasks executed",
           "junit_suites": 52,
           "tests": 334,
           "failures": 0,
           "errors": 0,
           "skipped": 0,
-          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-final-20261025.log",
+          "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-final-20261025.log",
           "log_sha256": "1086dcaf67816334b9387146c84654f70888ebac7cf16f067b6deb455d35e611"
         },
         "rust_jvm_callback": {
@@ -167,11 +167,11 @@
           "repeat_runs": 2,
           "logs": [
             {
-              "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-feature-tests-retry-20261025.log",
+              "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-rust-feature-tests-retry-20261025.log",
               "sha256": "97e8a576e359961d4dc9d13ae17f399a1819b8e1a760e56aeaffccbfd094b78c"
             },
             {
-              "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-feature-tests-retry2-20261025.log",
+              "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-rust-feature-tests-retry2-20261025.log",
               "sha256": "861399fe7625d6f57fc25392db1a3d950108a3c8ae3665b2cd9e080ec18cc563"
             }
           ]
@@ -181,13 +181,13 @@
           "binary_tests": "4 passed",
           "cli_integration_tests": "1 passed",
           "doc_tests": "1 passed",
-          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-default-tests-final-20261025.log",
+          "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-rust-default-tests-final-20261025.log",
           "log_sha256": "568fcf4e344f00cab22fa8965f75d88f3bcc24838a41738848f3d8a07fb50d73"
         },
         "python": {
           "tests": 123,
           "result": "passed",
-          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-tests-final2-20261025.log",
+          "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-tests-final2-20261025.log",
           "log_sha256": "a31c8bc6e61ab82ecbda7befe0b50172bb5e5411af67a0e3f06b01e1cd92e1b6"
         },
         "format_and_whitespace": {
@@ -218,7 +218,7 @@
             "no normal all-dimensions-saved marker or tick-gate-complete marker was accepted",
             "Protocol 763 status, login, chunks, compression, and keepalive completed before shutdown"
           ],
-          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-callback-write-retry-20261025.log",
+          "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-callback-write-retry-20261025.log",
           "log_sha256": "e73c4a6f46bdeb7cbf9b5a5e86d1908e80d8368987835808d4ded5305740b8c5"
         },
         "authorized_scheduled_callback_regression": {
@@ -229,7 +229,7 @@
           "rust_grants": 233,
           "java_acks": 233,
           "protocol_763": "status, login, chunks, compression, and keepalive passed",
-          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-scheduled-callback-authorized-success-final-20261025.log",
+          "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-scheduled-callback-authorized-success-final-20261025.log",
           "log_sha256": "b088b1a3beb793034e47c1d55e374f9223b519f647ce524c35839835ed46451f"
         }
       }
@@ -243,7 +243,7 @@
       "dirty_worktrees": 13,
       "status_entries": 294,
       "clean_worktrees": 2,
-      "all_worktrees_under": "/home/nico/dev",
+      "all_worktrees_under": "/home/user/dev",
       "filesystem": "/dev/nvme0n1p2 ext4",
       "stale_worktree_metadata": 0,
       "symlinks_into_former_external_volume": 0,
@@ -256,7 +256,7 @@
       "former_external_volume_accessed": false,
       "large_output_in_tmp": false,
       "worktree_local_generated_outputs_cleaned": true,
-      "retained_raw_evidence_log_directory": "/home/nico/.cache/rs-fabric-goal-m3/logs",
+      "retained_raw_evidence_log_directory": "/home/user/.cache/rs-fabric-goal-m3/logs",
       "retained_m3_evidence_cache": true
     },
     "current_with_pr180_ledger_worktree": {
@@ -265,7 +265,7 @@
       "dirty_worktrees": 13,
       "status_entries": 294,
       "clean_worktrees": 3,
-      "all_worktrees_under": "/home/nico/dev",
+      "all_worktrees_under": "/home/user/dev",
       "filesystem": "/dev/nvme0n1p2 ext4",
       "stale_worktree_metadata": 0,
       "symlinks_into_former_external_volume": 0,
@@ -275,7 +275,7 @@
       "former_external_volume_accessed": false,
       "large_output_in_tmp": false,
       "worktree_local_generated_outputs_cleaned": true,
-      "retained_raw_evidence_log_directory": "/home/nico/.cache/rs-fabric-goal-m3/logs",
+      "retained_raw_evidence_log_directory": "/home/user/.cache/rs-fabric-goal-m3/logs",
       "retained_m3_evidence_cache": true
     }
   },

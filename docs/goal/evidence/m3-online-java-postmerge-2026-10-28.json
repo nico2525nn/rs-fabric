@@ -45,7 +45,7 @@
       "integrationPassed": 1,
       "doctestPassed": 1,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-default-merged-tree.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-default-merged-tree.log",
         "bytes": 46900,
         "sha256": "2bb6a83c8481409c24c6b5f703f71f079ca08cdd1ee0a7c64aeedd3cdd4b8b04",
         "completedAtUtc": "2026-10-28T22:00:43.291992+00:00"
@@ -58,7 +58,7 @@
       "integrationPassed": 1,
       "doctestPassed": 1,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-jvm-callback-merged-tree.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-jvm-callback-merged-tree.log",
         "bytes": 44769,
         "sha256": "dbafceb138d2d5ca3f06f884232bdd260ec85599e94ab2b5a8cf833cfb4ee5f4",
         "completedAtUtc": "2026-10-28T22:00:45.412013+00:00"
@@ -67,7 +67,7 @@
     "buildDefault": {
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-build-default-merged-tree.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-build-default-merged-tree.log",
         "bytes": 9512,
         "sha256": "fff622617841c985a4407c56764a287d7e18bbdbe62a77d0e97840c780ec4ae0",
         "completedAtUtc": "2026-10-28T22:00:53.374094+00:00"
@@ -76,7 +76,7 @@
     "buildJvmCallback": {
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-build-jvm-callback-merged-tree.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-build-jvm-callback-merged-tree.log",
         "bytes": 72,
         "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710",
         "completedAtUtc": "2026-10-28T22:00:53.559096+00:00"
@@ -91,18 +91,18 @@
       "errors": 0,
       "skipped": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/gradle-test-merged-tree.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/gradle-test-merged-tree.log",
         "bytes": 6310,
         "sha256": "dc3d4c0f39e1be2d5b825ef2043e10cde164b05477fee89a4773ababcaeb02ba",
         "completedAtUtc": "2026-10-28T22:01:32.794492+00:00"
       },
       "junitManifest": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-manifest.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-manifest.json",
         "bytes": 11587,
         "sha256": "976a6cc61a2886b4cc299b5980a7a56a9a59dd257cffbdc9b9855bcf441d8a8c",
         "completedAtUtc": "2026-10-28T22:01:47.597549+00:00"
       },
-      "junitXmlDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-xml",
+      "junitXmlDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-xml",
       "junitManifestMetadataCorrection": {
         "field": "sourceTree",
         "incorrectValueInOriginalManifest": "57912207842bfa96da271d80c3b8c14af5eee2f42",
@@ -111,7 +111,7 @@
         "reason": "The original value had 41 hexadecimal characters, one more than a valid Git SHA-1 tree ID, and did not match the tree object.",
         "junitXmlFilesChanged": false,
         "originalManifest": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-manifest-original-recorded-tree.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/junit-manifest-original-recorded-tree.json",
           "bytes": 11588,
           "sha256": "5234bd76c5fabd19f4e59a488de85f3a78d12e5011098e6c8c36c4112e4b758e"
         },
@@ -123,7 +123,7 @@
       "tests": 42,
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/python-merged-tree.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/python-merged-tree.log",
         "bytes": 141,
         "sha256": "5a610ee585089f136e4e9afa0b28c53e6d31fe4303a8b4367718e9d6ee4274a5",
         "completedAtUtc": "2026-10-28T22:00:53.860961+00:00"
@@ -131,35 +131,35 @@
     },
     "format": "cargo fmt --all -- --check PASS",
     "formatLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-fmt-merged-tree.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/cargo-fmt-merged-tree.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "completedAtUtc": "2026-10-28T22:00:53.871099+00:00"
     },
     "diffCheck": "git diff --check PASS",
     "diffCheckLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/git-diff-check-merged-tree.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/git-diff-check-merged-tree.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "completedAtUtc": "2026-10-28T22:00:54.351104+00:00"
     },
     "actionsUsed": false,
-    "localArtifactsAndLogsPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge",
+    "localArtifactsAndLogsPath": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge",
     "commands": {
-      "rustDefault": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo test --locked -p rs-fabric-runtime",
-      "rustJvmCallback": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
-      "buildDefault": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo build --locked -p rs-fabric-runtime",
-      "buildJvmCallback": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo build --locked --features jvm-callback -p rs-fabric-runtime",
-      "gradle": "GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp ./gradlew --no-daemon --console=plain --warning-mode=all --rerun-tasks -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test",
-      "python": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/pycache python3 -B scripts/test_m3_installed_player_session_smoke.py",
+      "rustDefault": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo test --locked -p rs-fabric-runtime",
+      "rustJvmCallback": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "buildDefault": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo build --locked -p rs-fabric-runtime",
+      "buildJvmCallback": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "gradle": "GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp ./gradlew --no-daemon --console=plain --warning-mode=all --rerun-tasks -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 test",
+      "python": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/pycache python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "format": "cargo fmt --all -- --check",
       "diffCheck": "git diff --check"
     },
     "environment": {
-      "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target (removed after verification)",
-      "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp (removed after verification)",
-      "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
-      "jdk17Toolchain": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "cargoTargetDir": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target (removed after verification)",
+      "temporaryDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/tmp (removed after verification)",
+      "gradleUserHome": "/home/user/dev/rs-fabric-cache/gradle-home",
+      "jdk17Toolchain": "/home/user/dev/rs-fabric-cache/toolchains/jdk-17",
       "gradleHostJdk": "/usr/lib/jvm/java-25-openjdk-amd64",
       "actionsUsed": false
     }
@@ -167,12 +167,12 @@
   "postMergeMinecraftRegression": {
     "runId": "f176ae9b99f44d0aa6c2580f423aef5a",
     "result": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/f176ae9b99f44d0aa6c2580f423aef5a/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/f176ae9b99f44d0aa6c2580f423aef5a/result.json",
       "bytes": 4350,
       "sha256": "24f39f67a4e8335e071667f2d14bc3bb50ae5084ad9647b77361f6a035ca72c2"
     },
     "smokeLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/offline-action-reload-smoke.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/postmerge/offline-action-reload-smoke.log",
       "bytes": 231,
       "sha256": "52e713c15b0c528aa496c5c30d8ebe97d188bf42221c44e8dcae4e7045b00559"
     },
@@ -193,7 +193,7 @@
       118,
       -5
     ],
-    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-action-and-reload --skip-build",
+    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-action-and-reload --skip-build",
     "completedAtUtc": "2026-10-28T22:04:02.761005+00:00"
   },
   "licensedOnlineMinecraftIntegration": {
@@ -201,12 +201,12 @@
     "executedBeforeMerge": true,
     "testedImplementationSource": "7b9af1c24a4c78d3f5b4fef07f18b7d581cec9b5",
     "result": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3/result.json",
       "bytes": 10163,
       "sha256": "733136a51695348c0aeb332c4a829231fa3417a8ac27b799982de607ad05e843"
     },
     "visualReview": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3/visual-review.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/evidence/397436b39d904876969bf9fda49dd3d3/visual-review.json",
       "bytes": 1248,
       "sha256": "3a8055eb885ae6b3a96215b22ad214be36ad383e79aa9851a10ca9e1761a9ea3"
     },
@@ -214,17 +214,17 @@
     "details": "Licensed Prism authenticated via Rust Valence Online; Java online-mode=true; exact Java player action used PlayerBlockBreakEvents.AFTER for durable Glass-to-Gold, same identity/world reload read Gold with write=false; action/reload grant-ACK counts were 811/811 and 485/485. Screenshots were manually inspected. This does not exercise direct Java ServerLoginNetworkHandler/Mojang authentication."
   },
   "cleanup": {
-    "featureWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-online-java-session",
+    "featureWorktreeRemoved": "/home/user/dev/rs-fabric-m3-online-java-session",
     "localFeatureBranchRemoved": "goal/m3-online-java-session-binding",
     "remoteFeatureBranchRemoved": "goal/m3-online-java-session-binding",
-    "taskCargoTargetRemoved": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target (reported 4.4G)",
-    "generatedFrontendBuildRemoved": "/home/nico/dev/rs-fabric-m3-online-java-session/fabric-frontend/build (16M)",
+    "taskCargoTargetRemoved": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding/cargo-target (reported 4.4G)",
+    "generatedFrontendBuildRemoved": "/home/user/dev/rs-fabric-m3-online-java-session/fabric-frontend/build (16M)",
     "taskTempPycacheFixturesRemoved": true,
     "supersededRunsRemoved": [
       "02a1a9541135470480f426cb4dcc69af",
       "cfb7505f1d8e49e6b827ba4294addba8"
     ],
-    "retainedEvidenceCache": "/home/nico/dev/rs-fabric-cache/goal-m3-online-java-session-binding",
+    "retainedEvidenceCache": "/home/user/dev/rs-fabric-cache/goal-m3-online-java-session-binding",
     "retainedEvidenceCacheBytes": 302189013,
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false,
@@ -234,7 +234,7 @@
       "PLAN2.md",
       "plan.md"
     ],
-    "ledgerWorktreePending": "/home/nico/dev/rs-fabric-m3-online-java-session-merge-ledger",
+    "ledgerWorktreePending": "/home/user/dev/rs-fabric-m3-online-java-session-merge-ledger",
     "diskAvailableBytesAtCapture": 13709512704,
     "diskAvailableCapturedAtUtc": "2026-10-28T22:07:30Z",
     "diskMeasurementNote": "Available bytes recorded after removing the feature Cargo target/build and removing the feature worktree/branches, with the dedicated ledger worktree still active. No estimate of reclaimed bytes is inferred.",

@@ -1,7 +1,7 @@
 {
   "buildLog": {
     "bytes": 6775,
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/gradle-clean-test-build-final.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/gradle-clean-test-build-final.log",
     "sha256": "20ba251569054c0f216e21b548bc413eed6597c66779c9745a251df17a0e22a6"
   },
   "recordType": "gradle-junit-xml-report-manifest",

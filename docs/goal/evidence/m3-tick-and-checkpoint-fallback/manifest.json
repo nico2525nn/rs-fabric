@@ -6,7 +6,7 @@
   "reports": {
     "world-tick-callback-audit.json": {
       "bytes": 2488,
-      "sha256": "eba21ca7ab04626bae2e4b077f84cbaa9a5d8372009c1867530e8bfddf6ca2f7",
+      "sha256": "8744200ff0ce5d711f2d5866f3482a4a080b80fb96f9de2443415046f195df22",
       "privateOriginal": {
         "path": "private-artifacts/clean-checkpoint/world-tick-callback-audit.json",
         "bytes": 2538,
@@ -15,7 +15,7 @@
     },
     "checkpoint-preflight-rejection.json": {
       "bytes": 15176,
-      "sha256": "0e4d452c9885ecd62c4e254e2e57e443d04cf6c6284e7f32a9522f2272d311bb",
+      "sha256": "abe8e750c4f2d7188f36f80fe247f7f23eb41b0b085fd45a5f7cda9e9065febc",
       "privateOriginal": {
         "path": "private-artifacts/checkpoint-rejection/evidence.json",
         "bytes": 15726,
@@ -49,7 +49,7 @@
     },
     "checkpointBaselineReport": {
       "bytes": 17289,
-      "sha256": "50bbe28a9fda82d678b8f73a350d47bf49fee7e04d137ae15bd0f9b100228c74",
+      "sha256": "4050bcc2fb3056eb9e9b2a6d9706e827438bad9d162adf48db3f3116b3e08b07",
       "path": "private-artifacts/clean-checkpoint/result.json"
     },
     "checkpointRejectionRuntime": {

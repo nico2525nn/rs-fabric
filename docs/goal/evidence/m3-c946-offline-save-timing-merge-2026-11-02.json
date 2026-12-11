@@ -73,6 +73,6 @@
     "userRootMainModified": false,
     "prismOrMinecraftGuiLaunched": false
   },
-  "evidenceManifestSha256": "e5733c2e7cfebc86f63ec003628fd5e711534d3b075543417e798f1275d4b364",
+  "evidenceManifestSha256": "f3bd1c7eb39ebfa7b8b577d7a680f8b5cdc4c983e758a517c38f37e0b69d04b8",
   "projectStatus": "This PR preserves one offline synthetic diagnostic only. It did not reproduce or identify the original c946 approximately 52-second authenticated save delay. B-M3, M3 Exit, and M4-M12 remain open; no Prism/Minecraft GUI is launched while the user reports focus theft."
 }

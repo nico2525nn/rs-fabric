@@ -7,8 +7,8 @@
   },
   "clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched",
   "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
-  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/fixtures/0ab9962055b446e0988d9ddb4f9da4ea",
+  "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/fixtures/0ab9962055b446e0988d9ddb4f9da4ea",
   "world": "rs-fabric-m3-0ab9962055b446e0988d9ddb4f9da4ea",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
@@ -198,7 +198,7 @@
       "runtimeLog": {
         "path": "concurrent-action-baseline-runtime.log",
         "bytes": 24221,
-        "sha256": "d739f31bcaf6566a20b56bb7b993fb101e9e2bb9d16794501ba8839fe341acfb"
+        "sha256": "a05391f3f35ab0adf8617c3b0005ed09bc43f99530dc33ac547a07fddb7b5d41"
       },
       "clientLog": {
         "path": "concurrent-action-baseline-client.log",
@@ -329,7 +329,7 @@
           "log": {
             "path": "m3overlapa-client.log",
             "bytes": 1304,
-            "sha256": "0ade056ac5d6406ffaba8ccbf172740d1c28b5cd914b1be1ba5d12e9562c385b"
+            "sha256": "b3218578a9ff6a6d4e336187970067846ce8ea5dba1ce498f9981d01469ef749"
           },
           "report": {
             "path": "m3overlapa-client.json",
@@ -389,7 +389,7 @@
           "log": {
             "path": "m3overlapb-client.log",
             "bytes": 1065,
-            "sha256": "8891afb3ce207031bc4e031aa44a17462f47b84c1efebbc0c07abd7dd070a951"
+            "sha256": "50da65a12acccd989e0a55c0d45a08663ae48d1bf3f3470905dfb2088335e638"
           },
           "report": {
             "path": "m3overlapb-client.json",
@@ -567,7 +567,7 @@
       "runtime": {
         "path": "reload-runtime.log",
         "bytes": 25832,
-        "sha256": "d85790896d5366686a07cce6ca694e1beefd885cf8ac835e197e19b7657091a2"
+        "sha256": "5240ff55d86becb1341c68aa262bb6ea509d7b602afb2993591e59c6f36a070b"
       },
       "client": {
         "path": "reload-client.log",
@@ -596,12 +596,12 @@
     "runtime": {
       "path": "action-runtime.log",
       "bytes": 48805,
-      "sha256": "9ec3bc9753f89fe30619916c32b1bcc943bc01674f24ebbd887988402663e58b"
+      "sha256": "2cddc1e1a2fdfd1891659df36a2cafc4e8689a4cfd3b67aa2924e2cd615e6627"
     },
     "client": {
       "path": "action-client.log",
       "bytes": 2416,
-      "sha256": "9d10a9fed3c5550771fa8f36ca2a3a98581a6566601d7117ed9d6e250cd656f8"
+      "sha256": "401369ff4787008c027277418ae6ba14544917c2d1ec1118ca5025a90e76a741"
     },
     "observerReport": {
       "path": "observer-report.json",
@@ -623,49 +623,49 @@
     "cargo": {
       "path": "cargo.log",
       "bytes": 10884,
-      "sha256": "99e7292fd6676296b797a0c0f6cc27821124ff6c5d452f2e010a956cc4517af3"
+      "sha256": "576a473d89488ad719224c1466f447be88f710add73ed5fca210a3d087775dd0"
     }
   },
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/rs-fabric-runtime",
       "bytes": 290417472,
       "sha256": "dd7781cb34d8134fa7b116db4aeafd68a1d492f001521256e48d425ae404e5d3"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 509221,
       "sha256": "4d00ae3936552606986138012102805407ac7b3979d7964038c39feee799d576"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 114013,
       "sha256": "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314087,
       "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     },
     "inventoryCallbackProbeMod": {
       "buildArtifact": {
-        "path": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
       },
       "fixtureInstallation": {
-        "sourcePath": "/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/fixtures/0ab9962055b446e0988d9ddb4f9da4ea/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "sourcePath": "/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/fixtures/0ab9962055b446e0988d9ddb4f9da4ea/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9",
         "retained": false
       },
       "retainedFixtureCopy": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
       }

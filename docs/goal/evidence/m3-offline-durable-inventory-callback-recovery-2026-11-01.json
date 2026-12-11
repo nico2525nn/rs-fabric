@@ -6,8 +6,8 @@
     "workingTreeClean": true
   },
   "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
-  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/fixtures/3430751508bb4a6a9671c4adc17108f6",
+  "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/fixtures/3430751508bb4a6a9671c4adc17108f6",
   "world": "rs-fabric-m3-3430751508bb4a6a9671c4adc17108f6",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
@@ -245,38 +245,38 @@
   "buildLogs": null,
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/cargo-target/debug/rs-fabric-runtime",
       "bytes": 287660840,
       "sha256": "15036e875422ea5c6b9e84b254d90b96649ed7652874ae4056c20cb51bb85b77"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 413964,
       "sha256": "4292011d3208b24fdd831b2777d6f76b441b64f59968f22f6d4fbf80984bdd4a"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 105174,
       "sha256": "28ca75e26e7f7e6daf86c5b43649e292968e65dc9f932bc178ec77c587afdfa6"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314015,
       "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     },
     "inventoryCallbackProbeMod": {
       "buildArtifact": {
-        "path": "/home/nico/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-m3-offline-durable-callback-main/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 6534,
         "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
       },
       "fixtureCopy": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/fixtures/3430751508bb4a6a9671c4adc17108f6/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-offline-durable-callback-main/fixtures/3430751508bb4a6a9671c4adc17108f6/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 6534,
         "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
       }

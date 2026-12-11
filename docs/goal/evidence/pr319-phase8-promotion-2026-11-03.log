@@ -102,14 +102,14 @@ SERVER_PROPERTIES_EVIDENCE_JNI_OK accepted=HRCBD+WP startup-stop=HRCBS+WP reject
 RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=3 readiness_fd=5 config_fd=4 snapshot_fd=-1 properties_v2=disabled
 RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FDS_CLOSED pid=2372016
 WARNING: A terminally deprecated method in java.lang.System has been called
-WARNING: System::setSecurityManager has been called by dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest (file:/home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/classes/java/test/)
+WARNING: System::setSecurityManager has been called by dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest (file:/home/user/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/classes/java/test/)
 WARNING: Please consider reporting this to the maintainers of dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest
 WARNING: System::setSecurityManager will be removed in a future release
 
 > Task :test
 
 > Task :compileM3InventoryModJava
-Note: /home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/src/m3inventorymod/java/dev/rsfabric/m3inventory/M3InventoryCallbackProbeMod.java uses or overrides a deprecated API.
+Note: /home/user/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/src/m3inventorymod/java/dev/rsfabric/m3inventory/M3InventoryCallbackProbeMod.java uses or overrides a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
 
 > Task :compilePhase10ModJava
@@ -131,16 +131,16 @@ RS_FABRIC_READINESS_PROVIDER_REGISTRY_OK count=4
 > Task :writeEmbeddedRuntimeConfig
 > Task :remapJar
 
-[Incubating] Problems report is available at: file:///home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file:///home/user/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/reports/problems/problems-report.html
 
 BUILD SUCCESSFUL in 26s
 64 actionable tasks: 42 executed, 22 up-to-date
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html
-   Compiling valence_network v0.2.0-alpha.1+mc.1.20.1 (/home/nico/dev/rs-fabric-phase8-named-main-pin/runtime-rust/vendor/valence_network)
+   Compiling valence_network v0.2.0-alpha.1+mc.1.20.1 (/home/user/dev/rs-fabric-phase8-named-main-pin/runtime-rust/vendor/valence_network)
    Compiling valence v0.2.0-alpha.1+mc.1.20.1 (https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab)
-   Compiling rs-fabric-runtime v0.1.0 (/home/nico/dev/rs-fabric-phase8-named-main-pin/runtime-rust)
+   Compiling rs-fabric-runtime v0.1.0 (/home/user/dev/rs-fabric-phase8-named-main-pin/runtime-rust)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 13.20s
-     Running unittests src/lib.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/rs_fabric_runtime-379eb3dbbf87f7ce)
+     Running unittests src/lib.rs (/home/user/dev/rs-fabric-cache/cargo-target/debug/deps/rs_fabric_runtime-379eb3dbbf87f7ce)
 
 running 402 tests
 test contamination::tests::invalid_or_empty_domain_masks_are_rejected_without_declaring_type_policy ... ok
@@ -556,7 +556,7 @@ test execution_profile::tests::installed_observer_report_reservations_bound_conc
 
 test result: ok. 401 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.71s
 
-     Running unittests src/main.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/rs_fabric_runtime-20f224ae3208de0e)
+     Running unittests src/main.rs (/home/user/dev/rs-fabric-cache/cargo-target/debug/deps/rs_fabric_runtime-20f224ae3208de0e)
 
 running 52 tests
 test tests::embedded_server_start_timeout_allows_a_slow_mixin_startup_window ... ok
@@ -614,14 +614,14 @@ test tests::installed_m3_action_smoke_requires_its_exact_owned_fixture_marker ..
 
 test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/m3_prebind_artifact.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/m3_prebind_artifact-b4bcf615b24bba86)
+     Running tests/m3_prebind_artifact.rs (/home/user/dev/rs-fabric-cache/cargo-target/debug/deps/m3_prebind_artifact-b4bcf615b24bba86)
 
 running 1 test
 test tests::noop_m3_properties_mixin_is_rejected_before_jvm_and_listener_bind ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/phase8_cli_feature_gate.rs (/home/nico/dev/rs-fabric-cache/cargo-target/debug/deps/phase8_cli_feature_gate-a11af3bff34af8b9)
+     Running tests/phase8_cli_feature_gate.rs (/home/user/dev/rs-fabric-cache/cargo-target/debug/deps/phase8_cli_feature_gate-a11af3bff34af8b9)
 
 running 0 tests
 
@@ -635,7 +635,7 @@ test runtime-rust/src/tick_authority.rs - tick_authority::TickPermit (line 414) 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
-RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 root=/home/user/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
 RS_FABRIC_PHASE8_UNAUTHENTICATED_SECOND_WORKER_REJECTED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 active_supervisor_lease=true
 RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1 fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=bf1f213560ef14cf46ae0a92dc6c54aded9d63b87b00622e900cea60fcbf0f9f world_name=phase8 custom-world-雪 world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid=2374815 world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 authority_fd=9
@@ -703,7 +703,7 @@ RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND source_sha256=28f98052952f867daaf925e6f4eea
 2026-11-02T22:04:02.766138Z  INFO rs_fabric_runtime::tick: runtime basic tick 80
 RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=30976 class_bytes=128683778 classpath_entries=54 parent_classpath_entries=7 parent_class_entries=1943 runtime_artifacts=55 target_loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader frontend_mod=true
 2026-11-02T22:04:03.717690Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
-[07:04:03] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-edd01ea7-9445-4f96-adaa-4661c0c63410/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:04:03] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/user/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-edd01ea7-9445-4f96-adaa-4661c0c63410/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
 [07:04:03] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
 [07:04:04] [rs-fabric-embedded-server/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
 2026-11-02T22:04:04.724680Z  INFO rs_fabric_runtime::tick: runtime basic tick 120
@@ -721,7 +721,7 @@ RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-f
 2026-11-02T22:04:10.738405Z  INFO rs_fabric_runtime::tick: runtime basic tick 240
 2026-11-02T22:04:11.742673Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
 [07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
-[07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+[07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/user/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
 [07:04:12] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
 RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=HOOK
@@ -848,7 +848,7 @@ RS_FABRIC_PHASE8_PROMOTION_WORKER_EVIDENCE_PUBLISHED
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_EXITED pid=2374815 exit_code=0 world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 saved_sequence=41
 RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_STARTING world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 saved_sequence=41
 RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA reason=no_exact_verified_hybrid_profile fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 mod_files=1 minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1
-RS_FABRIC_WORLD_AUTHORITY_REUSED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+RS_FABRIC_WORLD_AUTHORITY_REUSED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 root=/home/user/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
 RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY fd=15 path=/proc/self/fd/15
 RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid=2375507
 RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=15 readiness_fd=13 config_fd=9 snapshot_fd=3 properties_v2=enabled
@@ -905,7 +905,7 @@ RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/se
 	- rs_fabric_frontend_probe 0.1.0
 	- rs_fabric_noop_mod 0.1.0
 	   \-- rs_fabric_nested_probe_mod 0.1.0
-[07:04:51] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-edd01ea7-9445-4f96-adaa-4661c0c63410/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:04:51] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/user/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-edd01ea7-9445-4f96-adaa-4661c0c63410/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
 [07:04:51] [main/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
 [07:04:52] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
 [07:04:57] [main/INFO] (Minecraft) [STDOUT]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
@@ -915,7 +915,7 @@ RS Fabric class observer active prefixes=[net/minecraft/] probe=net/minecraft/se
 RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
 [07:04:59] [main/INFO] (Minecraft) [STDOUT]: RS_FABRIC_PHASE4_PROBE_DISABLED reason=no-embedded-host
 [07:04:59] [main/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
-[07:04:59] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
+[07:04:59] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/user/dev/rs-fabric-cache/phase8-promotion/promotion-0adcbb81c87f4fbdb11b6b982503f1f5/phase8 custom-world-雪
 [07:04:59] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
 RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=15 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
 RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK
@@ -968,14 +968,14 @@ RS_FABRIC_FULL_JAVA_SERVER_READY
 [07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
 [07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
 [07:05:08] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
-RS Fabric class observation written: /home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/phase2-observations.json
+RS Fabric class observation written: /home/user/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/phase2-observations.json
 RS_FABRIC_EFFECTIVE_PROPERTIES_RECEIPT_ACCEPTED protocol=authenticated-v2 loaded_digest=eb07705c70d40f0d047ccf739c05560b592036f5ffd0353683b59cb073ce9419 authorized_raw_digest=a1f1056a441e3499c568d53c20942366f7f01ee20224eebf68a563263465ca16
 RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_RESTORED world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 sequence=41 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3
 RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0
 PHASE8_PROMOTION_OK world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed diamonds=3 authority_held_across_worker_and_full_java=true
 PHASE8_F_LIVE_PROMOTION_OK world_id=64a7033f-ba4b-45f1-ba1a-8e0aaeab83f4 player_uuid=678558ee-215c-3cb1-b434-038950d5dfed hybrid_ready=True full_java_ready=True same_world_inode=true same_player_reconnected=true authority_held_across_handoff=true
 PHASE8_F_UNPINNED_PROFILE_REFUSED_BEFORE_WORLD_CLAIM_OK hybrid_started=false
-RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=d0a65988-d756-4841-9153-490e4aa17286 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/changed-profile-ced697a449954141a180b9c8aef55783/phase8 custom-world-雪
+RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=d0a65988-d756-4841-9153-490e4aa17286 root=/home/user/dev/rs-fabric-cache/phase8-promotion/changed-profile-ced697a449954141a180b9c8aef55783/phase8 custom-world-雪
 RS_FABRIC_PHASE8_UNAUTHENTICATED_SECOND_WORKER_REJECTED world_id=d0a65988-d756-4841-9153-490e4aa17286 active_supervisor_lease=true
 RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1 fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=2c0d1241207d05c152dfe3046377ac6ad7e110b95524a22e2939cf21a2687234 world_name=phase8 custom-world-雪 world_id=d0a65988-d756-4841-9153-490e4aa17286
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid=2375931 world_id=d0a65988-d756-4841-9153-490e4aa17286 authority_fd=9
@@ -1043,7 +1043,7 @@ RS_FABRIC_PHASE4_JVM_STARTED mode=phase8-guard
 RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND source_sha256=28f98052952f867daaf925e6f4eeabd39b7a78be9e78262fb599f4f1179f180b
 2026-11-02T22:05:27.226404Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
 RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=30976 class_bytes=128683778 classpath_entries=54 parent_classpath_entries=7 parent_class_entries=1943 runtime_artifacts=55 target_loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader frontend_mod=true
-[07:05:27] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-7f1aacb3-5869-424f-83bd-a4e17055c692/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:05:27] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/user/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-7f1aacb3-5869-424f-83bd-a4e17055c692/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
 [07:05:27] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
 2026-11-02T22:05:28.228217Z  INFO rs_fabric_runtime::tick: runtime basic tick 120
 [07:05:28] [rs-fabric-embedded-server/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
@@ -1061,7 +1061,7 @@ RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-f
 2026-11-02T22:05:34.236665Z  INFO rs_fabric_runtime::tick: runtime basic tick 240
 2026-11-02T22:05:35.238234Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
 [07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
-[07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/changed-profile-ced697a449954141a180b9c8aef55783/phase8 custom-world-雪
+[07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/user/dev/rs-fabric-cache/phase8-promotion/changed-profile-ced697a449954141a180b9c8aef55783/phase8 custom-world-雪
 [07:05:35] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
 RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=HOOK
@@ -1185,7 +1185,7 @@ PHASE8_RUNTIME_GUARD_OK mode=hybrid generation=1 kind=unplanned-class-definition
 RS_FABRIC_PHASE8_PROMOTION_WORKER_EVIDENCE_PUBLISHED
 Phase 8 promotion smoke failed: Modpack fingerprint changed before Phase 8 FullJava restart; refusing to resume a different profile
 PHASE8_F_PROFILE_CHANGE_REFUSED_BEFORE_FULL_JAVA_OK full_java_restarted=false
-RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 root=/home/nico/dev/rs-fabric-cache/phase8-promotion/save-rejection-05393aaea15d4bbb9dfae4ec174b6810/phase8 custom-world-雪
+RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 root=/home/user/dev/rs-fabric-cache/phase8-promotion/save-rejection-05393aaea15d4bbb9dfae4ec174b6810/phase8 custom-world-雪
 RS_FABRIC_PHASE8_UNAUTHENTICATED_SECOND_WORKER_REJECTED world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 active_supervisor_lease=true
 RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft=1.20.1 loader=0.19.5 fabric_api=0.92.12+1.20.1 fingerprint=43631706a81398853ebd7a7e12e640467c6764247979c9e430d09664bffc7861 launch_identity=1be3683c622e5f4bb25a06ef93929b36ff44d4758b671840d4598c372208b640 world_name=phase8 custom-world-雪 world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid=2376706 world_id=2f9be0b9-48a1-4bfb-9b88-4b79f4691949 authority_fd=9
@@ -1252,7 +1252,7 @@ RS_FABRIC_PHASE4_JVM_STARTED mode=phase8-guard
 RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND source_sha256=28f98052952f867daaf925e6f4eeabd39b7a78be9e78262fb599f4f1179f180b
 2026-11-02T22:06:22.592451Z  INFO rs_fabric_runtime::tick: runtime basic tick 80
 RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=30976 class_bytes=128683778 classpath_entries=54 parent_classpath_entries=7 parent_class_entries=1943 runtime_artifacts=55 target_loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader frontend_mod=true
-[07:06:23] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/nico/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-8e171ab0-ec82-422f-adf8-e57b6526c8b7/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[07:06:23] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/user/.cache/rs-fabric-launch-snapshots/rs-fabric-launch-8e171ab0-ec82-422f-adf8-e57b6526c8b7/classpath/0008/sponge-mixin-0.17.4+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
 2026-11-02T22:06:23.593782Z  INFO rs_fabric_runtime::tick: runtime basic tick 100
 [07:06:23] [rs-fabric-embedded-server/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
 [07:06:24] [rs-fabric-embedded-server/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
@@ -1270,7 +1270,7 @@ RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY mods=46 origins=101 class_entries=
 RS_FABRIC_PHASE2_MIXIN_OK class=net.minecraft.server.MinecraftServer marker=rs-fabric-phase2-post-mixin-v1 java=17
 [07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED
 [07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
-[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/nico/dev/rs-fabric-cache/phase8-promotion/save-rejection-05393aaea15d4bbb9dfae4ec174b6810/phase8 custom-world-雪
+[07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=9 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/home/user/dev/rs-fabric-cache/phase8-promotion/save-rejection-05393aaea15d4bbb9dfae4ec174b6810/phase8 custom-world-雪
 2026-11-02T22:06:31.608673Z  INFO rs_fabric_runtime::tick: runtime basic tick 260
 [07:06:31] [rs-fabric-embedded-server/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED
 RS_FABRIC_PHASE8_PROMOTION_HYBRID_AUTHORITY record=HOOK

@@ -13,7 +13,7 @@
     "implementationCommit": "62f8e7b8867db2a43644b56df11512cbaf6283de",
     "implementationTree": "c3d5615b95b5e73de93d9e2511b20b9e08b536b1",
     "branch": "goal/m3-client-durable-packet-order",
-    "worktree": "/home/nico/dev/rs-fabric-m3-client-durable-packet-order",
+    "worktree": "/home/user/dev/rs-fabric-m3-client-durable-packet-order",
     "changedFileSha256": {
       "docs/goal/M3_AUTHORITY.md": "93f9d42fe630c68e83f2bab5fd8064ac28f1e496b918179b62f4d9be24d04ec4",
       "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/M3PlayerSessionMailbox.java": "4491bebf019cf6bfb963c890a0db3d787d8388ea84f4c1db51eeb81fef3f0f4f",
@@ -39,14 +39,14 @@
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
     "protocol": 763,
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
-    "temporaryAndBuildCacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache",
+    "temporaryAndBuildCacheRoot": "/home/user/dev/rs-fabric-cache",
     "externalDiskUsed": false,
     "largeArtifactsInTmp": false
   },
   "localVerification": {
     "gradle": {
-      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --rerun-tasks test",
+      "command": "env TMPDIR=/home/user/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 --rerun-tasks test",
       "result": "PASS; BUILD SUCCESSFUL; 42 actionable Gradle tasks executed",
       "junit": {
         "tests": 403,
@@ -56,13 +56,13 @@
         "skipped": 0,
         "manifest": "docs/goal/evidence/m3-durable-packet-order-junit-2026-10-28.json",
         "archive": {
-          "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/gradle-junit-reports-final.zip",
+          "path": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/gradle-junit-reports-final.zip",
           "bytes": 41821,
           "sha256": "39c3c61561a356d33619c0c26419ecb98a87f5ddb4707f2688c0d53b12068d4d"
         }
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/gradle-test-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/gradle-test-final.log",
         "bytes": 6326,
         "sha256": "b80b6c080ed5ba5e74f34caf9e0fa2807172e0d40859816acdd332dc59d3f9db"
       }
@@ -86,16 +86,16 @@
       },
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun4.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun4.log",
         "bytes": 610911,
         "sha256": "c2c09fc81ce12ad28e4575ca760ab8e8460671d9cd4b554d27b847c10b480578"
       }
     },
     "python": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/pycache python3 -B -u -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/pycache python3 -B -u -m unittest discover -s scripts -p test_phase4_smoke.py",
       "result": "PASS; 171 tests",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/python-tests-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/python-tests-final.log",
         "bytes": 763,
         "sha256": "a95d57e2e5a9c1011dbbf0fee451cdd8fd7fb90bb27d48c0c000fbbc1e7336da"
       },
@@ -105,10 +105,10 @@
     "githubActions": "Not used; CI was minimized as requested. Source commit contains [skip ci]."
   },
   "liveMinecraft": {
-    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+    "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
     "result": "PASS; exit 0; final marker M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
     "runLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun4.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun4.log",
       "bytes": 610911,
       "sha256": "c2c09fc81ce12ad28e4575ca760ab8e8460671d9cd4b554d27b847c10b480578"
     },
@@ -215,7 +215,7 @@
     ]
   },
   "supersededAttempt": {
-    "runLog": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun3.log",
+    "runLog": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/durable-fabric-mod-commit-rerun3.log",
     "issue": "The region-write crash injection occurred in the forced post-ACK world save before the old post-finish hook emitted its READY marker. The region write halted correctly, but the harness rejected the missing readiness evidence.",
     "rootCauseFix": "Move crash-probe readiness to the exact acknowledged tick before post-ACK persistence replay; execute the injected save after the chunk-save fence is released but before the ordinary post-ACK full save. Keep the action-specific crash validator enabled.",
     "finalRerun": "durable-fabric-mod-commit-rerun4.log passed all checks and returned exit 0."

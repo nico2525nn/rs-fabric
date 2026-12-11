@@ -6,7 +6,7 @@
     "gradle": "9.8.1",
     "buildJdk": "OpenJDK 25.0.4.1",
     "offline": true,
-    "temporaryRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp"
+    "temporaryRoot": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp"
   },
   "result": "PASS",
   "totals": {
@@ -16,7 +16,7 @@
     "skipped": 0
   },
   "archive": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/gradle-junit-reports-final.zip",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/gradle-junit-reports-final.zip",
     "bytes": 41717,
     "sha256": "b4e0adcd5a4839a51d77a95a680ec0201f4f712ece1d3de5ccd4af09905c9a7f"
   },

@@ -34,23 +34,23 @@
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
     "protocol": 763,
-    "serverFixture": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-    "temporaryAndBuildCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect",
+    "serverFixture": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+    "temporaryAndBuildCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect",
     "externalDiskUsed": false,
     "largeTmpArtifactsCreated": false
   },
   "buildAndTests": {
     "gradle": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --offline clean build",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --offline clean build",
       "result": "PASS; 56 actionable tasks, all 56 executed; 399 tests in 57 JUnit reports, 0 failures, 0 errors, 0 skipped",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/gradle-clean-build-exact-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/gradle-clean-build-exact-head.log",
         "bytes": 6781,
         "sha256": "b0afc6f73acf8bedca5381b41ae4e43fbd471196c6b4a48644665b6bea485eab"
       },
       "junitManifest": "docs/goal/evidence/m3-chunk-state-junit-2026-10-28.json",
       "junitArchive": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/gradle-junit-reports-final.zip",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/gradle-junit-reports-final.zip",
         "bytes": 41717,
         "sha256": "b4e0adcd5a4839a51d77a95a680ec0201f4f712ece1d3de5ccd4af09905c9a7f"
       },
@@ -60,19 +60,19 @@
       "buildCommand": "cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
       "buildResult": "PASS",
       "buildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/cargo-build-exact-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/cargo-build-exact-head.log",
         "bytes": 72,
         "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
       },
       "testCommand": "cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime",
       "testResult": "PASS; 365 library tests passed, 1 pre-existing ignored; 24 binary tests, 1 integration test, and 1 doctest passed",
       "testLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/cargo-build-test-exact-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/cargo-build-test-exact-head.log",
         "bytes": 42387,
         "sha256": "95b793d6bc612aad21c7a34c0f7d5274131459313e019b669c5bec9929fc7419"
       },
       "runtimeBinary": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/cargo-target/debug/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/cargo-target/debug/rs-fabric-runtime",
         "bytes": 287216184,
         "sha256": "d30b7dcd8116f2c5ded66d1b1412074235160f9fb4dc77213e43972f9d063993",
         "retention": "Generated Cargo target removed after exact-head verification and PR merge; this historical binary path no longer exists. Its measured size and SHA-256 remain as build evidence.",
@@ -81,22 +81,22 @@
       "verifiedCodeHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537"
     },
     "python": {
-      "testCommand": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/pycache python3 -B -u -m unittest discover -s scripts -p 'test_*.py'",
+      "testCommand": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/pycache python3 -B -u -m unittest discover -s scripts -p 'test_*.py'",
       "testResult": "PASS; 294 tests, including the reviewed singleton non-Air and exact 8192 block-and-fluid count boundary cases",
       "testLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-tests-review-suggestions.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-tests-review-suggestions.log",
         "bytes": 2634,
         "sha256": "3322266b9042811f4fbd7df2d9f058a1b49642b93a45c2c1dbceb607d2675e2e"
       },
       "compileResult": "PASS; four affected scripts compiled with py_compile.compile(..., doraise=True) after the follow-up test changes",
       "compileLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-compile-review-suggestions.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-compile-review-suggestions.log",
         "bytes": 184,
         "sha256": "d5f02f0db5e3eaea71085dd28a5cd557c0af79e94e35d582b5e23746198d4bb9"
       },
       "diffCheck": "PASS; git diff --check after the follow-up test changes",
       "diffCheckLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/git-diff-check-review-suggestions.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/git-diff-check-review-suggestions.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
@@ -104,11 +104,11 @@
     "githubActions": "Not used; all build/test/integration verification ran locally as requested."
   },
   "liveMinecraft": {
-    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --player-action-reconnect-and-reload",
+    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --player-action-reconnect-and-reload",
     "result": "PASS; exit 0",
     "runId": "7f80c12a5bfd4805a03fb1b60dc07e8a",
     "resultJson": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a/result.json",
       "bytes": 5642,
       "sha256": "f313a098be6f136ebf13a673bb92b74df6d76a57acd8e1f50e53f5bee66d9692"
     },
@@ -211,7 +211,7 @@
         }
       }
     },
-    "rawLogDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a",
+    "rawLogDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a",
     "logs": {
       "runtime": {
         "path": "action-runtime.log",
@@ -262,7 +262,7 @@
       "diagnosticRunId": "99371ff36be341d5b381108de88e822d",
       "diagnosticReloadError": "section=0 offset=0 value=4119; palette structure and section offsets remained valid.",
       "rawChunkPacket": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/debug/failed-target-chunk.bin",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/debug/failed-target-chunk.bin",
         "bytes": 38043,
         "sha256": "500ed6566725c51a4190e1d45d6c661c7293d0b5b663afc9bd9cf97af4eaaecf"
       },

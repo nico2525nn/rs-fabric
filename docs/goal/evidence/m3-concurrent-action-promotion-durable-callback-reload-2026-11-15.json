@@ -7,8 +7,8 @@
   },
   "clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched",
   "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
-  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/fixtures/a6e8ab021ca7456fa54c91ad79776a03",
+  "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/user/dev/rs-fabric-cache/m3-overlap-action-promotion/fixtures/a6e8ab021ca7456fa54c91ad79776a03",
   "world": "rs-fabric-m3-a6e8ab021ca7456fa54c91ad79776a03",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
@@ -628,44 +628,44 @@
   },
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/m3-overlap-action-promotion/cargo-target/debug/rs-fabric-runtime",
       "bytes": 290506800,
       "sha256": "09a1957362ad32bbacd7fcd296365df544d4da7d43b1df835cd0c8f18c0f0f30"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 507877,
       "sha256": "192223a44650840718e43106f7b90fcde357d1dad6231f7db538b221ab62fa19"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 114013,
       "sha256": "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314087,
       "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     },
     "inventoryCallbackProbeMod": {
       "buildArtifact": {
-        "path": "/home/nico/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-m3-overlap-action-promotion/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
       },
       "fixtureInstallation": {
-        "sourcePath": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/fixtures/a6e8ab021ca7456fa54c91ad79776a03/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "sourcePath": "/home/user/dev/rs-fabric-cache/m3-overlap-action-promotion/fixtures/a6e8ab021ca7456fa54c91ad79776a03/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9",
         "retained": false
       },
       "retainedFixtureCopy": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-overlap-action-promotion/evidence/a6e8ab021ca7456fa54c91ad79776a03/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/m3-overlap-action-promotion/evidence/a6e8ab021ca7456fa54c91ad79776a03/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
       }

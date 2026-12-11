@@ -37,9 +37,9 @@
     "available_template_frontend_sha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4",
     "matching_frontend_found_in_searched_cache_roots": false,
     "frontend_pin_search_roots": [
-      "/home/nico/dev/rs-fabric-cache",
-      "/home/nico/.cache/rs-fabric-goal-m3",
-      "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery"
+      "/home/user/dev/rs-fabric-cache",
+      "/home/user/.cache/rs-fabric-goal-m3",
+      "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery"
     ],
     "documented_terminal_session_cache_contains_matching_frontend_or_bridge": false,
     "required_bridge_sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
@@ -76,7 +76,7 @@
     },
     "retained_log_revalidation": {
       "log": "docs/goal/evidence/m3-terminal-stop-drain-2026-11-18/runtime.log",
-      "sha256": "f73f0af2429583599b4ce67bbafa36ef597c092bc86b1975ea5f40c4360c2aae",
+      "sha256": "8ef9819b3381193ec8e6f05e57f6859bd57062760799d7f95379407321f82996",
       "strict_stop_drain_validator": "passed",
       "runtime_exit_code": 0,
       "scope_limit": "validates the prior terminal stop-drain run only; does not prove same-world restart reconciliation"

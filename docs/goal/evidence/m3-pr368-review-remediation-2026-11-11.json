@@ -94,7 +94,7 @@
       "tests_passed": 124,
       "result": "passed",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-report-hash.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-report-hash.log",
         "bytes": 224,
         "sha256": "0f646b30df902646f259e925cd3193b13afd27f9d8c670c30c94acd0243581b9"
       }
@@ -111,36 +111,36 @@
         "failures": 0
       },
       "final_head_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-final-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-final-head.log",
         "bytes": 52871,
         "sha256": "ae8b16694fff0e2e9f08f81246b38fb536c78e1112e88a0ec6bdc91dfca2521b"
       },
       "repeat_transcripts": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-1.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-1.log",
           "sha256": "a7abd8e59d963c7595c757d240d33b86e6c6bdefeb7dfe508842724128ae574c"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-2.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-2.log",
           "sha256": "f376cdb62deef1684319731b401a902a7cad7f2cd1737c58ae062c6a43202240"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-3.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-3.log",
           "sha256": "9abd633ece8dc1dd74b5be7fddb9bdf22fa692c8a662ef78eb4d8073121ec970"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-4.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-4.log",
           "sha256": "a616abe4e6491b202d7733a270aa1ada70fade9615be3d20fba747d231f3b528"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-5.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-repeat-5.log",
           "sha256": "5293878a1cdb8d5fd00ff1346e2e39b18c3465babc82d81e5084af809302cc88"
         }
       ],
       "fork_inheritance_reproduction": {
         "result": "passed",
         "transcript": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/flock-fork-inheritance-repro.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/flock-fork-inheritance-repro.log",
           "bytes": 141,
           "sha256": "eb06dce7df893c1e205310d387c508eb82126747e2b92ca9a9c7acf334fe1089"
         }
@@ -183,7 +183,7 @@
         "probe_marker_observed": true
       },
       "result": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/6a561504bedc428a9f28ebbcef565cf0/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/6a561504bedc428a9f28ebbcef565cf0/result.json",
         "bytes": 11508,
         "sha256": "c9c8325d4c158aa79d19efbbf9273592d12ab619e8aa9a6e744510338e746643"
       },
@@ -216,7 +216,7 @@
         "sha256": "87d7732b4585d26536effc3843c2f66b5d492fe748801346ceba758d4876f211"
       },
       "reload_client_chunk_report": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/6a561504bedc428a9f28ebbcef565cf0/reload-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/6a561504bedc428a9f28ebbcef565cf0/reload-client-report.json",
         "bytes": 15205,
         "sha256": "3cf5aef8446261cc305bba9172e24b0e301c3864f517ffdf77ffc840a28dad7b",
         "result_entry_matches_file": true
@@ -317,7 +317,7 @@
         "probe_marker_observed": true
       },
       "result": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/d72de0e655984017a7dfbcb28036a908/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/d72de0e655984017a7dfbcb28036a908/result.json",
         "bytes": 11298,
         "sha256": "23d3d31fe5cbb117a0f1d0104582aab8738d5f882396c65ef016dac02ab2907d"
       },

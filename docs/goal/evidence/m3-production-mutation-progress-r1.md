@@ -4,7 +4,7 @@
 - Private Draft PR: [#177](https://github.com/nico2525nn/rs-fabric/pull/177)
 - Base `main`: `fea8a68382cbe8490947a6ef5d279768ff307abc`
 - Product source: `1486ec08b90d0d3e10c687175aafe95155186d86` / tree `187d3516dc24922981dfa8536c516861ec5c625d`
-- Worktree: `/home/nico/dev/rs-fabric-m3-production-mutation`
+- Worktree: `/home/user/dev/rs-fabric-m3-production-mutation`
 - `PLAN.md` remains unchanged.
 
 ## Verified
@@ -13,7 +13,7 @@
 - Python phase-4: 115 passed.
 - Real Minecraft/Fabric: player-action rollback crash recovery, queued serializer-write discard, completed-region-write promotion, and region-directory force-failure/restart recovery all reached their expected completion markers.
 - Test commands, environment, raw-log byte counts and SHA-256 values are in `docs/goal/evidence/m3-production-mutation-final.json` and `docs/goal/VERIFICATION.md`.
-- No Actions workflow was manually dispatched. The repository automatically started `phase4-smoke-selection` twice for the PR path filter; both runs failed with zero steps and no retrievable diagnostic, so no hosted test ran. All actual verification is local. Caches, logs and `TMPDIR` are on local storage under `/home/nico/dev` or `/home/nico/.cache`; the old external volume was not used.
+- No Actions workflow was manually dispatched. The repository automatically started `phase4-smoke-selection` twice for the PR path filter; both runs failed with zero steps and no retrievable diagnostic, so no hosted test ran. All actual verification is local. Caches, logs and `TMPDIR` are on local storage under `/home/user/dev` or `/home/user/.cache`; the old external volume was not used.
 
 ## Scope limit
 

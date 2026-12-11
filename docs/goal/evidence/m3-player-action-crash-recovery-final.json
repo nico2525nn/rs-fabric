@@ -206,27 +206,27 @@
     },
     "logs": {
       "integration": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-exact-identity-final-r3.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-exact-identity-final-r3.log",
         "bytes": 400774,
         "sha256": "c1a315b8b60e53f4dc3c3691ab15ae291468cfe158e0fc396e6c2f23a3f02953"
       },
       "gradle": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r7.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r7.log",
         "bytes": 6863,
         "sha256": "46e004d6581b02aeff3a021f651008cdbbc1fab8c62de0bf78b31e6a5a2b77fb"
       },
       "python": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-python-test-r3.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-python-test-r3.log",
         "bytes": 702,
         "sha256": "beceffe32c9415b8d29f5f78f3c55f0b2813c609c2fc1cefcb23fe8d20b9c7ab"
       },
       "gradle_xml_archive": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip",
         "bytes": 37142,
         "sha256": "268655729e88e9197e8f9afeb67b02aa894a0665309c78957aeb6bc8ae2670ff"
       },
       "gradle_clean": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-clean-r7.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-clean-r7.log",
         "bytes": 529,
         "sha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
       }

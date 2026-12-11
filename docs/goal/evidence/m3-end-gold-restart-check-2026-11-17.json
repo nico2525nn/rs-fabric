@@ -71,7 +71,7 @@
     }
   },
   "artifacts": {
-    "root": "/home/nico/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
+    "root": "/home/user/dev/rs-fabric-cache/goal-m3-end-gold-restart-check",
     "runnerLog": {
       "path": "logs/m3-end-gold-restart-30a165bdc94044a79c2ab24a99403473.log",
       "sha256": "56633f6838e0f3f806c4f441f552f4a0775af0a39990b6eb1fb954b9335ab83d"

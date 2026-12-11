@@ -90,10 +90,10 @@
     "cargo": "1.98.1",
     "python": "3.14.4",
     "actionlint": "1.7.12",
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/m0-baseline/tmp",
-    "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
-    "cargoHome": "/home/nico/dev/rs-fabric-cache/cargo-home"
+    "cacheRoot": "/home/user/dev/rs-fabric-cache",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/m0-baseline/tmp",
+    "gradleUserHome": "/home/user/dev/rs-fabric-cache/gradle-home",
+    "cargoHome": "/home/user/dev/rs-fabric-cache/cargo-home"
   },
   "dependencyPins": {
     "createFabric": "6.0.8.1+build.1744-mc1.20.1",
@@ -253,7 +253,7 @@
   ],
   "workspace": {
     "registeredWorktrees": 17,
-    "worktreeRoot": "/home/nico/dev",
+    "worktreeRoot": "/home/user/dev",
     "externalDiskUsed": false,
     "tmpUsedForLargeOutputs": false,
     "mainCheckout": "ahead 341 / behind 77; no tracked changes; user-owned PLAN2.md and plan.md preserved",
@@ -264,17 +264,17 @@
   "cargoCleanup": {
     "targets": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/cargo-target",
         "filesRemoved": 7479,
         "cargoReportedGiB": 5.1
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
         "filesRemoved": 7373,
         "cargoReportedGiB": 5.1
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/pr315-socket-boundary-cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/pr315-socket-boundary-cargo-target",
         "filesRemoved": 4743,
         "cargoReportedGiB": 4.3
       }
@@ -296,122 +296,122 @@
   "goalStatus": "M0 exit closed through reviewed PR #321; long-term Goal remains active. M1/M2 and M3-M12 acceptance are open.",
   "artifacts": [
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-rust-gates-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-rust-gates-2026-11-03.log",
       "bytes": 131117,
       "sha256": "da75e003e4f25ddcf4b8d1410fba34fcdb20fbf864db2528f7eb842d943cbfec"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-gradle-gates-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-gradle-gates-2026-11-03.log",
       "bytes": 7414,
       "sha256": "12351fbfdae354c6a112fcd0460734d052d4d55eb89e1cab8702938c71216eb5"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase4-runtime-guard-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase4-runtime-guard-2026-11-03.log",
       "bytes": 251470,
       "sha256": "7fbbc62213b12ffe29cc22760befd95418d970ab6c144d2c454e1cf7f8a0a71f"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase8-full-java-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase8-full-java-2026-11-03.log",
       "bytes": 46131,
       "sha256": "f078557132c0e3db61fd0f98e214ce5dcadc5eaba9aa8fab09ccc7d14d400479"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase8-promotion-rerun-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase8-promotion-rerun-2026-11-03.log",
       "bytes": 123190,
       "sha256": "cffafb97a6036c2fa8b1ea2848dd35b7cd557d0780449260e774a084185a1356"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase9-create-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase9-create-2026-11-03.log",
       "bytes": 387926,
       "sha256": "a421c7e69b0201f793924b86962f51012ebb425f83c38d02985e4b7fdc17463e"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase10-create-spatial-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase10-create-spatial-2026-11-03.log",
       "bytes": 461853,
       "sha256": "1c66a3f175fb1940ada2351daccc079654ee972a4a31b74316fa40b907447cc1"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-phase11-benchmark-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-phase11-benchmark-2026-11-03.log",
       "bytes": 267745,
       "sha256": "18fe9c44aaf8075b5a74d85d9fa5c81af5182a8bde20545056cdaf9b421de619"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122.json",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122.json",
       "bytes": 9850,
       "sha256": "912e7b7b6510d8dc9711df4998ef8730fb7ad6a1d4a663cb87c0a37dbae65d77"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122-client.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122-client.log",
       "bytes": 182,
       "sha256": "07a70ee763eacf2279a4aad3c5936172a47282a182fa68fbf0107f7fd155d4bb"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122-server.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase1-live-aae0580a9e844dce81f05ff7dd444122-server.log",
       "bytes": 996,
       "sha256": "de7bc0dd8675362f7c1d30b0cfd3eac7591ecfdae61636020e099f4e2f2e3da3"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/m0-actionlint-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/m0-actionlint-2026-11-03.log",
       "bytes": 107,
       "sha256": "9d4f27fe25373a9df35625ffd8b5e06ba65dae8fdce90741bfd873f53f542004"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log",
       "bytes": 3678,
       "sha256": "a8283898879725e5545632988700e8d61bfee7d084cad2990e9fa80172fb6cb9"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log",
       "bytes": 102,
       "sha256": "e73c3805f810fdcf3d0167ced7085c48306c9482a952ffb710551d230cdb3e51"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/cleanup/rust-target-cleanup-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/cleanup/rust-target-cleanup-2026-11-03.log",
       "bytes": 683,
       "sha256": "4b7367163b3618dcc3c75e050837681a9658fa2e6472945b777ed51df7b7c1c7"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/worktrees-2026-11-03.txt",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/worktrees-2026-11-03.txt",
       "bytes": 2523,
       "sha256": "dbc340082ec0a3510fb79d97ee11cbe71181ac8e1d183ced3e21df3d7e7de6b2"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-inventory-2026-11-03.jsonl",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/open-pr-inventory-2026-11-03.jsonl",
       "bytes": 52387,
       "sha256": "69ab4b095309b65efeb2d6e30ad06dc2a2d8be243896ecbc72eba06432dbf490"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
       "bytes": 5812,
       "sha256": "733e5b5001c4746483e3e127051e7ba0467dfebdf598e4813fc235f6cacc4320"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-promotion-2026-11-03.log",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-promotion-2026-11-03.log",
       "bytes": 123246,
       "sha256": "e2676bf38aba3f433e1dd75ebc8ad71345356cc0105376f25519987de5f2bc3b"
     },
     {
       "path": "docs/goal/evidence/pr319-verification-2026-11-03.json",
       "bytes": 6642,
-      "sha256": "bf17079fada2a1915ce98c6bff062454f176955e8eb34254e03ac9c35d90058e"
+      "sha256": "8f22d73c873af416a584f953068d0ecfd5d26f14718603afbd7c47f077b20979"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint",
+      "path": "/home/user/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint",
       "bytes": 6074530,
       "sha256": "c872d6db8c6bf83a8eaa704fc93999f027d55dffbc63b8a6abdccb47df5f4cd4"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+      "path": "/home/user/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
       "bytes": 2353908,
       "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_checksums.txt",
+      "path": "/home/user/dev/rs-fabric-cache/toolchains/actionlint-1.7.12/actionlint_1.7.12_checksums.txt",
       "bytes": 1130,
       "sha256": "433028cf0ba3c42163ea1a668dedce30fcdbe84fe912b1a5e288c006eab8a4f5"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
+      "path": "/home/user/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
       "bytes": 1706,
       "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1",
       "purpose": "Current GitHub state/isDraft/mergeStateStatus/head/base snapshot for the seven pre-existing Draft PRs"
@@ -425,7 +425,7 @@
   "openDraftStatusObservedAt": "2026-11-02T22:44:19Z",
   "openDraftStatusSnapshot": {
     "observedAt": "2026-11-02T22:44:19Z",
-    "path": "/home/nico/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
+    "path": "/home/user/dev/rs-fabric-cache/m0-baseline/open-pr-current-status-2026-11-03.jsonl",
     "bytes": 1706,
     "sha256": "a63124d891ace7d47e5ffb6be7c14f9f610abceceb0cf47d17abc25ae9d6e1d1"
   },

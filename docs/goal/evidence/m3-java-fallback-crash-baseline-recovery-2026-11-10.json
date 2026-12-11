@@ -14,7 +14,7 @@
   },
   "source": {
     "branch": "goal/m3-fallback-crash-recovery",
-    "dedicatedWorktree": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery",
+    "dedicatedWorktree": "/home/user/dev/rs-fabric-m3-fallback-crash-recovery",
     "commit": "30de453b5c0ffcaa0986051b1d2041925c0fd0b1",
     "tree": "da3be4f4d109d1f02b6229335e2fe313ccaec34e",
     "baseCommit": "2d587ecb29ed05f8c7412ae9771cffced1912f0e",
@@ -40,25 +40,25 @@
     ]
   },
   "localVerification": {
-    "verificationDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification",
+    "verificationDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification",
     "gradle": {
-      "command": "env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/tmp ./gradlew clean test build remapJar bridgeJar --no-daemon --console=plain",
+      "command": "env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/tmp ./gradlew clean test build remapJar bridgeJar --no-daemon --console=plain",
       "result": "BUILD SUCCESSFUL in 52s; 56 actionable tasks: 56 executed",
       "junitReports": 63,
       "tests": 491,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-clean.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-clean.log",
       "logBytes": 7032,
       "logSha256": "bc276093b6d91d0e56f3cb99aa3e0c5d0f4ab05b63a16b7e0feeb8105bd403c2",
-      "junitArchivePath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-junit-reports.zip",
+      "junitArchivePath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-junit-reports.zip",
       "junitArchiveBytes": 47765,
       "junitArchiveSha256": "bb69e0ccb3caf41fff55c63f193c3b9e62fff88bc83bf77035e44883f0be1089",
       "probeModArtifactTask": {
-        "command": "env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/tmp ./gradlew m3InventoryCallbackProbeModJar --no-daemon --console=plain",
+        "command": "env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/tmp ./gradlew m3InventoryCallbackProbeModJar --no-daemon --console=plain",
         "result": "BUILD SUCCESSFUL in 18s; 17 actionable tasks: 3 executed, 14 up-to-date",
-        "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-probe-mod.log",
+        "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/gradle-probe-mod.log",
         "logBytes": 1405,
         "logSha256": "7cb856bc6789971bf994142737ca36b7fd3b802634e9b3ebcb810b470503734d",
         "artifactBytes": 7810,
@@ -72,35 +72,35 @@
       "binaryTestsPassed": 53,
       "integrationTestsPassed": 1,
       "docTestsPassed": 1,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/rust-jvm.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/rust-jvm.log",
       "logBytes": 50493,
       "logSha256": "9c825ad0e99a2b25959bc11854f8f5c2ec983d0aec015a39505fc1d0e2421229"
     },
     "rustFmt": {
       "command": "cargo fmt --all -- --check",
       "result": "passed",
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/rust-fmt.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/rust-fmt.log",
       "logBytes": 0,
       "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "pythonM3": {
       "command": "python3 -B -m unittest scripts.test_m3_installed_player_session_smoke",
       "testsPassed": 120,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-m3.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-m3.log",
       "logBytes": 220,
       "logSha256": "9ee182782eaebd5bf0694de3952260b6d3cac9090894de07e69b06803e85972c"
     },
     "pythonPhase1": {
       "command": "python3 -B -m unittest scripts.test_phase1_smoke",
       "testsPassed": 86,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-phase1.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-phase1.log",
       "logBytes": 2681,
       "logSha256": "155fa182808a9d48c7e7d2855dc92065255a7ee370475dfeeef4181bc513b82f"
     },
     "pythonCompile": {
       "command": "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py scripts/phase1-smoke.py scripts/test_m3_installed_player_session_smoke.py scripts/test_phase1_smoke.py",
       "result": "passed",
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-pycompile.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/final-verification/python-pycompile.log",
       "logBytes": 0,
       "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -180,56 +180,56 @@
       }
     },
     "observerReport": "not flushed because Runtime.halt bypassed shutdown flushing; recovery was independently checked by restarted server readback and Protocol 763 Chunk Data",
-    "evidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4"
+    "evidenceDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4"
   },
   "evidenceFiles": [
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/result.json",
       "bytes": 17070,
-      "sha256": "a151e493e1d43805d08ac519e8465f201779c350b0fbbf12e7e85785b8953752"
+      "sha256": "281c119c330ea534c1fadf18259d7ece8501e8896415b561a37b105d9fe78f4d"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-client-report.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-client-report.json",
       "bytes": 18871,
       "sha256": "6f27c3bf9a86459d807a80a7b3c48adb084f65d0d0e3b7665a584bd347e51a1d"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-client.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-client.log",
       "bytes": 1197,
       "sha256": "3f9c6395fafb54ee5ab8d3e082f49f426f4b8ee13394d38ddff601e90d0ee532"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-runtime.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/action-runtime.log",
       "bytes": 41048,
       "sha256": "15cdb6c57814dc4ecd57252a6804adef1e94383ad2832d1d60f0b983324337d1"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/gradle.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/gradle.log",
       "bytes": 1645,
       "sha256": "d6e36c1bb4e2c6d458106062a51d0e60f6d33b882be13134aa89293aeed08677"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/cargo.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/cargo.log",
       "bytes": 60,
       "sha256": "f694a9e074374d315f58b8a63ce849858b1b8708cf56b3d194218605bd2a9d6e"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-client-report.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-client-report.json",
       "bytes": 15025,
       "sha256": "018b00ce081c5088b7f15459abc2d4015a4245b4e994ecb764d72c80c3085f95"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-client.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-client.log",
       "bytes": 275,
       "sha256": "5f632dc96ced9cb04932d781d78aed40d336c34183b51a3d66def06f8479d0c7"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-observer-report.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-observer-report.json",
       "bytes": 1404793,
       "sha256": "2b4461724cda1fc47fcddaf51322a5cbe760ac129e6cb10a8fd40d2cef6329c2"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-runtime.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/evidence/acae92b9e9d64a0fad739dfdade60ad4/reload-runtime.log",
       "bytes": 27602,
       "sha256": "a3dc9eb94b84511f3577c447ab3df54ce6a201b8b32e051340e9c2d62a0c49b8"
     }
@@ -243,11 +243,11 @@
     "Unknown/unproven Mod behavior must remain Java-owned."
   ],
   "cleanup": {
-    "storageRoot": "/home/nico/dev/rs-fabric-cache",
+    "storageRoot": "/home/user/dev/rs-fabric-cache",
     "removedGeneratedDirectories": {
-      "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target": 1149062909,
-      "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build": 7840086,
-      "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/scripts/__pycache__": 1463426
+      "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target": 1149062909,
+      "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build": 7840086,
+      "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/scripts/__pycache__": 1463426
     },
     "cargoTargetCleanedAfterVerification": true,
     "frontendBuildCleanedAfterLatestVerification": true,

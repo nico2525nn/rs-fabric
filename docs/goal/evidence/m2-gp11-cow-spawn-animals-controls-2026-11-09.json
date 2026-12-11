@@ -37,7 +37,7 @@
     {
       "id": "spawn-animals-disabled",
       "serverProperties": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-server-only-control-2026-11-09/fixture-properties/server.properties",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-server-only-control-2026-11-09/fixture-properties/server.properties",
         "spawn-animals": false,
         "sha256": "177d11f37fa6e9ba3d9b0abdd49791a8dcb201a6b49e76886af863c743c0d4fe"
       },
@@ -46,7 +46,7 @@
         "spawnRadius": 0
       },
       "serverLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-server-only-control-2026-11-09/matched-doMobSpawning-false-retry.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-server-only-control-2026-11-09/matched-doMobSpawning-false-retry.log",
         "bytes": 6076,
         "sha256": "476eddfd9da0369a7a3a182f4170074ed93ee54887b51e87407500ed0ea822c3"
       },
@@ -59,7 +59,7 @@
     {
       "id": "spawn-animals-enabled",
       "serverProperties": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/fixture-properties/server.properties",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/fixture-properties/server.properties",
         "spawn-animals": true,
         "sha256": "3ba0f39cdeecd1eb754aadada300cc7869201fbb31bd9de9a8067b2836c13326"
       },
@@ -68,7 +68,7 @@
         "spawnRadius": 0
       },
       "serverLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/server.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/server.log",
         "bytes": 6474,
         "sha256": "586739fb3459bc1b57aea8886a65f2c058ef315741a385b7bddf7f5eafb780ff"
       },
@@ -79,7 +79,7 @@
         {"secondsAfterSummon": 15, "health": 10.0}
       ],
       "postShutdownEntityRegion": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/world-state/entities/r.0.0.mca",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/cow-spawnanimals-enabled-control-2026-11-09/world-state/entities/r.0.0.mca",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "persistenceProven": false
@@ -88,9 +88,9 @@
     }
   ],
   "runtimeSelectorFollowup": {
-    "runtimePath": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/cargo-target/release/rs-fabric-runtime",
+    "runtimePath": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/cargo-target/release/rs-fabric-runtime",
     "runtimeSha256": "e6fc8a74aa666312b09041b5cfdc8ae125f71f33b43977efa786acd5f586330c",
-    "runtimeArtifactDirectory": "/home/nico/dev/rs-fabric-m2-java-multiplayer-gameplay/fabric-frontend/build/libs",
+    "runtimeArtifactDirectory": "/home/user/dev/rs-fabric-m2-java-multiplayer-gameplay/fabric-frontend/build/libs",
     "runtimeArtifacts": {
       "librs-fabric-definition-admission-agent.so": "d4a869f08a05cef3b2f441111c44afc08f9b1c1f6b4d22de836f76ebc84becc6",
       "librs-fabric-world-authority.so": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
@@ -101,7 +101,7 @@
       "rs-fabric-frontend-agent.jar": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "serverProperties": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/fixture-properties/server.properties",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/fixture-properties/server.properties",
       "spawn-animals": true,
       "sha256": "a7b0442d40ae60de7b5794818b635637c0191753b5b59ae86fe2cf25f663fa6d"
     },
@@ -111,7 +111,7 @@
       "spawnRadius": 0
     },
     "serverLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/runtime-selector-server.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/runtime-selector-server.log",
       "bytes": 9030,
       "sha256": "e36ea7ca4375c32b203cd27ac9355a8e95bb21490566011dc1ccbacae849fda4"
     },
@@ -123,7 +123,7 @@
     ],
     "cleanShutdown": true,
     "postShutdownEntityRegion": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/world-state/entities/r.0.0.mca",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/gp11-spawnanimals-selector-control-2026-11-09/world-state/entities/r.0.0.mca",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "persistenceProven": false
@@ -148,7 +148,7 @@
     "attempt14ConfiguredPositionsShareChunk": true
   },
   "cleanup": {
-    "manifestPath": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/fixture-cleanup-gp11-2026-11-09.json",
+    "manifestPath": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/fixture-cleanup-gp11-2026-11-09.json",
     "copiedMarkedFixturesRemoved": 3,
     "bytesRemoved": 589630900,
     "logsPropertiesAndExactTargetWorldCopiesPreserved": true
@@ -158,7 +158,7 @@
     "pythonTests": 125,
     "result": "OK",
     "transcript": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-python-tests-live-position-readback-2026-11-09.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-java-multiplayer-gameplay/reports/m2-python-tests-live-position-readback-2026-11-09.log",
       "sha256": "7da9b58bf27cae11db19a2a3023a75bc0e98240649d9c981caa99e933818c76d"
     },
     "pythonSyntaxCompilation": "PASS",

@@ -142,15 +142,15 @@
       "minecraft": "1.20.1",
       "fabricLoader": "0.19.5",
       "fabricApi": "0.92.12+1.20.1",
-      "runtimeJava": "Temurin 17.0.20.1 at /home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "runtimeJava": "Temurin 17.0.20.1 at /home/user/dev/rs-fabric-cache/toolchains/jdk-17",
       "gradleHostJava": "OpenJDK 25.0.4.1 at /usr/lib/jvm/java-25-openjdk-amd64",
       "gradle": "Wrapper 9.8.1",
       "rust": "stable 1.98.1",
       "testClient": "offline Valence Protocol 763; not the official Mojang client",
-      "cacheTmpAndCargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup"
+      "cacheTmpAndCargoTarget": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup"
     },
     "gradleCleanTestBuild": {
-      "command": "./gradlew clean test build --no-daemon --console=plain -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "command": "./gradlew clean test build --no-daemon --console=plain -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17",
       "result": "pass",
       "durationSeconds": 40,
       "actionableTasks": 55,
@@ -163,14 +163,14 @@
         "skipped": 0
       },
       "junitManifest": "m3-pr210-final-junit-2026-10-27.json",
-      "junitManifestSha256": "0659686bc06873a9f286ea1decd205aacaf500286d52e7059545e964f135f5cd",
+      "junitManifestSha256": "0b3275890deb686474ab31bf721596a59ea3152aa5841131d7dde191c794df32",
       "junitArchive": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/junit-xml-pr210-final.tar.gz",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/junit-xml-pr210-final.tar.gz",
         "bytes": 16199,
         "sha256": "c4be9fc32c124699dd6cfd696caba2132376ee819d8c9c5e163ae1804068caef"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/gradle-clean-test-build-af533b0d.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/gradle-clean-test-build-af533b0d.log",
         "bytes": 6757,
         "sha256": "80e126351765a63d1083c3338fafdb1e894f7f58f37daddb90c0dd132baf4677"
       }
@@ -183,7 +183,7 @@
       "result": "pass at exact pushed commit af533b0dc980351334fa7a8739821eef6127d02b",
       "testsPassed": 169,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/python-tests-af533b0d.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/python-tests-af533b0d.log",
         "bytes": 761,
         "sha256": "eab8f512da993cea8f53c61cf7cae0c6d5164aa12f9c9209108af000fd6c5058"
       }
@@ -204,7 +204,7 @@
       },
       "embeddedInSmokeLog": true,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
         "bytes": 197004,
         "sha256": "679450d8838355de0af1f6d90858afdf6d8a01b6d2c3f0a79253a7a90d10622a"
       }
@@ -225,7 +225,7 @@
       },
       "embeddedInSmokeLog": true,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
         "bytes": 197004,
         "sha256": "679450d8838355de0af1f6d90858afdf6d8a01b6d2c3f0a79253a7a90d10622a"
       }
@@ -281,7 +281,7 @@
         "seedPlayerdataSha256": "6530415545a1b6111b258e4823d60d2b4a918314664d723ed8d3877e655e7ff7"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-final.log",
         "bytes": 212804,
         "sha256": "76fca54c6fc1910296983cd58b11afb9b1ce420c64f2bddd4a1245548d8a676a"
       }
@@ -321,20 +321,20 @@
       },
       "playerIdentityScope": "The offline seed identity differs from Java offline-login identity; this run does not claim same-player playerdata continuity.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-startup-disabled-handoff-post-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-startup-disabled-handoff-post-fix.log",
         "bytes": 215226,
         "sha256": "94abcdbbea5842ba0b56b8dc819a25264cb622e7b96b8fc03b5e12bff25e2f04"
       }
     },
     "supersededHarnessIterations": [
       {
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-root-fix.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-root-fix.log",
         "sha256": "fc4d39bb7c44a169023e7f2d441823e14173446bfa376ad509c191fbbcf55b5c",
         "result": "failed and excluded from pass counts",
         "finding": "At tickGate=false the chunk/entity write-fence mixins were absent, and the injected Stone reached the target MCA record during shutdown. The product gate fix above addresses this defect."
       },
       {
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-plugin-fix.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-checkpoint-mismatch-plugin-fix.log",
         "sha256": "30b0071b40034271b7ca3043a4461a8264cd419d5bc62b0854de1f1f4abe8ec0",
         "result": "failed harness assertion and excluded from pass counts; data was preserved",
         "finding": "The updated mixins canceled the chunk batch save in all three dimensions and the target remained Air; the runner still required a per-chunk save marker that correctly does not fire after the earlier batch cancellation. The runner now asserts all three batch-cancellation markers and performs the full chunk-storage hash comparison."
@@ -358,7 +358,7 @@
       "minecraftCorruptPreflightRunUsedTheExactPushedPythonHarnessTree": true
     },
     "liveCorruptCheckpointPreflightRejection": {
-      "command": "RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/tmp RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py --m3-corrupt-authority-checkpoint-startup",
+      "command": "RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/tmp RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py --m3-corrupt-authority-checkpoint-startup",
       "result": "pass, exit 0, exact pushed Python harness commit af533b0dc980351334fa7a8739821eef6127d02b",
       "terminalMarker": "M3_CORRUPT_CHECKPOINT_STARTUP_REJECTION_VERIFIED",
       "overallTerminalMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
@@ -393,28 +393,28 @@
         "regionBeforeAndAfterSha256": "e636f600ef2815c9cc5e2b72c2b1d1d346d2a5f65d255b6c6039b6093441ff79"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final-verified.log",
         "bytes": 197004,
         "sha256": "679450d8838355de0af1f6d90858afdf6d8a01b6d2c3f0a79253a7a90d10622a"
       }
     },
     "supersededPreflightHarnessIterations": [
       {
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-post-fix.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-post-fix.log",
         "bytes": 197700,
         "sha256": "656e0b4d8ad25fb703114365e8f28479f42c81cb6e3dd2a47a3cb9bcd1a500aa",
         "result": "failed and excluded from pass counts",
         "cause": "The correct Java preflight and orderly shutdown occurred, but the Rust harness selected the ordinary player-session mode and demanded a session after pre-world rejection. The exact harness commit now selects the finalized startup-rejection mode for this path."
       },
       {
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-runtime-mode-fix.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-runtime-mode-fix.log",
         "bytes": 185200,
         "sha256": "fc0b6adcc329692243ebd0eb6051056dbca819e064ff84d9eebd5b388b7ea13e",
         "result": "failed before live rejection and excluded from pass counts",
         "cause": "The new rejection mode inherited Java World Authority, which is only valid under the tick gate. The exact harness commit turns off Java World Authority and Rust World Time for rejected startup."
       },
       {
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/live-corrupt-checkpoint-reject-final.log",
         "bytes": 197979,
         "sha256": "4ff25d3289708b3de025b4116baa44bad3deb571c9e9155433d6014070ce1d77",
         "result": "preflight/shutdown/runtime checks passed but Python verifier failed; excluded from pass counts",
@@ -430,7 +430,7 @@
   },
   "workspaceAudit": {
     "cleanup": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-post-review-2026-10-27.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-post-review-2026-10-27.json",
       "sha256": "814f3985c2a8a9fab5452ec466639d4b4b0c5521a646d50661b77cedad2a8403",
       "bytesRemoved": 74387516,
       "priorCleanupBytesRemoved": 5185064512,
@@ -440,7 +440,7 @@
       "availableBytesAfter": 23435849728
     },
     "worktreeCensus": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-2026-10-27.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-2026-10-27.json",
       "sha256": "7e5402a37ce2b5e507d73c54ffde25302d3e6d450194e017bb139bf16c41c02e",
       "registeredWorktrees": 16,
       "dirtyWorktrees": 12,
@@ -472,7 +472,7 @@
   },
   "postMergeWorkspace": {
     "recordedAtUtc": "2026-10-27T06:03:04Z",
-    "censusPath": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-after-pr210-merge-2026-10-27.json",
+    "censusPath": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-after-pr210-merge-2026-10-27.json",
     "censusSha256": "fefdcd182b81c6679ff3ff1929064e895c84c3e91ac7aea1d6cd621dad126e33",
     "worktreeCount": 16,
     "dirtyWorktreeCount": 12,
@@ -481,7 +481,7 @@
     "oldPrWorktreeRemoved": true,
     "oldLocalBranchDeleted": true,
     "staleRemoteTrackingRefPruned": true,
-    "newLedgerWorktree": "/home/nico/dev/rs-fabric-m3-merge-ledger",
+    "newLedgerWorktree": "/home/user/dev/rs-fabric-m3-merge-ledger",
     "rootMainHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
     "originMainHead": "e0aa1792cb14580501a729f1ced3d654488f561d",
     "rootUserPlanFilesPreserved": [

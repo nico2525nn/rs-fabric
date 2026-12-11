@@ -2,7 +2,7 @@
   "schema_version": 1,
   "product_commit": "a6b9f5658e146e210d87fb6d0fc5d87cfe2652a8",
   "product_tree": "d043718bafb42e7f068acca89a35981ec77425e6",
-  "archive_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/junit-xml",
+  "archive_directory": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/junit-xml",
   "summary": {
     "suites": 54,
     "tests": 375,

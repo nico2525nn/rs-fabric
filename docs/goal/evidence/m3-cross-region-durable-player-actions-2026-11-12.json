@@ -49,10 +49,10 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/gradle-focused-pr373-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/m3-cross-region/logs/gradle-focused-pr373-final.log",
       "logBytes": 6654,
       "logSha256": "f605ffe13a00f45d961575956155d8d320922d9e13aaf768e1e1cbda9e8b5779",
-      "junitArchive": "/home/nico/dev/rs-fabric-cache/m3-cross-region/evidence/gradle-focused-pr373-junit.zip",
+      "junitArchive": "/home/user/dev/rs-fabric-cache/m3-cross-region/evidence/gradle-focused-pr373-junit.zip",
       "junitArchiveBytes": 1440,
       "junitArchiveSha256": "bc12ac124f2b7c3fc7c30a5acf43ed721b3026b56d2a6842053b5cb2369a05a5"
     },
@@ -62,14 +62,14 @@
       "testedTree": "c789e0158165ce16aa7734b26964b69c44a51fdb",
       "tests": 208,
       "failures": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/python-phase4-pr373-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/m3-cross-region/logs/python-phase4-pr373-final.log",
       "logBytes": 1070,
       "logSha256": "9cb56766c9a85603ef0eb36e4d073e7e1f3506f423402c4ef61a5c23433a7754"
     },
     "rust": {
       "testedHead": "7c61cdf3d36ebf67f276ffabeb7fa357f3c9d7cc",
       "testedTree": "c789e0158165ce16aa7734b26964b69c44a51fdb",
-      "transcript": "/home/nico/dev/rs-fabric-cache/m3-cross-region/logs/m3-cross-region-pr373-final-headless.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/m3-cross-region/logs/m3-cross-region-pr373-final-headless.log",
       "transcriptBytes": 462386,
       "transcriptSha256": "a61a1abc6423495454b3d66b77b220f132eb3a5b295e9f909f0d5427f64856d3",
       "jvmCallback": {
@@ -137,7 +137,7 @@
         {"position": [511, 80, 512], "state": "minecraft:air"}
       ],
       "terminalMarker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
-      "runManifest": "/home/nico/dev/rs-fabric-cache/m3-cross-region/evidence/m3-cross-region-pr373-run-manifest.json",
+      "runManifest": "/home/user/dev/rs-fabric-cache/m3-cross-region/evidence/m3-cross-region-pr373-run-manifest.json",
       "runManifestBytes": 1092,
       "runManifestSha256": "fe833eea5769a28cb14681fb2fe25682bdadd65c3c8dab62df7fd01d76f14fc2",
       "headlessOnly": true,
@@ -162,7 +162,7 @@
       "superseded failed and diagnostic logs"
     ],
     "retainedEvidenceFiles": 5,
-    "storage": "/home/nico/dev internal SSD"
+    "storage": "/home/user/dev internal SSD"
   },
   "limitations": [
     "This proves only the exercised adjacent player-action path across one MCA region boundary and same-world restart.",

@@ -35,11 +35,11 @@
     "--m3-player-action-persistence-prepare-seed=-2601013356324841465"
   ],
   "environment": {
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace",
-    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/tmp",
-    "cargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/cargo-target",
-    "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
-    "java17": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace",
+    "temporaryDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/tmp",
+    "cargoTarget": "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/cargo-target",
+    "gradleUserHome": "/home/user/dev/rs-fabric-cache/gradle-home",
+    "java17": "/home/user/dev/rs-fabric-cache/toolchains/jdk-17",
     "gradleJava": "/usr/lib/jvm/java-25-openjdk-amd64",
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
@@ -76,7 +76,7 @@
       "docTestsPassed": 1
     },
     "rawLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/logs/m3-player-action-live-tcp-write-trace-20261103.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/logs/m3-player-action-live-tcp-write-trace-20261103.log",
       "bytes": 266335,
       "sha256": "581b01ac03870221fa1ddf8bfb211c234df2073a02fec61a3aa978f79f25a537"
     }
@@ -158,16 +158,16 @@
   "cleanup": {
     "openFileDescriptorAudit": "no open descriptors were found under any removed task output path",
     "removedApparentBytes": {
-      "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build": 16313530,
-      "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/.gradle": 59762919,
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/cargo-target": 4007077087,
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/tmp": 2200,
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/goal-m3-live-tcp-write-failure": 20888,
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/phase4-runs": 0
+      "/home/user/dev/rs-fabric-m3-c946-current/fabric-frontend/build": 16313530,
+      "/home/user/dev/rs-fabric-m3-c946-current/fabric-frontend/.gradle": 59762919,
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/cargo-target": 4007077087,
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/tmp": 2200,
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/goal-m3-live-tcp-write-failure": 20888,
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/phase4-runs": 0
     },
     "retained": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/logs/m3-player-action-live-tcp-write-trace-20261103.log"
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-root-cause-kernel-trace/logs/m3-player-action-live-tcp-write-trace-20261103.log"
     ],
-    "sharedGradleCachePreserved": "/home/nico/dev/rs-fabric-cache/gradle-home"
+    "sharedGradleCachePreserved": "/home/user/dev/rs-fabric-cache/gradle-home"
   }
 }

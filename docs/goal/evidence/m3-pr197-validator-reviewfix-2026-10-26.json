@@ -44,9 +44,9 @@
   },
   "verification": {
     "python_phase4": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
       "result": "137 tests passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-validator-followup.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-validator-followup.log",
       "log_bytes": 729,
       "log_sha256": "5f9238bdd0a328ad1dca718ed496682e350e24aa5c89f2b68d6b3ab3efcac435"
     },
@@ -59,10 +59,10 @@
       "epoch": "ecf8a296-7cf9-4531-a16e-05c1e936fd63",
       "position": [-4, 68, 24],
       "callback_grants_matched": 2,
-      "replay_log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/validator-live-log-replay.log",
+      "replay_log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/validator-live-log-replay.log",
       "replay_log_bytes": 117,
       "replay_log_sha256": "525cbfd59e831bd72d8e5e515c79495cbc6e004737cfb130d99bd5623148be40",
-      "integrated_log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
+      "integrated_log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
       "integrated_log_bytes": 586382,
       "integrated_log_sha256": "5871eb6f110a699410320acc82b65a261711c407a1191a7f8606d77aef334520"
     },

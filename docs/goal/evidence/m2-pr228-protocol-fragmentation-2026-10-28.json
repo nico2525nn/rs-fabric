@@ -83,9 +83,9 @@
   },
   "localGates": {
     "focusedPythonTests": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/pycache python3 -m unittest scripts.test_phase1_smoke scripts.test_m2_vanilla_matrix scripts.test_m2_real_client_smoke scripts.test_m2_visual_review",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/pycache python3 -m unittest scripts.test_phase1_smoke scripts.test_m2_vanilla_matrix scripts.test_m2_real_client_smoke scripts.test_m2_visual_review",
       "result": "103 tests passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/pr228-review-fix-focused-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/pr228-review-fix-focused-tests.log",
       "logSha256": "9341cdcfdc6133b38ee1cd0ab9d84ef8a5363d1bea2fce82f808b00e3320e368"
     },
     "pythonCompile": "passed on clean source commit 06140233af5f6ae1fd5db6a7936909f9af23f990",
@@ -94,17 +94,17 @@
       "result": "BUILD SUCCESSFUL; 55 actionable tasks; 19 executed and 36 up-to-date",
       "hostRuntime": "Java 25; the user Gradle properties file selects Java 21, so the command-line override was scoped to this build",
       "frontendJarSha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-review-fix-java25.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-review-fix-java25.log",
       "logSha256": "dd6349ec9412c7ea4debaeab5cb75c99a01626755c78a16dea56c42e8033e39a",
       "diagnostics": [
         "pre-existing Gradle 10 deprecation notice; Java sources were unchanged"
       ]
     },
     "rustReleaseBuild": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target cargo build --locked --release -p rs-fabric-runtime",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target cargo build --locked --release -p rs-fabric-runtime",
       "result": "passed on clean source commit 06140233af5f6ae1fd5db6a7936909f9af23f990",
       "runtimeSha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/cargo-pr228-review-fix-release-build.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/cargo-pr228-review-fix-release-build.log",
       "logSha256": "4710c14d8b078fd969c9b35b76fda77799a2d81460503c2e77bc3bc06d25ecbe",
       "diagnostics": [
         "31 library and one binary compiler warnings on unchanged Rust sources; existing lint debt remains tracked separately"
@@ -112,14 +112,14 @@
     },
     "gitDiffCheck": "passed on clean source and final evidence changes before commit",
     "postVerificationCleanup": {
-      "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target",
+      "cargoTargetDir": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target",
       "cargoClean": "2497 files, 855.0 MiB reported removed after the exact runtime was retained",
       "pythonBytecodeCache": "removed after the focused tests",
       "tmpdir": "contents cleared after all test and integration processes exited; configured directory retained"
     }
   },
   "integration": {
-    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json",
+    "report": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json",
     "reportSha256": "fa515de695d711e6e7358f1c3cea92f767844c498f3af8ad8eaf16953e31eb20",
     "capturedAtUtc": "2026-10-28T09:23:21.431315+00:00",
     "m2MatrixRunCompleted": true,
@@ -246,9 +246,9 @@
         "screenshotSha256": "cf97970831650a7e938432ec697b0e23c6c0c177b484dd7884715a8e40c6092d",
         "reviewedAtUtc": "2026-10-28T09:23:57.217009+00:00"
       },
-      "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-a085cf4b27af.xwd",
+      "screenshot": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-a085cf4b27af.xwd",
       "screenshotSha256": "cf97970831650a7e938432ec697b0e23c6c0c177b484dd7884715a8e40c6092d",
-      "visualReviewPng": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-visual-review.png",
+      "visualReviewPng": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-visual-review.png",
       "visualReviewPngSha256": "89ae01b12235a117d57d34d82c14fe51073e2fdf16d740dd573ddcedee5826d5",
       "clientLogSha256": "39ac64147ddee1f1f2ea03c18baf28eb47161017646ff1c463f74a72b1d0a055"
     },
@@ -271,166 +271,166 @@
     },
     "rustRuntimeSha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71",
     "fabricApiSha256": "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp",
     "evidenceFiles": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json",
         "bytes": 339846,
         "sha256": "fa515de695d711e6e7358f1c3cea92f767844c498f3af8ad8eaf16953e31eb20"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-review-fix-final-integration.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-review-fix-final-integration.log",
         "bytes": 220,
         "sha256": "63877bf51d00bb12c99781bc8fb5ea68453fba5665ecf9a825837069a882bf79"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/pr228-review-fix-focused-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/pr228-review-fix-focused-tests.log",
         "bytes": 2095,
         "sha256": "9341cdcfdc6133b38ee1cd0ab9d84ef8a5363d1bea2fce82f808b00e3320e368"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-review-fix-java25.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/gradle-pr228-review-fix-java25.log",
         "bytes": 7042,
         "sha256": "dd6349ec9412c7ea4debaeab5cb75c99a01626755c78a16dea56c42e8033e39a"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/cargo-pr228-review-fix-release-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/cargo-pr228-review-fix-release-build.log",
         "bytes": 8575,
         "sha256": "4710c14d8b078fd969c9b35b76fda77799a2d81460503c2e77bc3bc06d25ecbe"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-runtime",
         "bytes": 25429016,
         "sha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-frontend-0.1.0.jar",
         "bytes": 381934,
         "sha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-baseline-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-baseline-report.json",
         "bytes": 187366,
         "sha256": "42ef2919c1860f977c138932d3b5712abcd29212cc6e583b21b5753b6bd11f23"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-baseline-wrapper.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-baseline-wrapper.log",
         "bytes": 6328,
         "sha256": "596b095b3cf90fae11d038524bafc3495bb38e1e74e21503761f5b09397b0d04"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m1-server-run-1.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m1-server-run-1.log",
         "bytes": 11844,
         "sha256": "1f79f2a1e863519e73b80c7aca2f710d1b655320015a5b06d27b6fe0a0441fad"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m1-server-run-2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m1-server-run-2.log",
         "bytes": 10044,
         "sha256": "9b117c55f7bc64a6455dee89bf7acd72bb163788ff962b23a9b45f811346c905"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m1-server-run-3.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m1-server-run-3.log",
         "bytes": 10044,
         "sha256": "c5304d067c7df0040f1d925e302b4ff7927907ded3e00beb62a87234026883fa"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-protocol-probes/java-cycle-1.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-protocol-probes/java-cycle-1.json",
         "bytes": 52072,
         "sha256": "560b28ddd3783830db4fce9748dfe262e63b5e691552ee4825e1baa347605904"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-protocol-probes/java-cycle-2.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-protocol-probes/java-cycle-2.json",
         "bytes": 52070,
         "sha256": "b05e237405d7ba22ad5776f5a363301530534ecfb8feffbb7521beb054cafef2"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-protocol-probes/java-cycle-3.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/java-protocol-probes/java-cycle-3.json",
         "bytes": 52050,
         "sha256": "ae40376d14ff07a2a88fc749d475e254b746fb889e55f148ad02ca28ab0855b7"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-1.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-1.log",
         "bytes": 9595,
         "sha256": "44653621c76470a85a411acfac89cc7487b74a870b2878178a4c45979c45994a"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-1-probe.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-1-probe.log",
         "bytes": 470,
         "sha256": "9ec23c1b746c683461deea2ff1263d75cb1cbe6d61eab19d898020cc91b87a01"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-2.log",
         "bytes": 2996,
         "sha256": "a75c5ca9d58d862761c309c1335756dc1cae2f4c640b83a130c0e80635536f80"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-2-probe.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-2-probe.log",
         "bytes": 470,
         "sha256": "9ec23c1b746c683461deea2ff1263d75cb1cbe6d61eab19d898020cc91b87a01"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-3.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-3.log",
         "bytes": 2996,
         "sha256": "92d22d9039ba030af1ca54e9e39f49c8c3fa3eedb2a7b793f03509f931afcfb0"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-3-probe.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-cycle-3-probe.log",
         "bytes": 470,
         "sha256": "9ec23c1b746c683461deea2ff1263d75cb1cbe6d61eab19d898020cc91b87a01"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-real-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-real-client-report.json",
         "bytes": 1093,
         "sha256": "1e831b05d607ce835a9eddf3b47fa55f41142fb7d70b7647357da0bc45ff9671"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-real-client-wrapper.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/rust-real-client-wrapper.log",
         "bytes": 171,
         "sha256": "444cb7d0f9d5faeee761b331e89eb17d2475ae1a990310edbae5d8079cc79530"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-xvfb-a085cf4b27af.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-xvfb-a085cf4b27af.log",
         "bytes": 1026,
         "sha256": "d91307f20aa8c3dcf77a8099e045816e3fd7553f1301aa27e389c7b0d0ab4850"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-a085cf4b27af.xwd",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-a085cf4b27af.xwd",
         "bytes": 3689579,
         "sha256": "cf97970831650a7e938432ec697b0e23c6c0c177b484dd7884715a8e40c6092d"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-visual-review.png",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/m2-real-client-visual-review.png",
         "bytes": 198566,
         "sha256": "89ae01b12235a117d57d34d82c14fe51073e2fdf16d740dd573ddcedee5826d5"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-review-fix-attempt-1-wrong-prism-java.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-review-fix-attempt-1-wrong-prism-java.log",
         "bytes": 1305,
         "sha256": "bf60cd0c9427cc54d20d2b73eb4b3963b07c644e8a388f44bdf970d32f29d84d"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-2721db3b609c/rust-real-client-wrapper.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-2721db3b609c/rust-real-client-wrapper.log",
         "bytes": 441,
         "sha256": "fe81f0e82d04749e5a5623fc408ed7f103f070a5621e8f81308d01d390331843"
       }
     ],
     "rawEvidenceDetails": "The full matrix report embeds all three Rust cycle results; three Java cycle JSON files carry per-cycle Java evidence. Write sizes, packet outcomes, setup failures, screenshot, and build artifact identities are retained in the listed hashed files.",
-    "matrixLog": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-review-fix-final-integration.log",
+    "matrixLog": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/logs/m2-pr228-review-fix-final-integration.log",
     "matrixLogSha256": "63877bf51d00bb12c99781bc8fb5ea68453fba5665ecf9a825837069a882bf79",
     "m2RealMinecraftClientPassed": true,
     "javaRuntime": {
       "serverJdk17Version": "openjdk version \"17.0.20.1\" 2026-08-18",
       "gradleHostVersion": "openjdk version \"25.0.4.1\" 2026-08-18",
-      "prismJdkHome": "/home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma",
+      "prismJdkHome": "/home/user/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma",
       "prismJdkVersion": "openjdk version \"17.0.15\" 2025-04-15 LTS"
     },
     "reviewedSourceCommit": "06140233af5f6ae1fd5db6a7936909f9af23f990",
     "reviewedSourceTree": "9c5769098a8ac6c3e117d0653532faa779f07879",
-    "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/pycache RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/m2-vanilla-matrix.py --runtime /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target/release/rs-fabric-runtime --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture --runtime-artifacts fabric-frontend/build/libs --fabric-api-jar /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture/mods/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --cache-root /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache --temp-directory /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp --report /home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-jdk17-home /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --screenshot-tool xwd",
+    "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/pycache RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/m2-vanilla-matrix.py --runtime /home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/cargo-target/release/rs-fabric-runtime --server-directory /home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture --runtime-artifacts fabric-frontend/build/libs --fabric-api-jar /home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture/mods/fabric-api-0.92.12+1.20.1.jar --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --cache-root /home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/rs-cache --temp-directory /home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/tmp --report /home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-pr228-review-fix-final-integration.json --prism-root /home/user/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-jdk17-home /home/user/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/java-runtime-gamma --screenshot-tool xwd",
     "retainedArtifacts": {
-      "runtime": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-runtime",
+      "runtime": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-runtime",
       "runtimeSha256": "f595577101124e8f18c14c4b825c93be68faae3ac0d71db56a4e226c1019bf71",
-      "frontendJar": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "frontendJar": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/reports/m2-run-f274d3660a0e/artifacts/rs-fabric-frontend-0.1.0.jar",
       "frontendJarSha256": "9b34734bfe78900b712e390913397c37a4ef28af405d6c65172031012345e6eb",
       "retention": "The exact build outputs were copied into the retained integration run directory and hash-verified before task-local Cargo target cleanup."
     }
@@ -448,7 +448,7 @@
     },
     {
       "testEnvironment": "first 101-test invocation omitted TMPDIR and visual-review tests correctly rejected /tmp fixtures",
-      "resolution": "rerun all 101 tests with TMPDIR under /home/nico/dev; all passed"
+      "resolution": "rerun all 101 tests with TMPDIR under /home/user/dev; all passed"
     },
     {
       "buildEnvironment": "first Gradle retries inherited org.gradle.java.home=Java 21 from shared user properties; Fabric Loom requires Java 25",
@@ -531,14 +531,14 @@
     }
   },
   "cleanup": {
-    "prWorktree": "/home/nico/dev/rs-fabric-m3-callback-transaction",
+    "prWorktree": "/home/user/dev/rs-fabric-m3-callback-transaction",
     "prWorktreeRemoved": true,
     "localBranch": "goal/m2-protocol-fragmentation",
     "localBranchRemoved": true,
     "remoteBranchRemoved": true,
     "worktreeSizeBeforeRemoval": "86M reported by du -sh",
     "taskLocalFixtureRemoved": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m2-protocol-fragmentation/fabric-installation-fixture",
       "marker": ".rs-fabric-goal-m1-fixture = rs-fabric-goal-m1-fixture-v1",
       "bytes": 246723782,
       "referencingProcesses": 0
@@ -546,6 +546,6 @@
     "cargoTarget": "cleaned previously; 855.0 MiB / 2,497 files removed after retaining runtime binary",
     "pythonBytecodeCache": "removed",
     "tmpdirContents": "cleared; directory retained",
-    "evidenceArtifacts": "28 hashed files preserved under internal /home/nico/dev/rs-fabric-cache"
+    "evidenceArtifacts": "28 hashed files preserved under internal /home/user/dev/rs-fabric-cache"
   }
 }

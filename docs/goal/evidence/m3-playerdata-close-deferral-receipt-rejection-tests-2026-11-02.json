@@ -8,7 +8,7 @@
     "workingTreeClean": true
   },
   "branch": "goal/m3-playerdata-async-force",
-  "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-async-force",
+  "worktree": "/home/user/dev/rs-fabric-m3-playerdata-async-force",
   "base": "origin/main 8815c98c4d1df593ca9fd863dc8e1e0a93957fba",
   "privatePullRequest": "https://github.com/nico2525nn/rs-fabric/pull/294",
   "pullRequestState": "Draft; final exact-head independent review pending",
@@ -23,7 +23,7 @@
       "command": "PYTHONPATH=scripts python3 -m unittest scripts.test_phase1_smoke scripts.test_m3_installed_player_session_smoke",
       "result": "165 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/verification/python-unit-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/verification/python-unit-tests.log",
         "bytes": 1781,
         "sha256": "102ee5b4faf40947b7a2a4aaa36fc2894899943c30051618b470f1e30bde9ab8"
       }
@@ -38,7 +38,7 @@
       "command": "cargo test --locked -p rs-fabric-runtime",
       "result": "329 library passed, 1 existing ignored; 25 binary passed; 1 CLI feature-gate integration passed; 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/verification/cargo-default.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/verification/cargo-default.log",
         "bytes": 12523,
         "sha256": "831c58315f1c8e95ef8f140e1dfbd5b8415df4ad263bf2bcf6ebceb333966a11"
       }
@@ -48,17 +48,17 @@
       "command": "cargo test --locked -p rs-fabric-runtime --features jvm-callback",
       "result": "389 library passed, 1 existing ignored; 48 binary passed; 1 M3 prebind integration passed; 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/verification/cargo-jvm-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/verification/cargo-jvm-callback.log",
         "bytes": 1823,
         "sha256": "191735214c66674fe5ef311abfd8ab306a3d774f83cc91e2e62a18d084f4b9d4"
       }
     },
     {
       "name": "Gradle frontend, bridge, native agents, remap, probe Mod, and JUnit",
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all --rerun-tasks -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar test",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all --rerun-tasks -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar test",
       "result": "BUILD SUCCESSFUL; 56/56 actionable tasks executed; 451 tests in 59 reports; 0 failures, 0 errors, 0 skipped",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/verification/gradle-rerun.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/verification/gradle-rerun.log",
         "bytes": 7040,
         "sha256": "286b18a001348f18df3b5a3b84ca786fb70e9e0a30ee7d8e632035bd7d1d3fda"
       },
@@ -611,17 +611,17 @@
   ],
   "artifactDigests": {
     "frontendMod": {
-      "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 428530,
       "sha256": "a3e545dfe4581a0847d15adc30f68b025df9fb7df21f8411d343a869d8e33ae9"
     },
     "bridge": {
-      "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 105866,
       "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193"
     },
     "inventoryCallbackProbeMod": {
-      "path": "/home/nico/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "path": "/home/user/dev/rs-fabric-m3-playerdata-async-force/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
       "bytes": 6534,
       "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
     }
@@ -630,7 +630,7 @@
     "closeDeferral": {
       "cacheRunId": "e57b6f94c3c34e6d937fe592f928c934",
       "structuredReport": "docs/goal/evidence/m3-playerdata-close-deferral-2026-11-02.json",
-      "structuredReportSha256": "cbb24068adc9ea5787fafe5e06a7c49af1299bfcabf1d0d1b5e648bb0d14e2f9",
+      "structuredReportSha256": "f39a27cff4206652e309ddc0ce2c098f94d2fff106150960cfd5dc7e7e34607a",
       "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-smoke",
       "runtimeExitCode": 0,
       "recoveryExitCode": 0,
@@ -750,66 +750,66 @@
       "scope": "one offline Protocol 763 session disconnected 250 ms after STOP while the exact playerdata force was delayed for five seconds. The live Fabric server deferred connection close and tick admission through the matching playerdata receipt and durable world receipt, released the gate, then retired the session; a recovery-only runtime and headless client read back Air and the Diamond callback inventory in the same world for the same player UUID. The action client's disconnect preceded its inventory packet, so same-world recovery supplies that inventory observation. Java remained the physical writer. This does not prove licensed Mojang account authentication, arbitrary Mod/Create compatibility, visual world review, power-loss behavior, or M3 Exit",
       "retainedRunFiles": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/action-client-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/action-client-report.json",
           "bytes": 16535,
           "sha256": "46cc3590ba8d5cb77be470e96e598eac7adaae01162e4f83ae620fd5ac106e23"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/action-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/action-client.log",
           "bytes": 402,
           "sha256": "ce23b6a7fddff92b6809d1cb04b88618c588e4bf37dfbed5353ef5627ae3e430"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/action-runtime.log",
           "bytes": 40246,
           "sha256": "427b298537604dd83ab1c1473bc561918559388469303c612344e9026bf1b86d"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/cargo.log",
           "bytes": 72,
           "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/gradle.log",
           "bytes": 1644,
           "sha256": "4ab46050db680a224896de5b77239a1878a786a918b803d08c726249c5b43e15"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/observer-report.json",
           "bytes": 1388843,
           "sha256": "b4d57cbd48e9d775b85eb2af452d8bfc7b8124f2be79632709ad6d6d79f48434"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-client-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-client-report.json",
           "bytes": 15684,
           "sha256": "6df113d21f5ed749a3915839da18ca969781957ed4d6b6b5d69253f374e52816"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-client.log",
           "bytes": 508,
           "sha256": "17d8c65b4eda6c1e6c48f1da856d8532ae29e6d22e076bd52a8a1c563350a0c2"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-observer-report.json",
           "bytes": 1378522,
           "sha256": "8e7e05f192d624445d33c038eb23a5a92c921ec5347f586f0f834fe284e813cf"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/reload-runtime.log",
           "bytes": 25477,
           "sha256": "b234d2bdb140ade5a3227eb7b29133284490f8954bc92b00239166b386f6305c"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/e57b6f94c3c34e6d937fe592f928c934/result.json",
           "bytes": 13176,
-          "sha256": "cbb24068adc9ea5787fafe5e06a7c49af1299bfcabf1d0d1b5e648bb0d14e2f9"
+          "sha256": "f39a27cff4206652e309ddc0ce2c098f94d2fff106150960cfd5dc7e7e34607a"
         }
       ]
     },
     "receiptRejection": {
       "cacheRunId": "8eb78ae4bb2645fb83f829ef6ffd41bf",
       "structuredReport": "docs/goal/evidence/m3-playerdata-receipt-rejection-2026-11-02.json",
-      "structuredReportSha256": "8a6ff0b76c84fb7dbfba38afcc2e5b09bedcbe40aca92a01da15c9f59ca9e8c5",
+      "structuredReportSha256": "7bb1608a0ac65a5fc293b174c09bf1b2d6b1eb9d9160fcce1002e7df8c809a6e",
       "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-playerdata-receipt-rejection-smoke",
       "runtimeExitCode": 0,
       "recoveryExitCode": 0,
@@ -935,59 +935,59 @@
       "scope": "one offline Protocol 763 inventory-callback action reached the exact vanilla playerdata force/readback, then Rust deliberately rejected a receipt with a mismatched operation sequence. The action failed closed before world durability receipt or packet release; a fresh same-world recovery read back Glass and empty inventory for the same player UUID. Java remained the physical writer. This proves this injected receipt-refusal path only, not power-loss behavior, licensed authentication, arbitrary Mod/Create compatibility, or M3 Exit",
       "retainedRunFiles": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/action-client-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/action-client-report.json",
           "bytes": 16172,
           "sha256": "8a845bdba2d0892b6e03ef4e5e37bb5b8b580c5926cbfcdd203c7440ffc1e8bf"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/action-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/action-client.log",
           "bytes": 379,
           "sha256": "bb8d4ef0f77b866e34923b90972396de597ab2da7ee94a3d69fba675ebea3268"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/action-runtime.log",
           "bytes": 36708,
           "sha256": "f3fc3004418848c03401ad961fe6a2e97890b59ba70946e046d1478cbce45a96"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/cargo.log",
           "bytes": 72,
           "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/gradle.log",
           "bytes": 1644,
           "sha256": "171c4393d32658e7b743b330c10830359e5f7cf5d1f55122a3cd7a4209bbd22c"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/observer-report.json",
           "bytes": 1412112,
           "sha256": "a9838f92e5b7d7a3cf1ed7b1bc2db92d56e098018d6270b0156159c190e97e34"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-client-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-client-report.json",
           "bytes": 15354,
           "sha256": "6a9052d66d0c101f8687220b29ff856d6c05302469ac9d541996981b85f3ff35"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-client.log",
           "bytes": 384,
           "sha256": "70a800bb00f56aa59f0515d8c42d48b1df85fee36f2b575d2499bff012b381f2"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-observer-report.json",
           "bytes": 1414060,
           "sha256": "361f730a64624e2585019acce99344bb1f285f648e65f4b998afab40cf263865"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/reload-runtime.log",
           "bytes": 27703,
           "sha256": "f51f8b88a57063fe3860fb7faa18f87fedf47e308e5a0b2903e74216134d9c2d"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/8eb78ae4bb2645fb83f829ef6ffd41bf/result.json",
           "bytes": 13318,
-          "sha256": "8a6ff0b76c84fb7dbfba38afcc2e5b09bedcbe40aca92a01da15c9f59ca9e8c5"
+          "sha256": "7bb1608a0ac65a5fc293b174c09bf1b2d6b1eb9d9160fcce1002e7df8c809a6e"
         }
       ]
     }
@@ -1000,27 +1000,27 @@
       "correction": "Keep the low-level Rust callback rejection string and the Java IllegalStateException session string as separate exact expectations. The final profile then exited 0 and verified both exact layers plus recovery.",
       "retainedFiles": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/action-client-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/action-client-report.json",
           "bytes": 16250,
           "sha256": "c022d142c2c0812111943c1ba114ecd5fbe65a322e0be2b961907d1d95e6b748"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/action-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/action-client.log",
           "bytes": 381,
           "sha256": "60a6738b8d827cc58b58045df15107f77e1de2fa1f3787bcfe4ca47843f2cb18"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/action-runtime.log",
           "bytes": 37111,
           "sha256": "ffb243f2f13a19c3b075e0be5d36c4634f8633aa32436862c144d226da9d441a"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/cargo.log",
           "bytes": 72,
           "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/evidence/c41af621fa3d4ed4aa08a81a18441325/gradle.log",
           "bytes": 1644,
           "sha256": "4ab46050db680a224896de5b77239a1878a786a918b803d08c726249c5b43e15"
         }
@@ -1033,8 +1033,8 @@
     "minecraftGuiLaunched": false,
     "xvfbUsed": false,
     "displayAndWaylandEnvironmentUnset": true,
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force",
-    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/m3-playerdata-async-force/tmp",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force",
+    "temporaryDirectory": "/home/user/dev/rs-fabric-cache/m3-playerdata-async-force/tmp",
     "filesystem": "internal /dev/nvme0n1p2; external disk unused"
   },
   "cleanup": {

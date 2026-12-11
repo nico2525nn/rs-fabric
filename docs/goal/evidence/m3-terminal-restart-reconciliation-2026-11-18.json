@@ -51,11 +51,11 @@
     },
     "restart_server_exit_code": 0,
     "result": "passed",
-    "result_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/m3-terminal-restart-reconciliation-f9f747339de0/result.json",
+    "result_path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/m3-terminal-restart-reconciliation-f9f747339de0/result.json",
     "result_sha256": "4ab2639cc403f24e5c07433837434788232419c2a50a670dbc397cfd932e2771",
-    "result_stderr_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/live-run-final-209cc64a.stderr",
+    "result_stderr_path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/live-run-final-209cc64a.stderr",
     "result_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "result_stdout_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/live-run-final-209cc64a.stdout",
+    "result_stdout_path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/live-run-final-209cc64a.stdout",
     "result_stdout_sha256": "852546087b051901305d3f21c0176c0f44141034b643cb82b67895a16898d117",
     "run_id": "f9f747339de0",
     "runner_observed_clean_worktree": true,
@@ -98,7 +98,7 @@
     "focused_python_tests": {
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts/test_m3_terminal_restart_reconciliation_smoke.py -v",
       "failed": 0,
-      "log_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/local-tests-209cc64a.log",
+      "log_path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/local-tests-209cc64a.log",
       "log_sha256": "5b68c612f04114ed4b6fe238b627a642fd9586f94338eeddff7589d079d39b83",
       "passed": 29
     },
@@ -109,10 +109,10 @@
       "runner_help": "passed"
     },
     "rust_runtime_build": {
-      "build_record_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/runtime-build-record.json",
+      "build_record_path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/runtime-build-record.json",
       "build_record_sha256": "f7a8e6076a1d9d146cf0dfcbba2065e30447bf304d6a8d853e91ab94fb6f2441",
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
-      "log_path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/cargo-build-209cc64a.log",
+      "log_path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/goal-m3-terminal-restart-reconciliation/evidence/cargo-build-209cc64a.log",
       "log_sha256": "5da8c4404423381bce5260b29604e79bd86c58778a71c8b8426b4d9bcb222327",
       "result": "passed",
       "runtime_sha256": "7d6afc414770f9aaa81439e0cd3108d8db28188f308d3a13cfb4eedc9df08cfe",
@@ -185,7 +185,7 @@
   "source_identity": {
     "base_commit": "da3ce859b87ab9ae5786684359e49f204e4bc9f1",
     "branch": "goal/m3-terminal-restart-reconciliation",
-    "dedicated_worktree": "/home/nico/dev/rs-fabric-m3-terminal-restart-reconciliation",
+    "dedicated_worktree": "/home/user/dev/rs-fabric-m3-terminal-restart-reconciliation",
     "files": {
       "focused_tests": {
         "git_blob": "40e177e37e46d3f25e401844b044105b62353924",

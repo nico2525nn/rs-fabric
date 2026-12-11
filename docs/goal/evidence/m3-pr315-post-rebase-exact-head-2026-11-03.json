@@ -1,7 +1,7 @@
 {
   "artifacts": {
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537",
-    "cargoTargetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/cargo-target",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537",
+    "cargoTargetDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/cargo-target",
     "cleanup": {
       "availableBytesAfter": 120082362368,
       "availableBytesBefore": 115063353344,
@@ -9,15 +9,15 @@
       "cleanupAt": "2026-11-03T09:49:31Z",
       "emptyTaskDirectoriesRemoved": [
         "fabric-frontend/logs",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/tmp",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/phase4-runs"
+        "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/tmp",
+        "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/phase4-runs"
       ],
-      "logsAndGradleJUnitReportsRetainedUnder": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537",
+      "logsAndGradleJUnitReportsRetainedUnder": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537",
       "openFileDescriptorsBeforeRemoval": 0,
       "removed": [
         {
           "apparentBytes": 4917478472,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/cargo-target"
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/cargo-target"
         },
         {
           "apparentBytes": 15348546,
@@ -29,7 +29,7 @@
         }
       ]
     },
-    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/tmp"
+    "temporaryDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/tmp"
   },
   "capturedAt": "2026-11-03T09:47:56Z",
   "pullRequest": {
@@ -60,7 +60,7 @@
       "sequence": 369
     },
     "exitCode": 0,
-    "exitCodeFile": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/phase4-smoke-exact-rebased-head-8252c4b9-confirm.log.exit",
+    "exitCodeFile": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/phase4-smoke-exact-rebased-head-8252c4b9-confirm.log.exit",
     "javaAcknowledgements": 335,
     "limitations": [
       "This is an offline local Protocol 763 client, not the historical authenticated c946 session.",
@@ -70,7 +70,7 @@
     ],
     "log": {
       "bytes": 267989,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/phase4-smoke-exact-rebased-head-8252c4b9-confirm.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/phase4-smoke-exact-rebased-head-8252c4b9-confirm.log",
       "sha256": "88c1258c209a7caa3b395d225b934f5124506ecd4939fcc0fe5a966f00d7235e"
     },
     "outboundBlockUpdate": {
@@ -157,7 +157,7 @@
       "junit": {
         "errors": 0,
         "failures": 0,
-        "reportDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/test-reports/gradle",
+        "reportDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/test-reports/gradle",
         "reportFiles": 61,
         "reports": [
           {
@@ -475,7 +475,7 @@
         "failed": 0,
         "log": {
           "bytes": 2674,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/python-phase1-exact-rebased-head-8252c4b9.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/python-phase1-exact-rebased-head-8252c4b9.log",
           "sha256": "d9ab58f38733f7c7c2576459f89b3e420c72d5f6cc90bb7435039e944af529f3"
         },
         "passed": 79
@@ -484,7 +484,7 @@
         "failed": 0,
         "log": {
           "bytes": 783,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/python-phase4-exact-rebased-head-8252c4b9.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/python-phase4-exact-rebased-head-8252c4b9.log",
           "sha256": "f1fad6f9045cd9733cc110c28de66fc49d3f4e06cf0b88909ceae99dcdc5da08"
         },
         "passed": 191
@@ -501,7 +501,7 @@
       "format": {
         "log": {
           "bytes": 0,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/cargo-fmt-exact-rebased-head-8252c4b9.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/cargo-fmt-exact-rebased-head-8252c4b9.log",
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "passed": true
@@ -517,7 +517,7 @@
         "default": {
           "log": {
             "bytes": 20379,
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/cargo-build-release-default-exact-rebased-head-8252c4b9.log",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/cargo-build-release-default-exact-rebased-head-8252c4b9.log",
             "sha256": "d57bbd4c3e22a86c8c6b49e5886037d4740d10a56115cd409c11d1a3208ea7a9"
           },
           "passed": true
@@ -525,7 +525,7 @@
         "jvmCallback": {
           "log": {
             "bytes": 942,
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/cargo-build-release-jvm-callback-exact-rebased-head-8252c4b9.log",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-rebased-820537/logs/cargo-build-release-jvm-callback-exact-rebased-head-8252c4b9.log",
             "sha256": "068b9cb4a50d80a3bd565a1c4bb6a3db7cfe7b1ba06248204e7fe200775479dd"
           },
           "passed": true

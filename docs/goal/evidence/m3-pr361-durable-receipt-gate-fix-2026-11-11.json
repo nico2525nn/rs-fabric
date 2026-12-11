@@ -34,7 +34,7 @@
       "doctests_passed": 1,
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-final.log",
         "bytes": 52079,
         "sha256": "e25df0a27c8e222552a588c75d42113df78c50888bb267e4e55be01a3c558442"
       }
@@ -48,7 +48,7 @@
       "doctests_passed": 1,
       "command": "cargo test --locked -p rs-fabric-runtime",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-default-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-default-final.log",
         "bytes": 51386,
         "sha256": "ceb75360898e182ba24aaf9973687a33f966c5e3adb9e931fe16adf543bfedc4"
       },
@@ -59,7 +59,7 @@
       "tests_passed": 289,
       "command": "python3 scripts/test_phase1_smoke.py && python3 scripts/test_phase4_smoke.py",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-phase4-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-phase4-final.log",
         "bytes": 795,
         "sha256": "9864e5f6fc0e6bda93822327cd229bcb4b2553b01dfdaf8035db9fbb89e469e1"
       }
@@ -73,7 +73,7 @@
       "executed": 23,
       "up_to_date": 41,
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-test-remap-runtime-config-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/gradle-test-remap-runtime-config-final.log",
         "bytes": 6875,
         "sha256": "bda35174e4a643d4ed3d8db5e9a20708c2439b862b238d8e7f949259e6ec189c"
       }
@@ -81,7 +81,7 @@
     "phase4_delayed_durable_distinct_sessions": {
       "result": "passed",
       "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions",
-      "environment": "DISPLAY and WAYLAND_DISPLAY unset; TMPDIR, Cargo target, Gradle home and run data on internal /home/nico/dev storage",
+      "environment": "DISPLAY and WAYLAND_DISPLAY unset; TMPDIR, Cargo target, Gradle home and run data on internal /home/user/dev storage",
       "minecraft": "1.20.1",
       "fabric_loader": "0.19.5",
       "server": "embedded dedicated server; no GUI",
@@ -125,7 +125,7 @@
       },
       "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-distinct-sessions-java-worker-delay-fixed.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/phase4-distinct-sessions-java-worker-delay-fixed.log",
         "bytes": 292233,
         "sha256": "b84f20d1bc6d24547e4f459049ecba290240775cbf15a097141417990b37b33d"
       }

@@ -6,7 +6,7 @@
   "repositoryVisibility": "private",
   "source": {
     "branch": "goal/m3-online-authenticated-session",
-    "worktree": "/home/nico/dev/rs-fabric-m3-online-authenticated-session",
+    "worktree": "/home/user/dev/rs-fabric-m3-online-authenticated-session",
     "base": "dd9b7ce266baeb6533089239b406127ea201e981",
     "productTestCommit": "4907ada8cb7a59ca4a1e05cd572a379cc5177b1a",
     "productTestTree": "01e849a6c055698f4e333ce5cbbf3d8819a8e688",
@@ -16,7 +16,7 @@
     "rootMainModified": false
   },
   "rootCause": {
-    "diagnosticLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/b7145f375f0e46bd9bf5b2a3909c1401/runtime.log",
+    "diagnosticLog": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/b7145f375f0e46bd9bf5b2a3909c1401/runtime.log",
     "diagnosticLogSha256": "5b7cdd6242c312cab6e8a0d8939ea26811710417a65e92d2ddd1c816a3dc8d92",
     "batchFrames": 116,
     "batchBytes": 2676778,
@@ -34,12 +34,12 @@
       "binaryTestsPassed": 27,
       "prebindIntegrationTestsPassed": 1,
       "docTestsPassed": 1,
-      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/0cd92d4bf1a543fcb32d3dc7ada74d26/cargo-release-test.log",
+      "testLog": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/0cd92d4bf1a543fcb32d3dc7ada74d26/cargo-release-test.log",
       "testLogSha256": "178ce328c9c348ca06b11227f998848710402ff5cf5cd2c6aa5d07df0dea00fc",
       "buildLogSha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673",
       "testsSourceCommit": "8b3ba4cc54c8a5283eb6fa53319c4f97627ce758",
       "rustSourceUnchangedByUuidFix": true,
-      "postCorrectionBuildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/cargo-build-after-uuid-check.log",
+      "postCorrectionBuildLog": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/cargo-build-after-uuid-check.log",
       "postCorrectionBuildLogSha256": "b5f7e1e1e091766bd9a3b38f089c32cb477f6cd737eb89cf33c0b55f867f1ba4"
     },
     "python": {
@@ -93,9 +93,9 @@
       "automatedVisualVerdict": "REQUIRED; automated realClientLoginAndWorldLoadPassed remains false",
       "manualVisualObservation": "A single screenshot captured 10 seconds after player binding showed first-person in-world terrain, sky, crosshair, hand, HUD, and hotbar. This is a limited visual observation only.",
       "licensedProfileUuidMatched": true,
-      "runResultPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/result.json",
-      "runtimeLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/runtime.log",
-      "clientReportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/online-real-client.json",
+      "runResultPath": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/result.json",
+      "runtimeLogPath": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/runtime.log",
+      "clientReportPath": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/6046fd91a3664932aaed72cefb0e95a3/online-real-client.json",
       "clientHarnessLogSha256": "0c77e711075ed01a611a0487430a0e3ee4622d6b71bf157ab80577d31060abf2",
       "initialJavaOutboundFrames": 102,
       "initialJavaOutboundBytes": 2820501,
@@ -183,7 +183,7 @@
     "rustBuild": {
       "command": "cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "PASS",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/cargo-build-postmerge.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/cargo-build-postmerge.log",
       "logSha256": "4ff50964a3e690da164278e9913ab1a3bebae858bba7bd24298775ed92027946"
     },
     "licensedClientIntegration": {
@@ -200,7 +200,7 @@
       "javaTickAcknowledgements": 499,
       "sessionClosedOnBothSides": true,
       "runtimeExitCode": 0,
-      "runDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/399643a9a2934e388ea269746077b63b",
+      "runDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-online-authenticated-session/evidence/399643a9a2934e388ea269746077b63b",
       "outerLogSha256": "bc75ed6977b51228b22e8405bd93dc5fde84dde1b4f03c0e27e0cdabf0ffbb00",
       "runtimeLogSha256": "b1be046aa38e8ee168f1be76827b94c2ede8cf22bb76a120de9a0aa7720349ba",
       "clientReportSha256": "b7819d9fad6553f1a6313b4953f81968a96424e81d6afe4b52cfdc21a244f948",
@@ -218,7 +218,7 @@
     }
   },
   "cleanup": {
-    "productWorktree": "/home/nico/dev/rs-fabric-m3-online-authenticated-session (removed)",
+    "productWorktree": "/home/user/dev/rs-fabric-m3-online-authenticated-session (removed)",
     "localFeatureBranch": "goal/m3-online-authenticated-session (removed)",
     "remoteFeatureBranch": "goal/m3-online-authenticated-session (removed)",
     "cargoTarget": "2.6 GiB generated target cleaned after post-merge verification",

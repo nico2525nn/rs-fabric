@@ -3,7 +3,7 @@
   "recordedAt": "2026-11-09T05:58:46Z",
   "goalStatus": "active; M0-M12 and M12 v1.0 completion remain unproven",
   "worktree": {
-    "path": "/home/nico/dev/rs-fabric-m2-client-gameplay-matrix",
+    "path": "/home/user/dev/rs-fabric-m2-client-gameplay-matrix",
     "branch": "goal/m2-client-gameplay-matrix",
     "baseCommit": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
     "rootMainWorktreeTouchedByThisTask": false,
@@ -23,10 +23,10 @@
   },
   "plan": {
     "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
-    "/home/nico/dev/rs-fabric/PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    "/home/user/dev/rs-fabric/PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
   "failedRuntimeAttempt": {
-    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt6/report.json",
+    "report": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt6/report.json",
     "reportSha256": "3e3ffc150a06454a76001890c8a8e55ae91a4ba5293d91905205c6d6797eb718",
     "sourceCommit": "7ef0608d55cdf591c4f00d713d311d0664254d3f",
     "trackedDeltaSha256": "6b1fa5aafd2dc80ee3d21412fde2a1b1570fe58f3281343945fbeb802fa6d575",
@@ -70,17 +70,17 @@
   "localVerification": {
     "headlessClientTests": {
       "result": "23/23 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-headless-tests-20261109.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-headless-tests-20261109.log",
       "sha256": "593d26d0971a6a7ec160287e24c33611f60c08102fd7179a8c1923526c7b06c1"
     },
     "gameplayHarnessTests": {
       "result": "19/19 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-gameplay-tests-20261109.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-gameplay-tests-20261109.log",
       "sha256": "0b68510907f9ad579d241f21dd3bc6f4d64fe03da5eff6763e99122667bbc30a"
     },
     "m2MatrixTests": {
       "result": "30/30 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-matrix-tests-20261109.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-attempt9-matrix-tests-20261109.log",
       "sha256": "f3d8b82a2e7193b3c43e951084d267d809905be051c8dcce4953e33fed0b3ba7"
     },
     "pythonAstParse": "passed on runtime source commit 310632769d5ef10d2f0750d39a053dee0aa914f7",
@@ -123,32 +123,32 @@
     "tests": {
       "gameplayHarness": {
         "result": "17/17 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-gameplay-tests-20261109.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-gameplay-tests-20261109.log",
         "sha256": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c"
       },
       "headlessClient": {
         "result": "23/23 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-headless-tests-20261109.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-headless-tests-20261109.log",
         "sha256": "ff4bc5570c0641cbb2c3186ef97bbbec3aef8b992021eaf7b3d817bb8ad644fe"
       },
       "m2Matrix": {
         "result": "30/30 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-matrix-tests-20261109.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-matrix-tests-20261109.log",
         "sha256": "5579a56df18a23288b9279eac049a2964c92e2615b9f29de88184cd5b0f0c08f"
       },
       "astAndGoalPlan": {
         "result": "Python AST passed; checkout MASTER_PLAN fallback selected and hash matched the plan ledger.",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-source-check-20261109.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/m2-review-fix-source-check-20261109.log",
         "sha256": "a9fe3bba3bbab10f942841314e85a4685ba229609d3e64f492d642b75ddaba1a"
       },
       "gitDiffCheck": "passed"
     }
   },
   "storageCleanup": {
-    "target": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target",
-    "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
+    "target": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target",
+    "command": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
     "result": "Removed 5927 files, 3.7GiB total",
-    "preservedRuntime": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/builds/rs-fabric-runtime-attempt6-25d8754b",
+    "preservedRuntime": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/builds/rs-fabric-runtime-attempt6-25d8754b",
     "preservedRuntimeBytes": 25461384,
     "preservedRuntimeSha256": "25d8754b50b945b3fa15e1b49c0ebb204eb80a9a265ccff93b85c7faa351e7f3",
     "taskCacheAfterCleanup": "971 MiB",
@@ -230,7 +230,7 @@
     "attempt9": {
       "capturedAtUtc": "2026-11-09T05:13:54Z",
       "sourceCommit": "310632769d5ef10d2f0750d39a053dee0aa914f7",
-      "report": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt9/report.json",
+      "report": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/m2-java-physical-gameplay-20261109-attempt9/report.json",
       "reportSha256": "fe0bc096fb9dcbb76ec204119a1e4573dcd129473f0c4960bedd13e504905cd0",
       "world": "m2-gameplay-eddb8e94b6b7",
       "playerUuid": "3a14cd5e-de8a-3a5c-971f-c74cccd7518a",
@@ -285,14 +285,14 @@
     "capturedAtUtc": "2026-11-09T05:58:46Z",
     "application": "org.prismlauncher.PrismLauncher",
     "flatpakVersion": "11.1.1",
-    "runner": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/run-prism-focus-isolation.py",
+    "runner": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/logs/run-prism-focus-isolation.py",
     "runnerSha256": "0d44c030836146fd8156881c6b42ca246a52edb953e544f8e8820a69a62f123c",
     "privateXvfbHelperSha256": "1f50b4bbaf3662019a8f837b478fc558d3960aba9aba13a1faea3986eba41581",
-    "report": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/report.json",
+    "report": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/report.json",
     "reportSha256": "2f3633eb476f4fbc026b08b1808ad34de947f8318c806ed878fe261b924b6be6",
-    "flatpakLog": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/prism-flatpak.log",
+    "flatpakLog": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/prism-flatpak.log",
     "flatpakLogSha256": "5f77210120d160b837f879c5715d6b60bacff897ec79b4f64a50645b56db5a83",
-    "xvfbLog": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/xvfb.log",
+    "xvfbLog": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/xvfb.log",
     "xvfbLogSha256": "d2426f32500b8616f87c6787749b60504a86fa695b6d70ff2c311eab0dffa259",
     "privateDisplay": ":2",
     "hostDisplayWasSet": false,
@@ -308,7 +308,7 @@
     ],
     "privateDisplayActiveWindowId": null,
     "privateDisplayOwnsActiveWindow": false,
-    "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/prism-private-xvfb-root.xwd",
+    "screenshot": "/home/user/dev/rs-fabric-cache/goal-m2-client-gameplay-matrix/reports/prism-focus-isolation-20261109/prism-private-xvfb-root.xwd",
     "screenshotSha256": "5d9b302b8ce1e8947b20338b6bcd7b3f765325171914fe5421b73b9033bd1898",
     "failure": null,
     "cleanup": "Prism and Xvfb stopped, exact task temp root removed, no Prism/Minecraft/Xvfb process remained.",

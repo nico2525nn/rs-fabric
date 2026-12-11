@@ -5,7 +5,7 @@
     "commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
     "tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5"
   },
-  "invocation": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+  "invocation": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/user/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
   "result": "BUILD SUCCESSFUL",
   "aggregate": {
     "tests": 317,
@@ -27,7 +27,7 @@
     }
   ],
   "log": {
-    "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
+    "path": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
     "bytes": 7206,
     "sha256": "c3348f8312b49fcaabe947a7e30f9b70fc26bbb3e73a5b6de42c13e336f22ae4"
   },

@@ -53,8 +53,8 @@
       "dbus_session_bus": "unset",
       "minecraft_java": "Temurin 17.0.20.1",
       "gradle_java": "OpenJDK 25.0.5.0.3",
-      "cache_root": "/home/nico/dev/rs-fabric-cache",
-      "tmpdir": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/tmp"
+      "cache_root": "/home/user/dev/rs-fabric-cache",
+      "tmpdir": "/home/user/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/tmp"
     }
   },
   "tests": {
@@ -76,7 +76,7 @@
         "BUILD SUCCESSFUL in 57s"
       ],
       "junit_archive": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/evidence/artifacts/gradle-junit-reports.zip",
+        "path": "/home/user/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/evidence/artifacts/gradle-junit-reports.zip",
         "bytes": 48000,
         "sha256": "5f6cea126f5e038f1711c7bafa13bbc0d80460b24f3c187fbb84642051eca59c"
       }
@@ -98,7 +98,7 @@
   },
   "runtime_artifacts": {
     "rust_binary": {
-      "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/phase4-cargo-target/debug/rs-fabric-runtime",
       "bytes": 290474264,
       "sha256": "d4cbf21a6efa444e9dd171e11ff6ccca163ab5a4bbb8d0be810405dabff0a979",
       "removed_after_evidence_capture": true
@@ -172,7 +172,7 @@
     }
   },
   "transcript": {
-    "path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/pr361-postmerge-headless-with-artifacts.log",
+    "path": "/home/user/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/pr361-postmerge-headless-with-artifacts.log",
     "bytes": 314544,
     "sha256": "04c69f324afa71216e69d5b57dbcba1fd9e2cd8ca8faab5b7a2db9f9cbd8b1f9",
     "includes_artifact_hashes_and_cleanup_output": true
@@ -188,7 +188,7 @@
       "failure": "bwrap could not find /run/user/1000/doc/by-app/org.prismlauncher.PrismLauncher before executing the Flatpak command",
       "gui_started": false,
       "sandbox_display_verified": false,
-      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/prism-xvfb-flatpak-shell-probe-2026-11-11.log",
+      "transcript_path": "/home/user/dev/rs-fabric-cache/m3-pr361-postmerge-verify-2026-11-11/logs/prism-xvfb-flatpak-shell-probe-2026-11-11.log",
       "transcript_sha256": "32526000d89ac5f1ee6e3bcf7aad8ef40dd6abe6f7652664ab7ba0fd22e352f0"
     },
     "xvfb_flatpak_shell_probe_retry": {
@@ -200,7 +200,7 @@
         "XDG_DOCUMENT_PORTAL_DIR="
       ],
       "gui_started": false,
-      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11.log",
+      "transcript_path": "/home/user/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11.log",
       "transcript_sha256": "fdfee99a31cee1acafe255ad43c440c3c0a341b04dcafdc1a985ce6ee4a52be8"
     },
     "isolated_prism_launcher_smoke": {
@@ -223,20 +223,20 @@
       ],
       "process_group_cleaned": true,
       "remaining_prism_processes": 0,
-      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-prism.log",
+      "transcript_path": "/home/user/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-prism.log",
       "transcript_sha256": "c055d52e579174bd4aee8983feb66ea93a46ecbe529057b12ea7a6ab72388361"
     },
     "post_cleanup_process_scan": {
       "scope": "All readable /proc entries except the scanner and shell ancestors; match tokens prismlauncher and prismrun in executable path or command line",
       "prism_matches": 0,
       "remaining_xvfb": ["Xvfb :99 -screen 0 1600x900x24 (pre-existing, untouched)"],
-      "transcript_path": "/home/nico/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-postcleanup-process-scan.log",
+      "transcript_path": "/home/user/dev/rs-fabric-cache/m3-pr364-focus-safe-test-2026-11-11-postcleanup-process-scan.log",
       "transcript_sha256": "04d4f76a85143160d7c5ac56a62b96da0576c71ec2f40bf9aaf1778c440fe967"
     },
     "github_actions": "no workflow dispatched",
     "cargo_cleanup": "The transcript records cargo clean removing 4,743 files / 4.3 GiB.",
     "gradle_cleanup": "The first invocation from the repository root failed because gradlew is under fabric-frontend; the corrected invocation from fabric-frontend succeeded (exit 0), and the transcript records both.",
-    "temporary_storage": "No large /tmp output or external disk used; evidence is on internal /home/nico/dev storage"
+    "temporary_storage": "No large /tmp output or external disk used; evidence is on internal /home/user/dev storage"
   },
   "limitations": [
     "Java remains the physical Minecraft world/region writer.",

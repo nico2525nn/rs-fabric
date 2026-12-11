@@ -36,12 +36,12 @@
       "errors": 0,
       "skipped": 0,
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/gradle-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/gradle-tests.log",
         "bytes": 6312,
         "sha256": "51c5d65b3d03ce05beaea9444a3347ba0ac93ed4b05845806508d447d411332b"
       },
       "junit_archive": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/gradle-junit-reports.zip",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/gradle-junit-reports.zip",
         "bytes": 47973,
         "sha256": "68b13e2eabbb073ed14219830faee340f6f5a887c0af28f1c93a744dca1bfd9b"
       },
@@ -62,7 +62,7 @@
           "integration_tests_passed": 1,
           "doctests_passed": 1,
           "transcript": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-serial.log",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-serial.log",
             "bytes": 52871,
             "sha256": "2c68fdb18af96d026db635d52c1844133eee5165e2ad4bf33accc26ff485e730"
           }
@@ -75,7 +75,7 @@
           "integration_tests_passed": 1,
           "doctests_passed": 1,
           "transcript": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-rerun.log",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests-rerun.log",
             "bytes": 52871,
             "sha256": "033e8c83ada1579e054767e4bda3d8dea4388a384461929a618fc327e2040e04"
           }
@@ -85,7 +85,7 @@
         "result": "one run failed one unrelated observer-report temp cleanup assertion; the focused test, full serial suite, and subsequent full parallel suite passed",
         "unresolved_root_cause": true,
         "transcript": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-jvm-callback-tests.log",
           "bytes": 47505,
           "sha256": "31fd69fc95f69fc09f6d5f743b83c312b117e9b7d52cbe9444c8cbac31a38bf3"
         }
@@ -95,7 +95,7 @@
         "files_removed": 5066,
         "size_reported_removed": "4.0 GiB",
         "transcript": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-clean.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/cargo-clean.log",
           "bytes": 38,
           "sha256": "ffc9e3a0d2fb8feaa91f9bbd2b5e87a0f217956613726dae7616bdeb006f9a89"
         }
@@ -104,19 +104,19 @@
     "python": {
       "phase1_tests_passed": 88,
       "phase1_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-phase1-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-phase1-tests.log",
         "bytes": 2991,
         "sha256": "3d6b0e6cef2efdd8fe3509539d6349967e307ffdcf73d65164cd4e8ae86d796e"
       },
       "m3_tests_passed": 123,
       "m3_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/logs/python-m3-tests.log",
         "bytes": 223,
         "sha256": "cd7b18b682b54a1493125b31837c0162b5ba5d979f94d420e120863351b8884e"
       }
     },
     "installed_headless_minecraft": {
-      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-sequential-tracked-cross-cell-write-reject-and-reload",
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-sequential-tracked-cross-cell-write-reject-and-reload",
       "source_commit": "f67e056e1c363c379a316fafba7b37cc2c218685",
       "overall_exit_code": 0,
       "success_marker": "M3_INSTALLED_PLAYER_SESSION_OK",
@@ -164,27 +164,27 @@
         "probe_marker_observed": true
       },
       "result_report": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/result.json",
         "bytes": 11321,
         "sha256": "d44ddc1ac73b7ba0238aa384e513413d30c2d09a22004223d9dc958d1f152b12"
       },
       "runtime_log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/action-runtime.log",
         "bytes": 53399,
         "sha256": "16bffed5f5cc35397578f857af7370aad9445da875aaa7f762909a32c4a179de"
       },
       "client_report": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/action-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/action-client-report.json",
         "bytes": 20014,
         "sha256": "9f250f9547d2901c93e84a5d5c9c31a864313cde5136f032588f768343647f4c"
       },
       "reload_runtime_log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/reload-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/reload-runtime.log",
         "bytes": 26885,
         "sha256": "28106f238325464c727ed4877b76e37f7fe523f336ea4efb7b4f0b597349544d"
       },
       "reload_client_log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/reload-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-cell-write-fail-closed/evidence/54ff2db0d270445dba0044323ca3455a/reload-client.log",
         "bytes": 372,
         "sha256": "42a456b94fc8b0af8cb781b3df0f0c53173029e64932c5f16943ce3af654af98"
       }

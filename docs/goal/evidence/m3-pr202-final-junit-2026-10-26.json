@@ -1,11 +1,11 @@
 {
-  "archive_root": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26",
+  "archive_root": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26",
   "base_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
   "generated_at_utc": "2026-10-26T11:16:03Z",
   "report_root": "fabric-frontend/build/test-results/test",
   "reports": [
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
       "bytes": 667,
       "errors": 0,
       "failures": 0,
@@ -16,7 +16,7 @@
       "tests": 2
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
       "bytes": 2910,
       "errors": 0,
       "failures": 0,
@@ -27,7 +27,7 @@
       "tests": 16
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
       "bytes": 1977,
       "errors": 0,
       "failures": 0,
@@ -38,7 +38,7 @@
       "tests": 11
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
       "bytes": 1128,
       "errors": 0,
       "failures": 0,
@@ -49,7 +49,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
       "bytes": 499,
       "errors": 0,
       "failures": 0,
@@ -60,7 +60,7 @@
       "tests": 1
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
       "bytes": 1306,
       "errors": 0,
       "failures": 0,
@@ -71,7 +71,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
       "bytes": 770,
       "errors": 0,
       "failures": 0,
@@ -82,7 +82,7 @@
       "tests": 3
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
       "bytes": 481,
       "errors": 0,
       "failures": 0,
@@ -93,7 +93,7 @@
       "tests": 1
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
       "bytes": 640,
       "errors": 0,
       "failures": 0,
@@ -104,7 +104,7 @@
       "tests": 2
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
       "bytes": 1172,
       "errors": 0,
       "failures": 0,
@@ -115,7 +115,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
       "bytes": 1532,
       "errors": 0,
       "failures": 0,
@@ -126,7 +126,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
       "bytes": 1120,
       "errors": 0,
       "failures": 0,
@@ -137,7 +137,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
       "bytes": 780,
       "errors": 0,
       "failures": 0,
@@ -148,7 +148,7 @@
       "tests": 3
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
       "bytes": 1013,
       "errors": 0,
       "failures": 0,
@@ -159,7 +159,7 @@
       "tests": 4
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
       "bytes": 1155,
       "errors": 0,
       "failures": 0,
@@ -170,7 +170,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
       "bytes": 755,
       "errors": 0,
       "failures": 0,
@@ -181,7 +181,7 @@
       "tests": 3
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
       "bytes": 480,
       "errors": 0,
       "failures": 0,
@@ -192,7 +192,7 @@
       "tests": 1
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
       "bytes": 1144,
       "errors": 0,
       "failures": 0,
@@ -203,7 +203,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
       "bytes": 510,
       "errors": 0,
       "failures": 0,
@@ -214,7 +214,7 @@
       "tests": 1
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
       "bytes": 1056,
       "errors": 0,
       "failures": 0,
@@ -225,7 +225,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
       "bytes": 1207,
       "errors": 0,
       "failures": 0,
@@ -236,7 +236,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
       "bytes": 2077,
       "errors": 0,
       "failures": 0,
@@ -247,7 +247,7 @@
       "tests": 11
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
       "bytes": 1137,
       "errors": 0,
       "failures": 0,
@@ -258,7 +258,7 @@
       "tests": 5
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
       "bytes": 4958,
       "errors": 0,
       "failures": 0,
@@ -269,7 +269,7 @@
       "tests": 27
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
       "bytes": 777,
       "errors": 0,
       "failures": 0,
@@ -280,7 +280,7 @@
       "tests": 3
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
       "bytes": 913,
       "errors": 0,
       "failures": 0,
@@ -291,7 +291,7 @@
       "tests": 4
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldProjectionGuardTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldProjectionGuardTest.xml",
       "bytes": 973,
       "errors": 0,
       "failures": 0,
@@ -302,7 +302,7 @@
       "tests": 4
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
       "bytes": 1599,
       "errors": 0,
       "failures": 0,
@@ -313,7 +313,7 @@
       "tests": 8
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
       "bytes": 643,
       "errors": 0,
       "failures": 0,
@@ -324,7 +324,7 @@
       "tests": 2
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
       "bytes": 4897,
       "errors": 0,
       "failures": 0,
@@ -335,7 +335,7 @@
       "tests": 17
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
       "bytes": 805,
       "errors": 0,
       "failures": 0,
@@ -346,7 +346,7 @@
       "tests": 3
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
       "bytes": 1608,
       "errors": 0,
       "failures": 0,
@@ -357,7 +357,7 @@
       "tests": 8
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
       "bytes": 732,
       "errors": 0,
       "failures": 0,
@@ -368,7 +368,7 @@
       "tests": 3
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
       "bytes": 1352,
       "errors": 0,
       "failures": 0,
@@ -379,7 +379,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
       "bytes": 508,
       "errors": 0,
       "failures": 0,
@@ -390,7 +390,7 @@
       "tests": 1
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
       "bytes": 693,
       "errors": 0,
       "failures": 0,
@@ -401,7 +401,7 @@
       "tests": 2
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
       "bytes": 3700,
       "errors": 0,
       "failures": 0,
@@ -412,7 +412,7 @@
       "tests": 20
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
       "bytes": 887,
       "errors": 0,
       "failures": 0,
@@ -423,7 +423,7 @@
       "tests": 4
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
       "bytes": 1491,
       "errors": 0,
       "failures": 0,
@@ -434,7 +434,7 @@
       "tests": 7
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
       "bytes": 706,
       "errors": 0,
       "failures": 0,
@@ -445,7 +445,7 @@
       "tests": 2
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
       "bytes": 2769,
       "errors": 0,
       "failures": 0,
@@ -456,7 +456,7 @@
       "tests": 12
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
       "bytes": 1500,
       "errors": 0,
       "failures": 0,
@@ -467,7 +467,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
       "bytes": 1283,
       "errors": 0,
       "failures": 0,
@@ -478,7 +478,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
       "bytes": 1343,
       "errors": 0,
       "failures": 0,
@@ -489,7 +489,7 @@
       "tests": 6
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
       "bytes": 488,
       "errors": 0,
       "failures": 0,
@@ -500,7 +500,7 @@
       "tests": 1
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
       "bytes": 2232,
       "errors": 0,
       "failures": 0,
@@ -511,7 +511,7 @@
       "tests": 11
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
       "bytes": 685,
       "errors": 0,
       "failures": 0,
@@ -522,7 +522,7 @@
       "tests": 2
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
       "bytes": 4408,
       "errors": 0,
       "failures": 0,
@@ -533,7 +533,7 @@
       "tests": 24
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
       "bytes": 1706,
       "errors": 0,
       "failures": 0,
@@ -544,7 +544,7 @@
       "tests": 8
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
       "bytes": 1905,
       "errors": 0,
       "failures": 0,
@@ -555,7 +555,7 @@
       "tests": 8
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
       "bytes": 4114,
       "errors": 0,
       "failures": 0,
@@ -566,7 +566,7 @@
       "tests": 20
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
       "bytes": 1242,
       "errors": 0,
       "failures": 0,
@@ -577,7 +577,7 @@
       "tests": 4
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
       "bytes": 2714,
       "errors": 0,
       "failures": 0,
@@ -588,7 +588,7 @@
       "tests": 13
     },
     {
-      "archive_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
+      "archive_path": "/home/user/dev/rs-fabric-cache/evidence/m3-pr202-final-junit-2026-10-26/TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
       "bytes": 3329,
       "errors": 0,
       "failures": 0,

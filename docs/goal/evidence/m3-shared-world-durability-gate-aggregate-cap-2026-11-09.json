@@ -127,9 +127,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-full-aggregate-cap.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-full-aggregate-cap.log",
       "logSha256": "29ad55abaa46654332bf438de49e5f29624b431a60db22b2b97e3162f89a9050",
-      "junitArchivePath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-junit-aggregate-cap.zip",
+      "junitArchivePath": "/home/user/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/gradle-junit-aggregate-cap.zip",
       "junitArchiveSha256": "9dd4996235ff9e366faf491c3f651b9fb4a08113110d7a98a6d4d0d767203ad8"
     },
     "rust": {
@@ -139,17 +139,17 @@
       "binaryTestsPassed": 53,
       "prebindIntegrationTestsPassed": 1,
       "docTestsPassed": 1,
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/cargo-full-aggregate-cap.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/logs/cargo-full-aggregate-cap.log",
       "logSha256": "4502e9bc237e1f27c3e0bef401307eaf97cfb610a9e5b1e2fcc7fe8b26f425f0",
       "cargoFmtAllCheck": "passed"
     },
     "diffCheck": "passed"
   },
   "headlessInstalledRun": {
-    "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE TMPDIR=/home/nico/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat --player-durable-sequential-break-and-reload",
+    "command": "env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE TMPDIR=/home/user/dev/rs-fabric-cache/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m2-headless-minecraft-client/fabric-server-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-player-mailbox-compat --player-durable-sequential-break-and-reload",
     "resultMarker": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
     "runtimeExitCode": 0,
-    "reportPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/evidence/593a41f5655347e39fb370f12b99ce1b/result.json",
+    "reportPath": "/home/user/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/evidence/593a41f5655347e39fb370f12b99ce1b/result.json",
     "reportBytes": 12249,
     "reportSha256": "b0cc13f0efb2de2cc38fd692f43207dfa522b12ad27502e120a63c4f27aa2418",
     "minecraftVersion": "1.20.1",
@@ -176,7 +176,7 @@
     "It does not prove online authentication, arbitrary Fabric/Mixin/Create compatibility, hardware power-loss behavior, benchmark gains, soak stability, or M4-M12 acceptance."
   ],
   "cleanup": {
-    "cargoTargetPath": "/home/nico/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/cargo-target",
+    "cargoTargetPath": "/home/user/dev/rs-fabric-cache/goal-m3-player-mailbox-compat/cargo-target",
     "cargoTargetCleaned": true,
     "cargoCleanRemovedFiles": 3650,
     "cargoCleanRemovedSize": "3.2 GiB",

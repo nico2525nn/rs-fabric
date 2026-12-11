@@ -12,12 +12,12 @@
     "userPlan2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
   "buildLog": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/gradle-clean-test-build-final.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/gradle-clean-test-build-final.log",
     "bytes": 6816,
     "sha256": "ba4634d4020ab0a1ae836ba88451514946159954dd79844fc170a23805e68b5c"
   },
   "reportArchive": {
-    "path": "/home/nico/dev/rs-fabric-m3-inventory-committed-state/docs/goal/evidence/m3-post-ack-replay-junit-2026-10-27.zip",
+    "path": "/home/user/dev/rs-fabric-m3-inventory-committed-state/docs/goal/evidence/m3-post-ack-replay-junit-2026-10-27.zip",
     "bytes": 41617,
     "sha256": "9f835aed0f2949346c96d9e6ecdb5548c1a9097fb4de7a4d6481230e15c68c13"
   },

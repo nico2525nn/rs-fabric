@@ -17,7 +17,7 @@
     "tree": "b41e7c2accf0b1d1e76da5cd440845e4cff5b56f"
   },
   "worldId": "97b11433-d5d1-47be-b805-eac7ec236a0c",
-  "runtimeReportSha256": "50bbe28a9fda82d678b8f73a350d47bf49fee7e04d137ae15bd0f9b100228c74",
+  "runtimeReportSha256": "4050bcc2fb3056eb9e9b2a6d9706e827438bad9d162adf48db3f3116b3e08b07",
   "serverLog": "private-artifacts/clean-checkpoint/logs/first-server.log",
   "serverLogSha256": "a95487f521ebbe989839ba89a5f3d81298bba4ba04ca5c9d2886dc154f838b09",
   "rustGrants": 573,

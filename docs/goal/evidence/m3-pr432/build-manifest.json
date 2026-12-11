@@ -1,21 +1,21 @@
 {
   "status": "test-inputs-only",
   "livePassed": false,
-  "worktree": "/home/nico/dev/rs-fabric-goal-m3-hybrid-vertical-contract",
+  "worktree": "/home/user/dev/rs-fabric-goal-m3-hybrid-vertical-contract",
   "branch": "goal/m3-hybrid-vertical-contract",
   "head": "8de33c2f11b51f33b4478a17cde33988a6b5ea44",
   "tree": "04fb11bbd2832eccb681fc91fe43ec372eff9793",
   "baseHead": "894b018873f2ccc131a2fbd584da0bb4159f7287",
-  "parentP3Patch": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/894b0188-review-p3.patch",
+  "parentP3Patch": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/894b0188-review-p3.patch",
   "worktreeClean": true,
   "rustKnownFabricAfterPatchApplied": false,
   "exclusions": "None; full 535-test JUnit suite and both complete Rust profiles ran.",
   "artifacts": {
-    "runtime": {"path": "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/rs-fabric-runtime", "bytes": 27799384, "sha256": "5f4c76f3320bc9c8e15f2e8f13497246a0324130ac077646ccbe7310cea71313"},
-    "frontendJar": {"path": "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/frontend.jar", "bytes": 536152, "sha256": "23dcedd2d1aa42aedcc2fdb959ce87f5ebc485f82192502cdae1e95ccf454674"},
-    "bridgeJar": {"path": "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/bridge.jar", "bytes": 116823, "sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e"},
-    "observerAgentJar": {"path": "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/observer-agent.jar", "bytes": 317120, "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"},
-    "worldAuthorityNative": {"path": "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/world-authority.so", "bytes": 48328, "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"}
+    "runtime": {"path": "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/rs-fabric-runtime", "bytes": 27799384, "sha256": "5f4c76f3320bc9c8e15f2e8f13497246a0324130ac077646ccbe7310cea71313"},
+    "frontendJar": {"path": "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/frontend.jar", "bytes": 536152, "sha256": "23dcedd2d1aa42aedcc2fdb959ce87f5ebc485f82192502cdae1e95ccf454674"},
+    "bridgeJar": {"path": "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/bridge.jar", "bytes": 116823, "sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e"},
+    "observerAgentJar": {"path": "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/observer-agent.jar", "bytes": 317120, "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"},
+    "worldAuthorityNative": {"path": "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8de33c2f/world-authority.so", "bytes": 48328, "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"}
   },
   "pins": {
     "frontendSha256": "23dcedd2d1aa42aedcc2fdb959ce87f5ebc485f82192502cdae1e95ccf454674",
@@ -32,19 +32,19 @@
     "formatAndDiff": "cargo fmt --all -- --check and git diff --check passed"
   },
   "logs": {
-    "gradle": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-gradle.log", "sha256": "edf5ac33beb074a832d4d7ceafabb436fa3a741aad4986e1deae07856d27b26c"},
-    "rustDefault": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-rust-default.log", "sha256": "4a5652e11972569d8b2a253da9c01c1d94ac9219909866d5935f9ec8b1d3e6df"},
-    "rustJvmCallback": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-rust-jvm.log", "sha256": "3d452314a6f56b224c286791a9edc5ad36e37c55202875fc371cd4da60bee8c9"},
-    "pythonFocused": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-python.log", "sha256": "5c471ec38f7f3e45925a8430055a4dd70db2a453edf5697cebd9ce14f4a6f597"},
-    "clippy": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-clippy.log", "sha256": "c34697b78afa725a89c36ff72f5bd4db8eed762552a86ed677bfb9d8b3d8ed00"},
-    "rustReleaseBuild": {"path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-rust-release.log", "sha256": "7ccd94ddcd32c3d998113b01f278c9be46b31fb5fc626c9584f3ceb76aeefbb6"}
+    "gradle": {"path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-gradle.log", "sha256": "edf5ac33beb074a832d4d7ceafabb436fa3a741aad4986e1deae07856d27b26c"},
+    "rustDefault": {"path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-rust-default.log", "sha256": "4a5652e11972569d8b2a253da9c01c1d94ac9219909866d5935f9ec8b1d3e6df"},
+    "rustJvmCallback": {"path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-rust-jvm.log", "sha256": "3d452314a6f56b224c286791a9edc5ad36e37c55202875fc371cd4da60bee8c9"},
+    "pythonFocused": {"path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-python.log", "sha256": "5c471ec38f7f3e45925a8430055a4dd70db2a453edf5697cebd9ce14f4a6f597"},
+    "clippy": {"path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-clippy.log", "sha256": "c34697b78afa725a89c36ff72f5bd4db8eed762552a86ed677bfb9d8b3d8ed00"},
+    "rustReleaseBuild": {"path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/p3-repin-rust-release.log", "sha256": "7ccd94ddcd32c3d998113b01f278c9be46b31fb5fc626c9584f3ceb76aeefbb6"}
   },
   "preserved": [
-    "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-0d7c3346",
-    "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-6cde5d71",
-    "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8f926315",
-    "/home/nico/.cache/rs-fabric-m3-hybrid-vertical-contract-review-894b0188",
-    "/home/nico/.cache/rs-fabric-m3-abort-retry-rearm.0jSQGc/logs/abort-retry-server.log"
+    "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-0d7c3346",
+    "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-6cde5d71",
+    "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-8f926315",
+    "/home/user/.cache/rs-fabric-m3-hybrid-vertical-contract-review-894b0188",
+    "/home/user/.cache/rs-fabric-m3-abort-retry-rearm.0jSQGc/logs/abort-retry-server.log"
   ],
   "notRun": "No live Minecraft server/client or runtime verification. Test inputs only, not live-passed."
 }

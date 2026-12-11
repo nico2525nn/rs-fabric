@@ -25,21 +25,21 @@
   "verification": {
     "pythonVersion": "Python 3.14.4",
     "fullSuite": {
-      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/m0-baseline/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m0-baseline/python-bytecode PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "command": "env TMPDIR=/home/user/dev/rs-fabric-cache/m0-baseline/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/m0-baseline/python-bytecode PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_*.py'",
       "result": "PASS: 458 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log",
+      "log": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/pr320-python-unit-fa3fe2a3-2026-11-03.log",
       "logBytes": 3678,
       "logSha256": "a8283898879725e5545632988700e8d61bfee7d084cad2990e9fa80172fb6cb9"
     },
     "focusedSuite": {
-      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/m0-baseline/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/m0-baseline/python-bytecode PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_m2_visual_review.py'",
+      "command": "env TMPDIR=/home/user/dev/rs-fabric-cache/m0-baseline/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/m0-baseline/python-bytecode PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_m2_visual_review.py'",
       "result": "PASS: 4 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log",
+      "log": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/pr320-focused-fa3fe2a3-2026-11-03.log",
       "logSha256": "e73c3805f810fdcf3d0167ced7085c48306c9482a952ffb710551d230cdb3e51"
     },
     "diffCheck": "PASS",
-    "temporaryStorage": "/home/nico/dev/rs-fabric-cache/m0-baseline/tmp",
-    "pythonBytecodeStorage": "/home/nico/dev/rs-fabric-cache/m0-baseline/python-bytecode",
+    "temporaryStorage": "/home/user/dev/rs-fabric-cache/m0-baseline/tmp",
+    "pythonBytecodeStorage": "/home/user/dev/rs-fabric-cache/m0-baseline/python-bytecode",
     "actions": {
       "matchedPullRequestPathFilters": [],
       "workflowRuns": 0,

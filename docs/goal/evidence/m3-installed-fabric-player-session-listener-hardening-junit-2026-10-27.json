@@ -8,7 +8,7 @@
   "failures": 0,
   "errors": 0,
   "skipped": 0,
-  "archiveDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/junit-xml",
+  "archiveDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/junit-xml",
   "reports": [
     {
       "file": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",

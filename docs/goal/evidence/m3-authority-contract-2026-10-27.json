@@ -2,7 +2,7 @@
   "format": "rsfabric-m3-authority-contract-evidence/v1",
   "captured_at_utc": "2026-10-27T19:37:55Z",
   "branch": "goal/m3-coordinator-to-player-action",
-  "worktree": "/home/nico/dev/rs-fabric-m3-coordinator-to-player-action",
+  "worktree": "/home/user/dev/rs-fabric-m3-coordinator-to-player-action",
   "base_commit": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
   "scope": "Documentation-only M3 authority contract, compatibility correction, and explicit client packet ordering limitation.",
   "product_source_changed": false,
@@ -35,22 +35,22 @@
   "existing_runtime_evidence": [
     {
       "path": "docs/goal/evidence/m3-rust-player-action-authority-2026-10-25.json",
-      "sha256": "f23d242f4b3daed6e38f03b2a6aa2078de21ef96cd74987741bd7e9defc7058e",
+      "sha256": "4bed26992113199a207dbf71e60de7ffad92d0b5d261b5e4cd718ef423de2ca0",
       "scope": "Pinned Rust-authorized Glass-to-Air, Fabric callback Air-to-Gold, client observation, durable reload."
     },
     {
       "path": "docs/goal/evidence/m3-player-reconnect-2026-10-28.json",
-      "sha256": "7d513f70f5600be9731fa884b4357b5ae16edfb8c2239b78dbce72a61efad69a",
+      "sha256": "25a0ab01ef5a13dd1b27563869f76798e4f0f2559de17e2a43a3e912d27eea3f",
       "scope": "Same-server reconnect and saved-world reload Chunk Data state observation; bounded offline Protocol 763 client."
     },
     {
       "path": "docs/goal/evidence/m3-rust-authority-state-property-guard-2026-10-26.json",
-      "sha256": "8a203f9b133ff9565513b66caf56b3bd9f507a6ff752c1bbb783148b495a1c30",
+      "sha256": "6880b0bb292ba8ef0569ef58c1cc965d4cfa910b29f7c93c24f24028ed49cf0e",
       "scope": "Rust commit/projection property failure guard and same-world recovery."
     }
   ],
   "static_validation": {
-    "command": "bash -o pipefail -c 'RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py 2>&1 | tee docs/goal/evidence/m3-authority-contract-static-2026-10-27.log'",
+    "command": "bash -o pipefail -c 'RS_FABRIC_USER_PLAN2=/home/user/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py 2>&1 | tee docs/goal/evidence/m3-authority-contract-static-2026-10-27.log'",
     "validation_script": "scripts/verify_m3_authority_contract.py",
     "validation_script_sha256": "c64dd611153c3e8cf893320c0aebbc999ae521083bca3ecdc06cebbd89fda5ab",
     "environment": "Python 3.14.4 / Linux-7.0.0-38-generic-x86_64-with-glibc2.43",

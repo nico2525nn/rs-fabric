@@ -16,7 +16,7 @@
     "product_commit": "ea64508df9e02471ff1a35da7b1d5e5f93c247d2",
     "product_tree": "015421efb04612110bdba02dfcd6e4bfd1cd2a5e",
     "branch": "goal/m3-bounded-player-action-transaction",
-    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction",
+    "worktree": "/home/user/dev/rs-fabric-m3-bounded-player-action-transaction",
     "review_finding_fixed": "Before rollback/recovery or Rust world-time reconciliation, validate every persisted committed, pending, rollback, checkpoint, and WAL identity against the active Rust gate world UUID. Reject foreign, corrupt, or unavailable startup identity before any world is loaded or saved."
   },
   "architecture_authority": {
@@ -27,7 +27,7 @@
   },
   "local_verification": {
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 clean test build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 clean test build",
       "exit_code": 0,
       "tests": 375,
       "suites": 54,
@@ -35,12 +35,12 @@
       "errors": 0,
       "skipped": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-gradle-clean-test-build-harness-fix-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-gradle-clean-test-build-harness-fix-final.log",
         "bytes": 6771,
         "sha256": "34da0cb2cd4f98e76617f087d0e7a28548f6aaacf8aa7b983ac1218659971e92"
       },
       "junit_manifest": "docs/goal/evidence/m3-pr202-world-identity-harness-fix-junit-manifest-2026-10-26.json",
-      "junit_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/junit-xml-harness-fix"
+      "junit_archive": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/junit-xml-harness-fix"
     },
     "rust_default": {
       "command": "cargo test --locked -p rs-fabric-runtime",
@@ -68,7 +68,7 @@
       "exit_code": 0,
       "tests_passed": 165,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-python-phase4-tests-harness-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-python-phase4-tests-harness-fix.log",
         "bytes": 757,
         "sha256": "a23e6af4b19f88437621c984de1f167abf4029677cbe5277633b349133948844"
       }
@@ -84,7 +84,7 @@
     "java_runtime": "17.0.20.1",
     "gradle_java": "25",
     "client": "offline Valence Protocol 763 test client for the action seed; not the official Mojang client",
-    "cache_and_tmp_root": "/home/nico/dev/rs-fabric-cache",
+    "cache_and_tmp_root": "/home/user/dev/rs-fabric-cache",
     "external_disk_used": false,
     "large_tmp_output_used": false,
     "scenarios": [
@@ -104,7 +104,7 @@
         "participant_sha256_before_and_after": "4524db59659025f65a3f41dff8bbe09c9b33b96eae2aa1054f7de9a35572c144",
         "region_sha256_before_and_after": "56f020fb271600baabe7086e51b1789065c27a5d55e97020584b12bd55d3cff9",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-foreign-world-identity-harness-fix-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-foreign-world-identity-harness-fix-final.log",
           "bytes": 186337,
           "sha256": "675dcd1a5380ba0d244701d7e0b9a673bf814d5880b2500a5ab91a2da1043922"
         },
@@ -118,7 +118,7 @@
         "rust_world_time_ticks": 224,
         "stop_callback_complete": true,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-nondurable-no-receipt-harness-fix-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-nondurable-no-receipt-harness-fix-final.log",
           "bytes": 130907,
           "sha256": "8c3c09171c4c5dedfaf8c3c6f424b458a337aff3b9666291695892b4f9685139"
         }
@@ -130,7 +130,7 @@
         "reconciliation_marker": "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=1 owner=java checkpoint_empty=true checkpoint_live_match=true live_receipt_match=true rust_map=discarded baseline_restore=skipped",
         "verification_marker": "M3_NON_DURABLE_RUST_WORLD_TIME_RUST_OWNER_RESTART_VERIFIED world_id=7702de51-5333-4027-bc89-a7cfecd3b264 revision=1 position=(-237, 74, 171) block=minecraft:air receipt_preserved=true owner=java checkpoint_empty=true live_world_match=true",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-rust-owner-restart-harness-fix-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-rust-owner-restart-harness-fix-final.log",
           "bytes": 204832,
           "sha256": "acbea1e8f0b37197a4020aa1b2457c0f97f9e7170104c7586b3caa85b3930ef9"
         }
@@ -142,7 +142,7 @@
         "reconciliation_marker": "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=235 owner=java checkpoint_empty=true checkpoint_live_match=not-applicable live_receipt_match=true rust_map=already-empty baseline_restore=skipped",
         "verification_marker": "M3_NON_DURABLE_RUST_WORLD_TIME_JAVA_OWNER_RESTART_VERIFIED world_id=9ee67abd-20c5-483b-afac-19effcbe9113 revision=235 position=[1, 80, 0] block=minecraft:gold_block receipt_unchanged=true owner=java checkpoint_empty=true baseline_restore=skipped",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-java-owner-restart-harness-fix-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-java-owner-restart-harness-fix-final.log",
           "bytes": 154022,
           "sha256": "276474812a57096b3ff419172587951fca11bbf4066b79e858136f1666a9d46c"
         }
@@ -156,7 +156,7 @@
     "python_suite_passed": 165,
     "not_counted_failure": {
       "exit_code": 1,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-java-owner-restart-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-java-owner-restart-final.log",
       "bytes": 154799,
       "sha256": "3b3cdb8325fda8947c53f234bf044bd21ec9f79665238952434e0bbab9b5848a",
       "runtime_observation": "The Java-owned receipt had already reconciled at revision 242 with checkpoint_empty=true and live_receipt_match=true; the failure occurred only in the subsequent overbroad harness assertion.",

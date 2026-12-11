@@ -66,7 +66,7 @@
   },
   "cleanup": {
     "removed_worktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-compatibility-ledger",
+      "path": "/home/user/dev/rs-fabric-m3-compatibility-ledger",
       "branch": "goal/m3-compatibility-ledger",
       "local_branch_deleted": true,
       "remote_branch_deleted": true,
@@ -77,7 +77,7 @@
       "registered_worktree_count": 14,
       "generated_target_build_gradle_python_node_cache_dirs_in_registered_worktrees": 0,
       "stale_worktree_metadata_candidates": 0,
-      "separate_docs_closeout_worktree": "/home/nico/dev/rs-fabric-m3-authority-compatibility-ledger",
+      "separate_docs_closeout_worktree": "/home/user/dev/rs-fabric-m3-authority-compatibility-ledger",
       "unrelated_phase8_poc_and_pumpkin_worktrees_preserved": true
     },
     "root_workspace": {
@@ -93,7 +93,7 @@
       "available_bytes_at_audit": 25335726080,
       "external_disk_used": false,
       "large_tmp_artifacts_created": false,
-      "evidence_and_build_cache_root": "/home/nico/dev/rs-fabric-cache"
+      "evidence_and_build_cache_root": "/home/user/dev/rs-fabric-cache"
     }
   },
   "remaining_scope": [

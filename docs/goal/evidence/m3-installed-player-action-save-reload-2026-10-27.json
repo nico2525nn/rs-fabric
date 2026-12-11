@@ -72,13 +72,13 @@
   },
   "verification": {
     "python": {
-      "command": "PYTHONPATH=scripts TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "command": "PYTHONPATH=scripts TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py'",
       "sourceCommit": "370e149a1f0c4c26e943404fed3f7e06a1425ddf",
       "result": "pass",
       "testsPassed": 263,
       "compileChecks": "pass",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/python-review-fix-tests-pass2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/python-review-fix-tests-pass2.log",
         "bytes": 2140,
         "sha256": "ddf6f428864ed0d3c59ffc7efdde5fa933f00b98d4380b3e4c6e3ca9d53b0406"
       }
@@ -96,7 +96,7 @@
       },
       "reports": 54,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/gradle-review-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/gradle-review-fix.log",
         "bytes": 6756,
         "sha256": "84bbaef4e45a06a11897e46f980b3fa67e85b62c29a69742a4ef8ef56f8a87e5"
       },
@@ -118,12 +118,12 @@
         "doctestPassed": 1
       },
       "buildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-default-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-default-build.log",
         "bytes": 8167,
         "sha256": "e3c8444f1a2022857e208f1043e501aeaea106b2c5d1603966ec0e2c791bdb92"
       },
       "testLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-default-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-default-tests.log",
         "bytes": 10708,
         "sha256": "87c58acd9be2f04cf1407a048cb858f82e4555e834dfbd4523fc913faf4e1a41"
       }
@@ -144,12 +144,12 @@
         "doctestPassed": 1
       },
       "buildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-jvm-callback-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-jvm-callback-build.log",
         "bytes": 72,
         "sha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
       },
       "testLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-jvm-callback-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-jvm-callback-tests.log",
         "bytes": 1767,
         "sha256": "2ae0cec0ff50f2c747ae924a68d08e59f2f10486fcfbb9380ca9514494b55d3e"
       }
@@ -161,7 +161,7 @@
       "warnings": "Existing workspace warnings remain; this run was not warning-free.",
       "verifiedRustSourceCommit": "2aae84aa0c96e9bbb131b976b3ed2b691df0e937",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-clippy.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/logs/rust-clippy.log",
         "bytes": 18759,
         "sha256": "3b448bb13c7be44413e826a37b1baf1a0798d68bb5bd4585dabfac8dd2b6bc0a"
       }
@@ -209,50 +209,50 @@
         "sha256": "2ac889cecbebe2b5ef44bd967bd17d3143d26e0785bb169e6b6d07dcd2540a81"
       },
       "resultRecord": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/result.json",
         "bytes": 4324,
         "sha256": "772012bf0d95292e5eeaf5a18833070a80098f6a2736c1b3b15788e5c8ab449a"
       },
       "rawArtifacts": {
         "action-runtime.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/action-runtime.log",
           "bytes": 27373,
           "sha256": "f6b75eff2e2a0c3c98b8deb456c1fa516b49dc80ae5ac9e30ea92b6559b8d78a"
         },
         "action-client.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/action-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/action-client.log",
           "bytes": 416,
           "sha256": "16f3e9794dd22ab71a824ea109dcd34e4fbac91cd69113bfee7c31c29bc2cb38"
         },
         "observer-report.json": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/observer-report.json",
           "bytes": 1386995,
           "sha256": "4a213685b998ab6f8d240fc13d9323db6e00cf40869e34496c9cfa0af36010a5"
         },
         "reload-runtime.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/reload-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/reload-runtime.log",
           "bytes": 21194,
           "sha256": "fa566493e12f796c2d145cfa10a22f7c3c9a25c7984e606f9bec4c9ae6e8c85d"
         },
         "reload-client.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/reload-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/reload-client.log",
           "bytes": 290,
           "sha256": "b710bec4d155072ef4c3efb8e2a637a7a93421bf7b431587405d6ccf3c03d4c2"
         },
         "reload-observer-report.json": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/reload-observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/reload-observer-report.json",
           "bytes": 1360025,
           "sha256": "2ac889cecbebe2b5ef44bd967bd17d3143d26e0785bb169e6b6d07dcd2540a81"
         }
       },
       "integratedBuildLogs": {
         "gradle": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/gradle.log",
           "bytes": 1400,
           "sha256": "d3461d8278631b833c4f882af62f7451333004fb7edef8ed9d3fde6444456038"
         },
         "cargo": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/evidence/4505cbc6cdf845e19afedbbdadad47c1/cargo.log",
           "bytes": 10891,
           "sha256": "1cc1d06ce8acc3d448af1e66b2d87a58fcb53c4ce492ef050237553a3d84e46e"
         }
@@ -260,8 +260,8 @@
       "resultSummary": {
         "schema": 1,
         "runtimeCommand": "--m3-player-action-smoke",
-        "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-        "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action/fixtures/4505cbc6cdf845e19afedbbdadad47c1",
+        "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+        "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action/fixtures/4505cbc6cdf845e19afedbbdadad47c1",
         "world": "rs-fabric-m3-4505cbc6cdf845e19afedbbdadad47c1",
         "minecraftVersion": "1.20.1",
         "fabricLoaderVersion": "0.19.5",
@@ -401,7 +401,7 @@
   "workspaceCleanup": {
     "testedCargoTarget": "cleaned; cargo clean removed 2904 files / 2.5 GiB",
     "gradleProjectOutputs": "cleaned after test evidence archive; task .gradle/build output removed",
-    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-shared-player-world-action",
+    "taskCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-shared-player-world-action",
     "taskCacheBytesApprox": 7341038,
     "sharedGradleCacheBytesApprox": 834836304,
     "internalFilesystemFreeBytesApprox": 24383324160,
@@ -414,7 +414,7 @@
       "dirtyWorktrees": 12,
       "defaultPorcelainStatusEntries": 279,
       "statusCommand": "git status --porcelain=v1 (default untracked-directory collapsing)",
-      "allPathsUnder": "/home/nico/dev",
+      "allPathsUnder": "/home/user/dev",
       "outsideInternalDevPaths": [],
       "stalePruneEntries": 0,
       "preservedDirtyWorktrees": true

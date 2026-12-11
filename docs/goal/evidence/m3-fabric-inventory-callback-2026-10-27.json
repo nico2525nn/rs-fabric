@@ -18,8 +18,8 @@
   },
   "verification": {
     "gradle": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build m3InventoryCallbackProbeModJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
-      "workingDirectory": "/home/nico/dev/rs-fabric-m3-fabric-player-inventory-callback/fabric-frontend",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build m3InventoryCallbackProbeModJar bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
+      "workingDirectory": "/home/user/dev/rs-fabric-m3-fabric-player-inventory-callback/fabric-frontend",
       "exitCode": 0,
       "junit": {
         "tests": 387,
@@ -28,10 +28,10 @@
         "skipped": 0,
         "reports": 55,
         "manifest": "m3-fabric-inventory-callback-junit-2026-10-27.json",
-        "manifestSha256": "7b50e5d5deff085ae848d2f26fa0be39c82700d2768b870d939d5c87da084f4d"
+        "manifestSha256": "ddd421103d60fb04e0ed67fccb2589b58d8e9657d037968e7306f59bfb412ccb"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-clean-test-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-clean-test-build.log",
         "bytes": 7066,
         "sha256": "ceeedb6d212d007df38def31c5968507a197255276fed58e88fb14820b9aef66"
       },
@@ -44,8 +44,8 @@
     "rust": {
       "commands": [
         "cargo fmt --all -- --check",
-        "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
-        "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp cargo build --locked --features jvm-callback -p rs-fabric-runtime"
+        "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+        "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp cargo build --locked --features jvm-callback -p rs-fabric-runtime"
       ],
       "exitCode": 0,
       "tests": {
@@ -56,7 +56,7 @@
         "docPassed": 1
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/rust-fmt-test-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/rust-fmt-test-build.log",
         "bytes": 42314,
         "sha256": "5be560e8d135fdfac1a36b6e5654632b1a5c0199df037c0898b2f2c8420e54f6"
       }
@@ -66,17 +66,17 @@
         "python3 -m py_compile scripts/phase1-smoke.py scripts/m3-installed-player-session-smoke.py scripts/test_phase1_smoke.py scripts/test_m3_installed_player_session_smoke.py",
         "PYTHONPATH=scripts python3 -m unittest scripts.test_phase1_smoke scripts.test_m3_installed_player_session_smoke"
       ],
-      "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp",
+      "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp",
       "exitCode": 0,
       "testsPassed": 51,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/python-focused.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/python-focused.log",
         "bytes": 1289,
         "sha256": "17edb82638333483a01003eef684abc9a63741900dbf05f4e77dfb749db25258"
       }
     },
     "minecraft": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback --skip-build --player-inventory-callback-and-reload",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback --skip-build --player-inventory-callback-and-reload",
       "minecraftVersion": "1.20.1",
       "fabricLoaderVersion": "0.19.5",
       "protocolVersion": 763,
@@ -84,7 +84,7 @@
       "javaAcknowledgements": 375,
       "runtimeExitCode": 0,
       "result": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/evidence/34f4ef86dcb64ee8a53481fc8f5493d0/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/evidence/34f4ef86dcb64ee8a53481fc8f5493d0/result.json",
         "bytes": 4536,
         "sha256": "d632b380e1e8ecbc6638d6d5edf84b2c72bbffd391cacd56ebdc96246e9962d1"
       },
@@ -121,7 +121,7 @@
         "sameClientObservedDiamond": true
       },
       "logs": {
-        "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/evidence/34f4ef86dcb64ee8a53481fc8f5493d0",
+        "directory": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/evidence/34f4ef86dcb64ee8a53481fc8f5493d0",
         "actionRuntimeSha256": "fb7a739f0247af81dd4cb34f47202b9161ada4e951eb7d3ced53d01997673532",
         "actionClientSha256": "fb07002f08e5986979a2b3813b68ff1ee76485d311adf70651bb2d463f8a5512",
         "reloadRuntimeSha256": "d88ce1066d77874065dbc2ba1d2a943255d01f328595143ca99ff3bde89d3ac0",

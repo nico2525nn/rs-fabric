@@ -20,7 +20,7 @@
     "changed": false
   },
   "branch": {
-    "worktree": "/home/nico/dev/rs-fabric-m3-postmerge-check",
+    "worktree": "/home/user/dev/rs-fabric-m3-postmerge-check",
     "name": "goal/m3-save-timing-correlation",
     "baseCommit": "adfca65aa50a1c518a1b8c97d0aae593852f5d35",
     "testedSourceHead": "ebdd65e91a7ac762aa04050f10cc48d842384490",
@@ -51,7 +51,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "junitManifest": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/junit-manifest.json",
+      "junitManifest": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/junit-manifest.json",
       "junitManifestSha256": "59edc75742d9f51f86083d92422287f84df7274c6b7e3eb2edc408c54bca63b3"
     },
     "rustJvmCallback": {
@@ -82,7 +82,7 @@
   },
   "sourceBoundRuns": {
     "installedDurableStonePlacementAndRecovery": {
-      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --player-durable-stone-placement-and-reload --save-timing-probe",
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --player-durable-stone-placement-and-reload --save-timing-probe",
       "sourceHead": "ebdd65e91a7ac762aa04050f10cc48d842384490",
       "sourceTree": "d72e646e6f31ad454c01a97def305704cb6a305e",
       "exitCode": 0,
@@ -112,22 +112,22 @@
         "synchronousExactChunkSaveTimings": 0
       },
       "result": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/result.json",
         "bytes": 8263,
         "sha256": "20ad85cabd9d095caefadb0028441cca0a1d55dec06b60913ff28eaef1099482"
       },
       "actionRuntimeLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/stone-placement-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/stone-placement-runtime.log",
         "bytes": 39377,
         "sha256": "41a04afdab80388dd804fe5dbd0ea03168fe01db76fb46cb3d9570ae06944168"
       },
       "recoveryRuntimeLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/stone-placement-recovery-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/evidence/28bf320c2a654bdea8dda419cacfbd79/stone-placement-recovery-runtime.log",
         "bytes": 24947,
         "sha256": "e995d45cf7121b8d5f331a1ca19887360b97f92f887529fc70989c0383374607"
       },
       "runnerLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/installed-placement-rerun.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/installed-placement-rerun.log",
         "bytes": 273,
         "sha256": "09b606259c2dc78f7b1f1c2850bbcbea14fa2f00b6c87e92b708b14577ed454d"
       },
@@ -184,7 +184,7 @@
         "java-fallback-final-reload"
       ],
       "rawLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing-rerun.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing-rerun.log",
         "bytes": 339043,
         "sha256": "3654951013e688ce040b6e7fd536e58e04fd037962894cd837d094b9d69da544"
       }
@@ -200,7 +200,7 @@
       "result": "failed-before-save-timing-injection",
       "cause": "the Rust verifier treated the Phase 4 M3 player session as a non-player-session profile and rejected the opt-in property",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/phase4-distinct-session-save-timing.log",
         "bytes": 161575,
         "sha256": "d0a1e70a7415894f3c668575644c79c300ec9bc09547ed706adbc68372a244b6"
       },
@@ -209,19 +209,19 @@
   ],
   "cleanupEvidence": {
     "phase4SharedCargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/cargo-clean-phase4-target.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/logs/cargo-clean-phase4-target.log",
       "filesRemoved": 5726,
       "bytesReported": "4.6 GiB",
       "sha256": "7391ec523dcf164f805ed145dcce75b653c4029329d1ea3e31c936bc75503cec"
     },
     "placementCargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/logs/cargo-clean-placement-target.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-placement-final/logs/cargo-clean-placement-target.log",
       "filesRemoved": 3166,
       "bytesReported": "2.6 GiB",
       "sha256": "1f26a78f4c216e2f740539d4ea864c5435b4b67504ef7618a64a3e9c01d3fe43"
     },
     "phase4JunitReportsCopied": 62,
-    "frontendArtifactsCopiedTo": "/home/nico/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/artifacts",
+    "frontendArtifactsCopiedTo": "/home/user/dev/rs-fabric-cache/goal-m3-save-timing-correlation-crash-review/evidence/artifacts",
     "generatedFrontendBuildRemoved": true,
     "failedFixtureAndTmpDirectoriesRemoved": true,
     "failedPhase4RunDirectoryRemoved": true,

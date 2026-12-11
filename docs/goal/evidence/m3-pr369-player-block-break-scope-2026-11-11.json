@@ -36,7 +36,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-player-break-wrap.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-player-break-wrap.log",
       "logSha256": "b24091a7be45397e12db1c80e073e9fe78ed6e0127ca618599e46f17b90bf533"
     },
     "rust": {
@@ -48,16 +48,16 @@
       "integrationTests": 1,
       "docTests": 1,
       "buildCommand": "cargo build --offline --locked --features jvm-callback --workspace",
-      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-player-break-wrap.log",
+      "testLog": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-player-break-wrap.log",
       "testLogSha256": "b15488f6c163d46054b8d2341e2f16bc7b00e13a0527c89eee6feb894a5308a2",
-      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-build-player-break-wrap.log",
+      "buildLog": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-build-player-break-wrap.log",
       "buildLogSha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710"
     },
     "m3Python": {
       "command": "PYTHONPATH=scripts python3 -B -m unittest scripts.test_m3_installed_player_session_smoke -v",
       "tests": 124,
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-m3-player-break-wrap.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-m3-player-break-wrap.log",
       "logSha256": "f3643efb7518ab3de4c6b46abac6a1641b7e1ad4c3be3b8d091fd25417a20553"
     },
     "installedMinecraft": {
@@ -83,7 +83,7 @@
       },
       "actionRuntimeExitCode": 1,
       "actionRuntimeExitExplanation": "The fixture intentionally rejects the second player action after the Java callback write attempt; the harness expects this unreceipted action to abort and verifies reload recovery.",
-      "result": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a0b3cbe8ab6745c084d4ed2a4ec72bc1/result.json",
+      "result": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a0b3cbe8ab6745c084d4ed2a4ec72bc1/result.json",
       "resultSha256": "ea5789d9a1dcee7a0b62143707695f1fbb53e6ed477b9b51cd1b7f4592c7b497",
       "actionRuntimeLogSha256": "2ced8f40b25ff81bafc4fd4ce6eb001d1f958761c4e2fbccec896c497b76af59",
       "clientProtocolReportSha256": "de8eadcfa505e5ce30e75bbdfbf273cdd5f6dff234fd379380caa5b3731f2c04",
@@ -98,7 +98,7 @@
     "clientType": "headless Protocol 763 test client",
     "displayWaylandDbusAndAudioVariablesUnset": true,
     "taskProcessesRemain": false,
-    "temporaryBuildAndCargoStorage": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary"
+    "temporaryBuildAndCargoStorage": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary"
   },
   "scopeAndOpenWork": {
     "independentExactHeadReview": "pending",

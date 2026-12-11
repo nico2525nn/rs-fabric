@@ -18,7 +18,7 @@
   "verification": {
     "cargo_fmt": "passed",
     "rust_default": {
-      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp cargo test --manifest-path runtime-rust/Cargo.toml",
+      "command": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/tmp cargo test --manifest-path runtime-rust/Cargo.toml",
       "library_passed": 307,
       "library_ignored": 1,
       "binary_passed": 4,
@@ -26,7 +26,7 @@
       "doctest_passed": 1
     },
     "rust_jvm_callback": {
-      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
+      "command": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/tmp cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
       "library_passed": 344,
       "library_ignored": 1,
       "binary_passed": 15,
@@ -39,7 +39,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "junit_xml_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence/junit-xml"
+      "junit_xml_directory": "/home/user/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence/junit-xml"
     },
     "real_minecraft_integration": {
       "command": "python3 scripts/phase4-smoke.py --m3-rust-player-session",
@@ -75,7 +75,7 @@
     }
   },
   "artifacts": {
-    "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence",
+    "directory": "/home/user/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence",
     "integration_log": {
       "path": "m3-rust-player-session-2026-10-27.log",
       "bytes": 127735,
@@ -94,7 +94,7 @@
     "junit_manifest": {
       "path": "m3-pr205-junit-manifest-2026-10-27.json",
       "bytes": 15292,
-      "sha256": "687a63458c650e3a57855512754b0006f3ee873f3d7cb27dada6fb26fc81cf13",
+      "sha256": "e3169a7ad6962ffc7163927e826ad29adb73f6dd3c63c1cfd218a9efae2470a5",
       "report_count": 54,
       "tests": 376,
       "failures": 0,
@@ -119,7 +119,7 @@
     "disk_free_before_after": "first verification cleanup: 24 GiB -> 27 GiB; pre-start fault follow-up: 25,063,526,400 -> 28,875,698,176 bytes on internal NVMe",
     "stale_worktree_entries": 0,
     "other_worktrees_removed": 0,
-    "ledger_path": "/home/nico/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence/cleanup-2026-10-27.json",
+    "ledger_path": "/home/user/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence/cleanup-2026-10-27.json",
     "ledger_sha256": "0331386ae1fad2a9b72b027561848f696d3deb3d4fc61fb232bb66410310b39f",
     "followup_cleanup_at_utc": "2026-10-26T18:10:32Z",
     "followup_cargo_target_removed": "3997 files / 4.0 GiB",

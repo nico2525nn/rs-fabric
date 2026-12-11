@@ -59,10 +59,10 @@
       "pumpkinReference": 1,
       "thisMergeLedger": 1,
       "preExistingPhase8AndPoc": 11,
-      "allUnder": "/home/nico/dev"
+      "allUnder": "/home/user/dev"
     },
     "pr214FeatureWorktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-fabric-player-inventory-callback",
+      "path": "/home/user/dev/rs-fabric-m3-fabric-player-inventory-callback",
       "registered": false,
       "pathExists": false
     },
@@ -76,7 +76,7 @@
       "pythonBytecode": "Removed after verification; exact pre-removal byte measurement was not retained."
     },
     "retainedTaskCache": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback",
       "apparentBytes": 5854925,
       "allocatedBytes": 5992448
     },
@@ -92,7 +92,7 @@
       "commitsBehindOriginMain": 13,
       "userOwnedUntrackedFilesPreserved": ["PLAN2.md", "plan.md"]
     },
-    "storagePolicy": "Task worktrees, build outputs, caches, and TMPDIR used local persistent storage under /home/nico/dev. No task build output or cache was placed under /tmp or external storage.",
+    "storagePolicy": "Task worktrees, build outputs, caches, and TMPDIR used local persistent storage under /home/user/dev. No task build output or cache was placed under /tmp or external storage.",
     "historicalMeasurementNote": "Earlier draft values for the exact pre-removal Rust target and Python bytecode sizes lacked a retained contemporaneous measurement record, so those exact figures were removed from the ledger."
   },
   "scopeLimit": "One opt-in PlayerBlockBreakEvents.AFTER callback and one slot-0 Air x0 to Diamond x1 transition; Java remains the physical inventory and world writer. This does not close B-M3 or prove M3 Exit."

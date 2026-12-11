@@ -19,14 +19,14 @@
   ],
   "local_checks": {
     "gradle_junit": {
-      "command": "TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/internal-cache/tmp GRADLE_USER_HOME=/home/nico/.gradle JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_JDK17_HOME=/home/nico/.cache/rs-fabric-goal-m3/internal-toolchains/jdk-17 ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --no-daemon",
+      "command": "TMPDIR=/home/user/.cache/rs-fabric-goal-m3/internal-cache/tmp GRADLE_USER_HOME=/home/user/.gradle JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_JDK17_HOME=/home/user/.cache/rs-fabric-goal-m3/internal-toolchains/jdk-17 ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --no-daemon",
       "tests": 327,
       "suites": 51,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-gradle-tests-r2.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-gradle-tests-r2.log",
         "bytes": 6761,
         "sha256": "4c6ad433a74586d86dd1a4470149133885e4dcaa03206faf3d27d32a4ccb11d0"
       },
@@ -448,7 +448,7 @@
       "tests": 154,
       "failures": 0,
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-python-tests-r2.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-python-tests-r2.log",
         "bytes": 1325,
         "sha256": "80f1f5a94ef7dc245072e1c4a0cd7cd0207503c2a7be29352bf3738914b648e5"
       },
@@ -469,7 +469,7 @@
         "doc_passed": 1
       },
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r2.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r2.log",
         "bytes": 394932,
         "sha256": "c835fdf164729f1cf98057e88328d5808261e4ab184c8109320ac61ab70a5cbc"
       }
@@ -487,7 +487,7 @@
       "exit_code": 0,
       "terminal_marker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-commit-r1.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-commit-r1.log",
         "bytes": 193565,
         "sha256": "5f156b151683dbd9d762ef077c3e4451cec16c0f783979bfa9490767a50b8dd9"
       },
@@ -509,7 +509,7 @@
       ],
       "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r2.log",
+        "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r2.log",
         "bytes": 394932,
         "sha256": "c835fdf164729f1cf98057e88328d5808261e4ab184c8109320ac61ab70a5cbc"
       },
@@ -521,7 +521,7 @@
     "root_cause": "The initial log shows Rust requested stop after disconnect at 20:06:46, then its 30-second server-stop observation wait expired while Minecraft was saving chunks. Minecraft finished all-dimension saves and its stop callback at 20:07:50. Rust main failure recovery waited for that completion, but the smoke still failed because the transport had already returned the timeout. main.rs wait_notice_deadline is only a recurring log interval, not a hard stop bound.",
     "corrective_change": "The Rust player-transport server-stop observation threshold is now 300 seconds, which covers the observed save lasting longer than 30 seconds while preserving failure if the stop callback remains unobserved beyond the threshold. The separate main.rs wait-notice interval is not represented as a shutdown bound.",
     "evidence": {
-      "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r1.log",
+      "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r1.log",
       "bytes": 217659,
       "sha256": "b0ba42bb7771a1861ef4d5dd084766c0864226f1eccb0780cfde5011d112da10"
     }
@@ -534,8 +534,8 @@
     "Production Rust physical writes, sole production World Authority, arbitrary Mod rollback, broad Fabric/Mixin/Create compatibility, and M4-M12 acceptance remain unproven."
   ],
   "workspace_after_relocation": {
-    "repository_path": "/home/nico/dev/rs-fabric",
-    "candidate_worktree": "/home/nico/dev/rs-fabric-goal-m3-worktrees/m3-durable-action-recovery",
+    "repository_path": "/home/user/dev/rs-fabric",
+    "candidate_worktree": "/home/user/dev/rs-fabric-goal-m3-worktrees/m3-durable-action-recovery",
     "filesystem": "local NVMe ext4",
     "root_main_commit": "2998e7e171217082e18a201b34a5eda86004035c",
     "registered_worktree_count": 17,
@@ -575,12 +575,12 @@
     "stale_cache_symlinks_retargeted_locally": 2,
     "additional_abandoned_cargo_targets_cleaned": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-fabric-callback-cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/m3-fabric-callback-cargo-target",
         "files_removed": 3994,
         "cargo_reported_size": "3.9 GiB"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
         "files_removed": 3985,
         "cargo_reported_size": "3.9 GiB"
       }

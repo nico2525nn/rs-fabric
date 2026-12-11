@@ -3,7 +3,7 @@
     "firstClient": [
       "/usr/bin/python3",
       "-B",
-      "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/two_target_client_adapter.py",
+      "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/two_target_client_adapter.py",
       "--first",
       "100",
       "-60",
@@ -21,12 +21,12 @@
       "--timeout",
       "90",
       "--report",
-      "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/first-report.json"
+      "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/first-report.json"
     ],
     "firstServer": [
-      "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+      "/home/user/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
       "--m3-hybrid-server",
-      "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/fixture",
+      "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/fixture",
       "1",
       "--offline-loopback",
       "--rust-player-action-repeat-with-fabric-after"
@@ -34,7 +34,7 @@
     "restartClient": [
       "/usr/bin/python3",
       "-B",
-      "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/phase1-smoke.py",
+      "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/phase1-smoke.py",
       "--host",
       "127.0.0.1",
       "--port",
@@ -51,12 +51,12 @@
       "--expect-second-block-in-chunk",
       "101,-60,102:2091",
       "--report",
-      "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/restart-report.json"
+      "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/restart-report.json"
     ],
     "restartServer": [
-      "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+      "/home/user/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
       "--m3-hybrid-server",
-      "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/fixture",
+      "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/fixture",
       "1",
       "--offline-loopback",
       "--rust-player-action-repeat-with-fabric-after"
@@ -227,9 +227,9 @@
       }
     ],
     "clientActionCount": 2,
-    "clientLog": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/first-client.log",
+    "clientLog": "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/first-client.log",
     "clientLogSha256": "ec12fbfea748c734bf0980c92dcab9e15f130dc72bcd53b36c51e510c28c4cd7",
-    "clientReport": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/first-report.json",
+    "clientReport": "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/clients/first-report.json",
     "clientReportSha256": "63bec5f416f6894c428f29d224f324c27f73733565c43404f16a5359bf77585e",
     "committed": [
       {
@@ -423,7 +423,7 @@
     ],
     "runtimeExit": 0,
     "rustGrants": 882,
-    "serverLog": "/home/nico/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/logs/first-server.log",
+    "serverLog": "/home/user/.cache/rs-fabric-m3-tracked-java-write.94z1ZQ/logs/first-server.log",
     "serverLogSha256": "5a0cbc076f1bdd37a4fa71bd9dfd23971910374906760db5a46889bd5c977b44",
     "sessionOpened": {
       "generation": 1,
@@ -493,7 +493,7 @@
   "oldRootManifestBefore": {
     "fileCount": 147,
     "manifestSha256": "71f14f4821d1a85642f45674c3a74568cd99a6a0575f9ddb2a0df0fe1287e2c2",
-    "path": "/home/nico/.cache/rs-fabric-m3-repeat-integrated.E79Uxo"
+    "path": "/home/user/.cache/rs-fabric-m3-repeat-integrated.E79Uxo"
   },
   "restart": null,
   "result": "failed",
@@ -522,7 +522,7 @@
     ],
     "levelDatSha256": "a6fe011896437118148afd4fdebba3873c68e421b82b8429c7e52eb36fd07cd1",
     "levelName": "rs-fabric-two-cell-7e086cb96ff3",
-    "path": "/home/nico/.cache/rs-fabric-m3-fixture-prep.niw09W/prep-7e086cb96ff3/server/rs-fabric-two-cell-7e086cb96ff3",
+    "path": "/home/user/.cache/rs-fabric-m3-fixture-prep.niw09W/prep-7e086cb96ff3/server/rs-fabric-two-cell-7e086cb96ff3",
     "regionSha256": "4200f07ff1a60808f6c97c5aa9e7a649b745552f22cd2736178a7b6c3970edd3",
     "worldId": "f1a33bb4-1b9c-4013-a560-d8123496d117"
   },
@@ -535,7 +535,7 @@
     "head": "5a5251261562a825329679fab418c6d8b1b5fa1b",
     "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
     "runnerSha256": "b2bee628945fec4783e33ce33e57c226e180ada227a0c2f910d364da2c5b4123",
-    "runtime": "/home/nico/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
+    "runtime": "/home/user/.cache/rs-fabric-m3-repeat-checkpoint-fix.8B1afB/rs-fabric-runtime",
     "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",
     "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
     "sourcePathsClean": true,

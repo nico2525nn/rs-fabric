@@ -11,7 +11,7 @@
     "stagedTaskArtifactsRemoved": true,
     "taskCargoTargetApproxSizeBeforeRemoval": "3.5 GiB",
     "taskCargoTargetRemoved": true,
-    "worktreeDisk": "internal /home/nico/dev on NVMe; no external disk or /tmp build cache used."
+    "worktreeDisk": "internal /home/user/dev on NVMe; no external disk or /tmp build cache used."
   },
   "goalStatus": "M3 Critical/Open; M0-M12 Goal active.",
   "liveRun": {
@@ -29,7 +29,7 @@
     "recoveryServerLogSha256": "282426cbd4ac3cfb502216db84efdf548eb030406e2fc21965ae9dff9e5c4350",
     "result": "passed",
     "resultBytes": 19786,
-    "resultSha256": "d539854a2a7fac43ce1d81aca3c8629daacb4e45dc939e3747167eca28728926",
+    "resultSha256": "33e2f508324f673d0446f845d88f7070fef3cab52056024481c2ade0391148be",
     "runId": "32711abeec29",
     "worldId": "1a7881a4-c0ad-4145-866a-be9440ae439e"
   },

@@ -10,7 +10,7 @@
     "minecraft_java_toolchain": "Temurin 17.0.20.1"
   },
   "gradle_log": {
-    "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr181-gradle-clean-test-build-junit-summary-20261025.log",
+    "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-pr181-gradle-clean-test-build-junit-summary-20261025.log",
     "bytes": 7391,
     "sha256": "07b4501af44c7fb0f280198bbe510ad89c9fcad1f04f6f4022efc497a2d3f6a4"
   },

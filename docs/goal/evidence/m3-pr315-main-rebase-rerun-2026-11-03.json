@@ -37,7 +37,7 @@
       "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-commit --m3-player-action-persistence-prepare-position=-73,70,138 --m3-player-action-persistence-prepare-seed=-2601013356324841465 --m3-player-action-persistence-disable-outbound-trace",
       "exitCode": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-untraced.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-untraced.log",
         "bytes": 238649,
         "sha256": "02126641d016404bd145e4c558396b6d6ac57938603bad270050c70a598d8e0b"
       },
@@ -58,7 +58,7 @@
       "command": "python3 -B scripts/phase4-smoke.py --m3-player-action-persistence-prepare-position=-73,70,138 --m3-player-action-persistence-prepare-seed=-2601013356324841465 --m3-shutdown-region-write-delay-restart",
       "exitCode": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-shutdown-delay.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/live-shutdown-delay.log",
         "bytes": 313638,
         "sha256": "e5983fec88d87130969d73ae00bd82a0f43f1655192032c3dcaac3f3d436cdfb"
       },
@@ -96,7 +96,7 @@
       "skipped": 0,
       "logSha256": "4597b02e6ab23d92cd52212661309efcf13df7983c46a7218799a1628b83bd76",
       "junitArchive": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/junit-reports.zip",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/junit-reports.zip",
         "bytes": 46409,
         "sha256": "0400c1e11cb91defa0d9f8d086aa1e028470d0f0df29f503290143b6a2ed23f9",
         "reportManifestSha256": "88fbcd2e549288d7d8357b5cb3014568cc2d328fa363659378815820b0c6a94a"
@@ -109,7 +109,7 @@
     "gitDiffCheck": "passed"
   },
   "cleanup": {
-    "cargoTarget": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-main-rebase/cargo-target",
+    "cargoTarget": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-main-rebase/cargo-target",
     "cargoCleanRemovedFiles": 7437,
     "cargoCleanReportedBytes": "5.2GiB",
     "frontendBuildRemoved": true,

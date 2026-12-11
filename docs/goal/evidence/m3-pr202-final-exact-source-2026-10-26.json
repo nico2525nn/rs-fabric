@@ -20,7 +20,7 @@
         "bytes": 7507,
         "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build",
         "exit_code": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-final-gradle-clean-test-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-final-gradle-clean-test-build.log",
         "sha256": "040b6121e36a2028e08fb0fc964eb6fec1a177479e57a57ef0b853c5109bfa6a"
       },
       "report_manifest": "docs/goal/evidence/m3-pr202-final-junit-2026-10-26.json",
@@ -40,7 +40,7 @@
         "bytes": 96,
         "command": "python3 -m pytest -q scripts/test_phase1_smoke.py",
         "exit_code": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-final-python-phase1.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-final-python-phase1.log",
         "sha256": "c6d24f4647e6812d7cb8011b4f5196b1340d2989f18dc9af7d1a2ef01e56dbeb"
       },
       "passed": 43
@@ -52,7 +52,7 @@
         "bytes": 266,
         "command": "python3 -m pytest -q scripts/test_phase4_smoke.py",
         "exit_code": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-final-python-phase4.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-final-python-phase4.log",
         "sha256": "1e01d92d2a28cdb187ecda51fbeb8661101608de6e454c93944e3e8458e312f8"
       },
       "passed": 160
@@ -67,7 +67,7 @@
         "bytes": 40219,
         "command": "cargo test --manifest-path runtime-rust/Cargo.toml --locked -p rs-fabric-runtime",
         "exit_code": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-final-cargo-default.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-final-cargo-default.log",
         "sha256": "f5e2e628abc22cc4aab976e989ab5b6f11f8a7aac1f6351383ddb7871d41f01a"
       },
       "unit_tests_ignored": 1,
@@ -80,7 +80,7 @@
         "bytes": 0,
         "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml --all -- --check",
         "exit_code": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-final-cargo-fmt.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-final-cargo-fmt.log",
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
@@ -93,7 +93,7 @@
         "bytes": 38323,
         "command": "cargo test --manifest-path runtime-rust/Cargo.toml --locked -p rs-fabric-runtime --features jvm-callback",
         "exit_code": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-final-cargo-jvm-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-final-cargo-jvm-callback.log",
         "sha256": "36b42cf16e59fc6e5d55902fe4d6d32ffb1146231ec06b19df45de6d567970dc"
       },
       "unit_tests_ignored": 1,
@@ -102,7 +102,7 @@
   },
   "minecraft": {
     "client": "offline Valence smoke client; not the official Mojang client",
-    "environment": "all TMPDIR, Java temp, Cargo home/target, Gradle home and logs remained under /home/nico/dev/rs-fabric-cache; no external disk or large /tmp output",
+    "environment": "all TMPDIR, Java temp, Cargo home/target, Gradle home and logs remained under /home/user/dev/rs-fabric-cache; no external disk or large /tmp output",
     "fabric_api": "0.92.12+1.20.1",
     "fabric_loader": "0.19.5",
     "java_runtime": "17.0.20.1",
@@ -114,7 +114,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 217754,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-startup-disable-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-startup-disable-r3.log",
           "sha256": "9faaf83e1220876acfff81409f7ac6bd09594fceb6c38077bc3a87915708e30a"
         },
         "name": "startup-disable"
@@ -125,7 +125,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 215287,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-startup-disable-java-world-time-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-startup-disable-java-world-time-r3.log",
           "sha256": "8aa0291d2f34bab057687e10b6712b5778d48bfe17d660594551404a2d7d825d"
         },
         "name": "startup-disable-java-world-time"
@@ -136,7 +136,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 150904,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-nondurable-marker-restart-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-nondurable-marker-restart-r3.log",
           "sha256": "df68f5cadb206bc9b24fc2d6a16201f5861bea2b0170e839eba299940187d524"
         },
         "name": "nondurable-marker-restart"
@@ -147,7 +147,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 191674,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-java-world-authority-action-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-java-world-authority-action-r3.log",
           "sha256": "36b8cfdeefd75efc249947d43159057a747f0e42d3e31541ea28c3e9119215bc"
         },
         "name": "java-world-authority-action"
@@ -158,7 +158,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 220193,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-participant-force-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-participant-force-r3.log",
           "sha256": "66cf924150779e13ee97797ddf5a0065ed359f77fced5cf5fe46d57c7ac3b024"
         },
         "name": "participant-force"
@@ -169,7 +169,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 218768,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-participant-readback-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-participant-readback-r3.log",
           "sha256": "25ce9250a944f6e84a999d0bfc4baa82e24e3823cfa166a720f7b6feb71bd4f8"
         },
         "name": "participant-readback"
@@ -180,7 +180,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 218760,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-current-rust-invalidation-r3.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-current-rust-invalidation-r3.log",
           "sha256": "68cd565033a3bb0b9dd40f5fda660b8a165e3b996b51c9ee8cb0693353743a5d"
         },
         "name": "rust-invalidation"
@@ -212,7 +212,7 @@
     "branch": "goal/m3-bounded-player-action-transaction",
     "commit": "6352ed5c3e66e20fecf96648d6da50f4d5413238",
     "tree": "5be5898482886cd3cb65c3c668fbbd075c21874c",
-    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction"
+    "worktree": "/home/user/dev/rs-fabric-m3-bounded-player-action-transaction"
   },
   "title": "PR #202 exact-source M3 server-thread and handoff verification",
   "observed_diagnostics": [

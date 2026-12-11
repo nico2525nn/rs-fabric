@@ -82,7 +82,7 @@
   },
   "cleanup": {
     "measuredAtUtc": "2026-10-27T18:25:16Z",
-    "removedWorktree": "/home/nico/dev/rs-fabric-m3-chunk-state-reconnect",
+    "removedWorktree": "/home/user/dev/rs-fabric-m3-chunk-state-reconnect",
     "removedLocalBranch": "goal/m3-chunk-state-reconnect",
     "removedRemoteBranch": "goal/m3-chunk-state-reconnect",
     "generatedBytesRemoved": {
@@ -93,9 +93,9 @@
       "totalLogicalBytes": 3114922753
     },
     "preserved": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/debug/failed-target-chunk.bin",
+      "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs",
+      "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a",
+      "/home/user/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/debug/failed-target-chunk.bin",
       "user-owned root PLAN2.md and plan.md",
       "unrelated dirty Phase 8/POC worktrees",
       "Pumpkin reference worktree"

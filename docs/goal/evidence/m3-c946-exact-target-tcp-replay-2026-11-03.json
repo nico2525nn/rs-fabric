@@ -71,16 +71,16 @@
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_phase4_smoke.py",
       "result": "189 passed",
       "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/phase4-python-final-head.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/phase4-python-final-head.log",
       "bytes": 781,
       "sha256": "b8c132aa79b97f1feaa41b7822f735ec297e666e7a17bf2333f832dcb184b095"
     },
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build m3InventoryCallbackProbeModJar",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build m3InventoryCallbackProbeModJar",
       "result": "BUILD SUCCESSFUL; 59 actionable tasks; 474 tests across 61 JUnit reports; zero failures, errors, or skips",
       "javaSourceCommit": "03ff824f54da59436ad00a2d570aa8a0c775c24a",
       "javaSourceTree": "a9aae9bff947f8f4f6eed8d6fb4c22d7be75528b",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/gradle-final-reviewed-source.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/gradle-final-reviewed-source.log",
       "bytes": 8319,
       "sha256": "43014621f4b68d167b1ee3857927145bfae7beedf2c7b335467ce787713195cf"
     },
@@ -88,7 +88,7 @@
       "command": "RUST_TEST_THREADS=1 cargo test --locked -p rs-fabric-runtime",
       "result": "337 library passed, one existing ignored; 29 binary; one CLI feature-gate integration; one doctest passed",
       "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-default-final-head.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-default-final-head.log",
       "bytes": 50608,
       "sha256": "97f2218268f5f55395c79e23aa02e8e27872e62d2cdb0313d914931cf1dc1072"
     },
@@ -96,7 +96,7 @@
       "command": "RUST_TEST_THREADS=1 cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "401 library passed, one existing ignored; 52 binary; one M3 pre-bind integration; one doctest passed",
       "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-jvm-callback-final-head.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-jvm-callback-final-head.log",
       "bytes": 49390,
       "sha256": "00827b29c1d38015d9eeae5ffe78651fa55b747c3cfc8afbd6d74bfa1ec29756"
     },
@@ -104,14 +104,14 @@
       {
         "command": "cargo build --locked -p rs-fabric-runtime",
         "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-default-build-final-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-default-build-final-head.log",
         "bytes": 10020,
         "sha256": "46fee199f0768859116c7f9d4c74fb06e27ed3c1bb32e86fd46806ac26260655"
       },
       {
         "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
         "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-jvm-callback-build-final-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-jvm-callback-build-final-head.log",
         "bytes": 72,
         "sha256": "732186322402325172940531d8d6d7cfac85dc902585b2bef6715ad6839dacfd"
       }
@@ -120,14 +120,14 @@
       "command": "cargo fmt --all -- --check",
       "result": "passed",
       "sourceCommit": "e7dcc0c3c4c91db5fb62e144f95e15d172b90972",
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-fmt-final-head.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/rust-fmt-final-head.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "additional": [
       "git diff --check passed before evidence update; final documentation diff check is required before push.",
       "Python validation rejects coordinates outside the generated server default border before launching Minecraft.",
-      "All temp, build, Gradle, and Cargo output stayed under persistent local /home/nico/dev paths."
+      "All temp, build, Gradle, and Cargo output stayed under persistent local /home/user/dev paths."
     ],
     "junit": {
       "reports": 61,
@@ -135,7 +135,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "directory": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/junit-final-head",
+      "directory": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/junit-final-head",
       "aggregateSha256": "49031dce5a30aea92c198d55c860afc7d413a656243da81a5866bd6fcb9cda15",
       "aggregateAlgorithm": "SHA-256 over sorted UTF-8 lines: filename, one space, report SHA-256, newline",
       "reportFiles": [
@@ -753,7 +753,7 @@
     "sameWorldSamePlayerReloadReadAir": true,
     "completionMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
     "runtimeLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/live-exact-target-final-head.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/live-exact-target-final-head.log",
       "bytes": 235836,
       "sha256": "4281261070c5a3cd023ac36d84b2844f02718f2b2fbbce053647175542f1cb5a"
     },
@@ -771,7 +771,7 @@
     "result": "M3_INSTALLED_OFFLINE_DURABLE_INVENTORY_CALLBACK_AND_RELOAD_OK",
     "runtimeExitCode": 0,
     "resultJson": {
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/result.json",
       "bytes": 11277,
       "sha256": "673b10b641b5df98d5c3a055e10d169a990bc26dc3ca12ee3aa73c59143fab31"
     },
@@ -833,32 +833,32 @@
     },
     "runtimeArtifacts": {
       "rustRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-runtime",
         "bytes": 288031120,
         "sha256": "f585ca5daa4120c95490419d6abaf25148ef4fee01ff055500fb2e814d4f3940"
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-frontend-0.1.0.jar",
         "bytes": 463792,
         "sha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3"
       },
       "bridgeJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-bridge.jar",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-bridge.jar",
         "bytes": 106363,
         "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
       },
       "observerAgentJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-frontend-agent.jar",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-frontend-agent.jar",
         "bytes": 314087,
         "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
       },
       "worldAuthorityNativeAgent": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/librs-fabric-world-authority.so",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
       },
       "inventoryCallbackProbeMod": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 6534,
         "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
       }
@@ -866,48 +866,48 @@
     "artifactPathDisposition": "All exact profile artifacts are preserved at the evidence copies listed above. The raw result also records the original build/fixture paths from the test run; those temporary paths are not used as retained evidence.",
     "logs": {
       "action-runtime.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/action-runtime.log",
         "bytes": 43197,
         "sha256": "9b52bf9233bfef2c36eef89721d29f99762294b333bd9e58997baa4bd4962cd5"
       },
       "action-client.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/action-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/action-client.log",
         "bytes": 533,
         "sha256": "5de99b15523975f824c4d8a2d460fe9a4e4c207080055a0a9715c8ddecfc640e"
       },
       "reload-runtime.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-runtime.log",
         "bytes": 25719,
         "sha256": "22bcc8625fe17a02a6005e0f378d2583578c616466cab4ffdaf8802c0d2711fe"
       },
       "reload-client.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-client.log",
         "bytes": 407,
         "sha256": "ac451f58587ddcf83340a3fa8cf010869369e2d788f3290e6205007750d62ec4"
       },
       "observer-report.json": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/observer-report.json",
         "bytes": 1393380,
         "sha256": "82b059df96a4f93182d9098a69cbce4acc07c734bf6c6bdf5b915be334ba5a80"
       },
       "reload-observer-report.json": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/reload-observer-report.json",
         "bytes": 1362360,
         "sha256": "7761e162bb76842b67a4c7e7260d9895abc135e67543e4dda8dc42bfb857285f"
       },
       "gradle.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/gradle.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/gradle.log",
         "bytes": 1644,
         "sha256": "93e55df7e8812217f46b68118efcc82d425ac7a0842999162e10953bdb93f166"
       },
       "cargo.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/cargo.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/cargo.log",
         "bytes": 72,
         "sha256": "2bc683fb4e4f4f21ee9ee39e2b8ecce2efe20d3b1be57bda5316aa519ab3d30a"
       }
     },
     "runnerOutput": {
-      "path": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/install-profile-final-head.log",
+      "path": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/install-profile-final-head.log",
       "bytes": 274,
       "sha256": "db0f9c4b4eb2166d0a289e43c17ecd4012449c311b3dd8b8ce9e71314eedade0"
     }
@@ -924,7 +924,7 @@
     "cargoTargetCleanupPendingExactHeadReview": false,
     "worktreeBuildAndGradleCachesRetainedUntilReview": false,
     "generatedZeroByteLatestLogRemoved": true,
-    "inventoryProbeArtifactPreserved": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+    "inventoryProbeArtifactPreserved": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
     "cleanupAfterReview": [],
     "cargoTargetRemoved": true,
     "taskWorktreeRemoved": true,

@@ -5,7 +5,7 @@
   "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build",
   "result": "BUILD SUCCESSFUL",
   "gradle_log": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/gradle-lintfix-clean-test-build.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/gradle-lintfix-clean-test-build.log",
     "bytes": 6774,
     "sha256": "fcdb6f6e5e5183a8eeb2c12fd3f57df64d49fd79031e8c61500b599c8c8e95e0"
   },

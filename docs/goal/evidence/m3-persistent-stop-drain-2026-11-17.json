@@ -15,7 +15,7 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/405",
     "state_at_recording": "open_draft",
     "branch": "goal/m3-production-hybrid-entry",
-    "worktree": "/home/nico/dev/rs-fabric-m3-production-hybrid-entry"
+    "worktree": "/home/user/dev/rs-fabric-m3-production-hybrid-entry"
   },
   "source": {
     "base_commit": "a5edfe6eb09c1739c4df2e142abd059171d79ab3",
@@ -75,7 +75,7 @@
     "live_smoke": {
       "command": "python3 -B -u scripts/m3-hybrid-server-stop-drain-smoke.py --runtime <jvm-callback-runtime> --server-template <installed-server-fixture> --artifact-directory <frontend-build> --java-home <jdk17> --evidence-directory <internal-cache>",
       "passed": true,
-      "report_path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-rustsuite-final/m3-stop-drain-3b8ace48138d.json",
+      "report_path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-rustsuite-final/m3-stop-drain-3b8ace48138d.json",
       "report_sha256": "96aea599b6ff39e02cff18949b62274b4b3255550a23fc25a4fc9698ff785525"
     },
     "full_workspace_verification": {
@@ -101,7 +101,7 @@
           "failed": 0
         },
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-default-dedup-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-default-dedup-final.log",
           "sha256": "f410d872a05e9ae077160488de2fdb463f45f9d38580cbb7ca71aed7c7284465"
         }
       },
@@ -126,7 +126,7 @@
           "failed": 0
         },
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-jvm-dedup-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-jvm-dedup-final.log",
           "sha256": "48cf6777994d6dfbec4e82cc56a812970aa62bf95628f02a617f297c5d62500f"
         }
       },
@@ -135,7 +135,7 @@
         "result": "passed",
         "note": "Warnings remain in unchanged code; correctness, suspicious, and unsafe-op gates pass.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-clippy-dedup-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-clippy-dedup-final.log",
           "sha256": "b95246a9a7424775905cf019fa756878827f9267168e47e51da5bf7efb0fb587"
         }
       },
@@ -144,7 +144,7 @@
         "result": "passed",
         "binary_sha256": "96be8b0ac883e07385b175346c0b21026ccfe30c99943ab5ef06c29ecf37c8e8",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-build-dedup-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-hybrid-entry/cargo-build-dedup-final.log",
           "sha256": "32d47f791eadf1ea833d9f8c84fbfea5cab1f438e113e93be05bd5b908e1c2ac"
         }
       },
@@ -154,18 +154,18 @@
         "observation": "The child was reaped but an immediate reacquisition observed the authority lock as busy while default and jvm-callback suites were running concurrently.",
         "followup": "Consolidated all affected assertions on the existing test-only one-second busy retry after confirmed child reap. Production WorldAuthorityLease acquisition remains fail-closed. The isolated test passed, then both full suites passed concurrently.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-stop-drain-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-stop-drain-final.log",
           "sha256": "1f0b7ae389d39a115de81a8322dd68c8f32eed3984193ece34212796f6a1e775"
         },
         "isolated_test_log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-stop-drain-isolated-test.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-stop-drain-isolated-test.log",
           "sha256": "25d09eb47874db6487fb3127c2ea8fdd7447e0957fa704e61a6b2806fc086d30"
         }
       }
     }
   },
   "raw_logs": {
-    "directory": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-rustsuite-final",
+    "directory": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/m3-stop-drain-rustsuite-final",
     "runtime": {
       "path": "m3-stop-drain-3b8ace48138d-runtime.log",
       "sha256": "936c04f0d421bf0cff8dd262dafdb66737b9a056a0d5bd8412c4e93abdb4fe79"

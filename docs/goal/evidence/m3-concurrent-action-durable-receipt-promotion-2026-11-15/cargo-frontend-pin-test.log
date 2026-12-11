@@ -1,25 +1,25 @@
-   Compiling rs-fabric-runtime v0.1.0 (/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/runtime-rust)
+   Compiling rs-fabric-runtime v0.1.0 (/home/user/dev/rs-fabric-m3-durable-receipt-promotion/runtime-rust)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.79s
-     Running unittests src/lib.rs (/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/rs_fabric_runtime-379eb3dbbf87f7ce)
+     Running unittests src/lib.rs (/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/rs_fabric_runtime-379eb3dbbf87f7ce)
 
 running 1 test
 test execution_profile::fabric_install::tests::pins_the_reviewed_m3_frontend_mod_artifact_digest ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 437 filtered out; finished in 0.00s
 
-     Running unittests src/main.rs (/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/rs_fabric_runtime-20f224ae3208de0e)
+     Running unittests src/main.rs (/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/rs_fabric_runtime-20f224ae3208de0e)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 55 filtered out; finished in 0.00s
 
-     Running tests/m3_prebind_artifact.rs (/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/m3_prebind_artifact-b4bcf615b24bba86)
+     Running tests/m3_prebind_artifact.rs (/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/m3_prebind_artifact-b4bcf615b24bba86)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
 
-     Running tests/phase8_cli_feature_gate.rs (/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/phase8_cli_feature_gate-a11af3bff34af8b9)
+     Running tests/phase8_cli_feature_gate.rs (/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/cargo-target/debug/deps/phase8_cli_feature_gate-a11af3bff34af8b9)
 
 running 0 tests
 

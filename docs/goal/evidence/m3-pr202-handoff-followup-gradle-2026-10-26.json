@@ -1,17 +1,17 @@
 {
   "environment": {
-    "CARGO_HOME": "/home/nico/dev/rs-fabric-cache/cargo-home",
-    "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
-    "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "CARGO_HOME": "/home/user/dev/rs-fabric-cache/cargo-home",
+    "CARGO_TARGET_DIR": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
+    "GRADLE_USER_HOME": "/home/user/dev/rs-fabric-cache/gradle-home",
     "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
     "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
-    "RS_FABRIC_JDK17_HOME": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
-    "TMPDIR": "/home/nico/dev/rs-fabric-cache/tmp"
+    "RS_FABRIC_JDK17_HOME": "/home/user/dev/rs-fabric-cache/toolchains/jdk-17",
+    "TMPDIR": "/home/user/dev/rs-fabric-cache/tmp"
   },
   "gradle_command": "./gradlew --no-daemon --console=plain --warning-mode=all clean test build",
   "log": {
     "bytes": 6771,
-    "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build-final.log",
+    "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build-final.log",
     "sha256": "1a9dc4d197d8b3767103e1e19c508138da5c18f06aaa7fbd7c4315ad88b088ac"
   },
   "recorded_at_utc": "2026-10-26T08:17:49Z",

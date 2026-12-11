@@ -45,7 +45,7 @@
     "actionsRuns": 0
   },
   "cleanup": {
-    "worktree": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger",
+    "worktree": "/home/user/dev/rs-fabric-m3-pr238-merge-ledger",
     "worktreeRemoved": true,
     "localBranch": "goal/m3-pr238-merge-ledger",
     "localBranchRemoved": true,

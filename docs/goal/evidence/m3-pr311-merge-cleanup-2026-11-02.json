@@ -4,18 +4,18 @@
   "scope": "Cleanup of superseded generated Rust build output and exploratory Minecraft fixtures for the participant-force task; no repository files or user plans were changed.",
   "removed": [
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/cargo-target",
       "preCleanupAllocatedBytes": 4357844992,
-      "action": "cargo clean --manifest-path /home/nico/dev/rs-fabric-m3-participant-force-off-thread/runtime-rust/Cargo.toml --target-dir <path>",
+      "action": "cargo clean --manifest-path /home/user/dev/rs-fabric-m3-participant-force-off-thread/runtime-rust/Cargo.toml --target-dir <path>",
       "cargoReported": "Removed 6325 files, 4.8GiB total",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/cleanup-cargo-target.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/cleanup-cargo-target.log",
         "bytes": 38,
         "sha256": "bf0bf8c8b69c09d3d0d42fb3e925830a9de76e35095d15ddc714aebc4cc01d30"
       }
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/fixtures",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/fixtures",
       "preCleanupAllocatedBytes": 925700096,
       "fixtureDirectories": 7,
       "action": "Removed generated per-run Minecraft directories after confirming they were not referenced by repository docs/current manifest; their exploratory reports remain separately retained but lack a source revision binding."
@@ -23,16 +23,16 @@
   ],
   "preserved": [
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/evidence",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-smoke/evidence",
       "allocatedBytesAfterCleanup": 10321920,
       "files": 47
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence",
       "allocatedBytesAfterCleanup": 330403840
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
       "bytes": 287963312,
       "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
     }

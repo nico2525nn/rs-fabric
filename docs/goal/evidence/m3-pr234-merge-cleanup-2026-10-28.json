@@ -50,21 +50,21 @@
     "commitMessagesUseSkipCi": true
   },
   "cleanup": {
-    "productWorktree": "/home/nico/dev/rs-fabric-m3-online-durable-action",
+    "productWorktree": "/home/user/dev/rs-fabric-m3-online-durable-action",
     "productWorktreeRemoved": true,
     "localBranchDeleted": true,
     "remoteBranchDeleted": true,
     "cargoTargetRemovedGiB": 5.9,
     "frontendBuildRemovedApprox": "16 MiB",
     "frontendGradleStateRemovedApprox": "58 MiB",
-    "retainedTaskCache": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action",
+    "retainedTaskCache": "/home/user/dev/rs-fabric-cache/goal-m3-online-durable-action",
     "retainedTaskCacheSizeApprox": "15 MiB",
     "internalFreeDiskApprox": "15 GiB",
     "externalDiskUsed": false,
     "emptyGeneratedLogRemoved": true
   },
   "workspace": {
-    "rootWorktree": "/home/nico/dev/rs-fabric",
+    "rootWorktree": "/home/user/dev/rs-fabric",
     "rootBranch": "main",
     "rootHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
     "rootBehindOriginMain": 33,

@@ -1,8 +1,8 @@
 STATUS_OK version=1.20.1 protocol=763
 M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(20, 67, 1) state_id=6852 ray_entry_distance=0.500000 candidate_update_count=1 source=chunk-data
 M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(11, 65, 15) state_id=519 ray_entry_distance=0.500000 candidate_update_count=1 source=chunk-data
-M3_PLAYER_BREAK_BARRIER_READY path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapb-start.ready
-M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapb-start.release
+M3_PLAYER_BREAK_BARRIER_READY path=/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapb-start.ready
+M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapb-start.release
 M3_PLAYER_BLOCK_BREAK_ABORT_SENT position=(11, 65, 15) start_sequence=2 abort_sequence=3
 M3_PLAYER_BLOCK_BREAK_ABORT_CONSUMED_AND_PROMOTED position=(11, 65, 15) start_sequence=2 abort_sequence=3 start_ack=true abort_ack=true packets=310
 LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=86 spawn_y=64 spawn=(11.5, 64.0, 14.5) compression=0/compressed_packets=0 keepalive=1

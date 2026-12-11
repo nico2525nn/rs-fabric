@@ -25,7 +25,7 @@
     "productParent": "79d2747060bedb9977df9601f6dcaacc455e1393",
     "baseCommit": "de891aa5772e211236d0fdceba655951e3917e45",
     "branch": "goal/m3-playerdata-durable-recovery",
-    "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+    "worktree": "/home/user/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
     "checksOnProductHeadAtCapture": {
       "actionsRuns": 0,
       "checkRuns": 0
@@ -75,37 +75,37 @@
     "productTree": "4c8489f0ec024e5ec68bba52db097a74a0038057",
     "python": {
       "result": "61 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-python-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-python-tests.log",
       "sha256": "79ed90a4759d61c1a75fc0e628d9cb6be7685a095fa075d28d7ae950efa2446b"
     },
     "rustJvmCallback": {
       "result": "382 library passed, 1 existing ignored; 42 binary; 1 M3 integration; 1 doctest; zero failures",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-test.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-test.log",
       "sha256": "916104ab43477494e3a0233eb6ba280b40ee11789e99218fc3d9612cef953ef8"
     },
     "rustBuild": {
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-build.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-build.log",
       "logSha256": "40108eb5c2e432741fc7f36afdf5c793ec02b19e7b1ce5e51bdd2ba377bd26cb",
       "runtimeSha256": "33af5a197ed403b2d92f7769fd7754bb37718f6b6fd47567e9ae865e77d54ca1"
     },
     "rustFormat": {
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-fmt.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-cargo-fmt.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "gradleTests": {
       "result": "434 tests, 58 XML reports; zero failures/errors/skips",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-gradle-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-final-gradle-tests.log",
       "sha256": "29d9a66e50cfda274c89b759d52e123739a6623784922d0744e6119f115cc7af",
-      "archive": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/pr253-4c8489f0/junit-reports.zip",
+      "archive": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/pr253-4c8489f0/junit-reports.zip",
       "archiveSha256": "c6a916add9f90dfc6fbc48cf8fa415736dc28e9826a711787107ff384751828c",
-      "manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/pr253-4c8489f0/junit-report-manifest.json",
+      "manifest": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/pr253-4c8489f0/junit-report-manifest.json",
       "manifestSha256": "38e2b02bd0fb842964f2dc4ebbdb42edf77e4fcedc437fa8822c675fa9f13daf"
     },
     "gradleArtifacts": {
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-fix2-gradle-artifacts.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-p2-fix2-gradle-artifacts.log",
       "sha256": "d25719f9daa08c45fc4f0e801fe694f19b2ba2148f27928cb97ac77a97e79190"
     },
     "pinnedArtifacts": {
@@ -184,7 +184,7 @@
     "M3 Exit, ordinary Hybrid/Rust Only, performance, long-duration soak, and M4-M12 acceptance remain open."
   ],
   "storage": {
-    "taskOutputsRoot": "/home/nico/dev",
+    "taskOutputsRoot": "/home/user/dev",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false,
     "taskCacheBytesAfterCleanup": 449481753,
@@ -192,10 +192,10 @@
     "cargoTargetCleanup": {
       "filesRemoved": 2546,
       "reportedSizeRemoved": "1.1 GiB",
-      "command": "cargo clean --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/cargo-target"
+      "command": "cargo clean --target-dir /home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/cargo-target"
     },
     "gradleBuildCleanup": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 --offline --no-daemon --console=plain clean",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/tmp ./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 --offline --no-daemon --console=plain clean",
       "result": "BUILD SUCCESSFUL; frontend build output removed"
     },
     "projectGradleMetadataCacheRemainingBytes": 59681976,

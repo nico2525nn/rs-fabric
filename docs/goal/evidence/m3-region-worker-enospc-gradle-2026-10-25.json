@@ -2,14 +2,14 @@
   "captured_at_utc": "2026-10-25T13:52:56Z",
   "product_source_commit": "4a68fb418834a4837e70ebf7f731c70c969647e3",
   "product_source_tree": "158a4905562ff9f022a3856e3efb8d7b9d767052",
-  "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+  "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
   "toolchain": {
     "gradle_wrapper": "9.8.1",
     "gradle_jvm": "OpenJDK 25.0.4.1",
     "minecraft_java_toolchain": "Temurin 17.0.20.1"
   },
   "gradle_log": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final-reviewfix.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final-reviewfix.log",
     "bytes": 6751,
     "sha256": "672a096cadf08c2f649e0718f5ef93eafb92459c6bd69250905f7ee2c8ce07fe"
   },

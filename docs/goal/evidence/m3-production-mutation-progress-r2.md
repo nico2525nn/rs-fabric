@@ -13,8 +13,8 @@
 
 ## Relocation and workspace audit
 
-- The active project is `/home/nico/dev/rs-fabric` on local `/dev/nvme0n1p2` ext4 storage. All 16 registered worktrees are under `/home/nico/dev`; no symlink into the former external volume or stale worktree metadata was found.
-- During this five-file ledger update, the census was 14 dirty worktrees / 290 status entries and two clean worktrees. The two unresolved paths in `/home/nico/dev/rs-fabric-phase8-f-promotion-v1` were identified (`runtime-rust/src/execution_profile.rs`, `runtime-rust/src/world_authority.rs`) and preserved. Root `PLAN2.md` and `plan.md`, all other dirty worktrees, and the open Phase 8 draft PRs were also preserved.
+- The active project is `/home/user/dev/rs-fabric` on local `/dev/nvme0n1p2` ext4 storage. All 16 registered worktrees are under `/home/user/dev`; no symlink into the former external volume or stale worktree metadata was found.
+- During this five-file ledger update, the census was 14 dirty worktrees / 290 status entries and two clean worktrees. The two unresolved paths in `/home/user/dev/rs-fabric-phase8-f-promotion-v1` were identified (`runtime-rust/src/execution_profile.rs`, `runtime-rust/src/world_authority.rs`) and preserved. Root `PLAN2.md` and `plan.md`, all other dirty worktrees, and the open Phase 8 draft PRs were also preserved.
 - No worktree-local `target`, `build`, `.gradle`, or `__pycache__` directories were found through depth four, and no Cargo/Gradle build was running. The local cache root was 5.32 GB, M3 task cache 548 MB, and free space 51 GiB. Remaining cache content consists of shared dependencies, toolchains, and retained test/evidence data.
 
 ## Review
@@ -28,5 +28,5 @@ This is an opt-in Java physical-writer persistence fixture. It does not prove pr
 
 ## Post-merge cleanup
 
-- The dedicated M3 source worktree and local/remote branch were removed. Its exact 547,926,016-byte task-specific Gradle/TMP cache was deleted after confirming no Cargo/Gradle process remained. The shared cache root is 4,772,941,824 bytes; raw evidence logs remain under `/home/nico/.cache/rs-fabric-goal-m3/logs`.
-- The post-cleanup census has 15 registered worktrees, 13 dirty / 285 status entries, and two clean. All are local under `/home/nico/dev`; the root plan files and existing Phase 8 conflict paths were preserved. Local storage reports 51 GiB free.
+- The dedicated M3 source worktree and local/remote branch were removed. Its exact 547,926,016-byte task-specific Gradle/TMP cache was deleted after confirming no Cargo/Gradle process remained. The shared cache root is 4,772,941,824 bytes; raw evidence logs remain under `/home/user/.cache/rs-fabric-goal-m3/logs`.
+- The post-cleanup census has 15 registered worktrees, 13 dirty / 285 status entries, and two clean. All are local under `/home/user/dev`; the root plan files and existing Phase 8 conflict paths were preserved. Local storage reports 51 GiB free.

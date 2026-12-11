@@ -42,12 +42,12 @@
     "client": {
       "bytes": 2282,
       "path": "client.log",
-      "sha256": "393a7b989a135c5e48e3b39484d606f5a5ad43a314d545f573e052eddd81acfd"
+      "sha256": "e456f0e1e421628298fad72ce72e985f513fc8299b9cd85ad54ebe2bb7bc7425"
     },
     "runtime": {
       "bytes": 38628,
       "path": "runtime.log",
-      "sha256": "f73f0af2429583599b4ce67bbafa36ef597c092bc86b1975ea5f40c4360c2aae"
+      "sha256": "8ef9819b3381193ec8e6f05e57f6859bd57062760799d7f95379407321f82996"
     }
   },
   "not_proven": [

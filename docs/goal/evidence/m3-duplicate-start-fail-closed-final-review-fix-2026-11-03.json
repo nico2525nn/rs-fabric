@@ -76,21 +76,21 @@
       "phase1Python": {
         "command": "python3 -B scripts/test_phase1_smoke.py",
         "result": "79 passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/python-phase1-review2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/python-phase1-review2.log",
         "bytes": 2674,
         "sha256": "1543d3061315d747145022070a68a8a03235c054a1ae92796ecb549e7a91147d"
       },
       "installedSessionPython": {
         "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
         "result": "115 passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/python-m3-review2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/python-m3-review2.log",
         "bytes": 215,
         "sha256": "6b692b7dc9d7cb8428a62f8456152696c73de8fe7482dea9507be494a29fe4f8"
       },
       "syntaxAndDiff": {
         "command": "Python compile() over four related scripts; git diff --check",
         "result": "passed",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/syntax-diff-review2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/test-logs/syntax-diff-review2.log",
         "bytes": 30,
         "sha256": "be966b1061838bf889c0cb6086f965587d1985712f4eb6a3e3e685ae54a42963"
       }
@@ -98,28 +98,28 @@
     "gradleBuild": {
       "command": "smoke runner: bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
       "result": "BUILD SUCCESSFUL; 20 actionable tasks up-to-date",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/gradle.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/gradle.log",
       "bytes": 1445,
       "sha256": "b2d6067fd2066edeeecc74a33adbf2f31ab4c9df52fd2e18aeb53246a0ce42b7"
     },
     "rustBuild": {
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "passed; target up-to-date",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/cargo.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/cargo.log",
       "bytes": 72,
       "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
     },
     "hostedActions": "not used"
   },
   "installedRuntime": {
-    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed --player-duplicate-start-fail-closed-and-reload",
+    "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed --player-duplicate-start-fail-closed-and-reload",
     "runId": "8f8ec36ad55543d89609afc21cf2db7e",
     "resultMarker": "M3_INSTALLED_DUPLICATE_START_FAIL_CLOSED_AND_RECOVERY_OK",
     "rawResult": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/result.json",
       "bytes": 8266,
-      "sha256": "52a44ea9110bb2ef8363b158b2ebe64cdcaa325fb51be69d7f470f8ecb72cc47",
-      "runtimeGeneratedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/result.json"
+      "sha256": "97cf8c14ab55523f333f7aef667a18ed60afc3c0c6052372616a44f8b7518280",
+      "runtimeGeneratedPath": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/result.json"
     },
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
@@ -223,17 +223,17 @@
       },
       "logs": {
         "runtime": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-runtime.log",
           "bytes": 21813,
           "sha256": "7ce3206c27a097ac265d9e1e01c5b3ae6285e21d76d76d8d1268b16c2abe9e6d"
         },
         "client": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client.log",
           "bytes": 391,
           "sha256": "7befb0b7b37a8ccb6eb330438288c928621ed9f4e5518bd93b9a511ba2e96a51"
         },
         "observerReport": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-observer-report.json",
           "bytes": 1408616,
           "sha256": "ade225ed3c04891734568f3bdca0d3cb4c7d89ac707b8fb0f51bdf3c5b2a3ff0"
         }
@@ -259,69 +259,69 @@
     },
     "runtimeArtifacts": {
       "rustRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-runtime",
         "bytes": 288030864,
         "sha256": "8991e21f808c55c8c54a457b4eb61550d8153835f2cb242593ec8080f49e9d22"
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-frontend-0.1.0.jar",
         "bytes": 463792,
         "sha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3"
       },
       "bridgeJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-bridge.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-bridge.jar",
         "bytes": 106363,
         "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
       },
       "observerAgentJar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-frontend-agent.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/rs-fabric-frontend-agent.jar",
         "bytes": 314087,
         "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
       },
       "worldAuthorityNativeAgent": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/librs-fabric-world-authority.so",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/artifacts/review-corrections-2026-11-03/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
       }
     },
     "retainedLogs": {
       "runtime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/action-runtime.log",
         "bytes": 23397,
         "sha256": "c693932d8aed42e8744191d0e9975020a0d03febc87825797e45f00c1fafae41"
       },
       "client": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/action-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/action-client.log",
         "bytes": 528,
         "sha256": "0ea9fd23a98db13b0aa99e776810ce13ad3ecbb50043e0bc3a8160becfa47d57"
       },
       "clientProtocolReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/action-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/action-client-report.json",
         "bytes": 15423,
         "sha256": "a381b08e6acb3fcce437b5d1e534173baba3f3d0f53a6623c4630e07a87b7b56"
       },
       "observerReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/observer-report.json",
         "bytes": 1439283,
         "sha256": "4d22d4a25eeed9b007389bda8a85dc5c4f2bcd8d18425425471f30e2a6f7ade2"
       },
       "reloadClientChunkReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client-report.json",
         "bytes": 15185,
         "sha256": "59fd783e1d3342d1ba8380479686e5b1225ce85895c3c70e33009d528f794d53"
       },
       "reload.runtime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-runtime.log",
         "bytes": 21813,
         "sha256": "7ce3206c27a097ac265d9e1e01c5b3ae6285e21d76d76d8d1268b16c2abe9e6d"
       },
       "reload.client": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-client.log",
         "bytes": 391,
         "sha256": "7befb0b7b37a8ccb6eb330438288c928621ed9f4e5518bd93b9a511ba2e96a51"
       },
       "reload.observerReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/evidence/8f8ec36ad55543d89609afc21cf2db7e/reload-observer-report.json",
         "bytes": 1408616,
         "sha256": "ade225ed3c04891734568f3bdca0d3cb4c7d89ac707b8fb0f51bdf3c5b2a3ff0"
       }
@@ -333,8 +333,8 @@
     "It does not reproduce or diagnose the historical authenticated c946 timeout and missing-update incident."
   ],
   "workspace": {
-    "buildAndCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/tmp",
+    "buildAndCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-duplicate-start-fail-closed/tmp",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false
   },

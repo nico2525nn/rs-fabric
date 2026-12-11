@@ -38,7 +38,7 @@
     "persistentRustTimeModpackSha256": "dd71a6ee9ce2fedbebf6ad271934c3f3913fb491159bf66086d8c01e2464479b",
     "persistentFingerprintFormulaCrossCheck": "The previous 532,399-byte artifact recomputes to the former pinned digest 9f1b12af602357a19d03ff4347e9a7e0779662c4f3e392cce9d882c5f0f511b4; applying the same Rust hash_field encoding to the current 532,731-byte artifact yields dd71a6ee9ce2fedbebf6ad271934c3f3913fb491159bf66086d8c01e2464479b.",
     "runtimeBinary": {
-      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/cargo-target/debug/rs-fabric-runtime",
       "sha256": "24af2e52c3233516f42cb4a406b14581be2b1a36d9db4cd6ba3eeab233869a05"
     }
   },
@@ -54,7 +54,7 @@
       "skipped": 0,
       "scope": "Every JUnit test passed, including the injected nonterminal-close / SERVER_STOPPED reference-restoration regression. The independent native/JNI live adjunct tasks were excluded on this rerun; they are unaffected by this Java change.",
       "reportArchive": {
-        "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/verification/gradle-junit-529.zip",
+        "path": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/verification/gradle-junit-529.zip",
         "bytes": 52486,
         "sha256": "234c861f5e4074f125c317a249b44c43aa1fd891992191179c9f164046fce474"
       }
@@ -100,7 +100,7 @@
     }
   ],
   "headlessMinecraftRun": {
-    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry --jdk17-home /home/nico/.cache/rs-fabric-goal-m3/internal-toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/.gradle --skip-build --player-concurrent-session-pair",
+    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry --jdk17-home /home/user/.cache/rs-fabric-goal-m3/internal-toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/user/.gradle --skip-build --player-concurrent-session-pair",
     "profile": "two concurrent offline Protocol 763 sessions",
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
@@ -132,27 +132,27 @@
     "javaTickAcknowledgements": 735,
     "bothSessionsClosedAndRetired": true,
     "observerReport": {
-      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/concurrent-player-sessions-observer-report.json",
+      "path": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/concurrent-player-sessions-observer-report.json",
       "bytes": 1390997,
       "sha256": "8d8bca8a41c1d0c691fc0963269a7be5d236ea29f77ff1c8143e38528e212f28"
     },
     "clients": [
       {
-        "report": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/m3concurrenta-client.json",
+        "report": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/m3concurrenta-client.json",
         "sha256": "f5f42810c768d27b8c93d3eeb6626e20aa31952170bd2736e68d17afcf0fb4a7"
       },
       {
-        "report": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/m3concurrentb-client.json",
+        "report": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/m3concurrentb-client.json",
         "sha256": "99910f545719d2b0da2cb665012d72a314438db5d9520e993824d2e1ec27bcb2"
       }
     ],
     "runtimeLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/runtime.log",
+      "path": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/runtime.log",
       "bytes": 24548,
       "sha256": "190a8caa99b709a7cbc9f731d7bf77909584594ae2430cc318723e45b9374e2f"
     },
     "resultJson": {
-      "path": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/result.json",
+      "path": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/evidence/a313584bbe1a4e5babe2f8635447da22/result.json",
       "bytes": 37698,
       "sha256": "4aeb46f51ac0df74eab769ae32e6c3ba9a349c9a1605db1919d9ce0ab7420967"
     },
@@ -173,11 +173,11 @@
     "This is not M3 Exit, broad Fabric/Mixin/Create compatibility, Rust world-writer activation, soak, performance, power-loss, release, or M0-M12 completion evidence."
   ],
   "cleanup": {
-    "cargoClean": "Removed 4,074 files / 3.8 GiB from /home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry/cargo-target after current-source tests and server run.",
+    "cargoClean": "Removed 4,074 files / 3.8 GiB from /home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry/cargo-target after current-source tests and server run.",
     "gradleClean": "./gradlew clean removed fabric-frontend/build; the generated 58 MiB fabric-frontend/.gradle cache was removed after stopping the task build.",
     "temporaryDirectories": "Removed task TMP helper jars and the empty generated frontend logs/latest.log.",
     "retainedTaskEvidence": {
-      "cacheRoot": "/home/nico/.cache/rs-fabric-m3-partial-session-cleanup-retry",
+      "cacheRoot": "/home/user/.cache/rs-fabric-m3-partial-session-cleanup-retry",
       "bytes": 3149647,
       "contents": "pinned result/client/observer/runtime logs from the previous and current headless session-pair runs, plus the 529-test JUnit XML archive."
     },

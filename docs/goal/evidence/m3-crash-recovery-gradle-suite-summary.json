@@ -473,12 +473,12 @@
     }
   ],
   "xml_archive": {
-    "path": "/home/nico/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip",
+    "path": "/home/user/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip",
     "bytes": 37142,
     "sha256": "268655729e88e9197e8f9afeb67b02aa894a0665309c78957aeb6bc8ae2670ff"
   },
   "gradle_log": {
-    "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r7.log",
+    "path": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r7.log",
     "bytes": 6863,
     "sha256": "46e004d6581b02aeff3a021f651008cdbbc1fab8c62de0bf78b31e6a5a2b77fb"
   }

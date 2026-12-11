@@ -55,7 +55,7 @@
   },
   "localVerification": {
     "evidenceManifest": "docs/goal/evidence/m3-partial-player-session-retention-2026-11-18.json",
-    "evidenceManifestSha256": "8f6ebce60171254a3f284c5f70fbebd96c9e098c50aed80fe41122559fa428d0",
+    "evidenceManifestSha256": "4601cc76564d3539fcb560feb47fc3b173393b6191666bde3cf6df54f956c3b7",
     "junitTests": 529,
     "junitSuites": 70,
     "junitFailures": 0,

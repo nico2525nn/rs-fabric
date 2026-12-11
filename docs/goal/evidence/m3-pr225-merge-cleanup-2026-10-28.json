@@ -68,7 +68,7 @@
   },
   "cleanup": {
     "removed_worktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-pr224-postmerge",
+      "path": "/home/user/dev/rs-fabric-m3-pr224-postmerge",
       "branch": "goal/m3-pr224-merge-ledger",
       "was_clean": true,
       "local_branch_deleted": true,
@@ -93,7 +93,7 @@
       "available_bytes_after_cleanup": 25375981568,
       "external_disk_used": false,
       "large_tmp_artifacts_created": false,
-      "verification_evidence_retained_under": "/home/nico/dev/rs-fabric-cache/evidence"
+      "verification_evidence_retained_under": "/home/user/dev/rs-fabric-cache/evidence"
     }
   },
   "remaining_scope": [

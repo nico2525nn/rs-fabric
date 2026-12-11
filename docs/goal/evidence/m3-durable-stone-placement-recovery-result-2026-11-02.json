@@ -10,27 +10,27 @@
   "serverPropertiesSha256": "81217b93d40ed6e083fcfb3199bb417b2216d819a6453b0ddd0b8eff1085e506",
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/cargo-target/debug/rs-fabric-runtime",
       "bytes": 287935904,
       "sha256": "d2006765ad7a581fbf6b0a564a81608d7d99734e9b90ec02969206cca2e7204b"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 437532,
       "sha256": "473bd030bc6712ec8409e76fcc686ffab4154f1a9648e530e055b7afe3e20a00"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 106363,
       "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314015,
       "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-single-block-place/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     }

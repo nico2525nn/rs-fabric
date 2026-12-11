@@ -63,7 +63,7 @@
     "pinnedFrontendArtifactBuild": "passed",
     "exactJunitArchiveSha256": "c6a916add9f90dfc6fbc48cf8fa415736dc28e9826a711787107ff384751828c",
     "exactJunitManifestSha256": "38e2b02bd0fb842964f2dc4ebbdb42edf77e4fcedc437fa8822c675fa9f13daf",
-    "verificationLogsRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification"
+    "verificationLogsRoot": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification"
   },
   "realMinecraftRun": {
     "runId": "27fa9a67362940a396d36d9e22499576",
@@ -77,7 +77,7 @@
     "scopeLimit": "One Linux software process-halt boundary, not hardware power-loss evidence; screenshots are not state proof."
   },
   "cleanup": {
-    "featureWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+    "featureWorktreeRemoved": "/home/user/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
     "localFeatureBranchRemoved": "goal/m3-playerdata-durable-recovery",
     "remoteFeatureBranchRemoved": "goal/m3-playerdata-durable-recovery",
     "taskCargoTargetPresent": false,
@@ -92,6 +92,6 @@
       "plan.md"
     ],
     "newDocsBranch": "goal/m3-pr253-merge-record",
-    "newDocsWorktree": "/home/nico/dev/rs-fabric-m3-pr253-merge-record"
+    "newDocsWorktree": "/home/user/dev/rs-fabric-m3-pr253-merge-record"
   }
 }

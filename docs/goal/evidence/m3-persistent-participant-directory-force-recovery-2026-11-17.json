@@ -82,7 +82,7 @@
       "result": "passed",
       "tests": 1,
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime persistent_m3_server_restricts_force_failure_to_offline_one_action_profile",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-targeted-test-final.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-targeted-test-final.log",
       "bytes": 1420,
       "sha256": "05246fee87ca437e8792618847873c49371ff3f3ec4df371f19a064aeca30070"
     },
@@ -91,7 +91,7 @@
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
       "runtimePath": null,
       "runtimeSha256": "64abe941253e4c766b11c446920de80fab7649fabc24d90c24bdeb6e662420ad",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-build-final.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-build-final.log",
       "bytes": 72,
       "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710",
       "runtimeArtifactRemovedByCargoClean": true
@@ -99,7 +99,7 @@
     "pythonFocusedVerifierTests": {
       "result": "passed",
       "tests": 44,
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/python-focused.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/python-focused.log",
       "bytes": 143,
       "sha256": "0162533f70ae28501100d60aa599a30ad8d9b27795b4c0caa44f87fe42e07b83"
     },
@@ -110,18 +110,18 @@
       "jvm": "OpenJDK 25.0.5",
       "command": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --tests dev.rsfabric.frontend.M3ParticipantDurabilityIoTest.injectedParticipantDirectoryForceFailurePreservesTheCanonicalWalFile",
       "junitXml": {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/M3ParticipantDurabilityIoTest.xml",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/M3ParticipantDurabilityIoTest.xml",
         "bytes": 690,
         "sha256": "fa70b652389779356b1364ca751630964cf4296d8f72738482c3cc6bcea257c5"
       },
       "successfulGradleLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test-jdk25.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test-jdk25.log",
         "bytes": 6238,
         "sha256": "c3600e8c486e467db5459f1b0316e3387c51add50489238c24a5b91cdf1a6ff1"
       },
       "firstAttempt": "Gradle user-level org.gradle.java.home selected JVM 21; no test ran. The exact JDK 25 override fixed it; no source/config file was changed.",
       "firstAttemptLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test.log",
         "bytes": 1272,
         "sha256": "038ce73fffa559ef25db1c5a42cac594f47260aedfedc3b5cf72b4c4014bde96"
       }
@@ -133,23 +133,23 @@
       "gitDiffCheck": "passed",
       "artifacts": [
         {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-fmt.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-fmt.log",
           "bytes": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/python-focused.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/python-focused.log",
           "bytes": 143,
           "sha256": "0162533f70ae28501100d60aa599a30ad8d9b27795b4c0caa44f87fe42e07b83",
           "label": "python focused execution also imported the runner and test module"
         },
         {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/runner-help.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/runner-help.log",
           "bytes": 1140,
           "sha256": "2ec5457055f82fb98ba56739a78b2cdfb7ba64c70c1cec2abee3979eba99eaed"
         },
         {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/git-diff-check.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/git-diff-check.log",
           "bytes": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
@@ -157,67 +157,67 @@
     },
     "verificationArtifacts": [
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-targeted-test-final.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-targeted-test-final.log",
         "bytes": 1420,
         "sha256": "05246fee87ca437e8792618847873c49371ff3f3ec4df371f19a064aeca30070",
         "label": "cargo-targeted-test-final.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-build-final.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-build-final.log",
         "bytes": 72,
         "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710",
         "label": "cargo-build-final.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-fmt.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-fmt.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "label": "cargo-fmt.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/python-focused.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/python-focused.log",
         "bytes": 143,
         "sha256": "0162533f70ae28501100d60aa599a30ad8d9b27795b4c0caa44f87fe42e07b83",
         "label": "python-focused.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/runner-help.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/runner-help.log",
         "bytes": 1140,
         "sha256": "2ec5457055f82fb98ba56739a78b2cdfb7ba64c70c1cec2abee3979eba99eaed",
         "label": "runner-help.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/git-diff-check.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/git-diff-check.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "label": "git-diff-check.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test.log",
         "bytes": 1272,
         "sha256": "038ce73fffa559ef25db1c5a42cac594f47260aedfedc3b5cf72b4c4014bde96",
         "label": "gradle-participant-directory-test.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test-jdk25.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/gradle-participant-directory-test-jdk25.log",
         "bytes": 6238,
         "sha256": "c3600e8c486e467db5459f1b0316e3387c51add50489238c24a5b91cdf1a6ff1",
         "label": "gradle-participant-directory-test-jdk25.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/M3ParticipantDurabilityIoTest.xml",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/M3ParticipantDurabilityIoTest.xml",
         "bytes": 690,
         "sha256": "fa70b652389779356b1364ca751630964cf4296d8f72738482c3cc6bcea257c5",
         "label": "M3ParticipantDurabilityIoTest.xml"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/participant-directory-smoke-run.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/participant-directory-smoke-run.log",
         "bytes": 4227,
         "sha256": "7c7dbb36bb0b0174e1556bbe7ff1d2d73a65b487a96c5e5491d3445213fd2206",
         "label": "participant-directory-smoke-run.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-clean.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-clean.log",
         "bytes": 38,
         "sha256": "6c59b108a81c6ba55f4a91046d1df3514a2ab5a3fab41ac53e0310273a618cc3"
       }
@@ -232,7 +232,7 @@
         "attempt": 2,
         "stage": "evidence-path preflight",
         "result": "stopped at the runner protected-parent check before JVM startup; after two preflight stops, the task-owned cache and evidence directories were set to 0700 and one exact committed-head server run passed",
-        "diagnostic": "M3 smoke evidence path has a parent not protected from other users: /home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery",
+        "diagnostic": "M3 smoke evidence path has a parent not protected from other users: /home/user/.cache/rs-fabric-m3-participant-directory-force-recovery",
         "preRunOwnerModeCaptured": false
       }
     ],
@@ -241,10 +241,10 @@
       "command": "cargo clean",
       "filesRemoved": 3864,
       "reportedBytesRemoved": "3.3 GiB",
-      "targetPath": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/cargo-target",
+      "targetPath": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/cargo-target",
       "targetExistsAfter": false,
       "internalNvmeFreeGiBAfter": 95,
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-clean.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/cargo-clean.log",
       "bytes": 38,
       "sha256": "6c59b108a81c6ba55f4a91046d1df3514a2ab5a3fab41ac53e0310273a618cc3"
     }
@@ -321,73 +321,73 @@
       "worldAuthorityAgent": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     },
     "structuredReport": {
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59.json",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59.json",
       "bytes": 4450,
       "sha256": "9b7cf4709900374e379a32ebce714c506be846347fe7dbbe41b4c6dcf885a5ec"
     },
     "runnerTranscript": {
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/participant-directory-smoke-run.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/verification/participant-directory-smoke-run.log",
       "bytes": 4227,
       "sha256": "7c7dbb36bb0b0174e1556bbe7ff1d2d73a65b487a96c5e5491d3445213fd2206"
     },
-    "rawEvidenceDirectory": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59",
+    "rawEvidenceDirectory": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59",
     "rawEvidence": [
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/client-2.json",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/client-2.json",
         "bytes": 15093,
         "sha256": "d34583bc9bbb2e0e4377f035ac765fd2ab197be8cede74d015b49eac8e0b1157",
         "label": "raw/client-2.json"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/client-2.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/client-2.log",
         "bytes": 276,
         "sha256": "3ece6a740c68f18c7e3a6df76ad853b1f681976710805d31525818bd21d96aca",
         "label": "raw/client-2.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-1.json",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-1.json",
         "bytes": 14824,
         "sha256": "7655ddaab29a940852f09f949fb912a965077ee182cd34fb3c67f90a7dc3b663",
         "label": "raw/fault-client-1.json"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-1.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-1.log",
         "bytes": 303,
         "sha256": "ba0d0e3047425c2224d91d28ed0698d1e65f16b76845a8edbd9c0107adb2cc1d",
         "label": "raw/fault-client-1.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-2.json",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-2.json",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "label": "raw/fault-client-2.json"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-2.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-client-2.log",
         "bytes": 1894,
         "sha256": "34d808f8d4b2072f494edc2669ba323c047cf87f4277f7a255b9237d84e470d4",
         "label": "raw/fault-client-2.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-server.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/fault-server.log",
         "bytes": 45672,
         "sha256": "e6d3f3541a54f644869b026ee853f2208e63def60a1eb6eea821c49cf96ed167",
         "label": "raw/fault-server.log"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/participant-after-restart.dat",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/participant-after-restart.dat",
         "bytes": 409,
         "sha256": "bf69eb78cb3cfe1afb71ba8936d8276f4ede14b450688b9c4d8d7f644b34e7f4",
         "label": "raw/participant-after-restart.dat"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/participant-before-restart.dat",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/participant-before-restart.dat",
         "bytes": 343,
         "sha256": "dc92e63a755d81ef0882cde1f5985b582a04e5b75560224cdd840cc4540e103e",
         "label": "raw/participant-before-restart.dat"
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/recovery-server.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-directory-force-recovery/evidence/m3-persistent-force-6605dd1683ae468593c74e504aeefa59/recovery-server.log",
         "bytes": 25229,
         "sha256": "2abb487701e17bf8111fc862de6d16e69bbf7dda0743a3df30007e476842721f",
         "label": "raw/recovery-server.log"
@@ -462,7 +462,7 @@
     "gradleProjectCache": "removed; 57 MiB generated output",
     "pythonBytecode": "removed",
     "taskCargoTarget": "removed; 3.3 GiB",
-    "taskSpecificEvidence": "retained under /home/nico/.cache/rs-fabric-m3-participant-directory-force-recovery",
+    "taskSpecificEvidence": "retained under /home/user/.cache/rs-fabric-m3-participant-directory-force-recovery",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false
   },

@@ -216,7 +216,7 @@
     "manifestBeforeSha256": "91a4d61cc510b4748fab0d44138b4ac602a5674dc455b443bfa14fc091f597b2",
     "resultJson": {
       "path": "private-artifacts/clean-checkpoint/result.json",
-      "sha256": "50bbe28a9fda82d678b8f73a350d47bf49fee7e04d137ae15bd0f9b100228c74"
+      "sha256": "4050bcc2fb3056eb9e9b2a6d9706e827438bad9d162adf48db3f3116b3e08b07"
     },
     "root": "private-artifacts/clean-checkpoint",
     "runtimeSha256": "f0bc6bf95d263b7edf26ec4b55a65905858d4af68d3df8cbb546e17b566e3fcd",

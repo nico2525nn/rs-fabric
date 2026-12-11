@@ -13,7 +13,7 @@
     "testedProductSourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
     "testedProductSourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
     "branch": "goal/m3-playerdata-durable-callback",
-    "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback",
+    "worktree": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback",
     "previousStrictReview": {
       "reviewedPrHead": "c3b5b7c10a117c77da8016cb476a9059a4e91844",
       "reviewedTree": "b226c91de3787beb764389b216869e981937e7b7",
@@ -98,7 +98,7 @@
   },
   "localVerification": {
     "hostedActions": "not used",
-    "storagePolicy": "Cargo target, Gradle cache, TMPDIR, logs, and task evidence remained under internal /home/nico/dev. No large generated output went to /tmp or an external disk.",
+    "storagePolicy": "Cargo target, Gradle cache, TMPDIR, logs, and task evidence remained under internal /home/user/dev. No large generated output went to /tmp or an external disk.",
     "python": {
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "result": "PASS",
@@ -106,7 +106,7 @@
       "sourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
       "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/python-exact-pinned-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/python-exact-pinned-head.log",
         "bytes": 153,
         "sha256": "c0d29a430433d8816423cfe0bab61a5db2b2f8eed4035c0e6d582c52868f0d25"
       }
@@ -122,7 +122,7 @@
       "sourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
       "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-test-exact-pinned-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-test-exact-pinned-head.log",
         "bytes": 6045,
         "sha256": "fa05363fe82bfac611844aca68ccbe49ed0d64de15774e719ec1a14694a5a36f"
       },
@@ -136,12 +136,12 @@
       "result": "PASS",
       "sourceJavaTree": "same Java/test source as the exact d3ba source tree; d3ba only updates the Rust artifact pin and test",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-artifacts-face-identity-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/gradle-artifacts-face-identity-final.log",
         "bytes": 1336,
         "sha256": "f1a2f0f76a6f4ea536aa43522fbb562ce7c67d986fae05e79a932bc41e911008"
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
         "bytes": 393777,
         "sha256": "06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d"
       }
@@ -155,7 +155,7 @@
       "sourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
       "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-m3-frontend-artifact-pin.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-m3-frontend-artifact-pin.log",
         "bytes": 20608,
         "sha256": "bc397ae406065e012e0c1e4fd05ffce524a672df91f350035424dcea385d1f3d"
       },
@@ -167,12 +167,12 @@
       "sourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
       "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-build-m3-frontend-artifact-pin.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-build-m3-frontend-artifact-pin.log",
         "bytes": 60,
         "sha256": "9ae36bb22d8f0f810a77044760863f70b81405396a32cce477ec08eecd4e6d59"
       },
       "artifact": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-target/debug/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-target/debug/rs-fabric-runtime",
         "bytes": 74945440,
         "sha256": "b12a42579d6e1ff762a42cd9c8018fdda109a93866277fa822cbd7930b606563"
       }
@@ -183,7 +183,7 @@
       "sourceCommit": "d3ba8b12513271d01451adeb95966271c4ad7a9f",
       "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-fmt-m3-exact-pinned-head.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-fmt-m3-exact-pinned-head.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
@@ -193,7 +193,7 @@
       "result": "FAILED_BEFORE_TEST_EXECUTION",
       "reason": "Earlier default debug-info compilation/linking exhausted internal disk space before tests ran; this is not counted as a passing test.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-workspace-bounded-nbt.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-test-workspace-bounded-nbt.log",
         "bytes": 89747,
         "sha256": "aaadf99f7e33c7ca3d3209cd4e3d040c144d4c86671203db8c98fc9b96edbde3"
       },
@@ -205,7 +205,7 @@
         "result": "FAILED_CLOSED_BEFORE_ACTION",
         "reason": "One real-client action run stopped before world mutation on a generic session/target identity mismatch. The old error did not record whether the mismatching field was position or face; do not attribute this single run conclusively to the later face correction. Subsequent diagnostic and final pinned-artifact runs passed.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/smoke-trailing-nbt-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/smoke-trailing-nbt-final.log",
           "bytes": 1331,
           "sha256": "38d94f600d19ea5d8fc6a9a0dd8d9e80552650f6e61519315b114c4bcddaf32c"
         }
@@ -215,7 +215,7 @@
         "result": "REFUSED_BEFORE_WORLD_START",
         "reason": "The freshly rebuilt frontend JAR SHA differed from the still-old Rust pre-bind pin. The runtime failed closed before JVM/world start. The pin and golden regression were updated at d3ba8b12513271d01451adeb95966271c4ad7a9f; the final JAR and Rust pin match.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/smoke-exact-artifacts-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/smoke-exact-artifacts-final.log",
           "bytes": 1546,
           "sha256": "573ae91571a0fc773fef1e9ddecce989fa2e65cee9e8f457ddb69e5425a3845c"
         }
@@ -233,7 +233,7 @@
     "sourceTree": "0b779c3cf85ba6c44a62c83bfa83c4ccec92776a",
     "workingTreeCleanAtRun": true,
     "runId": "ce374d4c26bc45cfa96fe2949269a6ad",
-    "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-target CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload --skip-build",
+    "command": "env TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/tmp CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-target CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload --skip-build",
     "minecraftVersion": "1.20.1",
     "fabricLoaderVersion": "0.19.5",
     "javaServerOnlineMode": true,
@@ -250,12 +250,12 @@
     },
     "serverPropertiesSha256": "99f6236924b9ef080fcb4f424915d0105f6b4e68ff3b975dda54aa290b72671a",
     "report": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/evidence/ce374d4c26bc45cfa96fe2949269a6ad/result.json",
       "bytes": 11438,
       "sha256": "e720557764bb234034f8cc2fe7d6855120870b549c046bbb698c10fe798aa26d"
     },
     "runnerLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/smoke-exact-pinned-artifacts-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/smoke-exact-pinned-artifacts-final.log",
       "bytes": 264,
       "sha256": "8fcf5318a506773960a7e3e9e3d6dda35cea4fd436175751cf8d89e58e64b141"
     },
@@ -303,33 +303,33 @@
     },
     "artifacts": {
       "rustRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-target/debug/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-callback/cargo-target/debug/rs-fabric-runtime",
         "bytes": 74945440,
         "sha256": "b12a42579d6e1ff762a42cd9c8018fdda109a93866277fa822cbd7930b606563"
       },
       "frontendJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
         "bytes": 393777,
         "sha256": "06f9a0bc585ca8b2e84c4871b715a741e5ac427bf96ecf42ca73d133ad57c40d"
       },
       "bridgeJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+        "path": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-bridge.jar",
         "bytes": 104672,
         "sha256": "02e9287fc1d2058fb2049363eb816181694501b1873f1f941d93cced7672d52a"
       },
       "observerAgentJar": {
-        "path": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+        "path": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
         "bytes": 314015,
         "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
       },
       "worldAuthorityNativeAgent": {
-        "path": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+        "path": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/librs-fabric-world-authority.so",
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
       },
       "inventoryCallbackProbeMod": {
         "buildArtifact": {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-durable-callback/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
           "bytes": 4145,
           "sha256": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560"
         },
@@ -381,7 +381,7 @@
     },
     "visualReview": {
       "sidecar": "docs/goal/evidence/m3-pr252-bounded-playerdata-visual-review-2026-10-29.json",
-      "sidecarSha256": "c08017c20e0b61f43b1c2bfbcf800cceac65a8c9d9c94da23bf643a9302f79a9",
+      "sidecarSha256": "88214b51db245672533638e0b7043bb225bffb07b937b86d25715c796eca12c3",
       "automatedVerdict": "UNVERIFIED_BY_AUTOMATION",
       "manualScope": "Rendered first-person Minecraft world and Diamond icon in hotbar slot zero on callback and reload screenshots; server report is authoritative for identity/count/block state."
     },

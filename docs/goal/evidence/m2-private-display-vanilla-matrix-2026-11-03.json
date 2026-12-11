@@ -24,21 +24,21 @@
       "result": "495 tests passed; zero failures",
       "source": "8ce16fabd8bcb562c457e256e88f26abd8d6bc3e; product/test files are unchanged in 543f4444",
       "command": "python3 -B -m unittest discover -s scripts",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/python-full-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/python-full-8ce16fabd8bcb562c457e256e88f26abd8d6bc3e.log",
       "logSha256": "1f6d2bb0376d8272ff226adc13a1641452034f2085c6df52d22974a0b4909c0f"
     },
     "gradle": {
       "result": "offline clean test build passed; 56/56 tasks",
       "javaHost": "OpenJDK 25.0.4.1",
       "command": "./gradlew --no-daemon --offline clean test build",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m2-current-head/gradle-clean-test-build.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m2-current-head/gradle-clean-test-build.log",
       "logSha256": "db3f1924662e71cd755febe89864cbc7e9ad381978a69dee24d92273057ba831"
     },
     "cargo": {
       "result": "locked offline Rust release build passed; seven dead-code warnings",
       "command": "cargo build --offline --locked --release --manifest-path runtime-rust/Cargo.toml -p rs-fabric-runtime",
       "runtimeSha256": "f15fd1247471999aa968a07f1305bb221ac9b374b41b8071a0b6e7e14dca8118",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m2-current-head/cargo-release.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m1-prism-private-display/logs/m2-current-head/cargo-release.log",
       "logSha256": "46b94ba173afcf4fc489fec97021762c16eb73025efd9aa3d1944fccbecb6eed"
     }
   },
@@ -64,9 +64,9 @@
     "privateXvfbDisplay": ":2",
     "playerAction": "none",
     "visualReview": "first-person terrain, survival HUD, and hotbar visible",
-    "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m2-clean-head/m2-run-b6ef55b0d4d8/m2-real-client-32d310d16b9f.xwd",
+    "screenshot": "/home/user/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m2-clean-head/m2-run-b6ef55b0d4d8/m2-real-client-32d310d16b9f.xwd",
     "screenshotSha256": "80485bd3e75c3c8f1089e38d57ccd1011ada5dcb469a3b249861fd8cc0696311",
-    "report": "/home/nico/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m2-clean-head/m2-matrix-report.json",
+    "report": "/home/user/dev/rs-fabric-cache/goal-m1-prism-private-display/reports/m2-clean-head/m2-matrix-report.json",
     "reportSha256": "8414fed37c5da942dd3d7dff6807dc87e0e5f190d4b241a99ddd02aebaa591fc",
     "javaBaselineReportSha256": "1ab65ce9bd59c727086a3ca151665ceb7886a6372ae379b6146144e6a76a0359",
     "rustCycleLogSha256": [

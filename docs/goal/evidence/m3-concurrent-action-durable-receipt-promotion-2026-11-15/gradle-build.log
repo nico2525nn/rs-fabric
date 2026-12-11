@@ -18,7 +18,7 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :classes
 
 > Task :compileM3InventoryModJava
-Note: /home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/src/m3inventorymod/java/dev/rsfabric/m3inventory/M3InventoryCallbackProbeMod.java uses or overrides a deprecated API.
+Note: /home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/src/m3inventorymod/java/dev/rsfabric/m3inventory/M3InventoryCallbackProbeMod.java uses or overrides a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
 
 > Task :compileNestedModJava
@@ -116,7 +116,7 @@ SERVER_PROPERTIES_EVIDENCE_JNI_OK accepted=HRCBD+WP startup-stop=HRCBS+WP reject
 RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=3 readiness_fd=5 config_fd=4 snapshot_fd=-1 properties_v2=disabled
 RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FDS_CLOSED pid=398402
 WARNING: A terminally deprecated method in java.lang.System has been called
-WARNING: System::setSecurityManager has been called by dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest (file:/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/classes/java/test/)
+WARNING: System::setSecurityManager has been called by dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest (file:/home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/classes/java/test/)
 WARNING: Please consider reporting this to the maintainers of dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest
 WARNING: System::setSecurityManager will be removed in a future release
 
@@ -125,7 +125,7 @@ WARNING: System::setSecurityManager will be removed in a future release
 > Task :check
 > Task :build
 
-[Incubating] Problems report is available at: file:///home/nico/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file:///home/user/dev/rs-fabric-m3-durable-receipt-promotion/fabric-frontend/build/reports/problems/problems-report.html
 
 BUILD SUCCESSFUL in 48s
 55 actionable tasks: 55 executed

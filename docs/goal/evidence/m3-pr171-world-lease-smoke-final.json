@@ -63,7 +63,7 @@
     "python_phase4": {
       "tests": 112,
       "result": "passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/exact-head-c56b050/logs/python-tests-final.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/exact-head-c56b050/logs/python-tests-final.log",
       "bytes": 704,
       "sha256": "f38fcc172228af6d9255c5321d130ff80f1e7ff5eaf25eda404773a5dfa1db72"
     },
@@ -157,7 +157,7 @@
       }
     },
     "integration_log": {
-      "path": "/home/nico/.cache/rs-fabric-goal-m3/exact-head-c56b050/logs/integration-final.log",
+      "path": "/home/user/.cache/rs-fabric-goal-m3/exact-head-c56b050/logs/integration-final.log",
       "bytes": 392066,
       "sha256": "c13b37c10832d8ea1d5b1232c1e090e99a5e8212a824c108b793a5b50227de6f"
     },
@@ -176,8 +176,8 @@
   },
   "cleanup": {
     "cargo_target": {
-      "path": "/home/nico/.cache/rs-fabric-goal-m3/exact-head-04c31cb/cache/phase4-cargo-target",
-      "command": "cargo clean --target-dir /home/nico/.cache/rs-fabric-goal-m3/exact-head-04c31cb/cache/phase4-cargo-target",
+      "path": "/home/user/.cache/rs-fabric-goal-m3/exact-head-04c31cb/cache/phase4-cargo-target",
+      "command": "cargo clean --target-dir /home/user/.cache/rs-fabric-goal-m3/exact-head-04c31cb/cache/phase4-cargo-target",
       "files_removed": 3997,
       "reported_size": "3.9 GiB"
     },

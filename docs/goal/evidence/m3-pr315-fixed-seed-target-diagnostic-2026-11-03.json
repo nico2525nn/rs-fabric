@@ -111,7 +111,7 @@
       "reloadJavaAcknowledgements": 335
     },
     "rawLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-target-rerun-20261103.log",
+      "path": "/home/user/dev/rs-fabric-cache/logs/pr315-exact-seed-target-rerun-20261103.log",
       "bytes": 308689,
       "sha256": "7863de1850caba7e285c8bd58e300a2588bcd4068f952a7bc203e96fd91b61e9"
     }
@@ -119,12 +119,12 @@
   "historicalFailure": {
     "position": [-73, 70, 138],
     "rawLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
+      "path": "/home/user/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
       "bytes": 248741,
       "sha256": "6af98bc9dc6af2f00ad30bbc78a938484612727c57d4ec64a5dfeff4ba14db03"
     },
     "fixtureLevelDat": {
-      "path": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-player-action-persistence-prepare-4359fb66cfc14dcf9dba8c39342c6754/phase8-custom-world/level.dat",
+      "path": "/home/user/dev/rs-fabric-cache/phase4-runs/m3-player-action-persistence-prepare-4359fb66cfc14dcf9dba8c39342c6754/phase8-custom-world/level.dat",
       "bytes": 1413,
       "sha256": "65ca16eec90e4f7e9b7d9908b224943c938a7f19552d9e23e807ad3d8f8e9421",
       "worldGenSeed": -2601013356324841465,
@@ -139,7 +139,7 @@
   },
   "cleanup": {
     "cargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/pr315-seeded-repro-cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/pr315-seeded-repro-cargo-target",
       "cargoCleanRemovedFiles": 4743,
       "cargoReportedFreed": "4.3 GiB",
       "absentAfterCleanup": true

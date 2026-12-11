@@ -11,19 +11,19 @@
   },
   "command": {
     "workingDirectory": "fabric-frontend",
-    "argv": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
+    "argv": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
     "environment": {
-      "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp",
-      "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home"
+      "TMPDIR": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp",
+      "GRADLE_USER_HOME": "/home/user/dev/rs-fabric-cache/gradle-home"
     }
   },
   "gradleLog": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/gradle-post-ack-replay-gate-final.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/gradle-post-ack-replay-gate-final.log",
     "bytes": 6834,
     "sha256": "2031b853edd86e59f1375d8b1ce18226400640a09aa63de4690ec40d032b1c7c"
   },
   "reportArchive": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/gradle-junit-final-post-ack-replay-gate-2026-10-27/reports.zip",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/gradle-junit-final-post-ack-replay-gate-2026-10-27/reports.zip",
     "bytes": 41543,
     "sha256": "05e882d61105cd51f49eb1eed54dc32aa24b68f0ec57835eb90a4bee31da3e59"
   },

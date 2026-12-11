@@ -5,7 +5,7 @@
   "goal": "RS-Fabric M0-M12 completion; this record covers a bounded M2 protocol probe and does not complete M2 or the Goal",
   "sourceRevision": {
     "branch": "goal/m2-invalid-packet-probes",
-    "worktree": "/home/nico/dev/rs-fabric-m2-invalid-packet-probes",
+    "worktree": "/home/user/dev/rs-fabric-m2-invalid-packet-probes",
     "baseCommit": "188495766e96ff8e19b0e1c337455d0ed9e522f6",
     "testedCommit": "595307563dd3edf9a184e1495df42bea58d88ace",
     "testedTree": "60edb5e3a603c696c57304038e70865613ef86c9",
@@ -33,7 +33,7 @@
       "result": "PASS",
       "tests": 451,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/python-suite-final-login-label.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/python-suite-final-login-label.log",
         "bytes": 3527,
         "sha256": "19530587650f7926332e653efda17a74bad39a08735cbb8838410d21640f1314"
       }
@@ -52,7 +52,7 @@
       "result": "PASS",
       "sourceChangedByTestedCommit": false,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rust-release-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rust-release-build.log",
         "bytes": 20397,
         "sha256": "c49ea9d7d16f95c1713731d9a4f443e657e53bbb7e6b67e159e4eaf5007d196c"
       }
@@ -61,7 +61,7 @@
       "result": "PASS",
       "javaSourceChangedByTestedCommit": false,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/gradle-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/gradle-build.log",
         "bytes": 7433,
         "sha256": "3b163e0f5ab8044c9bab1872db167f5b611cc7813ac9dd52fe4e9baa7788b964"
       }
@@ -105,12 +105,12 @@
         "focusSafety": "UNPROVEN"
       },
       "rawReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-login-label.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-report-final-login-label.json",
         "bytes": 460152,
         "sha256": "6467fc298533270b23704916d48b0cef0f204316c8680121cd4cca86e6a4ed83"
       },
       "terminalLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-final-login-label.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/matrix-final-login-label.log",
         "bytes": 253,
         "sha256": "0ac005566c4cc664299769cb76f54ca3f2d3e5a0cdbaa868d7ba68b6de342162"
       },
@@ -123,8 +123,8 @@
     "gitDiffCheck": "PASS"
   },
   "environment": {
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/tmp",
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rs-cache",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/tmp",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m2-invalid-packet-probes/rs-cache",
     "storage": "internal persistent filesystem; no external disk",
     "githubActionsRuns": 0,
     "guiClientLaunched": false,

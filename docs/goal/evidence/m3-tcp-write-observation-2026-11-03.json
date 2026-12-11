@@ -9,7 +9,7 @@
     "implementation_commit": "b28ac24af284021a0a5e8a786d651d11af1715af",
     "implementation_tree": "dea79cd2de42ea38712fe6026a56ef9e024f75c7",
     "implementation_branch": "goal/m3-c946-socket-delivery-trace",
-    "implementation_worktree": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace",
+    "implementation_worktree": "/home/user/dev/rs-fabric-m3-socket-delivery-trace",
     "worktree_clean_at_verification": true,
     "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
@@ -28,9 +28,9 @@
   "commands": [
     {
       "name": "tcp-preload-unit",
-      "command": "python3 -B scripts/test/test_m3_tcp_write_fault_preload.py --build-dir /home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload-durability-flag",
+      "command": "python3 -B scripts/test/test_m3_tcp_write_fault_preload.py --build-dir /home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload-durability-flag",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-durability-flag-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-durability-flag-final.log",
       "log_bytes": 66,
       "log_sha256": "4db6f3aba5be486a5e91a9a3daeead2fe0cbaf6d640d0db7cd7e930698bf76b5",
       "result": "8 cases passed: two matching fault/observe cases and six nonmatching position, state, or packet cases"
@@ -39,7 +39,7 @@
       "name": "phase4-python",
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-durability-flag-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-durability-flag-final.log",
       "log_bytes": 777,
       "log_sha256": "69b392ad38743604167cd85639833137b92a3d43886c70ef23401b329ab431a3",
       "result": "185 tests passed on exact source commit b28ac24af284021a0a5e8a786d651d11af1715af; includes false and missing identity durability-flag rejection cases"
@@ -48,7 +48,7 @@
       "name": "m3-installed-session-python",
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-installed-session-durability-flag-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-installed-session-durability-flag-final.log",
       "log_bytes": 213,
       "log_sha256": "4ee2de9199ef661e6c5d4997fb3f96efdefb06113e312c48737325722a5ee1f5",
       "result": "113 tests passed; legacy gate release marker remains byte-compatible while adjacent identity marker appears in durable-action fixtures"
@@ -57,7 +57,7 @@
       "name": "python-syntax",
       "command": "python3 -B -c 'import ast,pathlib,sys; [ast.parse(pathlib.Path(path).read_text(encoding=\"utf-8\"), filename=path) for path in sys.argv[1:]]; print(\"AST parsed\", len(sys.argv)-1, \"files\")' scripts/phase4-smoke.py scripts/test_phase4_smoke.py scripts/test_m3_installed_player_session_smoke.py",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-durability-flag-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-durability-flag-final.log",
       "log_bytes": 19,
       "log_sha256": "266edebd3f2c35605efd5c07c7318abf114853899ae00d1153759eec0210b995",
       "result": "AST parsed 3 changed Python source/test files"
@@ -66,7 +66,7 @@
       "name": "git-diff-check",
       "command": "git diff --check",
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-durability-flag-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-durability-flag-final.log",
       "log_bytes": 0,
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -74,19 +74,19 @@
       "name": "full-phase4-headless-integration",
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-live-tcp-write-trace",
       "environment": {
-        "RS_FABRIC_CACHE_ROOT": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace",
-        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/tmp",
-        "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
-        "CARGO_HOME": "/home/nico/dev/rs-fabric-cache/cargo-home",
-        "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home",
-        "RS_FABRIC_JDK17_HOME": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+        "RS_FABRIC_CACHE_ROOT": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace",
+        "TMPDIR": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/tmp",
+        "CARGO_TARGET_DIR": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
+        "CARGO_HOME": "/home/user/dev/rs-fabric-cache/cargo-home",
+        "GRADLE_USER_HOME": "/home/user/dev/rs-fabric-cache/gradle-home",
+        "RS_FABRIC_JDK17_HOME": "/home/user/dev/rs-fabric-cache/toolchains/jdk-17",
         "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
-        "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/pycache",
+        "PYTHONPYCACHEPREFIX": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/pycache",
         "DISPLAY": "unset",
         "WAYLAND_DISPLAY": "unset"
       },
       "exit_code": 0,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-durability-flag-final.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-durability-flag-final.log",
       "log_bytes": 243904,
       "log_sha256": "218af66bb81c2ce553535d5f81f6c9005f5aa4690bbb610e8b20d54024e1d644",
       "gradle_initial_build_actionable_tasks": 64,
@@ -96,10 +96,10 @@
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "evidence_archive_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-durability-flag-final.tar.gz",
+        "evidence_archive_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-durability-flag-final.tar.gz",
         "evidence_archive_bytes": 20087,
         "evidence_archive_sha256": "35b7703d73d52d1d95010c807db075de274b850135597923f9cd4bef49042696",
-        "normalized_summary_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-durability-flag-final.json",
+        "normalized_summary_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-durability-flag-final.json",
         "normalized_summary_bytes": 19484,
         "normalized_summary_sha256": "078cc7379c13b1f18fd7c05a5032fb06c0aa5532f81fd5403ba2340bcb99ec5e"
       },
@@ -279,52 +279,52 @@
     }
   },
   "cleanup": {
-    "cargo_target_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
+    "cargo_target_directory": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/phase4-cargo-target",
     "cargo_clean_stdout": "Removed 4743 files, 4.3GiB total",
-    "cargo_clean_log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/cargo-clean-durability-flag-final.log",
+    "cargo_clean_log_path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/cargo-clean-durability-flag-final.log",
     "cargo_clean_log_sha256": "fd8cd05a710887094ed23bb4734c02f219adde3a2d638a616dace4a6da84701a",
     "frontend_build": {
-      "path": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/build",
+      "path": "/home/user/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/build",
       "removed_files": 930,
       "allocated_bytes": 17248256
     },
     "frontend_gradle_cache": {
-      "path": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/.gradle",
+      "path": "/home/user/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/.gradle",
       "removed_files": 186,
       "allocated_bytes": 60235776
     },
     "python_bytecode_cache": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/pycache",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/pycache",
       "removed_files": 69,
       "allocated_bytes": 1949696
     },
     "tcp_preload_fixtures": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload-durability-flag",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/preload-durability-flag",
       "removed_files": 2,
       "allocated_bytes": 45056
     },
     "task_tmp": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/tmp",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/tmp",
       "removed_files": 1,
       "allocated_bytes": 4096
     },
     "phase4_run_directory_removed": true,
     "empty_generated_frontend_log_removed": {
-      "path": "/home/nico/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/logs/latest.log",
+      "path": "/home/user/dev/rs-fabric-m3-socket-delivery-trace/fabric-frontend/logs/latest.log",
       "removed_files": 1,
       "bytes": 0
     },
-    "preserved_prior_task_evidence": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/goal-m3-live-tcp-write-failure",
+    "preserved_prior_task_evidence": "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/goal-m3-live-tcp-write-failure",
     "retained_evidence": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-installed-session-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/cargo-clean-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-durability-flag-final.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-durability-flag-final.tar.gz",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-durability-flag-final.json"
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/phase4-python-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-installed-session-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/tcp-preload-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/python-syntax-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/git-diff-check-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/cargo-clean-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-c946-tcp-write-identity-durability-flag-final.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-xml-durability-flag-final.tar.gz",
+      "/home/user/dev/rs-fabric-cache/goal-m3-c946-socket-delivery-trace/logs/m3-tcp-write-observation-junit-summary-durability-flag-final.json"
     ]
   }
 }

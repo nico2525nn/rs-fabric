@@ -3,7 +3,7 @@
   "pr": 206,
   "sourceCommit": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
   "sourceReportsDirectory": "fabric-frontend/build/test-results/test",
-  "retainedCopiesDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/junit-xml",
+  "retainedCopiesDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/junit-xml",
   "suites": 54,
   "tests": 382,
   "failures": 0,

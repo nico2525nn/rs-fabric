@@ -107,7 +107,7 @@
         "completeExactDelayProbe": true
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-exact-profile-repro-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-exact-profile-repro-20261103.log",
         "bytes": 242920,
         "sha256": "621db3bea6f4d28814d59bbf6e961d7a9443650920b4f43731cfa61be72816c4"
       }
@@ -163,7 +163,7 @@
         }
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-verifier-fix-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-verifier-fix-20261103.log",
         "bytes": 275441,
         "sha256": "706c5fa976b4ec9d8179ecf2f9110333504689f106ebaa7c63f6280704e01068"
       }
@@ -193,16 +193,16 @@
       ]
     },
     "cleanup": {
-      "targetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-same-position-repro-cargo-target",
+      "targetDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-c946-same-position-repro-cargo-target",
       "targetDirectoryPresentAfter": false,
-      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-c946-same-position-repro-cargo-target",
+      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/user/dev/rs-fabric-cache/goal-m3-c946-same-position-repro-cargo-target",
       "result": "Removed 4743 files, 4.3GiB total",
       "generatedFixturesRemoved": [
-        "/home/nico/dev/rs-fabric-cache/phase4-runs/goal-m3-c946-shutdown-delay-repro-20261103",
-        "/home/nico/dev/rs-fabric-cache/phase4-runs/goal-m3-c946-same-position-repro-20261103"
+        "/home/user/dev/rs-fabric-cache/phase4-runs/goal-m3-c946-shutdown-delay-repro-20261103",
+        "/home/user/dev/rs-fabric-cache/phase4-runs/goal-m3-c946-same-position-repro-20261103"
       ],
       "availableFilesystemBytesAfter": 121867423744,
-      "temporaryOutputDirectory": "/home/nico/dev/rs-fabric-cache/tmp"
+      "temporaryOutputDirectory": "/home/user/dev/rs-fabric-cache/tmp"
     }
   },
   "unresolved": [
@@ -313,18 +313,18 @@
       }
     },
     "log": {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-pr315-block-update-trace-optimization-retry3-20261103.log",
+      "path": "/home/user/dev/rs-fabric-cache/logs/goal-m3-pr315-block-update-trace-optimization-retry3-20261103.log",
       "bytes": 315217,
       "sha256": "11db3fcd44b4780556ac95f9e778e49eb1f20e4b043fc26dcc2b28e3cd876041"
     },
     "cleanup": {
-      "cargoTargetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-block-trace-cargo-target",
+      "cargoTargetDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-block-trace-cargo-target",
       "targetDirectoryPresentAfter": false,
       "cargoCleanResult": "Removed 5582 files, 4.6GiB total",
       "generatedFixturePresentAfter": false,
       "workspaceGeneratedZeroByteLatestLogRemoved": true,
       "availableInternalFilesystemBytesAfter": 121844838400,
-      "temporaryOutputDirectory": "/home/nico/dev/rs-fabric-cache/tmp",
+      "temporaryOutputDirectory": "/home/user/dev/rs-fabric-cache/tmp",
       "externalDiskUsed": false,
       "prismOrMinecraftGuiLaunched": false
     },
@@ -370,7 +370,7 @@
       "regressionTest": "m3_player_transport::tests::outbound_stream_chunk_reports_trace_only_after_split_block_update_completes"
     },
     "exactCommitVerification": {
-      "command": "RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache GRADLE_USER_HOME=/home/nico/.gradle TMPDIR=/home/nico/dev/rs-fabric-cache/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-pr315-trace-fix-target python3 -B -u scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
+      "command": "RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache GRADLE_USER_HOME=/home/user/.gradle TMPDIR=/home/user/dev/rs-fabric-cache/tmp CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-pr315-trace-fix-target python3 -B -u scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
       "result": "exit 0; M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
       "sourceCommit": "27c408bcf37c55177b86cae50ed1aca361deb84a",
       "sourceTree": "829a81bc681aa9854226253dadc2385ae4dbdcb0",
@@ -446,13 +446,13 @@
         "cargoFormat": "cargo fmt --all -- --check passed",
         "newCurrentHeadActionsRuns": 0,
         "phase4PythonLog": {
-          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-27c-phase4-python-tests-20261103.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/pr315-27c-phase4-python-tests-20261103.log",
           "bytes": 776,
           "sha256": "304e744d2b673048ae2997432e285b6054e1dfc80a86ed82827c153f69dec857"
         }
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-27c-headless-integration-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/pr315-27c-headless-integration-20261103.log",
         "bytes": 294936,
         "sha256": "10571234a25f21e6fbf43d719d8c9a1aefedad7e4441a4d033e90b5414119cc3"
       }

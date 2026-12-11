@@ -39,17 +39,17 @@
   },
   "localBuildAndTests": {
     "freshFrontendBuilds": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
       "result": "BUILD SUCCESSFUL; all 24 actionable tasks executed",
       "frontendJarSha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
       "initialSmokeBuild": "BUILD SUCCESSFUL; all 23 actionable tasks executed; this build did not explicitly invoke clean",
       "initialSmokeBuildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/40486955f3044a369212699c8ab45dab/gradle.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/40486955f3044a369212699c8ab45dab/gradle.log",
         "bytes": 1867,
         "sha256": "bd5b3c6f4228b04e42daf59c322a923e5460091f29974fd152e52e555a89ae8a"
       },
       "explicitCleanRebuildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/clean-rebuild.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/clean-rebuild.log",
         "bytes": 1862,
         "sha256": "d4be39d4c3203fb0229450694a2b9b55bf3dc283d6aabbd79e446f8c68afbf07"
       }
@@ -57,7 +57,7 @@
     "rustDefault": {
       "result": "337 library passed, 1 existing ignored; 29 binary, 1 CLI-gate integration, and 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/rust-default.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/rust-default.log",
         "bytes": 50909,
         "sha256": "0333b6cc30c6116de9995a8376c79563f513a8f2d7e58a30d79983ea9777df5b"
       }
@@ -65,7 +65,7 @@
     "rustJvmCallback": {
       "result": "401 library passed, 1 existing ignored; 52 binary, 1 M3 pre-bind integration, and 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/rust-jvm-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/rust-jvm-callback.log",
         "bytes": 49218,
         "sha256": "d933790870635990cce362e681d24ea21eb9c4c5e06e9ddc706eb054719c326a"
       }
@@ -77,7 +77,7 @@
       "tree": "0a31339deb4affde12db0c6494ed29c4fcb4fc9e",
       "workingTreeClean": true
     },
-    "command": "python3 -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay --player-durable-inventory-callback-live-tick-save-delay-and-reload",
+    "command": "python3 -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay --player-durable-inventory-callback-live-tick-save-delay-and-reload",
     "minecraftVersion": "1.20.1",
     "fabricLoaderVersion": "0.19.5",
     "client": "headless offline loopback Protocol 763; no PrismLauncher or Minecraft GUI",
@@ -114,52 +114,52 @@
     "rawResult": {
       "path": "m3-frontend-prebind-pin-live-delay-result-2026-11-03.json",
       "bytes": 15289,
-      "sha256": "2be4b8721ca1b163424caae6ba05544ee28b01f31ec64e2b85608a5a84a8628a"
+      "sha256": "dbb2be9e9aeb7ceb8488349cf30512d53eb99336559e0302bb0eb18e6d271bad"
     },
     "completionLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/current-main-live-delay-pinned.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/current-main-live-delay-pinned.log",
       "bytes": 258,
       "sha256": "989e0b7ae5a8fe8ddc29fd43329a06535cb759f99474c081db7f689978a94756"
     },
     "retainedLogs": {
       "runtime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-runtime.log",
         "bytes": 112507,
         "sha256": "d08af55c4a43be8da0a0df5bebe445622de6033eea2fdbffca9804859c1dc89f"
       },
       "client": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-client.log",
         "bytes": 543,
         "sha256": "239a144c6fca972720816d5f792eb7e0acc51f6ccf6623e37ec858e2c6beae73"
       },
       "reloadRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/reload-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/reload-runtime.log",
         "bytes": 25492,
         "sha256": "1e1e89b1ace89f5d873e1ea64151d199f7a6d231f31acc2648fbe1a6edcc0bd9"
       },
       "reloadClient": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/reload-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/reload-client.log",
         "bytes": 417,
         "sha256": "4083a35263946fcec82b8566da15ef7ec7b892006a0278caf9f4fe2d40ba185f"
       },
       "observerReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/observer-report.json",
         "bytes": 1399666,
         "sha256": "044ef4008f29e696a613e7b819d9eda1cfebe4145dda77a89a82d0778ddec644"
       },
       "clientReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/evidence/75d797ee32cc4eed8d2a2cc42b449cd5/action-client-report.json",
         "bytes": 20356,
         "sha256": "ff0404c2020aa5f0bea7cca63904209c42d20cfee10b708134b10d3f8ce0b154"
       }
     },
     "retainedFrontendJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
       "bytes": 462212,
       "sha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80"
     },
     "retainedInventoryCallbackProbeMod": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/fixtures/75d797ee32cc4eed8d2a2cc42b449cd5/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/fixtures/75d797ee32cc4eed8d2a2cc42b449cd5/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
       "bytes": 6534,
       "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
       "byteIdenticalToReportedBuildArtifact": true,
@@ -168,45 +168,45 @@
   },
   "retainedRuntimeArtifacts": {
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-0.1.0.jar",
       "bytes": 462212,
       "sha256": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-bridge.jar",
       "bytes": 106363,
       "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-frontend-agent.jar",
       "bytes": 314087,
       "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     },
     "regionWriteDelayPreload": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/m3-live-tick-save-delay/m3-region-write-enospc-preload.so",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/m3-live-tick-save-delay/m3-region-write-enospc-preload.so",
       "bytes": 16280,
       "sha256": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
     },
     "inventoryCallbackProbeMod": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
       "bytes": 6534,
       "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
     }
   },
   "postVerificationCleanup": {
     "cargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/cargo-target",
       "filesRemoved": 5122,
       "cargoReportedSizeRemoved": "4.4 GiB",
       "removed": true
     },
     "mergedFeatureWorktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-rust-owned-domain",
+      "path": "/home/user/dev/rs-fabric-m3-rust-owned-domain",
       "branch": "goal/m3-rust-owned-domain",
       "localBranchRemoved": true,
       "remoteBranchRemoved": true
@@ -217,108 +217,108 @@
         "goal/m3-c946-pinned-pre-async-repro"
       ],
       "taskCachesRemoved": [
-        "/home/nico/dev/rs-fabric-cache/goal-m3-c946-pre-region-async-repro",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-c946-pinned-pre-async-repro"
+        "/home/user/dev/rs-fabric-cache/goal-m3-c946-pre-region-async-repro",
+        "/home/user/dev/rs-fabric-cache/goal-m3-c946-pinned-pre-async-repro"
       ],
       "rawEvidenceCopies": [
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence"
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence"
         },
         {
           "sourceCommit": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence"
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence"
         }
       ],
       "rawEvidenceFileHashes": [
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/0b949f83c0eb4924be5f0a70a49737ba/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/0b949f83c0eb4924be5f0a70a49737ba/gradle.log",
           "bytes": 343,
           "sha256": "ec28963b2c379ce8e2d6305a80202e4d220431cbcb6b37ffca4f93752e7c69fd"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/action-client-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/action-client-report.json",
           "bytes": 18326,
           "sha256": "f8f28846b159c17cb11d618dbc66089c0d97cc554d75c50fc6f998595d02b5c9"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/action-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/action-client.log",
           "bytes": 535,
           "sha256": "d1f4941863dc623ab18a6466678b67642068bfcc475ad54acdf8e02e9dbbff04"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/action-runtime.log",
           "bytes": 78333,
           "sha256": "f672c41c9b909c9f9ffdf9915624997812fabe9686a9dbe115431cc13517e717"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/cargo.log",
           "bytes": 10888,
           "sha256": "9eea97c7c3ce86ee156fdbddb26656784b7410bc7b6cd48e567ccbfbf9adfb63"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/gradle.log",
           "bytes": 2249,
           "sha256": "b1065e1b16f1b5600abdeb8de32b9c65f203074998275842e250bb70eca784d1"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/observer-report.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/observer-report.json",
           "bytes": 1391315,
           "sha256": "2e102cd513b966a2e1431c77d43053c4746d2eeda2c2249189f2d1d49e767c0c"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/region-write-delay.arm",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/region-write-delay.arm",
           "bytes": 176,
           "sha256": "7171abddab591a7e15348fc2f64ac250500c5250564a55a3cb1ff559e89e0f20"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/region-write-delay.arm.active",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/evidence/fbbb928b03984a1baac5598a5ed8d816/region-write-delay.arm.active",
           "bytes": 172,
           "sha256": "09c33be97318087a45110f009721e8c546c16d0b6b75134b1af2a0795b70b414"
         },
         {
           "sourceCommit": "aa34813e5f68f0a8f48dcd3cdb7c8adf72113037",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/outer.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-async/aa34813e5f68f0a8f48dcd3cdb7c8adf72113037/outer.log",
           "bytes": 798,
           "sha256": "c774f5215a2c384826ac8c7a1dc7adb70fde844827cb4a0a589578f32007b9da"
         },
         {
           "sourceCommit": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence/a7fbaa568c2e47d2ad39925946bdfd7c/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence/a7fbaa568c2e47d2ad39925946bdfd7c/action-runtime.log",
           "bytes": 533,
           "sha256": "c174ac95a913b90439394da1dd350a38919e897f42df0e4fc571ef08ec43aab3"
         },
         {
           "sourceCommit": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence/a7fbaa568c2e47d2ad39925946bdfd7c/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence/a7fbaa568c2e47d2ad39925946bdfd7c/cargo.log",
           "bytes": 10888,
           "sha256": "72e2108975c1ef8a3c8fa5f2ac5d27e82b86a99438895cbfdd4fbeb2ab11c35f"
         },
         {
           "sourceCommit": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence/a7fbaa568c2e47d2ad39925946bdfd7c/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/evidence/a7fbaa568c2e47d2ad39925946bdfd7c/gradle.log",
           "bytes": 1887,
           "sha256": "c902e9b51f89293626184a4617566aa7d6cf97c7f718bc796ca7d8a636c20c52"
         },
         {
           "sourceCommit": "f2c58f7447ea4bfaff4d53231d4e6056d75aee8f",
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/outer.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/historical-pre-region/f2c58f7447ea4bfaff4d53231d4e6056d75aee8f/outer.log",
           "bytes": 1556,
           "sha256": "1f39443ccd776d6ca9a3d71122f1ddc48948762b594003528303cd7f8e60b2ad"
         }
       ]
     },
     "retainedEvidenceRootBytes": 5540402,
-    "storage": "Internal NVMe under /home/nico/dev; no external disk or large /tmp output"
+    "storage": "Internal NVMe under /home/user/dev; no external disk or large /tmp output"
   },
   "preCorrectionFailure": {
     "sourceCommit": "861eb53aa5afdb579d4e5b23b0c822499d61470a",
@@ -328,7 +328,7 @@
     "expectedDigest": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec",
     "actualDigest": "627017a86373d84ec3e58302d3c9a1e2587f38875ca70772da4db35ac22b0e80",
     "log": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/current-main-live-delay.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-current-live-delay/current-main-live-delay.log",
       "bytes": 1523,
       "sha256": "5a0fed269324c2231681de9b8f99abd30a78e13971c980f5a6dbb7025e651c01"
     }

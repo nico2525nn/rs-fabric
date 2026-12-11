@@ -5,7 +5,7 @@
   "goal": "RS-Fabric M0-M12 completion; M3 remains active and M4-M12 acceptance remains open",
   "sourceRevision": {
     "branch": "goal/m3-cross-target-current-main",
-    "worktree": "/home/nico/dev/rs-fabric-m3-cross-target-current-main",
+    "worktree": "/home/user/dev/rs-fabric-m3-cross-target-current-main",
     "baseCommit": "65b63265260ed4e5b9eda78026e924c93d534a35",
     "productCommit": "84255d57ec66ae7ee7eed8dd124d80fa6f226ff7",
     "productTree": "d3b59d41d7ce83b984828b4a62697ac8485e4a7c",
@@ -43,13 +43,13 @@
       "result": "PASS",
       "tests": 183,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/python-tests-p2-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/python-tests-p2-fix.log",
         "bytes": 775,
         "sha256": "a988a7291168394775a5c71398f4704dcc83ce954ab592b8f48a2caa4a4b4d40"
       }
     },
     "gradleTest": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --rerun-tasks test",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 --rerun-tasks test",
       "result": "PASS",
       "junit": {
         "reports": 59,
@@ -61,7 +61,7 @@
       "gradleJvm": "25",
       "javaToolchainJvm": "17",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/gradle-tests-post-review-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/gradle-tests-post-review-fix.log",
         "bytes": 6321,
         "sha256": "b70becffb39f607f21564c1281bdf61197b91ec4eddd15cd55e4d183d456ed0e"
       }
@@ -100,7 +100,7 @@
         "The final world-commit restart profile completes with M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK."
       ],
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-cross-target-recheck.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-cross-target-recheck.log",
         "bytes": 260207,
         "sha256": "306a3a9812d32c86ce043b70bcf1d4a8ff1805405107bb1e9e140d59104cb28d"
       }
@@ -112,7 +112,7 @@
       "finalSeedRevision": 229,
       "restartContinuityMarker": "M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-seed-chain-current.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-current-main/logs/run-java25-seed-chain-current.log",
         "bytes": 201166,
         "sha256": "5e1de8dc78252f3b8534a6567467b84f5a98637ad7e7ec99ff8f15d5f528d41f"
       }
@@ -178,10 +178,10 @@
     "focusSafetyClaimed": false
   },
   "resourceLocation": {
-    "workspace": "/home/nico/dev/rs-fabric-m3-cross-target-current-main",
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main",
-    "gradleCache": "/home/nico/dev/rs-fabric-cache/gradle",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-current-main/tmp",
+    "workspace": "/home/user/dev/rs-fabric-m3-cross-target-current-main",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-current-main",
+    "gradleCache": "/home/user/dev/rs-fabric-cache/gradle",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-current-main/tmp",
     "externalDiskUsed": false,
     "systemTemp": "Gradle may create a small transient daemon liveness marker; no large artifact or cache was placed in /tmp."
   },

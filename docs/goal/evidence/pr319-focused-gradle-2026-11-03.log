@@ -98,7 +98,7 @@ RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FDS_CLOSED pid=2388053
 
 > Task :test
 
-[Incubating] Problems report is available at: file:///home/nico/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file:///home/user/dev/rs-fabric-phase8-named-main-pin/fabric-frontend/build/reports/problems/problems-report.html
 
 BUILD SUCCESSFUL in 29s
 42 actionable tasks: 42 executed

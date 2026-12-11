@@ -18,7 +18,7 @@
   },
   "worktree": {
     "branch": "goal/m3-schema6-cross-target-validation",
-    "path": "/home/nico/dev/rs-fabric-m3-schema6-cross-target",
+    "path": "/home/user/dev/rs-fabric-m3-schema6-cross-target",
     "product_code_changed": false
   },
   "checks": {
@@ -64,7 +64,7 @@
         "success_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/m3-cross-target-schema6.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/m3-cross-target-schema6.log",
         "bytes": 228811,
         "sha256": "13ac3d6ebefcd2539030c5bd1f6ff99fb24ea91b2cc75d936fd45a4525a640de"
       }
@@ -78,7 +78,7 @@
       "skipped": 0,
       "xml_bytes": 81308,
       "xml_files_inventory_sha256": "788e56e20ea8c6038a3b0f37ee5bb98a6ed6d5633154f72d0ab5d4680562aa66",
-      "archive_manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json",
+      "archive_manifest": "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json",
       "archive_manifest_bytes": 11132,
       "archive_manifest_sha256": "46624b478e82db0f497092cdac875d6cdbd6630d5d3dce01d43eaad1f5e0d411"
     },
@@ -88,7 +88,7 @@
       "tests_passed": 149,
       "failures": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/python-phase4-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/python-phase4-tests.log",
         "bytes": 741,
         "sha256": "d4be8716cc2b6612edb631c89f48040f4e5588a44e8d11b7fad0bfe6ac20b27d"
       }
@@ -112,16 +112,16 @@
     "generated_build_and_empty_logs_removed": true,
     "temporary_worlds_and_python_temp_cache_removed": true,
     "retained": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/m3-cross-target-schema6.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/python-phase4-tests.log",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json"
+      "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/m3-cross-target-schema6.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/python-phase4-tests.log",
+      "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml",
+      "/home/user/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json"
     ],
     "retained_artifacts_under_tmp": false
   },
   "workspace_audit": {
     "captured_at_utc": "2026-10-26T03:22:04Z",
-    "internal_root": "/home/nico/dev",
+    "internal_root": "/home/user/dev",
     "registered_worktrees": 16,
     "dirty_worktrees": 14,
     "dirty_status_entries": 300,

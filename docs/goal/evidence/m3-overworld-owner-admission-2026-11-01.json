@@ -6,7 +6,7 @@
     "baseCommit": "4c0c67138df33436f35c848193800d8df8fd50e9",
     "productCommit": "4357123945e4ac6468602dcc2c97f567dea337ff",
     "productTree": "df6cd2e6c2b84f97827a03c653f9e9f64f32480e",
-    "worktree": "/home/nico/dev/rs-fabric-m3-overworld-owner-admission-main",
+    "worktree": "/home/user/dev/rs-fabric-m3-overworld-owner-admission-main",
     "branch": "goal/m3-overworld-owner-admission-main",
     "changedProductFiles": 7,
     "productInsertions": 149,
@@ -30,7 +30,7 @@
       "binaryPassed": 22,
       "cliGateIntegrationPassed": 1,
       "doctestPassed": 1,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-default.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-default.log",
       "sha256": "d33c0ae7ab66052257a1e5f3c01fa81692c6f7a1f88ce92d8e23d3f6aabfa16a"
     },
     "rustJvmCallback": {
@@ -40,7 +40,7 @@
       "binaryPassed": 45,
       "prebindIntegrationPassed": 1,
       "doctestPassed": 1,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-jvm-callback.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/cargo-jvm-callback.log",
       "sha256": "314c2e86c295c4ac967e7cb59717d002571fd5b8278ccc16f1b26d83f1a52981"
     },
     "phase4Smoke": {
@@ -62,7 +62,7 @@
       "netherRustMask": 0,
       "netherJavaMask": 2047,
       "marker": "PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/phase4-rust-overworld-time.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/phase4-rust-overworld-time.log",
       "sha256": "ca6b7d2eac6c8ec0dc5cfe924d507b881ae2532c8579f8b56af3b9f380b60124"
     },
     "postReviewJUnit": {
@@ -74,10 +74,10 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "runLog": "/home/nico/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/gradle-junit-final-review-fix.log",
+      "runLog": "/home/user/dev/rs-fabric-cache/goal-m3-overworld-owner-admission/gradle-junit-final-review-fix.log",
       "runLogSha256": "b62699b3f21b9f1c04d64eb0cd450d5e7fb598598b4bde085801f4502f204797",
       "summaryFile": "docs/goal/evidence/m3-overworld-owner-admission-junit-2026-11-01.json",
-      "summarySha256": "9c62999833396ed2dc269784d7b6686c39608f8189b64c466f174affde718dd8",
+      "summarySha256": "eda8a07fd2293276d48d9ad311c5a828b61880fde2859834b0f22197a4d20beb",
       "summarySourceReportHashes": true,
       "newModdedDimensionOwnerCase": "rejected with Overworld present; direct decoder assertion"
     }

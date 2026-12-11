@@ -42,7 +42,7 @@
     "fabricLoader": "0.19.5",
     "javaRuntime": "17.0.20.1",
     "client": "offline loopback Protocol 763 test client",
-    "temporaryAndBuildStorage": "/home/nico/dev/rs-fabric-cache on internal storage",
+    "temporaryAndBuildStorage": "/home/user/dev/rs-fabric-cache on internal storage",
     "initialLauncherPreflight": "One invocation stopped before Minecraft startup because RS_FABRIC_JDK17_HOME was unset; it was rerun with the pinned JDK path."
   },
   "packetTraceStages": [
@@ -57,7 +57,7 @@
       "failures": 0,
       "sourceCommit": "45b5669e178ea9c15c3180bee62248c01dba690c",
       "sourceTree": "aa0cef770e01d62626f96025dad05284252f3cb4",
-      "logPath": "/home/nico/dev/rs-fabric-cache/logs/pr315-fixed-target-tests-source-bound-20261103.log",
+      "logPath": "/home/user/dev/rs-fabric-cache/logs/pr315-fixed-target-tests-source-bound-20261103.log",
       "logBytes": 1116,
       "logSha256": "a9ae0b2d02385d06a9ccb54017094a7fd6ed98230747cb22717df5d7aae7b635"
     },
@@ -120,7 +120,7 @@
         "name": "fixed historical coordinate and seed",
         "exitCode": 0,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-verified-20261103.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-verified-20261103.log",
           "bytes": 268512,
           "sha256": "974e282a248e2be6b8074e6ef06dbc1593a84d0b73bf01d9bc95507b02a42afa"
         },
@@ -162,7 +162,7 @@
         "name": "same-seed same-coordinate repeat",
         "exitCode": 0,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-repeat2-20261103.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/pr315-seeded-coordinate-repeat2-20261103.log",
           "bytes": 262144,
           "sha256": "9294081c4d7f2eb5698b298beec879c64d4d47885438f7ff8a2d775016473a94"
         },
@@ -204,7 +204,7 @@
         "name": "same-seed same-coordinate full shutdown-delay profile",
         "exitCode": 0,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-shutdown-delay-20261103.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/pr315-exact-seed-shutdown-delay-20261103.log",
           "bytes": 308846,
           "sha256": "15a463dd118c0c9e8a0e94f8746d75469caecda55a328415168a8720c52fa2d8"
         },
@@ -314,7 +314,7 @@
       },
       "successMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-source-bound-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-source-bound-20261103.log",
         "bytes": 245588,
         "sha256": "1f0e5e75020e8e8efc43ab29766da0ad88cfa0a80eda91da2331ad149f9542b5"
       }
@@ -376,7 +376,7 @@
       },
       "successMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat2-source-bound-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat2-source-bound-20261103.log",
         "bytes": 233997,
         "sha256": "50642ff96d05e1017fb7909450d2b8edc1b34f20f5b968e425d714ac13f02c8f"
       }
@@ -438,7 +438,7 @@
       },
       "successMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat3-source-bound-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/pr315-exact-seed-untraced-repeat3-source-bound-20261103.log",
         "bytes": 234148,
         "sha256": "42df2fc2fe9e311b5fb7614aa29d0f866bb238f61ef3fed686572c2b11e4131e"
       }
@@ -505,7 +505,7 @@
       },
       "successMarker": "M3_PLAYER_ACTION_SHUTDOWN_REGION_DELAY_AND_RESTART_READBACK_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-exact-seed-traced-delay-source-bound-20261103.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/pr315-exact-seed-traced-delay-source-bound-20261103.log",
         "bytes": 309013,
         "sha256": "12fbce3530f9d7b2a19b4a8eebb0ffdfff430d45369a6e63e4a1bca92b50eb8f"
       },

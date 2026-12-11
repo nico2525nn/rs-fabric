@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordedAtUtc": "2026-10-28T18:32:24Z",
-  "cleanupRoot": "/home/nico/dev/rs-fabric-cache/phase4-runs",
+  "cleanupRoot": "/home/user/dev/rs-fabric-cache/phase4-runs",
   "purpose": "remove only completed, generated M3 player-action preparation fixtures that had an ownership marker and no reference in source or structured evidence",
   "worktreesScanned": 14,
   "sourceAndStructuredFilesScanned": 4693,

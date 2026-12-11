@@ -8,7 +8,7 @@
     "minecraftJava": "Temurin 17.0.20.1+1",
     "python": "3.14.4",
     "rust": "rustc/cargo 1.98.1",
-    "serverFixtureSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture"
+    "serverFixtureSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture"
   },
   "limitations": [
     "Only the opt-in installed Fabric 1.20.1 profile and offline Protocol 763 client are covered.",
@@ -40,47 +40,47 @@
     "rawArtifacts": {
       "actionClient": {
         "bytes": 418,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/action-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/action-client.log",
         "sha256": "7d353b0d7b18615134d147e7e11c939e88af55b86eb0bcc9e1415d4ef847c425"
       },
       "gradleBuild": {
         "bytes": 1445,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/gradle.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/gradle.log",
         "sha256": "b2d6067fd2066edeeecc74a33adbf2f31ab4c9df52fd2e18aeb53246a0ce42b7"
       },
       "observerReport": {
         "bytes": 1393252,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/observer-report.json",
         "sha256": "b71b94babdec1cde6d01ed3ca2d79dc7621a4f5b9587044eed6b708aecf314b1"
       },
       "reconnectClient": {
         "bytes": 351,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reconnect-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reconnect-client.log",
         "sha256": "1e4e06c9a0684ab1bd5be4eb688effd30ca7138afc4c02cc8ea7cb89c0a17964"
       },
       "reloadClient": {
         "bytes": 292,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reload-client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reload-client.log",
         "sha256": "1336ea29b8277c0909ea8d97870abd9e7d26e31e220315e9c88d16511f7f1c65"
       },
       "reloadObserverReport": {
         "bytes": 1362848,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reload-observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reload-observer-report.json",
         "sha256": "e95fa5bef496cbf45d6c7c7405f2176d40d6cce9246e2371eadb864d159e79ff"
       },
       "reloadRuntime": {
         "bytes": 21333,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reload-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/reload-runtime.log",
         "sha256": "2dca35b3b8db44feb3cbb736afbe5f6a41beb63ce13bdf4476c74aadd8742784"
       },
       "runtime": {
         "bytes": 29585,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/action-runtime.log",
         "sha256": "9748ef065b7a9ba92656128ad5e8324a2ecf1cd980a053f552662bd229c546af"
       },
       "rustBuild": {
         "bytes": 172,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/cargo.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/cargo.log",
         "sha256": "2436b6401cfb36defbce75c98635fdeccc79c9d62c83b2b90707118819596c64"
       }
     },
@@ -99,7 +99,7 @@
       },
       "completedSessions": 2,
       "fabricLoaderVersion": "0.19.5",
-      "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/fixtures/2d57a5f389114a8f935d82b875d8e5e6",
+      "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/fixtures/2d57a5f389114a8f935d82b875d8e5e6",
       "javaAcknowledgements": 714,
       "javaServerBind": "127.0.0.1:50583",
       "javaServerListener": {
@@ -230,13 +230,13 @@
       },
       "schema": 1,
       "scope": "one offline Protocol 763 Glass-to-Air action, same-UUID reconnect to the same live server, immediate Air readback, normal save, and same-world restart readback; Rust session generations advance 1\u21922, Java remains the physical world writer, and this does not claim general Hybrid or M3 Exit",
-      "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+      "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
       "world": "rs-fabric-m3-2d57a5f389114a8f935d82b875d8e5e6"
     },
     "result": "PASS",
     "resultJson": {
       "bytes": 5094,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/2d57a5f389114a8f935d82b875d8e5e6/result.json",
       "sha256": "9d31b65bd19e5944c9ad0e27bf7dff62e288c92fe3e4fd9a6d3a2ecab8ec871e"
     },
     "runId": "2d57a5f389114a8f935d82b875d8e5e6"
@@ -248,27 +248,27 @@
       "evidence": {
         "firstClient": {
           "bytes": 418,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/action-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/action-client.log",
           "sha256": "e0a73b8803f15996bc590762275d5a41c7240f2d717c6b38a7fa6fcad3c6e2d4"
         },
         "gradleBuild": {
           "bytes": 1445,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/gradle.log",
           "sha256": "b2d6067fd2066edeeecc74a33adbf2f31ab4c9df52fd2e18aeb53246a0ce42b7"
         },
         "reconnectClient": {
           "bytes": 355,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/reconnect-client.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/reconnect-client.log",
           "sha256": "0cbeec233164637270a961c5784ee6140f6107a9b2f4285d3e793f9b1c616e1a"
         },
         "runtime": {
           "bytes": 29870,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/action-runtime.log",
           "sha256": "8369feff95d9d479c665ce051a9b30dbf5442ed5c3ae5f0508268e88b43d847c"
         },
         "rustBuild": {
           "bytes": 72,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/f128f90d88c14dd080b0424772bb59da/cargo.log",
           "sha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673"
         }
       },
@@ -280,17 +280,17 @@
       "evidence": {
         "gradleBuild": {
           "bytes": 1435,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/5d2a816c2904449eb09895b2d5191f36/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/5d2a816c2904449eb09895b2d5191f36/gradle.log",
           "sha256": "2838ad7084fbbb6ab8180a608a18f82bf5e8069e7bcabda92558d206226e33b2"
         },
         "runtime": {
           "bytes": 384,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/5d2a816c2904449eb09895b2d5191f36/action-runtime.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/5d2a816c2904449eb09895b2d5191f36/action-runtime.log",
           "sha256": "fbb571684b6eaa736d8c60100a2bbab2caca7eee7c12d8c376bb5e0e7024718e"
         },
         "rustBuild": {
           "bytes": 72,
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/5d2a816c2904449eb09895b2d5191f36/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/evidence/5d2a816c2904449eb09895b2d5191f36/cargo.log",
           "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
         }
       },
@@ -321,10 +321,10 @@
       "actionableTasks": 56,
       "buildLog": {
         "bytes": 6775,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/gradle-clean-test-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/gradle-clean-test-build-final.log",
         "sha256": "20ba251569054c0f216e21b548bc413eed6597c66779c9745a251df17a0e22a6"
       },
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "junit": {
         "errors": 0,
         "failures": 0,
@@ -344,7 +344,7 @@
       "command": "python3 -B -m unittest discover -s scripts -p 'test_*.py'",
       "log": {
         "bytes": 2386,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/python-suite-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/python-suite-final.log",
         "sha256": "c77a98bc3403a3c8691419531e005bd1938fbdf8f6e4cb88334a84678a2e6804"
       },
       "result": "PASS",
@@ -371,7 +371,7 @@
       },
       "log": {
         "bytes": 42475,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/cargo-test-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-reconnect-recovery/logs/cargo-test-final.log",
         "sha256": "5fef383f6cc361347040db0f29ce7899f0c1e5cf9d48fe2ce30c3ac991d58448"
       },
       "result": "PASS"

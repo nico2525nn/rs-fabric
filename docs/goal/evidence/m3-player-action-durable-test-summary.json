@@ -2,7 +2,7 @@
   "base_commit": "41ac76e5b0a820d2a8f4c3e05d8773bd3dfcb5f3",
   "branch": "goal/m3-player-action-durable-commit",
   "captured_at_utc": "2026-10-23T16:42:55.960723+00:00",
-  "command": "./gradlew -Dorg.gradle.java.installations.paths='/run/media/nico/d/\u5b66\u6821/app/rs-fabric-cache/toolchains/jdk-17' test --no-daemon",
+  "command": "./gradlew -Dorg.gradle.java.installations.paths='/run/media/user/d/\u5b66\u6821/app/rs-fabric-cache/toolchains/jdk-17' test --no-daemon",
   "counts": {
     "errors": 0,
     "failures": 0,
@@ -10,19 +10,19 @@
     "tests": 311
   },
   "environment": {
-    "GRADLE_USER_HOME": "/home/nico/.cache/rs-fabric-cache/gradle-home",
+    "GRADLE_USER_HOME": "/home/user/.cache/rs-fabric-cache/gradle-home",
     "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
     "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
-    "RS_FABRIC_JDK17_HOME": "/run/media/nico/d/\u5b66\u6821/app/rs-fabric-cache/toolchains/jdk-17",
-    "TMPDIR": "/home/nico/.cache/rs-fabric-goal-m3-player-action-durable/tmp"
+    "RS_FABRIC_JDK17_HOME": "/run/media/user/d/\u5b66\u6821/app/rs-fabric-cache/toolchains/jdk-17",
+    "TMPDIR": "/home/user/.cache/rs-fabric-goal-m3-player-action-durable/tmp"
   },
   "fabric_loom_version": "1.18.3",
   "gradle_host_java": "/usr/lib/jvm/java-25-openjdk-amd64",
-  "gradle_log": "/home/nico/.cache/rs-fabric-goal-m3-player-action-durable/logs/m3-player-action-durable-gradle-test-final-20261024.log",
+  "gradle_log": "/home/user/.cache/rs-fabric-goal-m3-player-action-durable/logs/m3-player-action-durable-gradle-test-final-20261024.log",
   "gradle_log_bytes": 6384,
   "gradle_log_sha256": "65831bcc5300ba7b9e2f84a922f30e7bd653d6bb6ede195e612ba587dfeb2273",
   "gradle_version": "9.8.1",
-  "minecraft_toolchain_java": "/run/media/nico/d/\u5b66\u6821/app/rs-fabric-cache/toolchains/jdk-17",
+  "minecraft_toolchain_java": "/run/media/user/d/\u5b66\u6821/app/rs-fabric-cache/toolchains/jdk-17",
   "source_diff_sha256": "d5be2be2a3ffdd4659769a592482ab2ffa1b1fe02867bd7ca6061b50a76ebdbd",
   "suite_count": 47,
   "suites": [

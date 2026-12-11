@@ -54,15 +54,15 @@
     "user_root_plan_sha256": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa",
     "product_source_build_test_runtime": "Exact-source Gradle/JUnit, Rust default and jvm-callback, Python, and real Minecraft integration passed before merge; details and log hashes are in the linked verification record.",
     "post_merge_exact_tree_integration": {
-      "worktree": "/home/nico/dev/rs-fabric-m3-pr224-postmerge",
+      "worktree": "/home/user/dev/rs-fabric-m3-pr224-postmerge",
       "head": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
       "tree": "194c3f94be58e4063762cf3f705d1dab7682a263",
       "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
-      "environment": "Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763 offline client; TMPDIR, Gradle cache, Rust target/cache, and fixture data under /home/nico/dev/rs-fabric-cache.",
+      "environment": "Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763 offline client; TMPDIR, Gradle cache, Rust target/cache, and fixture data under /home/user/dev/rs-fabric-cache.",
       "result": "PASS",
       "exit_code": 0,
       "final_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
-      "evidence_log": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit-rerun3.log",
+      "evidence_log": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit-rerun3.log",
       "log_bytes": 610982,
       "log_sha256": "df375cf71cf395af3ada979742533721f4cdb313b2f4f8e69c9ffc64a212e02c",
       "observed": [
@@ -78,20 +78,20 @@
     },
     "excluded_post_merge_attempts": [
       {
-        "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit.log",
+        "log": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit.log",
         "bytes": 18962,
         "sha256": "e4af85fff4aa94834e62f6b0b5f64a7d3b2e1443962fe906f23e2468a727a898",
         "outcome": "Startup failed before scenario execution because api.minecraftservices.com DNS resolution failed; excluded from pass count."
       },
       {
-        "log": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit-rerun2.log",
+        "log": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/postmerge-durable-fabric-mod-commit-rerun2.log",
         "bytes": 602112,
         "sha256": "36caf321db31d554cb2a21966c72f3d58f408b51299dc81d2a6a04c1ed2463f9",
         "outcome": "Incomplete and missing the final success marker; excluded from pass count."
       }
     ],
     "historical_snapshot_validator_attempt": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 -B scripts/verify_m3_authority_contract.py",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp RS_FABRIC_USER_PLAN2=/home/user/dev/rs-fabric/PLAN2.md python3 -B scripts/verify_m3_authority_contract.py",
       "source_head": "5d69397475cf6d0cc5e502fb179cc896d705592a",
       "source_tree": "b3ae7a54027fdda6a3e61685e1afa2d76e65c4c4",
       "base_commit": "b52ec9fa95eac49c7ea77ef796fadc5bd9ce1bd4",
@@ -99,7 +99,7 @@
       "exit_code": 1,
       "result": "NOT A PASS; exited at the authority-document hash assertion.",
       "output": "FAIL: authority document hash",
-      "log_path": "/home/nico/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/historical-authority-validator-head-5d693974.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/evidence/m3-client-durable-packet-order/historical-authority-validator-head-5d693974.log",
       "log_bytes": 30,
       "log_sha256": "e2fdb5bf6f53df3603bb5ed2f9454e63365870acb05cf9df2995038bcdd8fcc6",
       "cause": "This is the PR #222 one-time snapshot validator. Its evidence pins M3_AUTHORITY.md SHA-256 8952dabe1c0652f480c516390e06495af197ab13316cb373c034756eb775f5d7 and PR #222 branch/worktree/base/status pointers. PR #224 intentionally revised M3_AUTHORITY.md; the current document hash is 93f9d42fe630c68e83f2bab5fd8064ac28f1e496b918179b62f4d9be24d04ec4.",
@@ -109,7 +109,7 @@
   },
   "cleanup": {
     "removed_merged_product_worktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-client-durable-packet-order",
+      "path": "/home/user/dev/rs-fabric-m3-client-durable-packet-order",
       "branch": "goal/m3-client-durable-packet-order",
       "clean_before_removal": true,
       "logical_size_before_removal": "95 MB",
@@ -118,11 +118,11 @@
       "remote_branch_already_deleted_after_merge": true
     },
     "removed_generated_paths": [
-      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/build",
-      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/.gradle",
-      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/scripts/__pycache__",
-      "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
-      "/home/nico/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/logs/latest.log"
+      "/home/user/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/build",
+      "/home/user/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/.gradle",
+      "/home/user/dev/rs-fabric-m3-pr224-postmerge/scripts/__pycache__",
+      "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
+      "/home/user/dev/rs-fabric-m3-pr224-postmerge/fabric-frontend/logs/latest.log"
     ],
     "cargo_target_previous_size": "approximately 4.5 GB",
     "post_cleanup_workspace_audit": {

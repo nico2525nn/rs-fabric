@@ -18,14 +18,14 @@
     },
     "rootUserPlanFiles": {
       "paths": [
-        "/home/nico/dev/rs-fabric/PLAN2.md",
-        "/home/nico/dev/rs-fabric/plan.md"
+        "/home/user/dev/rs-fabric/PLAN2.md",
+        "/home/user/dev/rs-fabric/plan.md"
       ],
       "changed": false
     }
   },
   "branch": {
-    "worktree": "/home/nico/dev/rs-fabric-m3-two-session-crash-recovery",
+    "worktree": "/home/user/dev/rs-fabric-m3-two-session-crash-recovery",
     "name": "goal/m3-two-session-crash-recovery",
     "baseBranch": "origin/main",
     "baseCommit": "215519ed0b6d0140b19cd0f1f45b1ae02d1f85ab",
@@ -44,30 +44,30 @@
   },
   "localGates": {
     "phase4Python": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/python-cache python3 -B -u scripts/test_phase4_smoke.py",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/python-cache python3 -B -u scripts/test_phase4_smoke.py",
       "result": "197/197 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/phase4-python-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/phase4-python-final.log",
         "bytes": 789,
         "sha256": "d64adf1f7c49b144059bda273d1ade29d5129921a1b60762c37c17909ac6343a"
       }
     },
     "javaPersistenceTest": {
-      "command": "cd fabric-frontend && JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/tmp ./gradlew --no-daemon --console=plain test --tests dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest",
+      "command": "cd fabric-frontend && JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home TMPDIR=/home/user/dev/rs-fabric-cache/tmp ./gradlew --no-daemon --console=plain test --tests dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest",
       "result": "BUILD SUCCESSFUL; 8 tests, zero failures, errors, or skips",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/java-persistence-test-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/java-persistence-test-final.log",
         "bytes": 5840,
         "sha256": "fdee1aa4d6e0e5efed100647f719790c6c176375d03416b058cf7be75faaf291"
       },
       "junitXml": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/java-persistence-test.xml",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/java-persistence-test.xml",
         "bytes": 1704,
         "sha256": "b5aaba6a0e1a9baa5670898e96c3cb433d4a9fd8f109d73ec8fcbc3e37d67844"
       }
     },
     "fullHeadlessPhase4Integration": {
-      "command": "env -u DISPLAY -u WAYLAND_DISPLAY RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/python-cache PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery",
+      "command": "env -u DISPLAY -u WAYLAND_DISPLAY RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/user/dev/rs-fabric-cache/cargo-home CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/python-cache PYTHONPATH=scripts python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions-crash-recovery",
       "exitCode": 0,
       "minecraft": "1.20.1",
       "fabricLoader": "0.19.5",
@@ -76,7 +76,7 @@
       "finalMarker": "M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK",
       "githubActionsWorkflowsUsed": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/headless-source-bound-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/headless-source-bound-final.log",
         "bytes": 351797,
         "sha256": "acfc5457e753676a1d1a48b256182464bb18528dc40d5010175723931a32482d"
       },
@@ -90,8 +90,8 @@
         "errors": 0,
         "skipped": 0,
         "aggregateSha256": "7685371b00293b90e6002127659d5af55a5913260bbbda83fc80d7f9c2b70037",
-        "summaryPath": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound-summary.json",
-        "junitXmlDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound"
+        "summaryPath": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound-summary.json",
+        "junitXmlDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound"
       }
     },
     "rustProfilesRunByIntegrationHarness": {
@@ -269,8 +269,8 @@
     "mergeAllowedAtCapture": false
   },
   "workspaceAndDisk": {
-    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery",
-    "cargoTargetPath": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+    "taskCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery",
+    "cargoTargetPath": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
     "cargoTargetBytesBeforeClean": 4008825469,
     "cargoClean": "Removed 4,743 files, 4.3GiB total; target absent afterward",
     "externalDiskUsed": false,
@@ -322,7 +322,7 @@
     "exitCode": 0,
     "successMarker": "M3_DISTINCT_SESSION_INITIAL_CRASH_RECOVERY_REAL_WORLD_OK",
     "log": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/headless-source-bound-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/headless-source-bound-final.log",
       "bytes": 351797,
       "sha256": "acfc5457e753676a1d1a48b256182464bb18528dc40d5010175723931a32482d"
     },
@@ -333,8 +333,8 @@
       "errors": 0,
       "skipped": 0,
       "aggregateSha256": "7685371b00293b90e6002127659d5af55a5913260bbbda83fc80d7f9c2b70037",
-      "summaryPath": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound-summary.json",
-      "junitXmlDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound"
+      "summaryPath": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound-summary.json",
+      "junitXmlDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-crash-recovery/junit-source-bound"
     }
   }
 }

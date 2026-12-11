@@ -1,36 +1,36 @@
 STATUS_OK version=1.20.1 protocol=763
 M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(-7, 75, 42) state_id=519 ray_entry_distance=3.500000 candidate_update_count=1 source=block-update
-M3_PLAYER_BREAK_BARRIER_READY path=/home/nico/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch/evidence/m3-terminal-stop-drain-c1832c7aa022/client-ready
-M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/nico/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch/evidence/m3-terminal-stop-drain-c1832c7aa022/client-release
+M3_PLAYER_BREAK_BARRIER_READY path=/home/user/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch/evidence/m3-terminal-stop-drain-c1832c7aa022/client-ready
+M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/user/dev/rs-fabric-cache/goal-m3-terminal-event-dispatch/evidence/m3-terminal-stop-drain-c1832c7aa022/client-release
 Traceback (most recent call last):
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 4510, in <module>
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 4510, in <module>
     main()
     ~~~~^^
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 4430, in main
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 4430, in main
     login = verify_login_and_chunks(
         args.host,
     ...<64 lines>...
         expect_additional_blocks_in_chunk=expected_additional_blocks_in_chunk,
     )
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 3423, in verify_login_and_chunks
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 3423, in verify_login_and_chunks
     player_action = perform_m3_player_block_break(
         sock,
     ...<31 lines>...
         expect_disconnect_before_stop=break_expect_disconnect_before_stop,
     )
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 1816, in perform_m3_player_block_break
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 1816, in perform_m3_player_block_break
     packet_id, body, threshold, _compressed_frame = read_play_packet(
                                                     ~~~~~~~~~~~~~~~~^
         sock, compression_enabled, allow_set_compression=False
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     )
     ^
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 516, in read_play_packet
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 516, in read_play_packet
     wire = read_exact(sock, read_socket_varint(sock))
                             ~~~~~~~~~~~~~~~~~~^^^^^^
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 404, in read_socket_varint
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 404, in read_socket_varint
     encoded.extend(read_exact(sock, 1))
                    ~~~~~~~~~~^^^^^^^^^
-  File "/home/nico/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 396, in read_exact
+  File "/home/user/dev/rs-fabric-m3-terminal-event-dispatch/scripts/phase1-smoke.py", line 396, in read_exact
     raise EOFError(f"closed after {len(result)} of {count} bytes")
 EOFError: closed after 0 of 1 bytes

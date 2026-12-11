@@ -6,7 +6,7 @@
     "tree": "b7bff3f0c1fd090ec2da3211972819e3f0b9101b",
     "base_main": "213b12f297391f6477b62c18d296968d9fabfa3d",
     "branch": "goal/m3-rust-world-mutation",
-    "worktree": "/home/nico/dev/rs-fabric-m3-rust-world-mutation",
+    "worktree": "/home/user/dev/rs-fabric-m3-rust-world-mutation",
     "private_pr": "not opened at capture time",
     "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
@@ -23,7 +23,7 @@
       "gate": "python-phase4",
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -u scripts/test_phase4_smoke.py",
       "result": "123 passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-final-python-phase4-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-final-python-phase4-20261025.log",
       "bytes": 715,
       "sha256": "4630aac314af13498ad2921d5f7684f2ed8351e9d61e22783742783397c942a5"
     },
@@ -31,7 +31,7 @@
       "gate": "rust-default",
       "command": "cargo test --workspace",
       "result": "278 library passed, 1 existing ignored; 4 binary passed; 1 CLI gate passed; 1 doctest passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-final-rust-default-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-final-rust-default-20261025.log",
       "bytes": 36924,
       "sha256": "47a827ddfd99f62c7f58ceb95b879ea9f1b46f1b451b5152f5a80e11fb3afaba"
     },
@@ -39,7 +39,7 @@
       "gate": "rust-jvm-callback",
       "command": "cargo test --workspace --features jvm-callback",
       "result": "313 library passed, 1 existing ignored; 15 binary passed; 1 doctest passed",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-final-rust-jvm-callback-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-final-rust-jvm-callback-20261025.log",
       "bytes": 35425,
       "sha256": "b6ad26c7177c576405d85e59d28ccb43ca5c97588d1caaec6f63fd0975b205c4"
     },
@@ -47,13 +47,13 @@
       "gate": "gradle-clean-test-build",
       "command": "./gradlew --no-daemon --console=plain --warning-mode=all clean test build",
       "result": "BUILD SUCCESSFUL; 337 JUnit tests in 53 suites, 0 failures/errors/skips, 55 actionable tasks; counts verified from retained per-suite JUnit XML hashes",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr181-gradle-clean-test-build-junit-summary-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-pr181-gradle-clean-test-build-junit-summary-20261025.log",
       "bytes": 7391,
       "sha256": "07b4501af44c7fb0f280198bbe510ad89c9fcad1f04f6f4022efc497a2d3f6a4",
       "junit_summary": {
         "path": "docs/goal/evidence/m3-rust-world-revision-gradle-summary-2026-10-25.json",
         "bytes": 20305,
-        "sha256": "4f3b847a0608a8097754b5bf1cbf3174b8ac072f545b8173de69c63d08065330"
+        "sha256": "e8c7fb3eacc5971a3239f8379bca95a6a246a15e36ca2ceb40e3b5702db539c4"
       }
     },
     {
@@ -65,7 +65,7 @@
       "gate": "real-minecraft-durable-crash-recovery",
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
       "result": "passed; queued intent discarded; durable region write promoted; Fabric intermediate-Air and abrupt rollback recovery verified; M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-crash-recovery-final-local-nvme-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-durable-crash-recovery-final-local-nvme-20261025.log",
       "bytes": 396129,
       "sha256": "b88c28f7ad066d3be819f8075531fc91a4b4b58a36b29e1d4ca2f601c17c0702"
     },
@@ -73,7 +73,7 @@
       "gate": "real-minecraft-fabric-callback-commit",
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
       "result": "passed; Rust revision 1 reserved, pinned Fabric AFTER callback committed Glass-to-Gold change, restart read back Gold; M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-final-durable-fabric-callback-local-nvme-20261025.log",
+      "log": "/home/user/.cache/rs-fabric-goal-m3/logs/m3-final-durable-fabric-callback-local-nvme-20261025.log",
       "bytes": 194517,
       "sha256": "cd9d31adbc14d24e80f071824529267b7bcb4c46d09921f68fa0bad83aad4777"
     }
@@ -100,7 +100,7 @@
     }
   },
   "workspace_audit": {
-    "project_root": "/home/nico/dev/rs-fabric",
+    "project_root": "/home/user/dev/rs-fabric",
     "filesystem": "/dev/nvme0n1p2 ext4",
     "registered_worktrees": 16,
     "dirty_worktrees": 13,
@@ -118,8 +118,8 @@
     "old_external_volume_content_accessed": false,
     "old_mount_target_in_current_namespace": "/run tmpfs; not mounted",
     "stale_ntfs_helpers": [
-      "/sbin/mount.ntfs-3g /dev/sda2 /run/media/nico/d",
-      "/sbin/mount.ntfs-3g /dev/sdb2 /run/media/nico/d"
+      "/sbin/mount.ntfs-3g /dev/sda2 /run/media/user/d",
+      "/sbin/mount.ntfs-3g /dev/sdb2 /run/media/user/d"
     ],
     "large_tmp_output": false,
     "duplicate_task_cache_cleanup": "execution safety guard rejected recursive removal; caches retained",

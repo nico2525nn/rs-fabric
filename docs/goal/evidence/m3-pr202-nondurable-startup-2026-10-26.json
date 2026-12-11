@@ -15,7 +15,7 @@
     "product_commit": "b0cd8dd9ab9358ffcbf154c3bd1f296f69205866",
     "product_tree": "b8c4089650b81e24f6fa1a441e080f39fad8c21c",
     "branch": "goal/m3-bounded-player-action-transaction",
-    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction",
+    "worktree": "/home/user/dev/rs-fabric-m3-bounded-player-action-transaction",
     "review_finding_fixed": "Existing durable receipts could prevent startup in javaWorldAuthority + rustWorldTime mode when durable/recovery capabilities were disabled."
   },
   "architecture_authority": {
@@ -34,7 +34,7 @@
       "errors": 0,
       "skipped": 0,
       "junit_manifest": "docs/goal/evidence/m3-pr202-nondurable-startup-junit-manifest-2026-10-26.json",
-      "junit_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/junit-xml"
+      "junit_archive": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/junit-xml"
     },
     "rust_default": {
       "command": "cargo test --manifest-path runtime-rust/Cargo.toml --locked -p rs-fabric-runtime",
@@ -66,7 +66,7 @@
       "exit_code": 0,
       "tests_passed": 164,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/python-phase4-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/python-phase4-tests.log",
         "bytes": 756,
         "sha256": "b4f5ac032cf7702cc25ef0a6a06e92a7c1378d8dc90d478db0e46ff68002e429"
       }
@@ -90,7 +90,7 @@
     "fabric_api": "0.92.12+1.20.1",
     "java_runtime": "17.0.20.1",
     "client": "offline Valence Protocol 763 test client; not the official Mojang client",
-    "cache_and_tmp_root": "/home/nico/dev/rs-fabric-cache",
+    "cache_and_tmp_root": "/home/user/dev/rs-fabric-cache",
     "external_disk_used": false,
     "large_tmp_output_used": false,
     "scenarios": [
@@ -102,7 +102,7 @@
         "startup_reconciliation": "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=1 owner=java checkpoint_empty=true checkpoint_live_match=true live_receipt_match=true rust_map=discarded baseline_restore=skipped",
         "completion_marker": "M3_NON_DURABLE_RUST_WORLD_TIME_RUST_OWNER_RESTART_VERIFIED world_id=d9f4c721-f497-4bf2-91df-0c1edc48c9f5 revision=1 position=(1, 134, -9) block=minecraft:air receipt_preserved=true owner=java checkpoint_empty=true live_world_match=true",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart-r4.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart-r4.log",
           "bytes": 204349,
           "sha256": "235bd1eac1ca0a637651acc5e6bbe0c57d0fcb71a1d55622f8542db1eebcec1c"
         }
@@ -115,7 +115,7 @@
         "startup_reconciliation": "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=244 owner=java checkpoint_empty=true checkpoint_live_match=not-applicable live_receipt_match=true rust_map=already-empty baseline_restore=skipped",
         "completion_marker": "M3_NON_DURABLE_RUST_WORLD_TIME_JAVA_OWNER_RESTART_VERIFIED world_id=e5b1fec2-294e-4e90-947c-94bade363e2c revision=244 position=[0, 80, -16] block=minecraft:iron_block receipt_unchanged=true owner=java checkpoint_empty=true baseline_restore=skipped",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-java-owner-restart-r2.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-java-owner-restart-r2.log",
           "bytes": 154309,
           "sha256": "ae8679e4a2943cedad0989f57664b8397454bd81468e28d9dc2fb64f0c824ecf"
         }
@@ -139,25 +139,25 @@
   "superseded_attempts": {
     "counted_as_success": false,
     "removed_after_verification": true,
-    "cleanup_ledger": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/cleanup-2026-10-26.json",
+    "cleanup_ledger": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/cleanup-2026-10-26.json",
     "removed_logs": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-java-owner-restart.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-java-owner-restart.log",
         "bytes": 155088,
         "sha256": "55d4188066c2947f68e14d2059053975362cc596241602e0641508c3f6607967"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart.log",
         "bytes": 205001,
         "sha256": "963afdc84b4186297c2e27e2cf10c8a859d2a1fc031475af6f3c79ab8b3f53aa"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart-r2.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart-r2.log",
         "bytes": 203446,
         "sha256": "45e28bd70133396ad7b2fd3c39259baa7a1ab991411afa5e8f573970a40c1b1b"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart-r3.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/m3-rust-owner-restart-r3.log",
         "bytes": 203898,
         "sha256": "69ad6502a6bacaf450df273436c0c4570e549426eb260bfaa91a3b5cfc6b283c"
       }
@@ -165,9 +165,9 @@
     "note": "Incomplete earlier retry logs were excluded from pass counts and removed after their size and SHA-256 were recorded; only the two successful logs listed above are counted."
   },
   "storage_cleanup": {
-    "cleanup_ledger": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/cleanup-2026-10-26.json",
+    "cleanup_ledger": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/cleanup-2026-10-26.json",
     "cleanup_ledger_sha256": "2db78bb116fc56f291467944e1391f9069a1401b0daa54c7d4efa182f6283cc2",
-    "worktree_audit": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/worktree-audit-2026-10-26.json",
+    "worktree_audit": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/worktree-audit-2026-10-26.json",
     "worktree_audit_sha256": "0df4ec8719cdd3823669dbb54bf10a3175215f404da2207480ac0a3be235d28d",
     "available_internal_disk_gib": 29,
     "generated_build_outputs_cleaned": true,

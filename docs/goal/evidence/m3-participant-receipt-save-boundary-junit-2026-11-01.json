@@ -1,7 +1,7 @@
 {
   "buildResult": "BUILD SUCCESSFUL",
   "capturedAt": "2026-11-01T04:45:36Z",
-  "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/home/nico/jdk -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+  "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/home/user/jdk -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
   "gradleRuntimeJava": "25.0.4+7 Temurin",
   "gradleVersion": "9.8.1",
   "reportCount": 58,
@@ -529,7 +529,7 @@
       "tests": 16
     }
   ],
-  "runLog": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
+  "runLog": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
   "runLogBytes": 7062,
   "runLogSha256": "f7d24ae149fb3d7a839112b75dfb13ce887c226f77da01b4aeacebe1a535992e",
   "schema": "rs-fabric.goal.m3-participant-receipt-save-boundary-junit.v1",

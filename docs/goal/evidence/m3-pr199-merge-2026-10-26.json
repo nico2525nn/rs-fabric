@@ -47,7 +47,7 @@
     ],
     "local_gate_record": "VERIFICATION.md#pre-merge-exact-source-verification-pr-199-java-owned-commit-only-action-and-recovery-2026-10-26",
     "integration_log": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-commit-only-java-owner-restart.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-commit-only-java-owner-restart.log",
       "bytes": 301411,
       "sha256": "34824801f59b46de0fb03e672a7a4a3fbd581c7ee85c817648ca0ceb2422970b",
       "terminal_marker": "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK"

@@ -55,7 +55,7 @@
     },
     "python_phase4": {
       "passed": 137,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-validator-followup.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-validator-followup.log",
       "log_bytes": 729,
       "log_sha256": "5f9238bdd0a328ad1dca718ed496682e350e24aa5c89f2b68d6b3ab3efcac435"
     },
@@ -80,7 +80,7 @@
       "fabric_api": "0.92.12+1.20.1",
       "java_runtime": 17,
       "client_harness": "Protocol 763 Valence test client; not the official Mojang client",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
       "log_bytes": 586382,
       "log_sha256": "5871eb6f110a699410320acc82b65a261711c407a1191a7f8606d77aef334520"
     },
@@ -91,7 +91,7 @@
       "world_id": "983c9808-632f-4352-93c7-e88575c7d8ad",
       "epoch": "ecf8a296-7cf9-4531-a16e-05c1e936fd63",
       "position": [-4, 68, 24],
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/validator-live-log-replay.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-rust-authority-state/validator-live-log-replay.log",
       "log_bytes": 117,
       "log_sha256": "525cbfd59e831bd72d8e5e515c79495cbc6e004737cfb130d99bd5623148be40"
     }
@@ -106,10 +106,10 @@
     "goal_remains_active": true
   },
   "workspace_and_storage": {
-    "project_root": "/home/nico/dev/rs-fabric",
-    "active_followup_worktree": "/home/nico/dev/rs-fabric-m3-block-authority-map",
+    "project_root": "/home/user/dev/rs-fabric",
+    "active_followup_worktree": "/home/user/dev/rs-fabric-m3-block-authority-map",
     "former_pr197_worktree_and_branch_removed": true,
-    "task_cache_root": "/home/nico/dev/rs-fabric-cache",
+    "task_cache_root": "/home/user/dev/rs-fabric-cache",
     "pr197_task_cache_size_after_cleanup": "1.1 MiB",
     "external_storage_used": false,
     "root_user_owned_plan_files_preserved": ["PLAN2.md", "plan.md"],

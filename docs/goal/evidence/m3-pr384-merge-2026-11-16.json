@@ -46,14 +46,14 @@
     "sourceResult": {
       "path": "m3-concurrent-action-durable-receipt-promotion-2026-11-15/result.json",
       "bytes": 25943,
-      "sha256": "71d782d4609c0730926053b76fb5fac731207a5f3d1fc6621cf5cf487370172e"
+      "sha256": "35db98476b7614d0dc55d65f0f9fbb7c72c8d36f42680f240d9135bed9ed67fb"
     }
   },
   "cleanup": {
-    "implementationWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-durable-receipt-promotion",
+    "implementationWorktreeRemoved": "/home/user/dev/rs-fabric-m3-durable-receipt-promotion",
     "localTopicBranchDeleted": true,
     "remoteTopicBranchDeleted": true,
-    "taskCachePathRemoved": "/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion",
+    "taskCachePathRemoved": "/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion",
     "taskCacheBytesRemoved": 3457169412,
     "gradleProjectCacheBytesRemoved": 59871790,
     "gradleBuildBytesRemoved": 14396378,

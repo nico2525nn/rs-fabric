@@ -45,7 +45,7 @@
       "result": "passed; 55 actionable tasks; 347 JUnit tests across 53 XML suites; 0 failures, 0 errors, 0 skipped",
       "source_commit": "e0a5737a644c1d42f4ae747edf5815125a34c36b",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/gradle-entity-fence-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-write-failure/gradle-entity-fence-final.log",
         "bytes": 6743,
         "sha256": "d3e070c23d877301e74b4071e4e453408acb59c83f4d9fddde0c5f4a7e70a6ac"
       }
@@ -60,7 +60,7 @@
       "command": "PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_phase4_smoke.py'",
       "result": "131 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/python-phase4-entity-fence-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-write-failure/python-phase4-entity-fence-final.log",
         "bytes": 723,
         "sha256": "b7c78f38d6fbbf2d531f84d6f1867d31bcef048c25be11b9afdb1593833e8537"
       }
@@ -84,7 +84,7 @@
       "java_runtime": "17",
       "protocol": 763,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/m3-entity-quarantine-live-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-write-failure/m3-entity-quarantine-live-final.log",
         "bytes": 512473,
         "sha256": "090876d2a941054a051aaa78813df19809bbbd73136204870ecc6fb68844f034"
       }
@@ -149,9 +149,9 @@
     ]
   },
   "environment": {
-    "repository_root": "/home/nico/dev/rs-fabric",
-    "worktree_root": "/home/nico/dev/rs-fabric-m3-world-write-failure",
-    "cache_root": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure",
+    "repository_root": "/home/user/dev/rs-fabric",
+    "worktree_root": "/home/user/dev/rs-fabric-m3-world-write-failure",
+    "cache_root": "/home/user/dev/rs-fabric-cache/goal-m3-world-write-failure",
     "filesystem": "/dev/nvme0n1p2 ext4",
     "external_disk_used": false,
     "large_tmp_output": false,

@@ -13,7 +13,7 @@
       "changed": false
     },
     "PLAN2.md": {
-      "path": "/home/nico/dev/rs-fabric/PLAN2.md",
+      "path": "/home/user/dev/rs-fabric/PLAN2.md",
       "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
       "rootUserFileChanged": false
     },
@@ -23,7 +23,7 @@
     }
   },
   "branch": {
-    "worktree": "/home/nico/dev/rs-fabric-m3-two-session-world-actions",
+    "worktree": "/home/user/dev/rs-fabric-m3-two-session-world-actions",
     "name": "goal/m3-two-session-world-actions",
     "baseBranch": "origin/main",
     "baseCommit": "0aadfca25acbf84835ddaf5c9d01131f1a250b13",
@@ -36,7 +36,7 @@
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_phase1_smoke.py",
       "result": "79/79 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase1-unit-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase1-unit-final.log",
         "bytes": 2674,
         "sha256": "65bc7fec6c5c4ff07096f740ca8842d09ab542b6c4b4d237c31d2c734dab3a66"
       }
@@ -45,7 +45,7 @@
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_phase4_smoke.py",
       "result": "195/195 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-unit-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-unit-final.log",
         "bytes": 787,
         "sha256": "261651fd10609679e7f6b9fbb3b668a8d9694101256bda161abfd652d5b41235"
       }
@@ -54,7 +54,7 @@
       "command": "cd fabric-frontend && ./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 compileJava",
       "result": "BUILD SUCCESSFUL; 1 task executed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/compileJava-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-world-actions/compileJava-final.log",
         "bytes": 1203,
         "sha256": "0dfdd9bc8e8705513825087bb2af497ee40ae80ee09a55a14429e28d8eaf93c6"
       }
@@ -69,7 +69,7 @@
       "displayVariables": "unset",
       "githubActionsWorkflowsUsed": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-distinct-session-final-19.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-world-actions/phase4-distinct-session-final-19.log",
         "bytes": 251910,
         "sha256": "c6e8549ca1cc0a48c96826f0de1e9cf1255aeeb48f2f1d97f847e803f76c1d22"
       }
@@ -191,7 +191,7 @@
     "No Prism or Minecraft GUI was launched. The user's focus-theft report stands; GUI acceptance remains failed."
   ],
   "workspaceAndDisk": {
-    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-two-session-world-actions",
+    "taskCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-two-session-world-actions",
     "externalDiskUsed": false,
     "largeTmpArtifactsUsed": false,
     "taskWorktreeCleanup": "pending PR review and closeout",

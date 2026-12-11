@@ -15,11 +15,11 @@
     "productionBridgeJarSha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e",
     "gradleTasks": "42 actionable tasks; build successful",
     "gradleLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-gradle.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-gradle.log",
       "sha256": "c648d05d81096b7e1832b64c686617f75d033c9fdaf88c27383bce6d3a244a5a"
     },
     "junitXml": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/76f92790a5164812-TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/76f92790a5164812-TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
       "sha256": "44e7575824507f1975827bb0c6b0dc44dc6ce16d5f6513a882ee5b04b2290d4a"
     }
   },
@@ -31,11 +31,11 @@
     "clients": "Two real Valence Client components were present; each received exactly one DisconnectS2c and was removed from the ECS world.",
     "worldReceiptGate": "Wrong receipt rejected after drain; exact receipt accepted after drain.",
     "formatLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cargo-fmt.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cargo-fmt.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "testLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cargo-test.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cargo-test.log",
       "sha256": "c3c464a8364bbde546da53066f650d633e045054e45797741e3b93b9f5625234"
     }
   },
@@ -47,7 +47,7 @@
     "gradleLogsRemoved": true,
     "taskRunAndTmpRemoved": true,
     "cleanupLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cleanup.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/m3-terminal-stop-drain-jni/76f92790a5164812-cleanup.log",
       "sha256": "42a79a98319a6d473d9f63a30efc68ca08a8b56ec8846ff367e67d44b1dae1b1"
     }
   },

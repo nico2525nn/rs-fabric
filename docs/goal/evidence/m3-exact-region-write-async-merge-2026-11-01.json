@@ -38,7 +38,7 @@
         "result": "PASS",
         "tests": 182,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-python-phase4.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-python-phase4.log",
           "sha256": "791fa61e6c6ee7b301be9e2c4936cf97eeb1f7eb452ec6a8a5dbf0e7d4954814"
         }
       },
@@ -47,7 +47,7 @@
         "result": "PASS",
         "tests": 89,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-python-player.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-python-player.log",
           "sha256": "f8ceb3dca2b4051bbd4d1ee8fe7771f2d922c8d40b3e9fe7e50fc16c72ec65e0"
         }
       },
@@ -55,7 +55,7 @@
         "command": "scripts/check_m3_exact_participant_save_contract.py",
         "result": "PASS",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-contract.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/postmerge-contract.log",
           "sha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
         }
       },
@@ -82,5 +82,5 @@
     "The evidence does not establish physical power-loss recovery, production Rust physical world writes, ordinary Rust Only or Hybrid selection, performance gains, soak stability, M3 Exit, or M12 acceptance.",
     "The test does not establish that the original c946 focus event or full-world shutdown stall is resolved."
   ],
-  "localArtifactRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async"
+  "localArtifactRoot": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async"
 }

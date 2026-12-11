@@ -6,7 +6,7 @@
   "productTree": "c2df1543b55c4b2c9c954d09fc8efdc5c9892a0c",
   "javaSourceBaseline": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
   "gradleLog": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/gradle-clean-test-build-bridge-shadow.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/gradle-clean-test-build-bridge-shadow.log",
     "bytes": 6754,
     "sha256": "53c5242756e5fe8473671ff331de91eac823a2ca33cda7d7401551ffe885fe0a"
   },
@@ -17,7 +17,7 @@
     "errors": 0,
     "skipped": 0
   },
-  "reportsDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-bridge-shadow-20261027/junit-xml",
+  "reportsDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-bridge-shadow-20261027/junit-xml",
   "reports": [
     {
       "file": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",

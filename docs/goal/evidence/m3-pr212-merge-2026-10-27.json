@@ -95,10 +95,10 @@
     },
     "evidenceFiles": {
       "m3-stable-player-identity-2026-10-27.json": {
-        "sha256": "6410df79a74fa2b27d39ca8cf072d3f0829ed4e95083571d39827287d72cfde2"
+        "sha256": "aba72a155f4aad8872e2c64af901d016dab8c88a9c4a431d0092d5c267e3c6ab"
       },
       "m3-player-identity-junit-2026-10-27.json": {
-        "sha256": "39b59ffa967c853a992ee7c1c09e0470abe1ad41b9035f173a4c206f54232772"
+        "sha256": "8d5e4ac5aabfdaaa96454f4c89a18f7e8ede86ff50f611f4dac0467c52245924"
       }
     },
     "planHashesUnchanged": {
@@ -108,13 +108,13 @@
   },
   "cleanup": {
     "taskCargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
       "bytesRemoved": 5811315685,
       "absentAfter": true
     },
     "taskCacheBytesAfter": 6602661,
     "productWorktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-stable-player-identity",
+      "path": "/home/user/dev/rs-fabric-m3-stable-player-identity",
       "bytesBeforeRemoval": 459868482,
       "absentAfter": true
     },

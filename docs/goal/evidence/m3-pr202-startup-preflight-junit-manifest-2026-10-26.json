@@ -1,7 +1,7 @@
 {
-  "archive_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/junit-xml-exact-final",
+  "archive_directory": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/junit-xml-exact-final",
   "base_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
-  "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 clean test build",
+  "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 clean test build",
   "generated_at_utc": "2026-10-26T16:25:07Z",
   "product_commit": "384f40a2ec2c577e2e22ee2884a8af3cb1d3ced5",
   "product_tree": "f8d875ffa2927a0e43b30e0bee8f2f15b2ed7e1a",

@@ -116,7 +116,7 @@
   "sidecarBoundedScanFollowUp": {
     "capturedAt": "2026-10-29T08:19:05Z",
     "sourceProductCommit": "b62e9ebd6490753950d7ded1368adf5dc374aa42",
-    "reviewMethod": "Converted the retained XWD files to temporary PNGs on internal /home/nico/dev storage and manually inspected them; the PNG conversions were deleted afterward. Server/runtime evidence remains authoritative.",
+    "reviewMethod": "Converted the retained XWD files to temporary PNGs on internal /home/user/dev storage and manually inspected them; the PNG conversions were deleted afterward. Server/runtime evidence remains authoritative.",
     "captures": [
       {
         "runId": "9b12dbba1a2641ec80d99ae17ddc13ba",

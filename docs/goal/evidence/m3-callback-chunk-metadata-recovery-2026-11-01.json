@@ -49,23 +49,23 @@
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "passed": 177,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-stable-chunk-presence-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/python-phase4-stable-chunk-presence-final.log",
       "logBytes": 769,
       "logSha256": "75f7ba0494c7a9ae23a3ba1ff51098f63f90c3b1ea9e53aca29a641e834fdfdd"
     },
     "pythonBytecodeCompilation": {
       "command": "python3 -B -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
       "passed": true,
-      "pycachePrefix": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/pycache"
+      "pycachePrefix": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation/pycache"
     },
     "diffCheck": true,
     "headlessSmoke": {
-      "command": "RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/tmp RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_JDK25_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "command": "RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache/goal-m3-production-mutation TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-production-mutation/tmp RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_JDK25_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
       "exitCode": 0,
       "minecraftVersion": "1.20.1",
       "fabricLoaderVersion": "0.19.5",
       "protocol": 763,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-stable-chunk-presence-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation/evidence/headless-callback-stable-chunk-presence-final.log",
       "logBytes": 621119,
       "logSha256": "4b0aa86c6defc7424709958c33bd0a825af973d1b32de3c0e0e924ea4cec1044",
       "gradle": {

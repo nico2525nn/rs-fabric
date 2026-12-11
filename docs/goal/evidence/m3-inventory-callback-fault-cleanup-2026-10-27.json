@@ -6,7 +6,7 @@
   "worktrees": {
     "registeredCount": 14,
     "rootCheckout": {
-      "path": "/home/nico/dev/rs-fabric",
+      "path": "/home/user/dev/rs-fabric",
       "branch": "main",
       "status": [
         "?? PLAN2.md",
@@ -17,7 +17,7 @@
       "commitsBehindOriginMain": 14
     },
     "activePrWorktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission",
+      "path": "/home/user/dev/rs-fabric-m3-inventory-callback-fault-admission",
       "branch": "goal/m3-inventory-callback-fault-admission",
       "status": "Dedicated feature worktree contains product commit b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e; local Gradle/JUnit, Rust default and jvm-callback, Python, and exact-pair Minecraft verification completed. Product and evidence changes remain isolated on the PR branch."
     },
@@ -42,16 +42,16 @@
     }
   },
   "cargoTargetCleanup": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target",
     "allocatedBytesBefore": 4306415616,
     "logicalFileBytesBefore": 4293902462,
     "filesBefore": 6261,
-    "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
+    "command": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
     "exitCode": 0,
     "toolOutput": "Removed 6261 files, 4.8GiB total",
     "pathAbsentAfter": true,
     "cleanupLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-clean-final-coordinator.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-clean-final-coordinator.log",
       "bytes": 38,
       "sha256": "607dd245f2a66293ffd3e46f432c8240abd622b6fc345d4a851ead1be2eb52d6"
     },
@@ -66,24 +66,24 @@
   },
   "taskTemporaryCleanup": {
     "removedGeneratedDirectories": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/fixtures (empty after the smoke runner confirmed all process groups exited)",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp (contained three generated 1,100-byte test JARs and a Python cache prefix)",
-      "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build",
-      "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/.gradle",
-      "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/logs (generated empty latest.log)",
-      "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build (6,567,012 bytes)",
-      "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/.gradle (59,918,198 bytes)",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp (3,300 bytes)",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/python-bytecode (1,687,584 bytes)",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/fixtures (empty after the runtime smoke removed its owned fixture)",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/gradle-junit-rerun-2026-10-27 (superseded by final source report archive)",
-      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/gradle-junit-rerun-exact-source.log (superseded source report replay log)"
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/fixtures (empty after the smoke runner confirmed all process groups exited)",
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp (contained three generated 1,100-byte test JARs and a Python cache prefix)",
+      "/home/user/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build",
+      "/home/user/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/.gradle",
+      "/home/user/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/logs (generated empty latest.log)",
+      "/home/user/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build (6,567,012 bytes)",
+      "/home/user/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/.gradle (59,918,198 bytes)",
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp (3,300 bytes)",
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/python-bytecode (1,687,584 bytes)",
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/fixtures (empty after the runtime smoke removed its owned fixture)",
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/gradle-junit-rerun-2026-10-27 (superseded by final source report archive)",
+      "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/gradle-junit-rerun-exact-source.log (superseded source report replay log)"
     ],
     "observerReportCache": {
-      "removedSource": "/home/nico/.cache/rs-fabric-observer-reports/installed-observer-9421b5a902f994f3c008eab7c839290f64e79404357f4a783d251049a0bb8d32-3af80944-905d-4171-a3d1-3decf1602ae4.json",
+      "removedSource": "/home/user/.cache/rs-fabric-observer-reports/installed-observer-9421b5a902f994f3c008eab7c839290f64e79404357f4a783d251049a0bb8d32-3af80944-905d-4171-a3d1-3decf1602ae4.json",
       "sourceBytesRemoved": 1375312,
       "sourceSha256": "23ffc0364129099adb5539d4cb69ea7ee93634b8cd51b15d15eb4a34529af224",
-      "retainedEvidenceCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/4a35b2c644af44188279f66c3445ca7f/off-thread-fault-observer-report.json",
+      "retainedEvidenceCopy": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/4a35b2c644af44188279f66c3445ca7f/off-thread-fault-observer-report.json",
       "evidenceCopySha256": "23ffc0364129099adb5539d4cb69ea7ee93634b8cd51b15d15eb4a34529af224",
       "sourceAndLockAbsentAfterCleanup": true
     },
@@ -91,7 +91,7 @@
     "taskCacheLogicalFileBytesAtCapture": 48100024,
     "activePrGeneratedFilesRetainedForReviewBytes": 0,
     "sharedGradleCacheRetained": {
-      "path": "/home/nico/dev/rs-fabric-cache/gradle-home",
+      "path": "/home/user/dev/rs-fabric-cache/gradle-home",
       "allocatedBytes": 868020224,
       "logicalBytes": 820260370,
       "reason": "shared persistent dependency cache retained for subsequent local builds; outside the task TMPDIR and Cargo target"
@@ -99,21 +99,21 @@
     "externalDiskUsed": false,
     "largeTaskArtifactsWrittenToTmp": false,
     "retainedJUnitReports": {
-      "archive": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/gradle-junit-final-post-ack-replay-gate-2026-10-27/reports.zip",
+      "archive": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/gradle-junit-final-post-ack-replay-gate-2026-10-27/reports.zip",
       "bytes": 41543,
       "sha256": "05e882d61105cd51f49eb1eed54dc32aa24b68f0ec57835eb90a4bee31da3e59",
       "summary": "57 reports, 397 tests, zero failures/errors/skips; every archived XML hash and count is independently verified against the committed manifest"
     }
   },
   "postReplayGateCargoTargetCleanup": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target",
     "logicalFileBytesBefore": 4550303605,
-    "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
+    "command": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp cargo clean --manifest-path runtime-rust/Cargo.toml",
     "exitCode": 0,
     "toolOutput": "Removed 4711 files, 4.2GiB total",
     "pathAbsentAfter": true,
     "cleanupLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-clean-after-post-ack-replay.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-clean-after-post-ack-replay.log",
       "bytes": 38,
       "sha256": "1fbe4b7d47b90164ecc52920d65c298e3289732bfc97c82d1dcdb4b4b2c08fc4"
     },

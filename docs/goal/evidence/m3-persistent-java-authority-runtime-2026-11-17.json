@@ -18,7 +18,7 @@
     "visibility": "private",
     "state_at_recording": "open_draft",
     "branch": "goal/m3-production-hybrid-entry",
-    "worktree": "/home/nico/dev/rs-fabric-m3-production-hybrid-entry"
+    "worktree": "/home/user/dev/rs-fabric-m3-production-hybrid-entry"
   },
   "source": {
     "base_commit": "a5edfe6eb09c1739c4df2e142abd059171d79ab3",
@@ -54,7 +54,7 @@
       "integration": {"passed": 1, "failed": 0},
       "doctest": {"passed": 1, "failed": 0},
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-default-final.log",
         "sha256": "2f25487fa266fae7687e0eef228338a11c75ea6f355bf99c4e477da629e4bf22"
       }
     },
@@ -66,7 +66,7 @@
       "integration": {"passed": 1, "failed": 0},
       "doctest": {"passed": 1, "failed": 0},
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-jvm-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-jvm-final.log",
         "sha256": "b114aac681da70c9072c070b7d550a45437eb164e1835cf63e2bae6fc6624498"
       }
     },
@@ -75,7 +75,7 @@
       "result": "passed",
       "note": "Pre-existing warnings are emitted from unchanged code; no warning points to a changed line.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-clippy-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/cargo-clippy-final.log",
         "sha256": "183a1bbc250189755a8049357be42282b28eb5b8bcb7b637099c5ebf8afb5090"
       }
     },
@@ -123,7 +123,7 @@
         "target": "127.0.0.1:36311"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/rust-status-query.json",
+        "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/rust-status-query.json",
         "sha256": "5be7408b25f3e644b33e0801544c619f51d590b87c1ce1713618ce585f5ccbbd"
       }
     },
@@ -137,7 +137,7 @@
         "all_dimensions_saved": true,
         "process_exit": 0,
         "raw_log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-early-stop-corrected.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-early-stop-corrected.log",
           "sha256": "ffdfc8e6ae1c4b153b111052cba127105df72a512bb9407e434573f301fb0a04"
         }
       },
@@ -150,7 +150,7 @@
         "all_dimensions_saved": true,
         "process_exit": 0,
         "raw_log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-runtime-exact-head-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-runtime-exact-head-final.log",
           "sha256": "5559cd9dd521b965fcfa443fc9946c74c735d4acb2a96483af6daea4d91a1208"
         }
       },
@@ -163,7 +163,7 @@
         "all_dimensions_saved": true,
         "process_exit": 0,
         "raw_log": {
-          "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-status-query-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-status-query-final.log",
           "sha256": "b0cf53f680d9c234aba8c43af512d97d007273c918056ff83722985c084f1648"
         }
       }
@@ -180,7 +180,7 @@
     "failed_probe": "An earlier one-tick stop incorrectly treated phase4_server_started() becoming false after shutdown as a failure.",
     "resolution": "Validate the completed Java stop boundary, equal Rust grant/Java ACK counts, and no outstanding sessions; retain the 40-ACK threshold only for bounded verification profiles.",
     "diagnostic_log": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-early-stop-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/evidence/hybrid-early-stop-final.log",
       "sha256": "045a85bcb0714593b6e78443a480f719140ee91bb166c3c3a62ebb933613af56"
     },
     "corrected_probe_json_pointer": "#/runtime/runs/0"

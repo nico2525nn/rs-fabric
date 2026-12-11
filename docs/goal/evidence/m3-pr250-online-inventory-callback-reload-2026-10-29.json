@@ -196,7 +196,7 @@
     "featureWorktreeRemoved": true,
     "featureBranchesRemoved": true,
     "cargoTargetAllocatedBytesReported": 4021583872,
-    "taskCacheRetainedUnder": "/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload",
+    "taskCacheRetainedUnder": "/home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload",
     "retainedEvidenceApproxBytes": 16777216,
     "internalFreeBytesAfterCleanup": 4622565376,
     "externalDiskUsed": false,
@@ -209,12 +209,12 @@
   },
   "next": "Continue M3 single-tick-authority integration and remaining single-writer, persistence, and failure/recovery exit conditions; keep ordinary Hybrid disabled.",
   "commands": {
-    "rustDefault": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/tmp cargo test --locked -p rs-fabric-runtime",
-    "rustJvmCallback": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+    "rustDefault": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/tmp cargo test --locked -p rs-fabric-runtime",
+    "rustJvmCallback": "CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/cargo-target TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/tmp cargo test --locked --features jvm-callback -p rs-fabric-runtime",
     "rustJvmCallbackBuild": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
     "rustFormat": "cargo fmt --all -- --check",
-    "python": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/pycache python3 -B -m unittest -v scripts.test_m3_installed_player_session_smoke",
+    "python": "PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload/pycache python3 -B -m unittest -v scripts.test_m3_installed_player_session_smoke",
     "gradle": "./gradlew --no-daemon --console=plain --warning-mode=all --rerun-tasks test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar (from fabric-frontend/)",
-    "minecraft": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload"
+    "minecraft": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-online-inventory-callback-reload --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --prism-instance rs-fabric-m1-client --online-auth-player-inventory-callback-and-reload"
   }
 }

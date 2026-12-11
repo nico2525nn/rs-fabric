@@ -26,7 +26,7 @@
     "method": "squash",
     "github_actions_runs": 0,
     "github_check_contexts": 0,
-    "merge_cli_local_update_note": "The GitHub merge completed. gh pr merge then reported that local main is already checked out in /home/nico/dev/rs-fabric; merge metadata was confirmed via GitHub API, no retry was issued, and the local main worktree was left unchanged."
+    "merge_cli_local_update_note": "The GitHub merge completed. gh pr merge then reported that local main is already checked out in /home/user/dev/rs-fabric; merge metadata was confirmed via GitHub API, no retry was issued, and the local main worktree was left unchanged."
   },
   "reviews": {
     "independent_strict": {
@@ -61,7 +61,7 @@
       "head": "b7181daf1af378c17ef9416b54dd2510039562dc",
       "tree": "920509c1b0293f3e18feb68c08fd7e47a0e99100",
       "base": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
-      "command": "bash -o pipefail -c 'RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py 2>&1 | tee /dev/null'",
+      "command": "bash -o pipefail -c 'RS_FABRIC_USER_PLAN2=/home/user/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py 2>&1 | tee /dev/null'",
       "result": "pass",
       "output_record": "Full stdout, exact head/tree/base and clean-worktree note are in the PR #222 body.",
       "checks_passed": [
@@ -85,15 +85,15 @@
   },
   "cleanup": {
     "removed_worktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-coordinator-to-player-action",
+      "path": "/home/user/dev/rs-fabric-m3-coordinator-to-player-action",
       "bytes_before_removal": 10463049,
       "was_clean": true
     },
     "deleted_local_branch": "goal/m3-coordinator-to-player-action",
     "deleted_remote_branch": "goal/m3-coordinator-to-player-action",
     "deleted_temporary_files": [
-      "/home/nico/dev/rs-fabric-cache/tmp/pr-222-body.json",
-      "/home/nico/dev/rs-fabric-cache/tmp/pr-222-merge-body.md"
+      "/home/user/dev/rs-fabric-cache/tmp/pr-222-body.json",
+      "/home/user/dev/rs-fabric-cache/tmp/pr-222-merge-body.md"
     ],
     "pruned_remote_tracking_refs": [
       "origin/goal/m3-coordinator-to-player-action",
@@ -102,7 +102,7 @@
     "generated_build_target_gradle_python_dirs_in_registered_worktrees": 0,
     "worktree_prune_dry_run_candidates": 0,
     "registered_worktree_count_after_cleanup": 14,
-    "registered_worktrees_under": "/home/nico/dev",
+    "registered_worktrees_under": "/home/user/dev",
     "root_local_main": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
     "origin_main": "7ca3e18dfe56f96cb310a300732d51a2769b80cc",
     "root_main_directly_modified": false,

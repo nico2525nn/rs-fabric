@@ -38,7 +38,7 @@
       "tests_passed": 87,
       "command": "python3 scripts/test_phase1_smoke.py",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-validator-fixed.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase1-validator-fixed.log",
         "bytes": 2990,
         "sha256": "a0f6143cceda3b6d873c155f89cc99c4f643f7404977da209c6cbdf45cfd6d3b"
       }
@@ -49,7 +49,7 @@
       "command": "python3 scripts/test_phase4_smoke.py",
       "python_compilation": "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py passed",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase4-validator-fixed.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/python-phase4-validator-fixed.log",
         "bytes": 797,
         "sha256": "6bac1f06c923986025bbddfe81a48f29351b6287e8ac63e6ebbd8da6132f0e92"
       }
@@ -63,7 +63,7 @@
       "doctests_passed": 1,
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-full-regression.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-jvm-callback-full-regression.log",
         "bytes": 52723,
         "sha256": "b4ebd6f8b67b82d3b17fd1b1334023a30e2224bc0da419e555f2cab159707b57"
       }
@@ -77,7 +77,7 @@
       "doctests_passed": 1,
       "command": "cargo test --locked -p rs-fabric-runtime",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
         "bytes": 309310,
         "sha256": "855eb7929006be6b51b650b2d140c66100f098b92c36523005107be23e0c2505"
       }
@@ -95,12 +95,12 @@
       "actionable_tasks": 64,
       "executed_tasks": 64,
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
         "bytes": 309310,
         "sha256": "855eb7929006be6b51b650b2d140c66100f098b92c36523005107be23e0c2505"
       },
       "junit_archive": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/gradle-junit-abort-deadline-fix.zip",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/gradle-junit-abort-deadline-fix.zip",
         "bytes": 47996,
         "sha256": "d3adb180b6c1fda0eba983c232006b462c279e7a03feef0274da89d2b423cacb"
       }
@@ -109,7 +109,7 @@
       "result": "passed",
       "marker": "PHASE2_POST_MIXIN_OK",
       "artifact": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/phase2-observations-abort-deadline-fix.json",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/evidence/phase2-observations-abort-deadline-fix.json",
         "bytes": 1454698,
         "sha256": "d7da52e62e0758232c45ca22aba27bdfb837cc07cf370e9fb00556098c85db49"
       }
@@ -118,7 +118,7 @@
       "result": "passed",
       "exit_code": 0,
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-distinct-sessions",
-      "environment": "DISPLAY, WAYLAND_DISPLAY, WAYLAND_SOCKET, XDG_SESSION_TYPE, XAUTHORITY, DBUS_SESSION_BUS_ADDRESS, DBUS_STARTER_ADDRESS, DBUS_STARTER_BUS_TYPE, PULSE_SERVER, PIPEWIRE_REMOTE, and PIPEWIRE_RUNTIME_DIR explicitly unset; ALSOFT_DRIVERS=null; Cargo target, Gradle home, TMPDIR, and run data on internal /home/nico/dev storage",
+      "environment": "DISPLAY, WAYLAND_DISPLAY, WAYLAND_SOCKET, XDG_SESSION_TYPE, XAUTHORITY, DBUS_SESSION_BUS_ADDRESS, DBUS_STARTER_ADDRESS, DBUS_STARTER_BUS_TYPE, PULSE_SERVER, PIPEWIRE_REMOTE, and PIPEWIRE_RUNTIME_DIR explicitly unset; ALSOFT_DRIVERS=null; Cargo target, Gradle home, TMPDIR, and run data on internal /home/user/dev storage",
       "minecraft": "1.20.1",
       "fabric_loader": "0.19.5",
       "server": "headless embedded dedicated server",
@@ -174,7 +174,7 @@
       },
       "terminal_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/m3-distinct-sessions-abort-deadline-fix.log",
         "bytes": 309310,
         "sha256": "855eb7929006be6b51b650b2d140c66100f098b92c36523005107be23e0c2505"
       }
@@ -189,7 +189,7 @@
       ],
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime abort_ack_after_disconnect -- --nocapture",
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-abort-deadline-regression-jvm.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-simultaneous-actions/logs/rust-abort-deadline-regression-jvm.log",
         "bytes": 4112,
         "sha256": "e5553c7554f9e3df7330fa10b946e4e6dc7d1ebba5d769c4176696cf68e99b63"
       }
@@ -236,7 +236,7 @@
         "Follow-up worktree frontend build output (18 MiB) and local .gradle cache (59 MiB)."
       ],
       "preserved": [
-        "12 MiB of task verification logs and evidence under internal /home/nico/dev storage.",
+        "12 MiB of task verification logs and evidence under internal /home/user/dev storage.",
         "Shared Cargo registry/home, remaining shared Cargo target cache, and shared Gradle home.",
         "The untracked user-owned fabric-frontend/logs directory and unrelated worktrees."
       ]

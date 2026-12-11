@@ -76,9 +76,9 @@
       "PLAN2.md",
       "plan.md"
     ],
-    "all_worktrees_on_internal_storage_under": "/home/nico/dev",
+    "all_worktrees_on_internal_storage_under": "/home/user/dev",
     "stale_worktree_records": 0,
-    "retained_goal_cache": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure (828 KiB at capture)",
+    "retained_goal_cache": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure (828 KiB at capture)",
     "large_task_output_in_tmp": false,
     "external_disk_used": false
   }

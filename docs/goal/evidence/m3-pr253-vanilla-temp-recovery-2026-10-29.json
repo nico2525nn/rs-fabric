@@ -24,7 +24,7 @@
     "productCommit": "070b66728f26017dbad466aca930696b77a52281",
     "productTree": "c02f2d485671d202b3781579d5a0842488c27201",
     "branch": "goal/m3-playerdata-durable-recovery",
-    "worktree": "/home/nico/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
+    "worktree": "/home/user/dev/rs-fabric-m3-playerdata-readback-rust-receipt",
     "checksAtCapture": {
       "actionsRuns": 0,
       "checkRuns": 0,
@@ -64,19 +64,19 @@
     "python": {
       "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "result": "61 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-python-test.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-python-test.log",
       "sha256": "16f3b1e539c2fd8bff6429b117a355a4ab7bf0bd767c11a2ba15a299f1dd430f"
     },
     "rustJvmCallback": {
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime --jobs 2 -- --test-threads=1",
       "result": "382 library passed, 1 existing ignored; 42 binary tests passed; 1 integration test passed; 1 doctest passed; zero failures",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-cargo-test.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-cargo-test.log",
       "sha256": "c649ccd2af7f41b9f09e685074f35a19fa276be1a32142947af73033c4168533"
     },
     "rustBuild": {
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --jobs 2",
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-cargo-build.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-cargo-build.log",
       "logSha256": "1b06c206522a9ad6653edd56b1bb9e19254f4cd592480fbc8b10cbddc2b994e9",
       "binaryBytes": 75004736,
       "binarySha256": "0cd26bfc44f369c8cc71738e42eeb3847b2998862c39145ee4caad77f54660cf"
@@ -84,38 +84,38 @@
     "rustFormat": {
       "command": "cargo fmt --all -- --check",
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-cargo-fmt.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-cargo-fmt.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "gradleTests": {
-      "command": "JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --offline --no-daemon --max-workers=2 test --rerun-tasks",
+      "command": "JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home ./gradlew --offline --no-daemon --max-workers=2 test --rerun-tasks",
       "result": "432 tests in 58 JUnit XML reports; zero failures, errors, or skips",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-gradle-test.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-gradle-test.log",
       "sha256": "b42939da8e336b25746de3d6a1373e5301aa7799b222b743eecc0abfde6c8de3",
-      "reportArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/junit-reports.zip",
+      "reportArchive": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/junit-reports.zip",
       "reportArchiveSha256": "b8edd9713e2ac78de2f90351b0202ce31b5cba0c114307a94f5f80098a7403e5",
       "reportManifestSha256": "cc02a44037dee770b7bce71294f33c4584c921f7c07e72d37ad8abf2b4b6db3b"
     },
     "gradleArtifacts": {
       "command": "./gradlew --offline --no-daemon --max-workers=2 bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar --rerun-tasks",
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-gradle-artifacts.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-gradle-artifacts.log",
       "sha256": "c17c341ae2263ebe78a73b74aadde3c0e9b8a40883cce787f83c0dc4a5762d69"
     },
     "gitPatchCheck": {
       "result": "passed for the product commit",
       "command": "git show --check --oneline HEAD",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-product-show-check.log"
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-product-show-check.log"
     },
     "evidenceLedgerPatchCheck": {
       "command": "git diff --check",
       "result": "passed; no whitespace errors in ledger/evidence changes",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-ledger-diff-check.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-ledger-diff-check.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   },
   "runtimeArtifacts": {
-    "retainedDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/artifacts",
+    "retainedDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/artifacts",
     "rustRuntime": {
       "bytes": 75004736,
       "sha256": "0cd26bfc44f369c8cc71738e42eeb3847b2998862c39145ee4caad77f54660cf"
@@ -146,9 +146,9 @@
     "minecraft": "1.20.1",
     "fabricLoader": "0.19.5",
     "licensedClient": "Prism, authenticated through Rust Valence Online; loopback only",
-    "result": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/result.json",
+    "result": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/result.json",
     "resultSha256": "41754803c5e0ed31487212798799dc75ddbe0371cccc66f6ba7594df45f31359",
-    "commandLog": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-corrupt-temp-sidecar-reload.log",
+    "commandLog": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-final-corrupt-temp-sidecar-reload.log",
     "commandLogSha256": "a35e5a3be00ed321f48f96432546d56362077ff0444068729c084b1650101537",
     "boundary": "Actual process halted with exit 87 after vanilla moved the matching UUID.dat to .dat_old and before installing the incoming save temp; the WAL remained pending and canonical .dat was absent.",
     "incomingTemp": "<authenticated-uuid>-1128532245670607463.dat",
@@ -176,10 +176,10 @@
       "noTrackedM3ActionOrDurableCommitMarkers": true
     },
     "visualReviews": {
-      "actionXwd": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/m2-real-client-d66ebfda6709.xwd",
+      "actionXwd": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/m2-real-client-d66ebfda6709.xwd",
       "actionXwdSha256": "8874fabc202e2f3f7fc1152276756542f6df617039edf0527618b68321fab9ec",
       "actionReviewJsonSha256": "67874146d285399a2ee7b3c57611d4988e4f45e4a3516cb3bbfd095d6b1766d9",
-      "reloadXwd": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/m2-real-client-2ecc824215ea.xwd",
+      "reloadXwd": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/evidence/2273e964026847f9ad35afc17b8f76f2/m2-real-client-2ecc824215ea.xwd",
       "reloadXwdSha256": "f29548532a3dca07204203cff1e2e3197662d802899ba3de23c03906cf808fe6",
       "reloadReviewJsonSha256": "fc05c6bcd8ef0acce0120a85167898df25a222ab992a91780f368b10a5f75d4b",
       "observation": "Both captures show Minecraft 1.20.1 rendering a first-person world with the survival HUD/hotbar. They do not prove the target coordinate, identity, inventory count, or recovery outcome; server/runtime report is authoritative."
@@ -192,7 +192,7 @@
     "Java remains the physical Minecraft world/playerdata writer; ordinary Hybrid/Rust Only, M3 Exit, performance, soak, and M4-M12 acceptance remain open."
   ],
   "storage": {
-    "allTaskOutputsUnder": "/home/nico/dev",
+    "allTaskOutputsUnder": "/home/user/dev",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false,
     "taskCacheBytesAfterCleanup": 263816531,
@@ -200,14 +200,14 @@
     "cargoTargetCleanup": {
       "filesRemoved": 2548,
       "reportedSizeRemoved": "1.1 GiB",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-cargo-clean.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-cargo-clean.log",
       "sha256": "640b8a2e9db214c133ed2155356aa0631b7f5d93093395769402e1a3555bc258"
     },
     "gradleBuildCleanup": {
       "command": "./gradlew --offline --no-daemon --max-workers=2 clean",
       "projectBuildOutputRemoved": true,
       "projectLocalGradleCacheRemoved": "59 MiB",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-gradle-clean.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-durable-recovery/verification/pr253-followup-gradle-clean.log",
       "sha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
     },
     "pythonBytecodeCacheRemoved": "432 KiB",

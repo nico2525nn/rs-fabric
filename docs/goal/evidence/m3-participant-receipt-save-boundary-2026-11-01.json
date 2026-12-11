@@ -15,27 +15,27 @@
       "availableBytesBefore": 115856449536,
       "availableBytesDelta": 4027207680,
       "device": "/dev/nvme0n1p2",
-      "path": "/home/nico/dev"
+      "path": "/home/user/dev"
     },
     "frontendBuild": {
       "allocatedBytesBeforeRemoval": 13127680,
       "apparentBytesBeforeRemoval": 10184948,
-      "path": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary/fabric-frontend/build",
+      "path": "/home/user/dev/rs-fabric-m3-participant-receipt-save-boundary/fabric-frontend/build",
       "removed": true
     },
     "largeOutputPlacedInTmp": false,
-    "preservedEvidenceLogDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary",
+    "preservedEvidenceLogDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary",
     "pythonBytecodeRemoved": true,
     "sharedPhase4CargoTarget": {
       "allocatedBytesBeforeRemoval": 4004323328,
       "apparentBytesBeforeRemoval": 3992060149,
       "filesBeforeRemoval": 4716,
-      "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
       "removed": true
     },
     "taskTmpDir": {
       "bytesRemoved": 2200,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp",
       "remainingTestJarsRemoved": 2,
       "removed": true
     }
@@ -76,7 +76,7 @@
     "productCommit": "afeb0d323c09b312081c0dbc7b924fc345123743",
     "testedCommit": "b0926e86f56b788a8523007e7c1a551449064bac",
     "testedTree": "27b05371cd157eada3e311a895c490e5ae205427",
-    "worktree": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary"
+    "worktree": "/home/user/dev/rs-fabric-m3-participant-receipt-save-boundary"
   },
   "verification": {
     "diffCheck": {
@@ -85,13 +85,13 @@
       "scope": "complete STATUS.md, VERIFICATION.md, BLOCKERS.md and both structured evidence files staged for the ledger commit"
     },
     "gradle": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/home/nico/jdk -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/tmp GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/home/user/jdk -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "errors": 0,
       "failures": 0,
-      "junitLog": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
+      "junitLog": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
       "junitLogSha256": "f7d24ae149fb3d7a839112b75dfb13ce887c226f77da01b4aeacebe1a535992e",
-      "junitSummary": "/home/nico/dev/rs-fabric-m3-participant-receipt-save-boundary/docs/goal/evidence/m3-participant-receipt-save-boundary-junit-2026-11-01.json",
-      "junitSummarySha256": "b27e67111a7b97d153aaaccd3acbf3d52b53826cc46a918d9b98e977c7be2550",
+      "junitSummary": "/home/user/dev/rs-fabric-m3-participant-receipt-save-boundary/docs/goal/evidence/m3-participant-receipt-save-boundary-junit-2026-11-01.json",
+      "junitSummarySha256": "b6a87eb5f8846710602488155e497cc61c7475cf62fa01556f3f9057d3466c5c",
       "reports": 58,
       "result": "BUILD SUCCESSFUL",
       "skipped": 0,
@@ -112,7 +112,7 @@
       "finalMarker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
       "log": {
         "bytes": 619971,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/phase4-durable-fabric-mod-commit-final-review.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/phase4-durable-fabric-mod-commit-final-review.log",
         "sha256": "58ede7176f5b8559338f2bff24dc45cd8e976c171afd57ab7136cb2e1e543e59"
       },
       "minecraft": "1.20.1",
@@ -150,45 +150,45 @@
       {
         "bytes": 768,
         "name": "test-phase4-smoke-final-review.log",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-phase4-smoke-final-review.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-phase4-smoke-final-review.log",
         "sha256": "73cece584779fc50366686374c761d7b6f42f333cf1157c1bb66998a7f1e3be7"
       },
       {
         "bytes": 172,
         "name": "test-m3-installed-player-session-final-review.log",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-m3-installed-player-session-final-review.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-m3-installed-player-session-final-review.log",
         "sha256": "f50b9d54dc4623e1dbb9d8ade2c2ee7234a62b865e95c344a6942a15eecc267f"
       },
       {
         "bytes": 115,
         "name": "check-m3-save-contract-final-review.log",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/check-m3-save-contract-final-review.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/check-m3-save-contract-final-review.log",
         "sha256": "b2bd053c63a03f04fb945250c666f595fe40f65a8393071e0d684c648787bd3a"
       },
       {
         "bytes": 7062,
         "name": "gradle-clean-test-build-final-review.log",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/gradle-clean-test-build-final-review.log",
         "sha256": "f7d24ae149fb3d7a839112b75dfb13ce887c226f77da01b4aeacebe1a535992e"
       }
     ],
     "pythonInstalledPlayerSession": {
       "command": "python3 -B -u scripts/test_m3_installed_player_session_smoke.py",
       "failures": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-m3-installed-player-session-final-review.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-m3-installed-player-session-final-review.log",
       "sha256": "f50b9d54dc4623e1dbb9d8ade2c2ee7234a62b865e95c344a6942a15eecc267f",
       "tests": 73
     },
     "pythonPhase4": {
       "command": "python3 -B -u scripts/test_phase4_smoke.py",
       "failures": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-phase4-smoke-final-review.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/test-phase4-smoke-final-review.log",
       "sha256": "73cece584779fc50366686374c761d7b6f42f333cf1157c1bb66998a7f1e3be7",
       "tests": 176
     },
     "sourceContract": {
       "command": "python3 -B scripts/check_m3_exact_participant_save_contract.py",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/check-m3-save-contract-final-review.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-participant-receipt-save-boundary/check-m3-save-contract-final-review.log",
       "result": "PASS",
       "sha256": "b2bd053c63a03f04fb945250c666f595fe40f65a8393071e0d684c648787bd3a"
     }

@@ -111,7 +111,7 @@
   "localVerification": {
     "jdk": "OpenJDK 25.0.5",
     "gradle": "9.8.1",
-    "command": "TMPDIR=/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp ./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --tests dev.rsfabric.frontend.M3PlayerSessionBridgeTest --tests dev.rsfabric.bridge.M3PlayerSessionMailboxTest --rerun-tasks",
+    "command": "TMPDIR=/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp ./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --tests dev.rsfabric.frontend.M3PlayerSessionBridgeTest --tests dev.rsfabric.bridge.M3PlayerSessionMailboxTest --rerun-tasks",
     "workingDirectory": "fabric-frontend/",
     "testClasses": [
       {
@@ -121,7 +121,7 @@
         "errors": 0,
         "skipped": 0,
         "evidence": {
-          "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/test-results/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+          "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/test-results/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
           "bytes": 5287,
           "sha256": "64910ef7907d7cbcfc6074c2e62c965fe0878c0e6bdc3845e29515e06d887b38"
         }
@@ -133,7 +133,7 @@
         "errors": 0,
         "skipped": 0,
         "evidence": {
-          "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/test-results/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+          "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/test-results/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
           "bytes": 1594,
           "sha256": "4fb3251d54226d4a11671716846e2d1f6fcaf1f60663e9cc0e9ecf4e05a49147"
         }
@@ -146,7 +146,7 @@
       "skipped": 0
     },
     "gradleLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/gradle-m3-terminal-close-exact-head.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/gradle-m3-terminal-close-exact-head.log",
       "bytes": 6214,
       "sha256": "990cf8628ccf41fb721710abb833fc14b232c197de1b90f2caa1144b3ffaa04f"
     },
@@ -168,12 +168,12 @@
         "M3 runtime bridge/pinned artifact rejection regression: 1/1"
       ],
       "log": {
-        "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/cargo-pin-regressions.log",
+        "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/cargo-pin-regressions.log",
         "bytes": 4106,
         "sha256": "faa085c084626f84d59a253d71d0c2447d5e89d3a4a1a2cd7c5c224e569e7036"
       },
       "runtimeBuildLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/cargo-build-runtime-pinned.log",
+        "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/cargo-build-runtime-pinned.log",
         "bytes": 72,
         "sha256": "f0788aa36d1c86b6ccdfb7f4042a5574102d82061c046422a2d42e008a1e4710"
       },
@@ -182,12 +182,12 @@
     "artifactBuild": {
       "result": "passed",
       "gradleLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/gradle-artifacts.log",
+        "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/gradle-artifacts.log",
         "bytes": 1394,
         "sha256": "c84a33bebe3325e0e47a95e6bfe62f0ad501900fa31e0ce0196002a96fe84456"
       },
       "remapJarLog": {
-        "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/gradle-remap-jar.log",
+        "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/gradle-remap-jar.log",
         "bytes": 2036,
         "sha256": "787f25522faaa6d90a2bb9db5de1b88ecce9f804d6c464753a8a1d5eaf632469"
       },
@@ -208,8 +208,8 @@
     "draftReason": "P2 terminal SERVER_STOPPED-to-Rust-stop-drain integration proof remains open."
   },
   "workspace": {
-    "workspace": "/home/nico/dev/rs-fabric-m3-session-terminal-close-recovery",
-    "tmpdir": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp",
+    "workspace": "/home/user/dev/rs-fabric-m3-session-terminal-close-recovery",
+    "tmpdir": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/tmp",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false,
     "gradleBuildCleanup": {
@@ -225,7 +225,7 @@
         "empty task fixtures",
         "partial failed stop-drain run"
       ],
-      "testXmlAndLogRetainedUnder": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head",
+      "testXmlAndLogRetainedUnder": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head",
       "internalNvmeFreeGiBAfter": 94,
       "externalDiskUsed": false,
       "largeTmpOutputUsed": false
@@ -262,32 +262,32 @@
     "forcedRegionCrashThenRestart": true,
     "endGoldObservedAfterRestart": true,
     "resultJson": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/result.json",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/result.json",
       "bytes": 1133,
       "sha256": "f7762e2b899735530884bd7e8dea41493cb01adca92d61e4c51884a51427dce2"
     },
     "actionRuntimeLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/action-runtime.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/action-runtime.log",
       "bytes": 1086231,
       "sha256": "66f7d2742e40f97275f2a164d37fc9d5bd0db801ab78f9010872e353ef42c7e5"
     },
     "recoveryRuntimeLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/recovery-runtime.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/recovery-runtime.log",
       "bytes": 25656,
       "sha256": "0b375580aad503c9132e54a5253ef7713980bbe17c80f29542217de8f7136f0a"
     },
     "actionClientLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/action-client.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/action-client.log",
       "bytes": 2545,
       "sha256": "3d0544a4684d700156738ae28b6be44fa85ffb330e5efa6fd4b7048c72722d3d"
     },
     "recoveryClientLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/recovery-client.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/evidence/0908c9eca82847e193eee5bee37d5b65/recovery-client.log",
       "bytes": 133,
       "sha256": "a94266cc15254b1190363fa18a7df2238a8a52b6e437524a738eb678ad446bf0"
     },
     "runnerLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/logs/m3-end-gold-restart-c6f32631ab86434aa9a0c1d9ec2cdfd8.log",
+      "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/logs/m3-end-gold-restart-c6f32631ab86434aa9a0c1d9ec2cdfd8.log",
       "bytes": 165,
       "sha256": "7808ce5dea964b09e9c065b99e05e0c62f5d1d35b79b28f36a08991bf7692c2a"
     }
@@ -298,7 +298,7 @@
       "result": "stopped_before_server_start",
       "cause": "inline smoke import omitted scripts from sys.path; ModuleNotFoundError: create_artifact",
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/minecraft-stop-drain-runner.log",
+        "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/minecraft-stop-drain-runner.log",
         "bytes": 1054,
         "sha256": "5f1504b44a8ddc9b2fc2c4f5aac9c618c1962bcb9068efa896790ea3e3323346"
       }
@@ -308,7 +308,7 @@
       "result": "stopped_before_transport_listen",
       "cause": "old Rust M3 frontend/bridge hashes rejected the exact newly built jars; corrected in commit 05c2ea0e24ba30d4338c7dabce51cb10b15335c8",
       "evidence": {
-        "path": "/home/nico/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/minecraft-stop-drain-runner-retry.log",
+        "path": "/home/user/.cache/rs-fabric-m3-session-terminal-close-recovery/verification/exact-head/minecraft-stop-drain-runner-retry.log",
         "bytes": 1167,
         "sha256": "b715c3ff3a80514835bcbb1a19fd8b867b54bfaf04f6ea97dcd808d046037f13"
       }

@@ -6,14 +6,14 @@
       2,
       3
     ],
-    "clientLog": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry-client.log",
+    "clientLog": "/home/user/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry-client.log",
     "clientLogSha256": "aa8b65271f86df720ef2d783ecc0db711730a496ef00f30790b998145e78942b",
-    "clientReport": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry.json",
+    "clientReport": "/home/user/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry.json",
     "clientReportSha256": "193ac87e378a2ee55fa9c14c25b34ac5077da726da1366b87d511671a3d481da",
     "command": [
       "/usr/bin/python3",
       "-B",
-      "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/abort_retry_client_adapter.py",
+      "/home/user/.cache/rs-fabric-m3-abort-after.Nrl6hT/abort_retry_client_adapter.py",
       "--host",
       "127.0.0.1",
       "--port",
@@ -27,7 +27,7 @@
       "-60",
       "102",
       "--report",
-      "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry.json"
+      "/home/user/.cache/rs-fabric-m3-abort-after.Nrl6hT/clients/abort-retry.json"
     ],
     "generation": 1,
     "javaAcks": 376,
@@ -43,7 +43,7 @@
       5
     ],
     "rustGrants": 376,
-    "serverLog": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/logs/abort-retry-server.log",
+    "serverLog": "/home/user/.cache/rs-fabric-m3-abort-after.Nrl6hT/logs/abort-retry-server.log",
     "serverLogSha256": "16952383175d0b8f1b43bfcb4a4d18e47726e772e83bb7298a5b3ca35266512f",
     "staleGeneration": "NOT PROVEN; see STALE_GENERATION_PLAN.md",
     "worldId": "5faf174b-1443-4fcb-a355-b97c59c84cda"

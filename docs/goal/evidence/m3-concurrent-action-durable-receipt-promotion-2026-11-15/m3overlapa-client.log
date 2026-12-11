@@ -1,7 +1,7 @@
 STATUS_OK version=1.20.1 protocol=763
 M3_PLAYER_ACTION_TARGET_DISCOVERED_FROM_SERVER_UPDATE position=(11, 65, 15) state_id=519 ray_entry_distance=0.500000 candidate_update_count=1 source=chunk-data
-M3_PLAYER_BREAK_BARRIER_READY path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapa-start.ready
-M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/nico/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapa-start.release
+M3_PLAYER_BREAK_BARRIER_READY path=/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapa-start.ready
+M3_PLAYER_BREAK_BARRIER_RELEASED path=/home/user/dev/rs-fabric-cache/m3-durable-receipt-promotion/evidence/0ab9962055b446e0988d9ddb4f9da4ea/m3overlapa-start.release
 M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_READY position=(11, 65, 15) start_sequence=2 stop_sequence=3
 M3_PLAYER_BLOCK_BREAK_START_STOP_BARRIER_RELEASED position=(11, 65, 15) start_sequence=2 stop_sequence=3
 M3_PLAYER_BLOCK_BREAK_KEEPALIVE responses=0

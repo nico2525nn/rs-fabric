@@ -37,7 +37,7 @@
   },
   "source": {
     "branch": "goal/m3-rust-visible-world-commit",
-    "worktree": "/home/nico/dev/rs-fabric-m3-rust-world-commit",
+    "worktree": "/home/user/dev/rs-fabric-m3-rust-world-commit",
     "implementation_test_commit": "22ba5e33e1a02b8ffe1cafd00424a3675957a621",
     "implementation_test_tree": "2556d7134ae30abbc4cda09dd1397ae43ed4345b",
     "base_main": "fcd4aa54b4b2c2fa5162259344161e126a110813",
@@ -59,7 +59,7 @@
     "local_feature_branch_removed_after_merge": true,
     "remote_feature_branch_removed_after_merge": true,
     "post_merge_ledger_branch": "goal/m3-pr353-merge-ledger",
-    "post_merge_ledger_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-ledger"
+    "post_merge_ledger_worktree": "/home/user/dev/rs-fabric-m3-pr353-merge-ledger"
   },
   "architecture": {
     "source_of_truth": "PLAN.md",
@@ -71,7 +71,7 @@
   "verification": {
     "environment": {
       "actions_used": false,
-      "tmpdir_and_build_outputs": "internal persistent storage under /home/nico/dev/rs-fabric-cache",
+      "tmpdir_and_build_outputs": "internal persistent storage under /home/user/dev/rs-fabric-cache",
       "display_unset": true,
       "wayland_display_unset": true,
       "dbus_unset_for_integration": true,
@@ -109,22 +109,22 @@
       "skipped": 0,
       "compileJava": "passed",
       "frontend_jar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/rs-fabric-frontend-0.1.0.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/rs-fabric-frontend-0.1.0.jar",
         "bytes": 483643,
         "sha256": "6679c9442b8edf774fb149e18edbfe45e4264ac43073759b7e76b44021f611d5"
       },
       "bridge_jar": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/rs-fabric-bridge.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/rs-fabric-bridge.jar",
         "bytes": 111738,
         "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
       },
       "junit_archive": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/gradle-junit-reports.zip",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/gradle-junit-reports.zip",
         "bytes": 47090,
         "sha256": "effeed27da1b91fda756406212c5c1a4d2aa8f8ae90b2b97a34785f8ca93564c"
       },
       "focused_regression_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/gradle-focused-test.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/gradle-focused-test.log",
         "bytes": 6068,
         "sha256": "3fafed8aee46cc2a37e3fc53a6e2176132b9e664e478ce0512b9c8a3511ce8e8"
       }
@@ -133,20 +133,20 @@
       {
         "result": "test-only failure; no integration run",
         "cause": "First regression draft initialized global Registries before Minecraft Bootstrap",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix.log",
         "bytes": 9060,
         "sha256": "125741de1bc6c812112e15edb6f19c76ab5086850b58888094797590f28bc7f9"
       },
       {
         "result": "test-only failure; no integration run",
         "cause": "Second regression draft directly initialized Blocks, which also requires Minecraft Bootstrap",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix-attempt2.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix-attempt2.log",
         "bytes": 8863,
         "sha256": "6f46cc60d1e514500d2f262422350816ea704a511d6a0efa69952bd3a33d8bdf"
       },
       {
         "result": "focused test passed; policy now accepts Identifier and does not initialize global Minecraft registries",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/gradle-focused-test.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/gradle-focused-test.log",
         "bytes": 6068,
         "sha256": "3fafed8aee46cc2a37e3fc53a6e2176132b9e664e478ce0512b9c8a3511ce8e8"
       }
@@ -156,7 +156,7 @@
       "result": "passed",
       "tests_passed": 201,
       "transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/python-phase4-tests-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/python-phase4-tests-final.log",
         "bytes": 793,
         "sha256": "3f48d2971f3d7bc2ae756861ac957e74f3c8acc2090098f279bebc2cb3490e53"
       }
@@ -173,12 +173,12 @@
       "world_id": "04492e41-3491-47e8-9089-43a9d8218121",
       "fabric_callback": "PlayerBlockBreakEvents.AFTER registered and invoked twice; safe floor allowlist used",
       "runtime_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/logs/phase4-reviewfix-final.log",
         "bytes": 270118,
         "sha256": "89670b74e522839e1999ab5169f9381b8db5ceaa05991642b51086c90df57c40"
       },
       "observer_report": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/phase2-observations.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110/evidence/artifacts/phase2-observations.json",
         "bytes": 1473357,
         "sha256": "2bbc63f8dbbf5d04db1e8fbb0bde1aa4b50cb09cd39e31b0467ddf45d4075ea7"
       },
@@ -232,12 +232,12 @@
       "source_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
       "source_tree": "203ed24d43bb0f30067889ef9cab02cce532f6f9",
       "same_tree_as_final_reviewed_head": true,
-      "worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-verify",
+      "worktree": "/home/user/dev/rs-fabric-m3-pr353-merge-verify",
       "branch": "verify/m3-pr353-merge-smoke",
       "later_reused_for_ledger": {
-        "from_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-verify",
+        "from_worktree": "/home/user/dev/rs-fabric-m3-pr353-merge-verify",
         "from_branch": "verify/m3-pr353-merge-smoke",
-        "to_worktree": "/home/nico/dev/rs-fabric-m3-pr353-merge-ledger",
+        "to_worktree": "/home/user/dev/rs-fabric-m3-pr353-merge-ledger",
         "to_branch": "goal/m3-pr353-merge-ledger",
         "base_commit": "2c7b9b378bd22f97ee243f3fd605a49dd2876083",
         "transition": "After post-merge evidence capture, the verification worktree was moved to the ledger path and switched to the documentation-only ledger branch. The verification_source record retains the original execution path and branch."
@@ -248,10 +248,10 @@
         "display_wayland_dbus_and_audio_environment_unset": true,
         "prism_or_minecraft_gui_launched": false,
         "github_actions_used": false,
-        "cache_root": "/home/nico/dev/rs-fabric-cache",
-        "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/tmp",
-        "cargo_target": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/cargo-target",
-        "gradle_user_home": "/home/nico/dev/rs-fabric-cache/gradle-home"
+        "cache_root": "/home/user/dev/rs-fabric-cache",
+        "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/tmp",
+        "cargo_target": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/cargo-target",
+        "gradle_user_home": "/home/user/dev/rs-fabric-cache/gradle-home"
       },
       "rust": {
         "jvm_callback_library_passed": 408,
@@ -315,28 +315,28 @@
         "success_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK"
       },
       "runtime_transcript": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/logs/postmerge-smoke.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/logs/postmerge-smoke.log",
         "bytes": 270145,
         "sha256": "2252114297e89173eb74d83616da5cd2ec6e76cab771ddf0d9a6107014b8cd49"
       },
       "artifacts": {
         "junit_archive": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/gradle-junit-reports.zip",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/gradle-junit-reports.zip",
           "bytes": 47138,
           "sha256": "21cb6581395a2dd0465b7052bed51d16c12d63e28832a0b1d53d1c3cac4f910f"
         },
         "observer_report": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/phase2-observations.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/phase2-observations.json",
           "bytes": 1466513,
           "sha256": "3f1cf84840fd0a307596233475e5994e127be3dcbee6504a36cae757806a85e9"
         },
         "frontend_jar": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/rs-fabric-frontend-0.1.0.jar",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/rs-fabric-frontend-0.1.0.jar",
           "bytes": 483643,
           "sha256": "6679c9442b8edf774fb149e18edbfe45e4264ac43073759b7e76b44021f611d5"
         },
         "bridge_jar": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/rs-fabric-bridge.jar",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110/evidence/artifacts/rs-fabric-bridge.jar",
           "bytes": 111738,
           "sha256": "553338fb67f7ff98e8ffc07a1098e01318adff9e10a31dd637f219a16504654a"
         },
@@ -355,7 +355,7 @@
         ],
         "disk_free_before": "93 GiB",
         "disk_free_after": "97 GiB",
-        "retained_cache": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110",
+        "retained_cache": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110",
         "retained_cache_size": "about 2.4 MiB",
         "no_large_tmp_or_external_storage": true
       }
@@ -393,7 +393,7 @@
     "internal_disk_free_before_cleanup": "93 GiB",
     "internal_disk_free_after_cleanup": "97 GiB",
     "retained_internal_evidence_cache": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fabric-callback-reviewfix-20261110",
       "size": "about 2.4 MiB including logs and artifacts"
     },
     "temporary_storage": "No large artifacts or caches were placed in /tmp or on external storage.",
@@ -401,7 +401,7 @@
     "post_merge_internal_disk_free_before_cleanup": "93 GiB",
     "post_merge_internal_disk_free_after_cleanup": "97 GiB",
     "post_merge_retained_evidence_cache": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr353-merge-smoke-20261110",
       "size": "about 2.4 MiB including logs and artifacts"
     },
     "worktrees_after_merge": {

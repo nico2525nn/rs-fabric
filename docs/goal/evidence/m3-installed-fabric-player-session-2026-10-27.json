@@ -11,7 +11,7 @@
   },
   "source": {
     "branch": "goal/m3-production-player-profile",
-    "worktree": "/home/nico/dev/rs-fabric-m3-production-player-profile",
+    "worktree": "/home/user/dev/rs-fabric-m3-production-player-profile",
     "commit": "4b8aeb8ec763a80307c34d98d85a9b37458ceb56",
     "tree": "b503708e158fe5f2a0651247d965c7f3785ecaa3",
     "base_main": "93302cc133c0a1d948178968be5011ffac67712c",
@@ -33,7 +33,7 @@
       "command": "cargo test --manifest-path runtime-rust/Cargo.toml",
       "summary": "307 library passed, 1 existing ignored; 6 binary; 1 CLI feature gate; 1 doctest.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-default-test.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-default-test.log",
         "bytes": 40806,
         "sha256": "f570b73ce7a4f8837000551288248f6a1e56696b593c48b240d648fdabc227d4"
       }
@@ -42,7 +42,7 @@
       "command": "cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
       "summary": "347 library passed, 1 existing ignored; 17 binary; 1 doctest.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-jvm-callback-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-jvm-callback-final.log",
         "bytes": 39404,
         "sha256": "7037bca9643266451f45e34a8c21e2ea65ebad4e3fba85bad2551fa3dd7d5a1f"
       }
@@ -51,7 +51,7 @@
       "command": "cargo build --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
       "result": "success",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-jvm-callback-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-jvm-callback-build-final.log",
         "bytes": 72,
         "sha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673"
       }
@@ -60,7 +60,7 @@
       "command": "./gradlew test build",
       "summary": "377 JUnit tests in 54 XML suites; 0 failures, 0 errors, 0 skipped.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/gradle-test-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/gradle-test-build-final.log",
         "bytes": 6806,
         "sha256": "fd29ee5fc58759a5f7aa18c5d54f898da96c24254ff700b2523e3efd062a6b6a"
       },
@@ -76,16 +76,16 @@
       "command": "cargo build --manifest-path runtime-rust/Cargo.toml",
       "result": "success",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-default-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/cargo-default-build-final.log",
         "bytes": 6631,
         "sha256": "2fdbb89ccb674c811cf718a19d5ed5db65fcc0547711762615530817b0c5c518"
       }
     }
   },
   "live_runtime": {
-    "command": "python3 scripts/m3-installed-player-session-smoke.py --skip-build --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-    "server_source": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-    "fixture_copy": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/fixtures/0dd1024d2fa345e58c427bc0c5dffecb",
+    "command": "python3 scripts/m3-installed-player-session-smoke.py --skip-build --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+    "server_source": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+    "fixture_copy": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/fixtures/0dd1024d2fa345e58c427bc0c5dffecb",
     "minecraft": "1.20.1",
     "fabric_loader": "0.19.5",
     "rust_bind": "127.0.0.1:49307",
@@ -108,22 +108,22 @@
     ],
     "artifacts": {
       "result.json": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/result.json",
         "bytes": 1659,
         "sha256": "e0a85dd02ef99f92eaf53e32453375b539e5cdedb9901b0fcb1895ca0c9eaf8d"
       },
       "runtime.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/runtime.log",
         "bytes": 21872,
         "sha256": "d0cf20675070183e9f58ac6d6e8bb071f95f19147f8d8cd0de47da27a5c34cec"
       },
       "client.log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/client.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/client.log",
         "bytes": 246,
         "sha256": "ae80402bee5391113490636ec8a7c9fb9a49ef9a13c6c6a6bea73ba31673a941"
       },
       "observer-report.json": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/0dd1024d2fa345e58c427bc0c5dffecb/observer-report.json",
         "bytes": 1383557,
         "sha256": "9ab6e4d39c88c571e3149cf6446844b860818a7579d149aa1ad3b50004e3e38a"
       }
@@ -137,9 +137,9 @@
     "The Goal remains active."
   ],
   "storage": {
-    "build_logs_and_raw_evidence": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile",
-    "junit_xml": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/junit-xml",
-    "temporary_directory": "/home/nico/dev/rs-fabric-cache/tmp",
+    "build_logs_and_raw_evidence": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile",
+    "junit_xml": "/home/user/dev/rs-fabric-cache/goal-m3-production-player-profile/junit-xml",
+    "temporary_directory": "/home/user/dev/rs-fabric-cache/tmp",
     "external_disk_used": false
   }
 }

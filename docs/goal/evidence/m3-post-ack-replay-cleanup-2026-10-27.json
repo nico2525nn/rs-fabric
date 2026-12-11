@@ -6,7 +6,7 @@
     "branch": "goal/m3-inventory-committed-state",
     "productCommit": "4ac5161e881068eb0a6ae6abd7779b93549ea087",
     "baseCommit": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf",
-    "worktree": "/home/nico/dev/rs-fabric-m3-inventory-committed-state"
+    "worktree": "/home/user/dev/rs-fabric-m3-inventory-committed-state"
   },
   "storage": {
     "filesystem": "/dev/nvme0n1p2",
@@ -16,40 +16,40 @@
     "reportedAvailableIncreaseBytes": 2997055488,
     "removedGeneratedDirectories": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/cargo-target",
         "bytesBeforeRemoval": 2924400640
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/python-bytecode",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/python-bytecode",
         "bytesBeforeRemoval": 2412544
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp",
         "bytesBeforeRemoval": 12288
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/fixtures",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/fixtures",
         "bytesBeforeRemoval": 4096
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-inventory-committed-state/fabric-frontend/build",
+        "path": "/home/user/dev/rs-fabric-m3-inventory-committed-state/fabric-frontend/build",
         "bytesBeforeRemoval": 9252864
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-inventory-committed-state/fabric-frontend/.gradle",
+        "path": "/home/user/dev/rs-fabric-m3-inventory-committed-state/fabric-frontend/.gradle",
         "bytesBeforeRemoval": 60551168
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-inventory-committed-state/scripts/__pycache__",
+        "path": "/home/user/dev/rs-fabric-m3-inventory-committed-state/scripts/__pycache__",
         "bytesBeforeRemoval": 155648
       }
     ],
     "retainedTaskCache": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault",
       "evidenceBytes": 5865472,
       "logsBytes": 131072,
       "cargoTargetPresent": false,
-      "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp (removed after verification)"
+      "TMPDIR": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp (removed after verification)"
     },
     "externalDiskUsed": false,
     "temporaryOutputUnderTmp": false
@@ -62,85 +62,85 @@
     "pruneDryRunOutput": "empty; no stale worktree metadata reported",
     "entries": [
       {
-        "path": "/home/nico/dev/rs-fabric",
+        "path": "/home/user/dev/rs-fabric",
         "branch": "main",
         "head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
         "statusEntryCount": 2
       },
       {
-        "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+        "path": "/home/user/dev/pumpkin-1.21.1-reference",
         "branch": "DETACHED",
         "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
         "statusEntryCount": 0
       },
       {
-        "path": "/home/nico/dev/rs-fabric-m3-inventory-committed-state",
+        "path": "/home/user/dev/rs-fabric-m3-inventory-committed-state",
         "branch": "goal/m3-inventory-committed-state",
         "head": "4ac5161e881068eb0a6ae6abd7779b93549ea087",
         "statusEntryCount": 6
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+        "path": "/home/user/dev/rs-fabric-phase8-07-native-runtime-guard",
         "branch": "phase-8/06-class-origin-containment",
         "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
         "statusEntryCount": 84
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+        "path": "/home/user/dev/rs-fabric-phase8-definition-admission",
         "branch": "phase8/definition-admission-integration",
         "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
         "statusEntryCount": 17
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+        "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v1",
         "branch": "phase8/f-promotion-v1",
         "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
         "statusEntryCount": 20
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+        "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v2",
         "branch": "phase8/f-fulljava-promotion-refresh",
         "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
         "statusEntryCount": 18
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+        "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v3",
         "branch": "phase8/f-supervisor-v4",
         "head": "932afa296abc55b366a085c1a281e1f389cd4157",
         "statusEntryCount": 21
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+        "path": "/home/user/dev/rs-fabric-phase8-full-java-readiness",
         "branch": "phase8/full-java-readiness",
         "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
         "statusEntryCount": 24
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+        "path": "/home/user/dev/rs-fabric-phase8-origin-admission",
         "branch": "phase8/02-runtime-definition-admission",
         "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
         "statusEntryCount": 20
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+        "path": "/home/user/dev/rs-fabric-phase8-pr1",
         "branch": "phase-8/07-class-origin-snapshot",
         "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
         "statusEntryCount": 11
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+        "path": "/home/user/dev/rs-fabric-phase8-readiness-clean",
         "branch": "phase8/full-java-readiness-bind-failure-proof",
         "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
         "statusEntryCount": 1
       },
       {
-        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+        "path": "/home/user/dev/rs-fabric-phase8-supervisor-full-java",
         "branch": "wip/phase8-integrated-split",
         "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
         "statusEntryCount": 47
       },
       {
-        "path": "/home/nico/dev/rs-fabric-poc-full-java",
+        "path": "/home/user/dev/rs-fabric-poc-full-java",
         "branch": "poc/phase8-full-java-selection",
         "head": "b4653bc540155dd5898a5217689fecf8780f096d",
         "statusEntryCount": 14
@@ -154,7 +154,7 @@
     "taskWorktreeBytesAfterCleanup": 11657216
   },
   "rootCheckout": {
-    "path": "/home/nico/dev/rs-fabric",
+    "path": "/home/user/dev/rs-fabric",
     "branch": "main",
     "head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
     "originMain": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf",
@@ -174,7 +174,7 @@
     "plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa"
   },
   "cacheScan": {
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache",
     "remainingSmallDependencyPackageGeneratedDirs": 4,
     "combinedBytes": 167936,
     "largeTargetDirsFound": false

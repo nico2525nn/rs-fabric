@@ -37,9 +37,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-d2174849.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/gradle-clean-test-build-d2174849.log",
       "logSha256": "5b19716bce80d815904595d68df56458a57e8c67efff314f23e9ecaeaf6bc709",
-      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/gradle-junit-reports-d2174849.zip",
+      "junitArchive": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/gradle-junit-reports-d2174849.zip",
       "junitArchiveBytes": 80097,
       "junitArchiveSha256": "d8bc6e352b0dc5bd2e4f9f7faf2de194ec35ea4aa8e760b659ad7057c27f31aa"
     },
@@ -52,11 +52,11 @@
       "binaryPassed": 54,
       "integrationPassed": 1,
       "docPassed": 1,
-      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-d2174849.log",
+      "testLog": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-jvm-callback-d2174849.log",
       "testLogSha256": "6c066489e0b1c2edfc5bbe7dde76cd989003e4aceddb51fbf18e45c395858db3",
       "buildCommand": "cargo build --offline --locked --features jvm-callback --workspace",
       "buildResult": "passed",
-      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-build-jvm-callback-d2174849.log",
+      "buildLog": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-build-jvm-callback-d2174849.log",
       "buildLogSha256": "2b34696728dc82b03cbf6311d7e3a6a41658bbde097834c3010a78bc82842c1a"
     },
     "python": {
@@ -64,12 +64,12 @@
       "command": "python3 -B -m unittest discover -s scripts",
       "tests": 639,
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-final-close-lifecycle.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-full-discover-final-close-lifecycle.log",
       "logBytes": 4412,
       "logSha256": "26af406460cd13c9a7bad1d1e76e49fd155a36ec32b9ba1647b1eeced4bb64f5",
       "phase4FocusedTests": 206,
       "phase4FocusedTestsResult": "passed",
-      "phase4FocusedTestsLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-phase4-close-lifecycle-strict.log",
+      "phase4FocusedTestsLog": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-phase4-close-lifecycle-strict.log",
       "phase4FocusedTestsLogSha256": "0614391951b83e1f0999e3ba5041e2fc2f552832de80f67da6951194bad93b56"
     },
     "realMinecraft": {
@@ -120,25 +120,25 @@
           "participantResolution": "promoted"
         }
       },
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-close-pair.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-close-pair.log",
       "logBytes": 688547,
       "logSha256": "92a776cb02a0f39624f0d6dfb104934e45f6017b519ab8366a87d550461a37a4",
-      "finalObserverReport": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/callback-region-reload-observer-report.json",
+      "finalObserverReport": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/evidence/a6e9c548/callback-region-reload-observer-report.json",
       "finalObserverReportSha256": "c096ad3d929b53666c28d62c17bb393d1063a8e47d7e44574fdcab0e712d4012",
       "closeLifecycleVerifierReplayHead": "495796ffb7acb7bb738bf92874589ac0ae5b47f9",
-      "closeLifecycleVerifierReplay": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-close-lifecycle-real-runtime-replay.log",
+      "closeLifecycleVerifierReplay": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/python-close-lifecycle-real-runtime-replay.log",
       "closeLifecycleVerifierReplaySha256": "6c33d14121eda023f5c432abbd215ee540bd73cb0fd43414747372ecadd3a8f4",
       "closeLifecycleVerifierReplayCommand": "python3 -B -u - <<'PY' (complete, copy-pasteable command in docs/goal/VERIFICATION.md#reproducible-close-lifecycle-transcript-replay)"
     }
   },
   "supersededAttempts": [
     {
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-17a608d3.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-17a608d3.log",
       "sha256": "ae3205dc54555369d3850c5fac9e43894ecf5db8abe36ed83fbb690306434135",
       "result": "failed before callback injection: automatic target discovery exceeded the bounded pre-spawn buffer; deterministic target and seed were then used"
     },
     {
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-5f8fa39b.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/phase4-fabric-callback-durable-recovery-5f8fa39b.log",
       "sha256": "09cc922d49d13e04377274ec44c073cf744ce0ae70f2fbb0171149523730b3d6",
       "result": "runtime reached the expected writer failure, but the earlier verifier rejected the correct pair of terminal=false and terminal=true close deferrals; the ordered-pair verifier was then tightened to assert lifecycle order and absence of any successful close, and the exact runtime transcript passed the replay"
     }
@@ -151,29 +151,29 @@
     "displayWaylandDbusAndAudioEnvironmentUnset": true,
     "postRunProcessScanFoundNoPrismOrMinecraft": true,
     "unrelatedXvfb": "Xvfb :99 owned by Blender MCP",
-    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
+    "temporaryDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
     "externalStorageUsed": false,
     "cleanup": {
       "cargoCleanResult": "passed",
       "cargoFilesRemoved": 8839,
       "cargoStorageRemoved": "5.9 GiB",
-      "cargoCleanLog": "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-clean-a6e9c548.log",
+      "cargoCleanLog": "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/logs/cargo-clean-a6e9c548.log",
       "cargoCleanLogSha256": "d2c2bc0851bf87c16190e024b779f94c98a74388b294fbd3ce314fd9958c6f18",
       "gradleCleanDefaultJavaAttempt": "failed because default Java 21 is below Fabric Loom's Java 25 runtime requirement",
       "gradleCleanDefaultJavaLogSha256": "33ba35ccb704dd1f34ee9e68018d5dd2c28e9f5a32cea79b46447d4ac13616ad",
       "gradleCleanJava25Retry": "passed",
       "gradleCleanJava25LogSha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd",
       "removedGeneratedDirectories": [
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/cargo-target",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/gradle-home",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/fixtures",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/phase4-runs",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/python-cache",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/python-tmp",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/pycache",
-        "/home/nico/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
-        "/home/nico/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/build",
-        "/home/nico/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/.gradle"
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/cargo-target",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/gradle-home",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/fixtures",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/phase4-runs",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/python-cache",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/python-tmp",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/pycache",
+        "/home/user/dev/rs-fabric-cache/goal-m3-java-domain-boundary/tmp",
+        "/home/user/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/build",
+        "/home/user/dev/rs-fabric-m3-java-domain-boundary/fabric-frontend/.gradle"
       ],
       "retainedEvidenceCacheApproximateSize": "35 MB",
       "internalFilesystemFreeAfterCleanup": "93 GB"

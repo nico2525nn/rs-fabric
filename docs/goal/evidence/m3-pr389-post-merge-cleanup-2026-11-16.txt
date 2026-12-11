@@ -1,9 +1,9 @@
 M3 PR #389 post-verification cleanup record — 2026-11-16
 
-This is a manually recorded summary of completed cleanup commands and the exact tool output retained during this turn. The raw source-bound run, gate logs, and evidence-integrity reconciliation remain under internal /home/nico/dev storage.
+This is a manually recorded summary of completed cleanup commands and the exact tool output retained during this turn. The raw source-bound run, gate logs, and evidence-integrity reconciliation remain under internal /home/user/dev storage.
 
 Task Cargo target cleanup
-Command: cargo clean --manifest-path Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-three-dimension-authority/cargo-target
+Command: cargo clean --manifest-path Cargo.toml --target-dir /home/user/dev/rs-fabric-cache/goal-m3-three-dimension-authority/cargo-target
 Output: Removed 6325 files, 4.9GiB total
 Target directory: absent after cleanup
 

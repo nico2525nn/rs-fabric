@@ -69,13 +69,13 @@
     "actionsRunsForReviewedHead": 0
   },
   "cleanup": {
-    "mergedFeatureWorktree": "/home/nico/dev/rs-fabric-m3-supported-callback-fault-recovery",
+    "mergedFeatureWorktree": "/home/user/dev/rs-fabric-m3-supported-callback-fault-recovery",
     "worktreeRemoved": true,
     "localBranch": "goal/m3-supported-callback-fault-recovery",
     "localBranchRemoved": true,
     "remoteBranchRemoved": true,
     "remainingWorktreesAtCleanup": 13,
-    "remainingWorktreesWithin": "/home/nico/dev",
+    "remainingWorktreesWithin": "/home/user/dev",
     "generatedOutputDirectoriesFound": [],
     "rootMainWorktreeModified": false,
     "rootMainHead": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
@@ -89,7 +89,7 @@
     "unreferencedMarkedFixturesRemoved": 45,
     "fixtureBytesRemoved": 585355264,
     "internalAvailableBytesAfterCleanup": 15342944256,
-    "retainedEvidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28",
+    "retainedEvidenceDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-supported-callback-fault-recovery/evidence/m3-supported-callback-fault-matrix-2026-10-28",
     "externalDiskUsed": false,
     "largeOutputInTmp": false
   }

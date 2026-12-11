@@ -81,7 +81,7 @@
     "markdownFragmentValidation": "Local GFM-style heading slug plus explicit HTML id validation over STATUS.md and VERIFICATION.md."
   },
   "cleanup": {
-    "taskWorktree": "/home/nico/dev/rs-fabric-m3-authoritative-state-boundary",
+    "taskWorktree": "/home/user/dev/rs-fabric-m3-authoritative-state-boundary",
     "worktreeRemoved": true,
     "localBranchRemoved": true,
     "remoteBranchRemoved": true,

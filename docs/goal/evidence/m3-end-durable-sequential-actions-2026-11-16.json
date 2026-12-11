@@ -6,8 +6,8 @@
     "workingTreeClean": true
   },
   "runtimeCommand": "--m3-player-action-offline-durable-sequential-smoke",
-  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/fixtures/54ed0384e05e428aa60a55c9d939a5a6",
+  "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/fixtures/54ed0384e05e428aa60a55c9d939a5a6",
   "world": "rs-fabric-m3-54ed0384e05e428aa60a55c9d939a5a6",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
@@ -382,27 +382,27 @@
   "buildLogs": null,
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
       "bytes": 290442376,
       "sha256": "3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 514841,
       "sha256": "c6f0f8f972869656d03659b395de8aaed481acd2e3b6a4c34f45b9fcbf192795"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 114572,
       "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314087,
       "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-end-durable-actions/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     }
@@ -420,19 +420,19 @@
     "physicalWorldWriter": "Java",
     "scopeLimit": "Vanilla End two-cell sequential durable Glass break and same-world normal restart only; no claim of power-loss recovery, arbitrary Fabric/Mixin/Create compatibility, M3 Exit, performance, soak, release, or M4-M12 acceptance.",
     "implementationSourceIsClean": true,
-    "integrationCommand": "env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --skip-build --player-durable-sequential-break-and-reload --player-action-dimension minecraft:the_end"
+    "integrationCommand": "env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u PULSE_SERVER -u PIPEWIRE_REMOTE -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS PYTHONDONTWRITEBYTECODE=1 TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/tmp CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --skip-build --player-durable-sequential-break-and-reload --player-action-dimension minecraft:the_end"
   },
   "localVerification": {
     "gradle": {
-      "command": "./gradlew --no-daemon --rerun-tasks -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test remapJar",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/gradle-end-fixture-scope-allowlist-fix.log",
+      "command": "./gradlew --no-daemon --rerun-tasks -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 test remapJar",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/gradle-end-fixture-scope-allowlist-fix.log",
       "bytes": 6877,
       "sha256": "0bbb79642a3d2664f4df82b03a2b3b27732fc9f25032cc8750bc065545a1f2e3",
       "result": "BUILD SUCCESSFUL; 53 actionable tasks, all 53 executed; frontend JAR SHA-256 c6f0f8f972869656d03659b395de8aaed481acd2e3b6a4c34f45b9fcbf192795"
     },
     "rustTests": {
       "command": "cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix.log",
       "bytes": 54177,
       "sha256": "1ee63c947c1941e119bde10a00dede8745d6f561245b1c5f42df82ad53dc5c57",
       "result": "441 library passed (1 existing ignored), 55 binary passed, 1 integration passed, 1 doctest passed"
@@ -440,7 +440,7 @@
     "focusedRustTests": [
       {
         "command": "cargo test --locked --offline -p rs-fabric-runtime --features jvm-callback installed_m3_sequential_durable_probe_environment_is_exactly_scoped",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-focused.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-focused.log",
         "bytes": 1259,
         "sha256": "b9c48b49fe2ac11f0ab77d69511d47f4679c278ddc60371957d85846283686fa",
         "result": "1 passed; verifies Java fallback + End + fixed prepare position is rejected"
@@ -449,20 +449,20 @@
     "rustBuild": {
       "command": "cargo build --locked --offline -p rs-fabric-runtime --features jvm-callback",
       "result": "passed; rebuilt after the default-feature test replaced the shared target executable; current binary matches the integration-captured runtime SHA-256 3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
       "bytes": 72,
       "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
     },
     "m3Python": {
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/python-m3-scope-allowlist-fix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/python-m3-scope-allowlist-fix.log",
       "bytes": 248,
       "sha256": "2c7836e20b72d6ee87bc3dc4a2de11a7464e8e95507cea9b2b3bf7429ed5736b",
       "result": "148 passed"
     },
     "format": {
       "command": "cargo fmt --all -- --check",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-fmt-scope-allowlist-fix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-fmt-scope-allowlist-fix.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "result": "passed"
@@ -470,13 +470,13 @@
     "diffCheck": {
       "command": "git diff --check",
       "result": "passed for the corrected source and final artifact-evidence ledger",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/git-diff-check-post-artifact-revalidation.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/git-diff-check-post-artifact-revalidation.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "integrationConsole": {
       "command": "Headless installed Minecraft smoke runner console transcript",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/end-integration-scope-allowlist-fix.console.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/end-integration-scope-allowlist-fix.console.log",
       "bytes": 260,
       "sha256": "cb0b1fa418f3224aeec2ce0b72904a8221e9a4f232b222c81f0e2ade4b87d434",
       "result": "exit 0; M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK"
@@ -484,14 +484,14 @@
     "rustDefaultTests": {
       "command": "cargo test --locked --offline -p rs-fabric-runtime",
       "result": "345 library passed (1 existing ignored), 32 binary passed, 1 feature-gate integration passed, 1 doctest passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-default.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-scope-allowlist-fix-default.log",
       "bytes": 52449,
       "sha256": "7152068e4ff298fef0da090ee76eefe3676e17cc88110e70184248545ed9f33a"
     }
   },
   "integrationVerification": {
     "runId": "54ed0384e05e428aa60a55c9d939a5a6",
-    "resultPath": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/54ed0384e05e428aa60a55c9d939a5a6/result.json",
+    "resultPath": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/54ed0384e05e428aa60a55c9d939a5a6/result.json",
     "resultBytes": 12776,
     "resultSha256": "88d3ee5469913b75ae09b54878316f5c318315fa8ca30551e05c68a6b7120f58",
     "sourceCommit": "96b8884920eb62028d934bc10662c7071923773e",
@@ -506,19 +506,19 @@
       "runId": "4f621d60d1c548428e35500a8f64725d",
       "finding": "The fixture bound the player in the Overworld and had no safe standing/view corridor within 64 blocks; no world blocks changed.",
       "actionRuntimeLogSha256": "a17f8c44fa76094139823046ffa45bcb21c1547ae2a59d94db434187fc295aea",
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/4f621d60d1c548428e35500a8f64725d/action-runtime.log"
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/4f621d60d1c548428e35500a8f64725d/action-runtime.log"
     },
     {
       "runId": "21f6b98f21e646b9add5f682433f3060",
       "finding": "The test-only JAVA_TOOL_OPTIONS override was rejected by the existing verified-JVM-launch protection; that protection was preserved and an exact, Rust-allowlisted End fixture setting was added instead.",
       "actionRuntimeLogSha256": "00da737b559e5c53bab4f78b675e83e262aeccadfb077c737375618b6599dc24",
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/21f6b98f21e646b9add5f682433f3060/action-runtime.log"
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/21f6b98f21e646b9add5f682433f3060/action-runtime.log"
     },
     {
       "runId": "ef9fb15d7ba14e3ba44db9d3f56cd276",
       "finding": "The runtime rejected the rebuilt frontend JAR because its exact artifact pin had not yet been updated; the pin and regression coverage were corrected before the accepted run.",
       "actionRuntimeLogSha256": "b976b06ecb81b5d08564f91df128aab9ac223e35837c0908c2fe5cc694038f1e",
-      "logPath": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/ef9fb15d7ba14e3ba44db9d3f56cd276/action-runtime.log"
+      "logPath": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/evidence/ef9fb15d7ba14e3ba44db9d3f56cd276/action-runtime.log"
     }
   ],
   "interactionPolicy": {
@@ -554,10 +554,10 @@
   ],
   "runtimeArtifactRevalidation": {
     "recordedRunId": "54ed0384e05e428aa60a55c9d939a5a6",
-    "recordedRuntimePath": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target/debug/rs-fabric-runtime",
+    "recordedRuntimePath": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target/debug/rs-fabric-runtime",
     "recordedRuntimePathIsSymlink": true,
-    "recordedRuntimePathResolvesTo": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
-    "sourceBoundRuntimeArtifactPath": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
+    "recordedRuntimePathResolvesTo": "/home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
+    "sourceBoundRuntimeArtifactPath": "/home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target/debug/rs-fabric-runtime",
     "recordedAndSourceBoundPathsMatchedAtRevalidation": true,
     "recordedRuntimeBytes": 290442376,
     "recordedRuntimeSha256": "3068a588da5bc409085819bdf4c9fe79bb53a18873d5f1e7a20dbd315809b293",
@@ -568,7 +568,7 @@
       "sha256": "263bbfae"
     },
     "rebuildCommand": "cargo build --locked --offline -p rs-fabric-runtime --features jvm-callback",
-    "rebuildTranscript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
+    "rebuildTranscript": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/logs/cargo-jvm-runtime-rebuild-after-default-tests.log",
     "rebuildTranscriptSha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506",
     "revalidatedAt": "2026-11-16T05:03:44+09:00",
     "revalidatedArtifactBytes": 290442376,
@@ -611,19 +611,19 @@
   "cleanup": {
     "date": "2026-11-16",
     "cargoClean": {
-      "command": "cargo clean --manifest-path /home/nico/dev/rs-fabric/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target",
-      "targetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target",
+      "command": "cargo clean --manifest-path /home/user/dev/rs-fabric/Cargo.toml --target-dir /home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target",
+      "targetDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/cargo-target",
       "filesRemoved": 6847,
       "reportedBytesRemoved": "5.0 GiB",
       "resultTranscript": "docs/goal/evidence/m3-end-durable-actions-cleanup-2026-11-16.txt",
-      "resultTranscriptSha256": "542cb24d860c90d7b6c8d4190193568ea6f50d0fe497a324f702c5978da5c031",
+      "resultTranscriptSha256": "82c9eaac4a5afbe1e65aa25f38b3181a65491151c35ce4bd00a968d8a8d29896",
       "resultTranscriptCapture": "Verbatim transcription of the successful exec result, recorded after the command completed; not redirected stdout.",
       "targetDirectoryRemoved": true,
-      "taskTargetSymlinkRemoved": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target"
+      "taskTargetSymlinkRemoved": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions/cargo-target"
     },
     "worktreesRemoved": [
-      "/home/nico/dev/rs-fabric-m3-end-durable-actions",
-      "/home/nico/dev/rs-fabric-m3-end-status"
+      "/home/user/dev/rs-fabric-m3-end-durable-actions",
+      "/home/user/dev/rs-fabric-m3-end-status"
     ],
     "branchesRemoved": {
       "local": [
@@ -634,7 +634,7 @@
         "goal/m3-end-durable-actions"
       ]
     },
-    "verificationCachePreserved": "/home/nico/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification",
-    "rawEvidenceAndLogsPreserved": "/home/nico/dev/rs-fabric-cache/goal-m3-end-durable-actions"
+    "verificationCachePreserved": "/home/user/dev/rs-fabric-cache/goal-m3-single-authority-dimensions/verification",
+    "rawEvidenceAndLogsPreserved": "/home/user/dev/rs-fabric-cache/goal-m3-end-durable-actions"
   }
 }

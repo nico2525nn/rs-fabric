@@ -40,7 +40,7 @@
     "minecraftResultSha256": "1b6963825934272ecb538988cf06b55169295a56ea435996e06c32d34248c614"
   },
   "cleanup": {
-    "disk": "/dev/nvme0n1p2 mounted at /home/nico/dev; internal disk only",
+    "disk": "/dev/nvme0n1p2 mounted at /home/user/dev; internal disk only",
     "freeBytesBefore": 11115188224,
     "freeBytesAfter": 15448870912,
     "observedGrossFilesystemFreeSpaceDeltaBytes": 4333682688,
@@ -48,28 +48,28 @@
     "observedDeltaMinusItemizedBytes": 204031375,
     "freeSpaceAccountingNote": "The free-space delta is a gross filesystem-wide observation between df snapshots, not a sum attributed to the listed cleanup items. The PR worktree and 21 pruned test logs were removed without individual byte measurements; the 204,031,375-byte difference is left unattributed and cannot be reconciled retrospectively.",
     "cargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-durable-reload/cargo-target",
       "bytesBefore": 4027553504,
       "removed": true,
       "cargoCleanOutput": "Cargo reported 5,004 files removed and 4.3 GiB; a separate pre-clean du -sb measurement recorded 4,027,553,504 bytes."
     },
     "frontendGradleState": {
-      "path": "/home/nico/dev/rs-fabric-m3-online-durable-reload/fabric-frontend/.gradle",
+      "path": "/home/user/dev/rs-fabric-m3-online-durable-reload/fabric-frontend/.gradle",
       "bytesBefore": 59247892,
       "removed": true
     },
     "frontendBuildOutput": {
-      "path": "/home/nico/dev/rs-fabric-m3-online-durable-reload/fabric-frontend/build",
+      "path": "/home/user/dev/rs-fabric-m3-online-durable-reload/fabric-frontend/build",
       "bytesBefore": 13010143,
       "removed": true
     },
     "tmpDirectory": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-durable-reload/tmp",
       "bytesBefore": 3300,
       "removed": true
     },
     "emptyFixturesDirectory": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-reload/fixtures",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-durable-reload/fixtures",
       "bytesBefore": 0,
       "removed": true
     },
@@ -108,7 +108,7 @@
       "python-suite.log"
     ],
     "prWorktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-online-durable-reload",
+      "path": "/home/user/dev/rs-fabric-m3-online-durable-reload",
       "removed": true
     },
     "localBranch": {

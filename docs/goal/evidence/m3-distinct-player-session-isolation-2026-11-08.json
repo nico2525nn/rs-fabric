@@ -6,7 +6,7 @@
     },
     "PLAN2.md": {
       "note": "User-owned root plan; read without modification.",
-      "path": "/home/nico/dev/rs-fabric/PLAN2.md",
+      "path": "/home/user/dev/rs-fabric/PLAN2.md",
       "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
     },
     "docs/goal/MASTER_PLAN.md": {
@@ -22,7 +22,7 @@
       "bytesBeforeDuSb": 4008870370,
       "cargoRemovedFiles": 4742,
       "cargoReportedTotal": "4.3 GiB",
-      "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/cargo-target",
+      "directory": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/cargo-target",
       "targetAbsentAfterClean": true
     },
     "measuredAvailableSpaceIncreaseBytes": 4021055488,
@@ -363,28 +363,28 @@
     },
     "phase2ObserverReport": {
       "bytes": 1482946,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/artifacts/phase2-observations.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/artifacts/phase2-observations.json",
       "sha256": "5fd4cd3b2eec7e8ab7c942c450ba5ec3767ef5da24dcb6e9746e5c4878053fb2"
     },
     "phase4Python": {
       "command": "PYTHONPATH=scripts python3 -u scripts/test_phase4_smoke.py",
       "log": {
         "bytes": 785,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/phase4-python.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/phase4-python.log",
         "sha256": "f50de242b227ff8a79caedaea425223484e76522ff39c541850004a84d1d0744"
       },
       "result": "193 passed; 0 failures"
     },
-    "retainedJUnitDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/artifacts/gradle-junit",
+    "retainedJUnitDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/artifacts/gradle-junit",
     "runtimeLogs": [
       {
         "bytes": 175294,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/reconnect.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/reconnect.log",
         "sha256": "23c6ecb6b43c1b0550453e47a8415389b8c974c6dc21f3073423a8d2e0e111c3"
       },
       {
         "bytes": 166125,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/queue-recovery.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/queue-recovery.log",
         "sha256": "b4d66d059cad57c08a2b5cf41532763570f77d48ca9c8c9bdcaf9517ddfa974b"
       }
     ],
@@ -419,7 +419,7 @@
       "java": "17",
       "log": {
         "bytes": 175294,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/reconnect.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/reconnect.log",
         "sha256": "23c6ecb6b43c1b0550453e47a8415389b8c974c6dc21f3073423a8d2e0e111c3"
       },
       "minecraft": "1.20.1",
@@ -465,7 +465,7 @@
       "java": "17",
       "log": {
         "bytes": 166125,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/queue-recovery.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/logs/queue-recovery.log",
         "sha256": "b4d66d059cad57c08a2b5cf41532763570f77d48ca9c8c9bdcaf9517ddfa974b"
       },
       "minecraft": "1.20.1",
@@ -524,15 +524,15 @@
       "actionableFindings": 0,
       "reviewedHead": "40f4d6739629e8a91a8c1b1eb95cfaa8ff6f0808"
     },
-    "worktree": "/home/nico/dev/rs-fabric-m3-two-client-session-isolation"
+    "worktree": "/home/user/dev/rs-fabric-m3-two-client-session-isolation"
   },
   "resourcePolicy": {
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation",
-    "cargoTargetDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/cargo-target",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation",
+    "cargoTargetDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/cargo-target",
     "externalDiskUsed": false,
     "hostedActionsIntentionallyUsed": false,
     "largeOutputPlacedUnderTmp": false,
-    "tmpDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/tmp"
+    "tmpDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-two-client-session-isolation/tmp"
   },
   "schema": "rs-fabric-goal-m3-verification-v1",
   "source": {

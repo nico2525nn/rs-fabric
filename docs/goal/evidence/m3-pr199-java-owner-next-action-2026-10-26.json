@@ -11,7 +11,7 @@
   },
   "source": {
     "branch": "goal/m3-multicell-authority",
-    "worktree": "/home/nico/dev/rs-fabric-m3-multicell-authority",
+    "worktree": "/home/user/dev/rs-fabric-m3-multicell-authority",
     "base_commit": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
     "verified_product_commit": "efd61e9afdf48d3f02d345369982d90bcd273fe5",
     "verified_product_tree": "5780064c0989fbce60f4a186e6f9c3825dc962d2",
@@ -36,13 +36,13 @@
   "verification": {
     "host": "Linux x86_64",
     "gradle_build_jdk": "OpenJDK 25 at /usr/lib/jvm/java-25-openjdk-amd64",
-    "minecraft_runtime_jdk": "OpenJDK 17.0.20.1 at /home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2",
+    "minecraft_runtime_jdk": "OpenJDK 17.0.20.1 at /home/user/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2",
     "minecraft": "1.20.1",
     "fabric_loader": "0.19.5",
     "fabric_api": "0.92.12+1.20.1",
-    "cargo_target_dir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target",
-    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
-    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
+    "cargo_target_dir": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target",
+    "gradle_user_home": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
+    "task_tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
     "static_checks": {
       "cargo_format": "cargo fmt --all -- --check; passed",
       "python_compile": "python3 -B -m py_compile scripts/phase1-smoke.py scripts/phase4-smoke.py scripts/test_phase4_smoke.py; passed",
@@ -52,7 +52,7 @@
     "python_phase4": {
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "result": "149 tests passed",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-python-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-python-final.log",
       "bytes": 741,
       "sha256": "2f14efe1fbcafef83d65dce9e143d0dfbd3c0598082def73193e522a0281446d"
     },
@@ -61,8 +61,8 @@
       "result": "Both Gradle stages succeeded; 363 tests across 54 JUnit XML suites; zero failures, errors, or skips.",
       "focused_suite": "M3WorldCommitPersistentStateTest: 22 tests passed",
       "junit_manifest": "docs/goal/evidence/m3-pr199-commit-only-java-owner-restart-junit-xml-2026-10-26.json",
-      "junit_manifest_sha256": "f8f5088bc95d9286494b755874448a7e28e2229533a756a144c89a9d136225be",
-      "junit_xml_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/junit-xml-pr199-commit-only-java-owner-restart-2026-10-26 (54 exact reports; per-file SHA-256 values in the manifest)"
+      "junit_manifest_sha256": "8a9967b480181b3e95411c9cc8737169ccb1a2012ec4c7140f452c90efd31b3b",
+      "junit_xml_archive": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/junit-xml-pr199-commit-only-java-owner-restart-2026-10-26 (54 exact reports; per-file SHA-256 values in the manifest)"
     },
     "rust": {
       "default": {
@@ -72,7 +72,7 @@
         "binary_passed": 4,
         "cli_gate_passed": 1,
         "doctest_passed": 1,
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-final-rust-default.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-final-rust-default.log",
         "log_sha256": "5115d08848145d144d1907fc3697c4d2ab14a47d2c14db203e00e65dcc49d0a4"
       },
       "jvm_callback": {
@@ -82,12 +82,12 @@
         "binary_passed": 15,
         "cli_gate_passed": 0,
         "doctest_passed": 1,
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-final-rust-jvm-callback.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-final-rust-jvm-callback.log",
         "log_sha256": "af6f49789c0b60f0c5807bac7ac5853c9c3dc983829e63c104ff2a5ac707f079"
       }
     },
     "live_minecraft": {
-      "command": "env RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery --m3-rust-player-action-commit-only-java-owner-restart",
+      "command": "env RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority RS_FABRIC_JDK17_HOME=/home/user/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery --m3-rust-player-action-commit-only-java-owner-restart",
       "exit_code": 0,
       "terminal_marker": "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
       "client": "Protocol 763 Valence test-client harness; not the official Mojang client",
@@ -128,7 +128,7 @@
         "M3_PLAYER_ACTION_DURABLE_RELOAD_STATE_VERIFIED phase=java-fallback-final-reload participant_resolution=java-owned-revision-three-restarted persisted_block=minecraft:air",
         "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK"
       ],
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-commit-only-java-owner-restart.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-commit-only-java-owner-restart.log",
       "bytes": 301411,
       "sha256": "34824801f59b46de0fb03e672a7a4a3fbd581c7ee85c817648ca0ceb2422970b",
       "commit_only_java_owner_restart": {
@@ -142,7 +142,7 @@
       }
     },
     "generated_output_cleanup": {
-      "record_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-java-owner-cleanup-2026-10-26.json",
+      "record_path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-java-owner-cleanup-2026-10-26.json",
       "record_sha256": "8b096f564d6ca004ea6b52411ed7236ac3ac0168670f083ea3035e7150fec506",
       "cargo_clean": "Removed 4,061 files / 5.4 GiB; task Cargo target empty.",
       "gradle_clean": "Task frontend build removed; 8,098,678 apparent bytes before cleanup.",
@@ -170,6 +170,6 @@
     "root_user_owned_PLAN2_and_plan_preserved": true,
     "external_disk_used": false,
     "large_task_output_in_tmp": false,
-    "cache_and_build_outputs": "Task Cargo target, frontend build/project Gradle cache, pycache, and TMPDIR cleaned after verification; Gradle user cache and exact JUnit archive retained under /home/nico/dev/rs-fabric-cache."
+    "cache_and_build_outputs": "Task Cargo target, frontend build/project Gradle cache, pycache, and TMPDIR cleaned after verification; Gradle user cache and exact JUnit archive retained under /home/user/dev/rs-fabric-cache."
   }
 }

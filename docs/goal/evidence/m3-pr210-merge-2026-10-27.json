@@ -109,7 +109,7 @@
     "evidenceRecord": "m3-pr210-live-startup-rejection-2026-10-27.json",
     "junitManifest": {
       "path": "m3-pr210-final-junit-2026-10-27.json",
-      "sha256": "0659686bc06873a9f286ea1decd205aacaf500286d52e7059545e964f135f5cd"
+      "sha256": "0b3275890deb686474ab31bf721596a59ea3152aa5841131d7dde191c794df32"
     },
     "planHashes": {
       "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -140,12 +140,12 @@
     },
     "cumulativeBytesRemoved": 5259452028,
     "taskCacheAfter": "about 540 MiB; mostly reusable Gradle home",
-    "retiredWorktree": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup",
+    "retiredWorktree": "/home/user/dev/rs-fabric-m3-disabled-authority-startup",
     "retiredLocalBranch": "goal/m3-disabled-authority-startup",
     "staleRemoteTrackingRefPruned": "origin/goal/m3-disabled-authority-startup",
-    "currentLedgerWorktree": "/home/nico/dev/rs-fabric-m3-merge-ledger",
+    "currentLedgerWorktree": "/home/user/dev/rs-fabric-m3-merge-ledger",
     "census": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-after-pr210-merge-2026-10-27.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-after-pr210-merge-2026-10-27.json",
       "sha256": "fefdcd182b81c6679ff3ff1929064e895c84c3e91ac7aea1d6cd621dad126e33",
       "worktrees": 16,
       "dirty": 12,

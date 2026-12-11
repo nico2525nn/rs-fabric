@@ -76,14 +76,14 @@
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "passed": 104,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/m3-python.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/m3-python.log",
       "sha256": "11b3be3c68c56ebb7479a359117a5e1eea021c4746057149a79f9dc825f9a726"
     },
     "phase4Python": {
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "passed": 183,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/phase4-python.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/phase4-python.log",
       "sha256": "5d4a86fb91fff7a60a34dd696aba865c8b0dbef854a0f9cb258e38edf1828f19"
     },
     "rustJvmCallback": {
@@ -127,7 +127,7 @@
       "reloadRustGrants": 332,
       "reloadJavaAcks": 332,
       "completionMarker": "M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/headless-minecraft-m3-unknown-callback.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs/headless-minecraft-m3-unknown-callback.log",
       "sha256": "32c565247a67694be8a09ec26f3a9aee9622cd87071f574e565210d9eb7e6a52"
     },
     "gitDiffCheck": true,
@@ -141,7 +141,7 @@
     "frontendBuildBytesRemoved": 14996828,
     "pythonCacheBytesRemoved": 1819501,
     "temporaryBytesRemoved": 1100,
-    "retainedLogDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs",
+    "retainedLogDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-pr258-base-sync/logs",
     "freeDiskAfterCleanup": "113 GiB",
     "usedExternalDisk": false,
     "largeTmpOutput": false

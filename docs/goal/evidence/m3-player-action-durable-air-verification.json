@@ -14,16 +14,16 @@
     "protocol": 763,
     "gradle": "9.8.1",
     "gradle_runtime_java": "/usr/lib/jvm/java-25-openjdk-amd64",
-    "minecraft_toolchain_java": "/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17",
-    "rust_cargo_home": "/run/media/nico/d/学校/app/rs-fabric-cache/cargo-home",
-    "gradle_user_home": "/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home",
-    "task_tmpdir": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix2-cache/tmp",
+    "minecraft_toolchain_java": "/run/media/user/d/学校/app/rs-fabric-cache/toolchains/jdk-17",
+    "rust_cargo_home": "/run/media/user/d/学校/app/rs-fabric-cache/cargo-home",
+    "gradle_user_home": "/run/media/user/d/学校/app/rs-fabric-cache/gradle-home",
+    "task_tmpdir": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix2-cache/tmp",
     "large_outputs_written_to_tmp": false
   },
   "checks": {
     "gradle": {
       "working_directory": "fabric-frontend",
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/user/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
       "tests": 317,
       "suites": 50,
       "failures": 0,
@@ -32,7 +32,7 @@
       "clean": true,
       "result": "BUILD SUCCESSFUL",
       "log": {
-        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
+        "path": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
         "bytes": 7206,
         "sha256": "c3348f8312b49fcaabe947a7e30f9b70fc26bbb3e73a5b6de42c13e336f22ae4"
       },
@@ -49,7 +49,7 @@
       "library_passed": 305,
       "library_ignored": 1,
       "other_reported_suites_passed": true,
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
+      "log": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
       "log_sha256": "5b6d1648361a7293513ed738206d22c2c74accd7c11d93566974936804ded662",
       "binary_passed": 15,
       "cli_gate_passed": 0,
@@ -60,7 +60,7 @@
       "library_passed": 272,
       "library_ignored": 1,
       "other_reported_suites_passed": true,
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
+      "log": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
       "log_sha256": "5b6d1648361a7293513ed738206d22c2c74accd7c11d93566974936804ded662",
       "binary_passed": 4,
       "cli_gate_passed": 1,
@@ -69,7 +69,7 @@
     "rust_format": {
       "command": "cargo fmt --all -- --check",
       "result": "passed",
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/rustfmt-check.log",
+      "log": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/rustfmt-check.log",
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "python_smoke_tests": {
@@ -77,7 +77,7 @@
       "tests": 98,
       "failures": 0,
       "result": "passed",
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/python-phase4-tests.log",
+      "log": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/python-phase4-tests.log",
       "log_sha256": "227ae769470fc80f81854e232f2288afc01a7ff74a968ec2d23fea8c49f8fcfd"
     },
     "durable_player_action": {
@@ -89,7 +89,7 @@
         "Participant WAL and region data were forced/read back; durable receipt accepted; same-world restart and Protocol 763 client observed Air (0)."
       ],
       "log": {
-        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-live-commit-rerun.log",
+        "path": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-live-commit-rerun.log",
         "bytes": 202149,
         "sha256": "a1a3292f392b17b8a2d928a7ee1bd8120702234b730e50a0ca3806a9cf1c53e5"
       }
@@ -102,7 +102,7 @@
       "region_write_crash": "exit 76 after the exact region file and directory were forced but before participant promotion; same-world restart promoted the WAL, reloaded Air state 0, and Protocol 763 client observed 0",
       "success_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
       "log": {
-        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
+        "path": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
         "bytes": 274105,
         "sha256": "5b6d1648361a7293513ed738206d22c2c74accd7c11d93566974936804ded662"
       },
@@ -118,8 +118,8 @@
   ],
   "cleanup": {
     "removed": [
-      "/run/media/nico/d/学校/app/rs-fabric-cache/goal-m3-pr168-review-fix2/phase4-cargo-target (3.5 GiB by du)",
-      "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix2-cache, including TMP/scenario files and Cargo-target symlink",
+      "/run/media/user/d/学校/app/rs-fabric-cache/goal-m3-pr168-review-fix2/phase4-cargo-target (3.5 GiB by du)",
+      "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix2-cache, including TMP/scenario files and Cargo-target symlink",
       "fabric-frontend/build (8.6 MiB)",
       "fabric-frontend/.gradle (58 MiB)",
       "fabric-frontend/logs (empty generated directory)",
@@ -128,7 +128,7 @@
     "d_free_before_bytes": 273139261440,
     "d_free_after_bytes": 276882259968,
     "d_free_increase_bytes": 3742998528,
-    "retained_logs_directory": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs",
+    "retained_logs_directory": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs",
     "retained_logs_file_count": 14,
     "retained_logs_total_bytes": 1799375,
     "shared_cargo_gradle_caches_and_toolchains_preserved": true,
@@ -272,7 +272,7 @@
   "setup_attempts_not_counted": [
     {
       "cause": "The exact D-volume Cargo target directory did not exist when the task-owned symlink was first used; Cargo exited before running the Rust tests.",
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-live-commit.log",
+      "log": "/home/user/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-live-commit.log",
       "counted_as_verification": false,
       "resolution": "Created the exact task-owned target directory and reran successfully; no product source changed."
     }

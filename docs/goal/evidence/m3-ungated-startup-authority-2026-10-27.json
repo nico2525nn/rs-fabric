@@ -62,7 +62,7 @@
       "result": "pass",
       "testsPassed": 169,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/python-validation-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/python-validation-final.log",
         "bytes": 761,
         "sha256": "ef057a491729416d835fe143d5b3af35e30764e264b57d9e3f3f2688e7138752"
       }
@@ -109,7 +109,7 @@
       },
       "junitManifest": "m3-ungated-startup-authority-junit-2026-10-27.json",
       "junitXmlArchive": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/junit-xml-m3-final.tar.gz",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/junit-xml-m3-final.tar.gz",
         "bytes": 32055,
         "sha256": "5acbaaeadaaa4df94d77e6bb0d071e2e447cee651637e425e5855cd1d6f5b438"
       }
@@ -133,7 +133,7 @@
         "existing unused-import warning in runtime-rust/src/execution_profile/fabric_install.rs"
       ],
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
         "bytes": 215768,
         "sha256": "2c22b064f9dd7b0fbdc6757229a833838d6edea57622e61fe16bd9d296fadf59"
       }
@@ -157,7 +157,7 @@
         "existing unused-import/dead-code warnings in unchanged Rust files"
       ],
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
         "bytes": 215768,
         "sha256": "2c22b064f9dd7b0fbdc6757229a833838d6edea57622e61fe16bd9d296fadf59"
       }
@@ -166,47 +166,47 @@
       "disposition": "Superseded before final passing run; two early attempts reached the runtime checks but the harness shared a Rust-bound session assertion that left Java-profile action evidence unset. The runner now extracts Java offline-login evidence independently for the ungated profile; Python regression suite and final live run pass. These were harness control-flow failures, not reported Minecraft runtime failures.",
       "preservedLogs": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-before-completion-validator.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-before-completion-validator.log",
           "bytes": 214604,
           "sha256": "6251b8d2ef060253b246c4a16c9135fb792d329de90bb8bdb17961b92cde52f4"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-compression.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-compression.log",
           "bytes": 214617,
           "sha256": "72c34e60c829da36f86020d0536902040150ac7c3d33784f27794ac1b00cb99d"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-evidence-race.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-evidence-race.log",
           "bytes": 214139,
           "sha256": "8f20da850691474fe03dd9b71ec5f53fe2acd4eaf5a8f2a23b629ec0c3c4682a"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-profile.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-profile.log",
           "bytes": 197503,
           "sha256": "fdfee585ad37af2ad53de7d15b5c2896263e55f39d8d247e71ba262abbf1e9ca"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-scope.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-scope.log",
           "bytes": 111412,
           "sha256": "ccc632391a840722cdba3147a0adb9b569bce30efd7aef34a620091c5a6ad00c"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-player-uuid-validator.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-player-uuid-validator.log",
           "bytes": 215057,
           "sha256": "5acde093a0ecba82987cd28d4f944efb0ddb21f71126cef0d38ed1ea6a1cfa94"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-session-assertion.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-session-assertion.log",
           "bytes": 214305,
           "sha256": "22360f089e8d03b505946708439f943c4b13e33a41bb59d0b62252995a133ba9"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-uninitialized-client-output.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-uninitialized-client-output.log",
           "bytes": 214414,
           "sha256": "0a738e1f7d8161236cfd32b8636ce2a144ac869ecee971173a4870c8449c8825"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-validator-debug.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-validator-debug.log",
           "bytes": 216596,
           "sha256": "37dcfd1c73dae0afec59c5369ed559dea6dfa8455bd6ae984c54830d73ddaeb9"
         }
@@ -216,11 +216,11 @@
       "cargoFmt": "pass",
       "gitDiffCheck": "pass",
       "hostedActions": "not run; commits use [skip ci]",
-      "persistentStorage": "all work/cache/TMPDIR paths under /home/nico/dev",
+      "persistentStorage": "all work/cache/TMPDIR paths under /home/user/dev",
       "gitShowCheck": "pass"
     },
     "minecraftRuntime": {
-      "command": "RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/tmp python3 scripts/phase4-smoke.py --m3-rust-player-action-startup-disabled-authority-handoff",
+      "command": "RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/user/dev/rs-fabric-cache/cargo-home TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/tmp python3 scripts/phase4-smoke.py --m3-rust-player-action-startup-disabled-authority-handoff",
       "result": "pass on final product commit ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
       "profile": {
         "startupAuthority": true,
@@ -295,7 +295,7 @@
         "regionSha256Before": "ee9680f4c76d45103f724147951796c0c93f015798f66c4599e7ce44cdbd5144",
         "regionSha256After": "3c56e58d0465b5df532705f518568481f0e2afdef8f73e99d6d96ea4bb257d5b",
         "observerReport": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase2-observations-final.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase2-observations-final.json",
           "bytes": 1444456,
           "sha256": "a627ca96a3d448cf770acd2b34fc31fd0b8ab7cd2c8aa4cfef26e2942b4df258"
         }
@@ -308,7 +308,7 @@
       },
       "completionMarker": "M3_PLAYER_ACTION_UNGATED_STARTUP_AUTHORITY_HANDOFF_REAL_WORLD_OK",
       "rawLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
         "bytes": 215768,
         "sha256": "2c22b064f9dd7b0fbdc6757229a833838d6edea57622e61fe16bd9d296fadf59"
       }
@@ -344,7 +344,7 @@
       },
       "completionMarker": "M3_PLAYER_ACTION_JAVA_WORLD_AUTHORITY_STARTUP_HANDOFF_REAL_WORLD_OK",
       "rawLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/java-world-authority-handoff-corrected-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/java-world-authority-handoff-corrected-final.log",
         "bytes": 224554,
         "sha256": "599581bf6ea917073122e19cb38df10167c719de124d56cce2815b0186115919"
       }
@@ -353,7 +353,7 @@
       "result": "pass",
       "command": "./gradlew --no-daemon --console=plain test --tests dev.rsfabric.frontend.M3WorldCommitPersistentStateTest",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/focused-checkpoint-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/focused-checkpoint-tests.log",
         "bytes": 6077,
         "sha256": "4e84eb2c83968a28a727eb7c3d5ca9392284095cda52ada1e9884342c1bd6171"
       },
@@ -370,7 +370,7 @@
       "supersededFailure": {
         "cause": "The first final ungated integration run caught JavaWorldAuthority recovery mode being passed into the ungated authority-disabled startup path; startup rejected the mismatched mode before the server accepted connections.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-final-after-checkpoint-fix.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-final-after-checkpoint-fix.log",
           "bytes": 214833,
           "sha256": "d596e0b4eef17155f92033815d6de358d6b3dcfaea5146a1598bd85a1f6dc26f"
         }
@@ -378,7 +378,7 @@
       "earlierUnitFixtureFailure": {
         "cause": "Initial unit fixture queried Minecraft Block.STATE_IDS before registry bootstrap; replaced the test input with explicit 1.20.1 data-only block-state rows.",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/java-world-authority-handoff-failed-before-registry-test-fix.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/java-world-authority-handoff-failed-before-registry-test-fix.log",
           "bytes": 8757,
           "sha256": "6ecfe924c0c96966cebf66dcb59a5148d5fe61cd084d371020bfe420fbc9302d"
         }
@@ -410,12 +410,12 @@
   },
   "workspaceCleanup": {
     "capturedAtUtc": "2026-10-27T03:28:41Z",
-    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup",
+    "taskCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup",
     "taskCacheBytesApprox": 18374083,
     "removedGeneratedOutputs": [
       {
         "label": "task Phase 4 Rust target",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase4-cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase4-cargo-target",
         "existsBeforeCleanup": true,
         "filesBeforeCleanup": 4189,
         "bytesBeforeCleanup": 4346822482,
@@ -424,7 +424,7 @@
       },
       {
         "label": "task Python bytecode cache",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/pycache",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/pycache",
         "existsBeforeCleanup": true,
         "filesBeforeCleanup": 154,
         "bytesBeforeCleanup": 4966266,
@@ -433,7 +433,7 @@
       },
       {
         "label": "frontend build output",
-        "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/build",
+        "path": "/home/user/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/build",
         "existsBeforeCleanup": true,
         "filesBeforeCleanup": 938,
         "bytesBeforeCleanup": 15478631,
@@ -442,7 +442,7 @@
       },
       {
         "label": "frontend Gradle project cache",
-        "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/.gradle",
+        "path": "/home/user/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/.gradle",
         "existsBeforeCleanup": true,
         "filesBeforeCleanup": 186,
         "bytesBeforeCleanup": 60035169,
@@ -451,7 +451,7 @@
       },
       {
         "label": "generated frontend log directory",
-        "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/logs",
+        "path": "/home/user/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/logs",
         "existsBeforeCleanup": true,
         "filesBeforeCleanup": 1,
         "bytesBeforeCleanup": 0,
@@ -491,20 +491,20 @@
         "plan.md"
       ],
       "censusRecord": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/workspace-census-final.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/workspace-census-final.json",
         "bytes": 22989,
         "sha256": "bee7777af87e9c2b0b872559de34fe8b6de53a6f586da2c7c6e1e17bd7d23049"
       }
     },
     "pathsAbsentBeforeCleanup": [
-      "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cargo-target"
+      "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cargo-target"
     ],
     "postCleanupAssertions": {
       "removedPathsRemainAbsent": true,
       "taskTmpDirectoryEmpty": true
     },
     "cleanupRecord": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-final-2026-10-27.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-final-2026-10-27.json",
       "bytes": 2831,
       "sha256": "6877f35a369030f7f5401449ae4c368aa171ab4d45c81865728a49286d49ef35"
     }

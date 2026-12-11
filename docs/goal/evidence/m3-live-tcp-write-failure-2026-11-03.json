@@ -17,7 +17,7 @@
       ],
       "exit_code": 0,
       "duration_seconds": 0.205,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/phase4-python-unit.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/phase4-python-unit.log",
       "log_bytes": 776,
       "log_sha256": "9ccfa883663dd0c3665dc2dbe01241a4835e899f2c4ef5caca834fda4dc91d7c",
       "tail": [
@@ -37,11 +37,11 @@
         "python3",
         "scripts/test/test_m3_tcp_write_fault_preload.py",
         "--build-dir",
-        "/home/nico/dev/rs-fabric-cache/m3-live-tcp-write-failure-test"
+        "/home/user/dev/rs-fabric-cache/m3-live-tcp-write-failure-test"
       ],
       "exit_code": 0,
       "duration_seconds": 0.252,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/tcp-preload-fixture.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/tcp-preload-fixture.log",
       "log_bytes": 72,
       "log_sha256": "0c445baab23434ebfff609ca85fd14f329146ba38215bd40a83a4c84b400de4a",
       "tail": [
@@ -60,7 +60,7 @@
       ],
       "exit_code": 0,
       "duration_seconds": 0.278,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/python-syntax.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/python-syntax.log",
       "log_bytes": 0,
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "tail": []
@@ -74,13 +74,13 @@
       ],
       "exit_code": 0,
       "duration_seconds": 0.021,
-      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/git-diff-check.log",
+      "log_path": "/home/user/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/logs/git-diff-check.log",
       "log_bytes": 0,
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "tail": []
     }
   ],
-  "live_integration_log": "/home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/phase4-smoke-live-tcp-write-failure.log",
+  "live_integration_log": "/home/user/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure/phase4-smoke-live-tcp-write-failure.log",
   "live_integration_log_sha256": "6b539447ad2cc91cbc0543321b6b8be7204a2453e308755dae765688bbb0e9ee",
   "date": "2026-11-03",
   "goal_phase": "M3",
@@ -260,7 +260,7 @@
   ],
   "cleanup": {
     "cargo_target": {
-      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "command": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/user/dev/rs-fabric-cache/phase4-cargo-target",
       "files_removed": 4743,
       "bytes_reported": "4.3 GiB"
     },
@@ -269,7 +269,7 @@
     "fault_fixture_binaries": "48 KiB removed",
     "preload_library": "20 KiB removed",
     "python_bytecode": "task-specific cache removed",
-    "verification_logs_retained": "231,599-byte live integration log plus 848 bytes of unit, fixture, syntax, and diff-check logs; all remain under /home/nico/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure.",
+    "verification_logs_retained": "231,599-byte live integration log plus 848 bytes of unit, fixture, syntax, and diff-check logs; all remain under /home/user/dev/rs-fabric-cache/goal-m3-live-tcp-write-failure.",
     "worktree_branch_remote_branch": "removed",
     "user_root_checkout_and_other_worktrees": "preserved",
     "external_disk_used": false,

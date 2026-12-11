@@ -23,7 +23,7 @@
   },
   "cleanup": {
     "cargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard/cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard/cargo-target",
       "duBytesBefore": 4336758337,
       "cargoCleanOutput": "Removed 6324 files, 4.8GiB total",
       "absentAfterCleanup": true,
@@ -31,7 +31,7 @@
       "sizeAccounting": "Pre-clean du -sb measured 4,336,758,337 bytes (~4.04 GiB), while cargo clean reported 4.8GiB total. The measurements differ and have not been reconciled; exact reclaimed bytes are not asserted."
     },
     "featureWorktree": {
-      "path": "/home/nico/dev/rs-fabric-m3-c946-main-exact-tcp-replay",
+      "path": "/home/user/dev/rs-fabric-m3-c946-main-exact-tcp-replay",
       "removed": true
     },
     "localFeatureBranch": {
@@ -43,7 +43,7 @@
       "removed": true
     },
     "taskSpecificTmp": {
-      "path": "/home/nico/dev/rs-fabric-cache/tmp/m3-c946-main-exact-tcp-replay-review-fixes",
+      "path": "/home/user/dev/rs-fabric-cache/tmp/m3-c946-main-exact-tcp-replay-review-fixes",
       "removedGeneratedFiles": [
         "rsfabric-definition-source-admission-10927497537379175128.jar",
         "rsfabric-definition-source-admission-15716916997174678908.jar",
@@ -55,7 +55,7 @@
     "emptyFixtureAndTmpDirectoriesRemoved": true,
     "worktreeCountAfterTaskRemovalBeforeLedgerWorktree": 15,
     "rootCheckout": {
-      "path": "/home/nico/dev/rs-fabric",
+      "path": "/home/user/dev/rs-fabric",
       "headAtCleanup": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
       "untrackedUserPlansPreserved": [
         "PLAN2.md",
@@ -65,16 +65,16 @@
     },
     "originMainAfterMerge": "8fffd8963693d43173c7d819fbab9b84034495a4",
     "availableBytesAfterCleanupBeforeLedgerCheckout": 120664559616,
-    "taskCacheAfterCleanup": "/home/nico/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard contains only retained evidence (5,716,818 bytes).",
+    "taskCacheAfterCleanup": "/home/user/dev/rs-fabric-cache/goal-m3-c946-main-exact-tcp-replay-border-guard contains only retained evidence (5,716,818 bytes).",
     "allTestAndBuildDataOutsideTmp": true,
     "externalDiskUsed": false
   },
   "retainedEvidence": {
     "manifest": "docs/goal/evidence/m3-c946-exact-target-tcp-replay-2026-11-03.json",
-    "installedProfileResult": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/result.json",
-    "installedProfileArtifacts": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/",
-    "junitDirectory": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/junit-final-head/",
-    "finalSourceLogs": "/home/nico/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/"
+    "installedProfileResult": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-result/result.json",
+    "installedProfileArtifacts": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/final-installed-profile-artifacts/",
+    "junitDirectory": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/junit-final-head/",
+    "finalSourceLogs": "/home/user/dev/rs-fabric-cache/evidence/m3-c946-main-exact-tcp-replay-review-fixes-2026-11-03/"
   },
   "remainingBlocker": "PR #329 is an exact-target diagnostic slice only. B-M3 and PR #315 P2 remain open because the authenticated original c946 session/world, timeout, and ~52-second save interval have not been reproduced or root-caused."
 }

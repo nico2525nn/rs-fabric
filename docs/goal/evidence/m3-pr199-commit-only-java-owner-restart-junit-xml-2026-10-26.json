@@ -2,7 +2,7 @@
   "recorded_at_utc": "2026-10-26T02:16:00Z",
   "source_commit": "efd61e9afdf48d3f02d345369982d90bcd273fe5",
   "source_tree": "5780064c0989fbce60f4a186e6f9c3825dc962d2",
-  "archive_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/junit-xml-pr199-commit-only-java-owner-restart-2026-10-26",
+  "archive_path": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/junit-xml-pr199-commit-only-java-owner-restart-2026-10-26",
   "total": {
     "files": 54,
     "suites": 54,

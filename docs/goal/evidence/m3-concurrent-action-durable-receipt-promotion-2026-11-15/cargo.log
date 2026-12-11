@@ -271,7 +271,7 @@
    Compiling valence_server_common v0.2.0-alpha.1+mc.1.20.1 (https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab)
    Compiling valence_registry v0.2.0-alpha.1+mc.1.20.1 (https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab)
    Compiling valence_server v0.2.0-alpha.1+mc.1.20.1 (https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab)
-   Compiling valence_network v0.2.0-alpha.1+mc.1.20.1 (/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/runtime-rust/vendor/valence_network)
+   Compiling valence_network v0.2.0-alpha.1+mc.1.20.1 (/home/user/dev/rs-fabric-m3-durable-receipt-promotion/runtime-rust/vendor/valence_network)
    Compiling valence v0.2.0-alpha.1+mc.1.20.1 (https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab)
-   Compiling rs-fabric-runtime v0.1.0 (/home/nico/dev/rs-fabric-m3-durable-receipt-promotion/runtime-rust)
+   Compiling rs-fabric-runtime v0.1.0 (/home/user/dev/rs-fabric-m3-durable-receipt-promotion/runtime-rust)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 55.89s

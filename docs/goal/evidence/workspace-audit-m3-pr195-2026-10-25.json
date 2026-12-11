@@ -9,112 +9,112 @@
   "prune_dry_run_output": "",
   "worktrees": [
     {
-      "path": "/home/nico/dev/rs-fabric",
+      "path": "/home/user/dev/rs-fabric",
       "head": "91e3d817bb5edb9728cccaa7731348c8d6f92b24",
       "branch": "refs/heads/main",
       "dirty_entries": 2,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+      "path": "/home/user/dev/pumpkin-1.21.1-reference",
       "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
       "branch": "detached",
       "dirty_entries": 0,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-m3-os-region-write-failure",
+      "path": "/home/user/dev/rs-fabric-m3-os-region-write-failure",
       "head": "1e8294570f51868288d97cdbe5171ba41740c6ff",
       "branch": "refs/heads/goal/m3-os-region-write-failure",
       "dirty_entries": 0,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8",
+      "path": "/home/user/dev/rs-fabric-phase8",
       "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
       "branch": "refs/heads/phase-8/runtime-deoptimization",
       "dirty_entries": 0,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+      "path": "/home/user/dev/rs-fabric-phase8-07-native-runtime-guard",
       "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
       "branch": "refs/heads/phase-8/06-class-origin-containment",
       "dirty_entries": 89,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+      "path": "/home/user/dev/rs-fabric-phase8-definition-admission",
       "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
       "branch": "refs/heads/phase8/definition-admission-integration",
       "dirty_entries": 17,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+      "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v1",
       "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
       "branch": "refs/heads/phase8/f-promotion-v1",
       "dirty_entries": 20,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+      "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v2",
       "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
       "branch": "refs/heads/phase8/f-fulljava-promotion-refresh",
       "dirty_entries": 22,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+      "path": "/home/user/dev/rs-fabric-phase8-f-promotion-v3",
       "head": "932afa296abc55b366a085c1a281e1f389cd4157",
       "branch": "refs/heads/phase8/f-supervisor-v4",
       "dirty_entries": 22,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+      "path": "/home/user/dev/rs-fabric-phase8-full-java-readiness",
       "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
       "branch": "refs/heads/phase8/full-java-readiness",
       "dirty_entries": 25,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+      "path": "/home/user/dev/rs-fabric-phase8-origin-admission",
       "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
       "branch": "refs/heads/phase8/02-runtime-definition-admission",
       "dirty_entries": 21,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+      "path": "/home/user/dev/rs-fabric-phase8-pr1",
       "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
       "branch": "refs/heads/phase-8/07-class-origin-snapshot",
       "dirty_entries": 11,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+      "path": "/home/user/dev/rs-fabric-phase8-readiness-clean",
       "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
       "branch": "refs/heads/phase8/full-java-readiness-bind-failure-proof",
       "dirty_entries": 2,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+      "path": "/home/user/dev/rs-fabric-phase8-supervisor-full-java",
       "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
       "branch": "refs/heads/wip/phase8-integrated-split",
       "dirty_entries": 48,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+      "path": "/home/user/dev/rs-fabric-phase8-supervisor-full-java-v2",
       "head": "f543065ccc1c97a939b573338109581051569309",
       "branch": "refs/heads/phase8/supervisor-full-java-promotion-rebased",
       "dirty_entries": 1,
       "under_internal_dev": true
     },
     {
-      "path": "/home/nico/dev/rs-fabric-poc-full-java",
+      "path": "/home/user/dev/rs-fabric-poc-full-java",
       "head": "b4653bc540155dd5898a5217689fecf8780f096d",
       "branch": "refs/heads/poc/phase8-full-java-selection",
       "dirty_entries": 14,

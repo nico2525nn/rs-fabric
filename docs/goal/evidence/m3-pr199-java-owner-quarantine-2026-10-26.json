@@ -11,7 +11,7 @@
   },
   "source": {
     "branch": "goal/m3-multicell-authority",
-    "worktree": "/home/nico/dev/rs-fabric-m3-multicell-authority",
+    "worktree": "/home/user/dev/rs-fabric-m3-multicell-authority",
     "base_commit": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
     "remote_head_at_capture": "21903807f3740d6a16b0ec228a001ba63d036f2b",
     "previous_reviewed_head": "21903807f3740d6a16b0ec228a001ba63d036f2b",
@@ -35,14 +35,14 @@
   "verification": {
     "host": "Linux x86_64",
     "build_jdk": "OpenJDK 25 at /usr/lib/jvm/java-25-openjdk-amd64",
-    "minecraft_runtime_jdk": "OpenJDK 17 at /home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
-    "cargo_target_dir": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
-    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
-    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
+    "minecraft_runtime_jdk": "OpenJDK 17 at /home/user/dev/rs-fabric-cache/toolchains/jdk-17",
+    "cargo_target_dir": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
+    "gradle_user_home": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
+    "task_tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
     "python_phase4": {
-      "command": "env PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp python3 -B scripts/test_phase4_smoke.py",
+      "command": "env PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp python3 -B scripts/test_phase4_smoke.py",
       "result": "148 tests passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-owner-handoff.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-owner-handoff.log",
       "log_bytes": 740,
       "log_sha256": "7af4fdbea27f8f62fa2a69a6475ab4c80aad3cf2af637efee8173d533f35ac1e",
       "py_compile": "passed for scripts/phase4-smoke.py and scripts/test_phase4_smoke.py"
@@ -94,7 +94,7 @@
       "nplus1_region": "r.-1.0.mca",
       "crash_boundary": "exit 76 after exact N+1 region file/directory force and before participant commit",
       "recovery": "promoted revision 2; detected one-revision-old Rust checkpoint; persisted Java owner and empty checkpoint; invalidated Rust map before baseline restore; applied and forced Stone at latest receipt position; second restart retained Stone with no Rust baseline restore and Rust authority unavailable",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-java-owner-quarantine-restart.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-java-owner-quarantine-restart.log",
       "log_bytes": 263845,
       "log_sha256": "188fbae3b9e3a77c56fc858617d813fabffb230badcedd597c12c6670efefa7d"
     }

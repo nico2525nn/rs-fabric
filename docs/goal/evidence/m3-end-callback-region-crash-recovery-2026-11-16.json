@@ -4,7 +4,7 @@
   "goalStatus": "active",
   "source": {
     "branch": "goal/m3-end-callback-recovery",
-    "worktree": "/home/nico/dev/rs-fabric-m3-end-callback-recovery",
+    "worktree": "/home/user/dev/rs-fabric-m3-end-callback-recovery",
     "base": "bccf097a4e0ea7896f183ee3ad0a6d29bd123c86",
     "commit": "bfc7535dfcb714afe962f6e5f4d99edcafeb85c8",
     "tree": "a7b9e0ec711328fe682b67639678fd8b3a501d80",
@@ -110,7 +110,7 @@
     "frontendJarSha256": "e76fdd458db985f18c36476dc3454a4ffe836da24868290e0ef371a73f5e7839"
   },
   "liveEvidence": {
-    "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/5fa8149fd5e445489f716e252ef9b82a",
+    "directory": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/5fa8149fd5e445489f716e252ef9b82a",
     "result": {
       "path": "result.json",
       "sha256": "a9ba6f03fe5b5ccd7ec6eb476bc686195878be924b849b1185ca1acdbbbe0229"
@@ -148,9 +148,9 @@
       "errors": 0,
       "skipped": 0,
       "tasksExecuted": 54,
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/gradle-test-remap.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/gradle-test-remap.log",
       "transcriptSha256": "5caabd81d510bf8f47a5ff640de77f6acf2c0af50d7ca6f713a61e924f9ace4a",
-      "junitXmlArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/gradle-junit-reports.zip",
+      "junitXmlArchive": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/gradle-junit-reports.zip",
       "junitXmlArchiveSha256": "d7d838eb4e3c8d3ca86a0ec7f5a45eab5a90799c72efec524003b9a66e6624c3"
     },
     "rustJvmCallback": {
@@ -160,34 +160,34 @@
       "integrationPassed": 1,
       "doctestPassed": 1,
       "failures": 0,
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/cargo-test.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/cargo-test.log",
       "transcriptSha256": "450fefbeac75d6d7fccbda7264f7f905b3cb286f8ca6f32ca696f8e034c14041"
     },
     "pythonM3": {
       "passed": 175,
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/python-m3-tests.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/python-m3-tests.log",
       "transcriptSha256": "2910567e6145a1283398399197178e1117c8cfeaf17189930b3bb140b0386f4b"
     },
     "pythonPhase1": {
       "passed": 109,
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/python-phase1-tests.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/python-phase1-tests.log",
       "transcriptSha256": "33c4bd0000ea1e246afaf182693fca6ea1a584f7822419edf5d04dc27777ae6f"
     },
     "pythonRunnerAssertions": {
       "passed": 5,
       "failures": 0,
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/python-focused-tests.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/python-focused-tests.log",
       "transcriptSha256": "6273232de4d3ef7acd4ecafa5c86beeeb974f56586b21089a2990b3f72facbe6"
     },
     "cargoFmt": {
       "result": "passed",
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/cargo-fmt.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/cargo-fmt.log",
       "transcriptSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "pythonCompile": "passed",
     "gitDiffCheck": {
       "result": "passed",
-      "transcript": "/home/nico/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/diff-check.log",
+      "transcript": "/home/user/dev/rs-fabric-cache/goal-m3-end-callback-recovery/evidence/review-fix-bfc7535d/diff-check.log",
       "transcriptSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "hostedActionsManuallyDispatched": false,
@@ -259,6 +259,6 @@
     "mergedTaskRemoteBranchDeleted": true,
     "otherDirtyWorktreesPreserved": true,
     "rootMainWorkingTreeModified": false,
-    "storage": "internal /home/nico/dev only"
+    "storage": "internal /home/user/dev only"
   }
 }

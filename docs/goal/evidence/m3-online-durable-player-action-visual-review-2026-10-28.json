@@ -3,9 +3,9 @@
   "runId": "9d085cca069e4c0293f6e7af13ab9374",
   "artifact": {
     "format": "XWD",
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/m2-real-client-fcf6530cabe1.xwd",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/m2-real-client-fcf6530cabe1.xwd",
     "sha256": "ec5762c6d4b6e6d61495950c0cc0a8b04c2133daf1a0e6908bce717a14eaa8c4",
-    "previewPath": "/home/nico/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/real-client-visual-review.png",
+    "previewPath": "/home/user/dev/rs-fabric-cache/goal-m3-online-durable-action/evidence/9d085cca069e4c0293f6e7af13ab9374/real-client-visual-review.png",
     "previewSha256": "2ed0846852d58529e0ae0db575f48d42e43d82097eb132356a286a4bbf8684e7"
   },
   "observed": "The capture shows a rendered first-person Minecraft scene within Prism: sky, trees/terrain, crosshair, hand, health/hunger HUD, and hotbar.",

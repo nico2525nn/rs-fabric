@@ -29,7 +29,7 @@
   },
   "runtime": {
     "command": "python3 -B scripts/phase4-smoke.py --m3-shutdown-region-write-delay-restart",
-    "workingDirectory": "/home/nico/dev/rs-fabric-m3-c946-current",
+    "workingDirectory": "/home/user/dev/rs-fabric-m3-c946-current",
     "headless": true,
     "displayEnvironment": {
       "DISPLAY": "unset",
@@ -111,7 +111,7 @@
       "reloadJavaAcknowledgements": 335
     },
     "rawLog": {
-      "path": "/home/nico/dev/rs-fabric-cache/logs/pr315-same-head-headless-trace-rerun-20261103.log",
+      "path": "/home/user/dev/rs-fabric-cache/logs/pr315-same-head-headless-trace-rerun-20261103.log",
       "bytes": 301956,
       "sha256": "cfae8b88035e91b845efe7ecee0ec0d0a22a3bcd68d743bcf1e8a7513ffdf397"
     }
@@ -131,13 +131,13 @@
       70,
       138
     ],
-    "rawLog": "/home/nico/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
+    "rawLog": "/home/user/dev/rs-fabric-cache/logs/goal-m3-c946-shutdown-delay-74cbd2c0-rerun-20261102.log",
     "evidence": "The prior baseline client received Glass state 519; the later seed run durably committed Air at sequence 368/revision 1 and released its packet gate, but the Protocol 763 client timed out with updates=[]. The 52-second shutdown pwrite delay began after that timeout.",
     "currentRunInterpretation": "This exact-head rerun used a different target and is another non-reproduction. It does not diagnose or close the P2."
   },
   "cleanup": {
     "cargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/pr315-trace-rerun-cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/pr315-trace-rerun-cargo-target",
       "cargoCleanRemovedFiles": 4743,
       "cargoReportedFreed": "4.3 GiB",
       "absentAfterCleanup": true

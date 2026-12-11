@@ -71,7 +71,7 @@
   "runtimeResult": {
     "path": "m3-durable-stone-placement-recovery-result-2026-11-02.json",
     "bytes": 7932,
-    "sha256": "fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482",
+    "sha256": "3f5e326f786bf3530e819fd66ccaff6817c1afe84ab316d4c90f25fde53d2cad",
     "sourceRevisionCommit": "0c5e15ea8828c30c5e815a6fefe32cd455268d4e",
     "sourceRevisionTree": "b56fcac26d6d58fd844136c68b9dfc07085c460b",
     "sourceWorkingTreeClean": true
@@ -97,22 +97,22 @@
     "python": {
       "command": "PYTHONPATH=scripts python3 -m unittest test_phase1_smoke test_m3_installed_player_session_smoke",
       "result": "174 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/python-source-binding-fix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/python-source-binding-fix.log",
       "logSha256": "cd8241d44810fe80b1d528b82cc26461d9b6db32068717f779e002fccd9c2092"
     },
     "rust": {
       "format": "cargo fmt --all -- --check passed",
       "tests": "398 library passed, 1 existing ignored; 49 binary passed; 1 pre-bind integration passed; 1 doctest passed",
-      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-test.log",
+      "testLog": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-test.log",
       "testLogSha256": "30bac1ff3e56b6c45fb8e808c6de78b7718b2c5f52a4bb8df12892a789d325fc",
       "defaultTests": "337 library passed, 1 existing ignored; 26 binary passed; 1 CLI gate passed; 1 doctest passed",
-      "defaultTestLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-default-test.log",
+      "defaultTestLog": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-default-test.log",
       "defaultTestLogSha256": "b7a9c317b7ec122c557d7438b8043f7bf2b95ea446258b64d2f6322bdadce03a",
       "build": "cargo build --locked --features jvm-callback -p rs-fabric-runtime passed",
-      "buildLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-build.log",
+      "buildLog": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-build.log",
       "buildLogSha256": "b3ec47fc1be28e8147e4d3e5543d5846e887741b2bf3a3993ab4c7b4769dd64a",
       "clippy": "passed with correctness, suspicious, and unsafe_op_in_unsafe_fn denied; non-denied lint warnings remain",
-      "clippyLog": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-clippy.log",
+      "clippyLog": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/rust-clippy.log",
       "clippyLogSha256": "8c74bb00efc470a84b3242d66bc4afe05a0c3adf701cf12df49c0faacb0285c4"
     },
     "gradle": {
@@ -123,16 +123,16 @@
       "junitFailures": 0,
       "junitErrors": 0,
       "junitSkipped": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/gradle.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/gradle.log",
       "logSha256": "3a8edc52e84366c6edb1183590638d85e6b92a51a5e0e91a2c31cb32447a97e0",
       "productSourceCommit": "ed643a67f806b286534d0253955ee02f57b32e95"
     },
     "headlessMinecraft": {
-      "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-single-block-place --skip-build --player-durable-stone-placement-and-reload",
+      "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-single-block-place --skip-build --player-durable-stone-placement-and-reload",
       "result": "M3_INSTALLED_OFFLINE_DURABLE_STONE_PLACEMENT_AND_RECOVERY_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/integration-source-bound.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place/final-verification/integration-source-bound.log",
       "logSha256": "9fd1e08207d3f7736972627120e400397ca6f9336cfb26a34ead90f5a6f1cf79",
-      "resultSha256": "fd006540f3b1129561e433b00220af730672cbf26c3a66cf6e95e4742834f482",
+      "resultSha256": "3f5e326f786bf3530e819fd66ccaff6817c1afe84ab316d4c90f25fde53d2cad",
       "guiLaunched": false,
       "githubActionsUsed": false
     },
@@ -147,7 +147,7 @@
     "Java remains the physical Minecraft world and playerdata writer; Rust validates and owns durable action authority for this path."
   ],
   "cleanup": {
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-single-block-place",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-single-block-place",
     "cargoTargetAllocatedBytesFreed": 5514768384,
     "pythonPycacheAllocatedBytesFreed": 6770688,
     "tmpAllocatedBytesFreed": 32768,

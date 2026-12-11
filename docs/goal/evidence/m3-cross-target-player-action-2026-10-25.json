@@ -9,7 +9,7 @@
     "latest_test_only_commit": "e5e93c4e1fa7a8bd107a1deaf445fa0b02e125ca",
     "base_main": "3f1776665b00cfe651897166126ab5156dcec380",
     "branch": "goal/m3-cross-target-player-action",
-    "worktree": "/home/nico/dev/rs-fabric-m3-cross-target-player-action",
+    "worktree": "/home/user/dev/rs-fabric-m3-cross-target-player-action",
     "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
@@ -37,7 +37,7 @@
       "gate": "rust-format-check",
       "command": "cargo fmt --all --manifest-path runtime-rust/Cargo.toml -- --check",
       "result": "passed, exit 0",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-format-check-reviewfix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-format-check-reviewfix.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -45,7 +45,7 @@
       "gate": "committed-source-check",
       "command": "git show --check --oneline HEAD",
       "result": "passed, exit 0",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/source-commit-check-reviewfix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/source-commit-check-reviewfix.log",
       "bytes": 64,
       "sha256": "8dd83d201c7d0edc9b456a53f285b1af5d6747213a39b24267d0a546eec25036"
     },
@@ -53,7 +53,7 @@
       "gate": "focused-rust-m3-tests",
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace --features jvm-callback m3_ -- --nocapture",
       "result": "100 passed, zero failed; the production receipt-required tracker rejects a second START before the first snapshot is confirmed; after snapshot confirmation the gate rejects before durability and accepts another target after durability",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-m3-targeted-reviewfix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-m3-targeted-reviewfix.log",
       "bytes": 24577,
       "sha256": "ce2a1e679e7f008f69469a8a80eb3b6ee59d914ef31a120d7c224823f060e096"
     },
@@ -61,7 +61,7 @@
       "gate": "rust-default-workspace-tests",
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace -q",
       "result": "288 library passed, one existing ignored; 4 binary, 1 CLI gate, and 1 doctest passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-default-reviewfix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-default-reviewfix.log",
       "bytes": 7983,
       "sha256": "2f470a58c0f68a1d824602440b25af63772d5e06d00da708965a0cc3e2e8f5ca",
       "test_source_commit": "e5e93c4e1fa7a8bd107a1deaf445fa0b02e125ca"
@@ -70,7 +70,7 @@
       "gate": "rust-jvm-callback-workspace-tests",
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace --features jvm-callback -q",
       "result": "323 library passed, one existing ignored; 15 binary and 1 doctest passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-jvm-callback-reviewfix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-jvm-callback-reviewfix.log",
       "bytes": 1602,
       "sha256": "687c6933e384aacd9f3eab2f7e4bc13b0cacac9b06db9c05f94cbe62bdef24e4",
       "test_source_commit": "e5e93c4e1fa7a8bd107a1deaf445fa0b02e125ca"
@@ -79,7 +79,7 @@
       "gate": "rust-clippy",
       "command": "cargo clippy --locked --manifest-path runtime-rust/Cargo.toml --workspace --all-targets --features jvm-callback",
       "result": "passed, exit 0; existing warnings remain in unchanged workspace files and none occur in changed M3 files",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-clippy-reviewfix.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-clippy-reviewfix.log",
       "bytes": 25519,
       "sha256": "0343d89161760bdffd69e6a994273e5de0aeac0d0532e1ff0f27a8f2cb040bdd",
       "test_source_commit": "e5e93c4e1fa7a8bd107a1deaf445fa0b02e125ca"
@@ -89,7 +89,7 @@
       "command": "python3 -B -u scripts/test_phase4_smoke.py",
       "result": "123 passed; production source was unchanged by the later Rust test-only commit",
       "product_source_commit": "a8ad253e74d4ec2646e5f1b365128374b5e263c2",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/python-phase4.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/python-phase4.log",
       "bytes": 715,
       "sha256": "b1a17a9181b58acbb8512e105705c354d5bde946f066f261b215976510ce37c8"
     },
@@ -98,7 +98,7 @@
       "command": "./gradlew clean test build from fabric-frontend/ with Java 25 and the persistent local Gradle home",
       "result": "BUILD SUCCESSFUL; 337 tests across 53 reports; zero failures, errors, or skips; 55 actionable tasks; later test-only Rust changes did not alter this product source",
       "product_source_commit": "a8ad253e74d4ec2646e5f1b365128374b5e263c2",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/gradle-clean-test-build.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/gradle-clean-test-build.log",
       "bytes": 7746,
       "sha256": "8741fed2b376b0052ee96b5dd4660e8fa83cf79158cf749144f9386054cb0db8",
       "junit_summary_repository_path": "docs/goal/evidence/m3-cross-target-player-action-gradle-summary-2026-10-25.json",
@@ -110,7 +110,7 @@
       "command": "scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
       "result": "passed; real Fabric/Minecraft 1.20.1 Protocol 763 player completed a durable Glass-to-Air action, observed Air, and read the persisted Air state after restart; M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK; subsequent test-only commit did not change production code",
       "product_source_commit": "a8ad253e74d4ec2646e5f1b365128374b5e263c2",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/minecraft-fabric-rust-durable-player-action.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs/minecraft-fabric-rust-durable-player-action.log",
       "bytes": 209367,
       "sha256": "dc798298d7454622ec54a0177af73dbe6951445771a533317ddcc9b1b8208ead"
     }
@@ -182,7 +182,7 @@
   },
   "workspace_audit": {
     "captured_at_utc": "2026-10-25T01:05:09Z",
-    "project_root": "/home/nico/dev/rs-fabric",
+    "project_root": "/home/user/dev/rs-fabric",
     "filesystem": "/dev/nvme0n1p2 ext4",
     "registered_worktrees": 16,
     "dirty_worktrees": 13,
@@ -219,7 +219,7 @@
     "pr184_stale_remote_tracking_ref_at_audit": "origin/goal/m3-cross-target-player-action -> c212ca89d13b303faaf4445d0a758923ced9a852",
     "pr184_stale_remote_tracking_ref_pruned_at_utc": "2026-10-25T01:26:35Z",
     "pr184_remote_prune_followup_dry_run_clean": true,
-    "current_ledger_worktree": "/home/nico/dev/rs-fabric-m3-pr184-postmerge-evidence",
+    "current_ledger_worktree": "/home/user/dev/rs-fabric-m3-pr184-postmerge-evidence",
     "root_plan_files_preserved_untracked": [
       "PLAN2.md",
       "plan.md"
@@ -227,7 +227,7 @@
     "root_plan2_matches_master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "project_build_outputs_in_rs_fabric_worktrees": "No Cargo target, Gradle build output, or worktree .gradle directories remain.",
     "task_cargo_target": "4.3 GiB cleaned after verification.",
-    "retained_task_logs": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs",
+    "retained_task_logs": "/home/user/dev/rs-fabric-cache/goal-m3-cross-target-logs",
     "shared_local_cache_approx": "4.4 GiB",
     "local_available_space_approx": "51 GiB",
     "filesystem": "/dev/nvme0n1p2 ext4",

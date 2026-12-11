@@ -7,8 +7,8 @@
   },
   "clientType": "headless Protocol 763; Prism and Minecraft GUI were not launched",
   "runtimeCommand": "--m3-player-action-smoke",
-  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-serialize-overlapping-actions/fixtures/19aab0c6dfed4785be645122c587602c",
+  "serverSource": "/home/user/dev/rs-fabric-cache/goal-m2-vanilla/java-fixture",
+  "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-serialize-overlapping-actions/fixtures/19aab0c6dfed4785be645122c587602c",
   "world": "rs-fabric-m3-19aab0c6dfed4785be645122c587602c",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
@@ -435,27 +435,27 @@
   },
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-serialize-overlapping-actions/target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-serialize-overlapping-actions/target/debug/rs-fabric-runtime",
       "bytes": 290412056,
       "sha256": "259f2ceed866ee1534d257a503c2878b8f24c0a7550856798cacbb4eb9c65bab"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 507644,
       "sha256": "2cafd9c1df2854e738658a141ea464a9bcedd7a42c468282f772ff726ebf7810"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 114013,
       "sha256": "ad407e7b1b4dfb1adb4cc93b256388174d330cb2d75b230c93424674d06a52ce"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314087,
       "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-serialize-deferred-player-actions/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     }

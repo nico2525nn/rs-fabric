@@ -23,7 +23,7 @@
   },
   "sourceRevision": {
     "branch": "goal/m3-world-mutation-remaining-guards",
-    "worktree": "/home/nico/dev/rs-fabric-m3-world-mutation-remaining-guards",
+    "worktree": "/home/user/dev/rs-fabric-m3-world-mutation-remaining-guards",
     "baseCommit": "4437dafd847d6c14d51a614447fd78b6973d15b0",
     "productCommit": "ec5b87dc7794df5dbf1aa3ddebb4acea983ab3f6",
     "productTree": "8aebe0049238dc783613077522e499c272c863f7",
@@ -49,7 +49,7 @@
       "result": "PASS",
       "tests": 250,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/python-phase-smoke-tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/python-phase-smoke-tests.log",
         "bytes": 2358,
         "sha256": "2b8883da60c6817b13018282b6c2c93e94a50cc51a338a2480781121b454248f"
       }
@@ -68,7 +68,7 @@
       "gradleJvm": "25",
       "minecraftToolchainJvm": "17",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/gradle-test-build-rerun.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/gradle-test-build-rerun.log",
         "bytes": 7040,
         "sha256": "8c59d0c570f3e5bc62de94ed64cac5c45cbbcdfd06d87db28873de5fc2913e80"
       }
@@ -95,7 +95,7 @@
         "M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK"
       ],
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/participant-force-nested-save-fence.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/participant-force-nested-save-fence.log",
         "bytes": 253434,
         "sha256": "e5b8a65d8f13cfe7b37990e829dfa82e733273e9cec655d2df79799c761fd097"
       }
@@ -117,7 +117,7 @@
         "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK"
       ],
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/durable-cross-target-nested-save-fence.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards/verification/durable-cross-target-nested-save-fence.log",
         "bytes": 254034,
         "sha256": "1a72ed39576eb84586d5ea75eaeaf4275585e138dcae13b9db16b214ad45c23b"
       }
@@ -141,7 +141,7 @@
   "automation": {
     "verificationLocation": "local",
     "githubActionsUsed": false,
-    "largeOutputLocation": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
+    "largeOutputLocation": "/home/user/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
     "externalStorageUsed": false
   },
   "independentReviewOfSourceEvidenceHead": {
@@ -184,7 +184,7 @@
     "actionsRunsOnMainAfterMerge": 0
   },
   "cleanup": {
-    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
+    "taskCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-world-mutation-remaining-guards",
     "removedPaths": [
       {
         "path": "cargo-target",

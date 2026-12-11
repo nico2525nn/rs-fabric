@@ -15,7 +15,7 @@
     {
       "stage": "offline_build_preparation",
       "result": "recovered_by_using_existing_cache",
-      "detail": "The initially empty task-local Gradle home could not resolve all dependencies in offline mode; the existing /home/nico/.gradle cache completed the build."
+      "detail": "The initially empty task-local Gradle home could not resolve all dependencies in offline mode; the existing /home/user/.gradle cache completed the build."
     },
     {
       "stage": "runtime_prebind",
@@ -62,7 +62,7 @@
     "reason": "commit used [skip ci] to preserve the configured Actions time budget"
   },
   "logs": {
-    "directory": "/home/nico/dev/rs-fabric-cache/m3-dimension-action-pivot-2026-11-17",
+    "directory": "/home/user/dev/rs-fabric-cache/m3-dimension-action-pivot-2026-11-17",
     "gradle": {
       "path": "gradle.log",
       "sha256": "9cc8c3af2da6139fa12c9a32dde41fcd0716502f3aca947819c098107d18b975"

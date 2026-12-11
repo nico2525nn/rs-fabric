@@ -5,7 +5,7 @@
   "product_source_commit": "b0cd8dd9ab9358ffcbf154c3bd1f296f69205866",
   "product_source_tree": "b8c4089650b81e24f6fa1a441e080f39fad8c21c",
   "report_root": "fabric-frontend/build/test-results/test",
-  "archive_root": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/junit-xml",
+  "archive_root": "/home/user/dev/rs-fabric-cache/goal-m3-pr202-nondurable-startup/evidence/junit-xml",
   "reports": [
     {
       "file": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",

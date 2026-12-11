@@ -63,7 +63,7 @@
     "obsoleteDraftSentenceAbsentOnFreshGitHubRead": true
   },
   "cleanup": {
-    "dedicatedWorktree": "/home/nico/dev/rs-fabric-m3-rust-world-transaction",
+    "dedicatedWorktree": "/home/user/dev/rs-fabric-m3-rust-world-transaction",
     "dedicatedWorktreeRemoved": true,
     "localFeatureBranch": "goal/m3-rust-world-transaction",
     "localFeatureBranchRemoved": true,
@@ -72,7 +72,7 @@
     "frontendGradleCacheFilesRemovedBytes": 59374785,
     "frontendBuildFilesRemovedBytes": 13357766,
     "supersededEmptyServerLogRemoved": true,
-    "taskEvidenceCache": "/home/nico/dev/rs-fabric-cache/goal-m3-online-player-action",
+    "taskEvidenceCache": "/home/user/dev/rs-fabric-cache/goal-m3-online-player-action",
     "taskEvidenceCacheBytes": 7957244,
     "taskEvidenceCacheInternalStorageOnly": true,
     "availableBytesAtSnapshot": 15648923648,
@@ -80,7 +80,7 @@
     "externalDiskUsed": false
   },
   "workspaceAudit": {
-    "primaryWorkspace": "/home/nico/dev/rs-fabric",
+    "primaryWorkspace": "/home/user/dev/rs-fabric",
     "primaryMainCommit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
     "primaryMainModified": false,
     "primaryMainBehindRemoteByCommits": 31,

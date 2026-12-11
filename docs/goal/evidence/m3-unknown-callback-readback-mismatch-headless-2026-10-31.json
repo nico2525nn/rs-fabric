@@ -11,7 +11,7 @@
     "commit": "9d5fb12dbe2349d8e111077277095704e277f071",
     "tree": "ece590f68218c1d9ebb0d4da1963ee12964166bb",
     "branch": "goal/m3-unknown-callback-handoff",
-    "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
+    "worktree": "/home/user/dev/rs-fabric-m3-unknown-callback-handoff",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
@@ -23,7 +23,7 @@
     "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-unknown-callback-readback-mismatch",
     "result": "pass: M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK; command exit 0",
     "guiLaunched": false,
-    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-unknown-callback-headless-readback-mismatch-phase4.log",
+    "integrationLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-unknown-callback-headless-readback-mismatch-phase4.log",
     "integrationLogSha256": "bf5a066d087782d92b75cd68250f56065b10fb17720bf372b72e552d20dc893c",
     "probeModJarSha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
     "callback": {
@@ -59,24 +59,24 @@
     "gradle": {
       "command": "./gradlew test --console=plain --no-daemon --rerun-tasks",
       "result": "pass: 437 tests in 58 XML reports; zero failures, errors, or skips; 42 tasks executed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-unknown-callback-readback-mismatch-rerun.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-unknown-callback-readback-mismatch-rerun.log",
       "sha256": "2632397bbd75be19ad1b035235240458cbae8815bc73d3de6725092d5d695b21"
     },
     "pythonM3": {
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "result": "pass: 72 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-unknown-callback-readback-mismatch-rerun.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-unknown-callback-readback-mismatch-rerun.log",
       "sha256": "3032886bfd574487540136840c638f0009444412409596065e84ba35f63d138c"
     },
     "pythonPhase4": {
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "result": "pass: 176 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-phase4-readback-mismatch-rerun.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-phase4-readback-mismatch-rerun.log",
       "sha256": "b31d19561407bb2b0f4429b4edc22c302a7dc221aa3481a020a224c58010e59a"
     },
     "rustAndArtifacts": {
       "result": "pass: jvm-callback Rust tests 383 library passed / 1 existing ignored, 45 binary, 1 M3 integration, 1 doctest; default-feature Rust tests 327 library passed / 1 existing ignored, 22 binary, 1 phase8 CLI feature-gate test, 1 doctest; Gradle artifact build succeeded",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-unknown-callback-headless-readback-mismatch-phase4.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-unknown-callback-headless-readback-mismatch-phase4.log",
       "sha256": "bf5a066d087782d92b75cd68250f56065b10fb17720bf372b72e552d20dc893c"
     }
   },

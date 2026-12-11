@@ -156,7 +156,7 @@
   },
   "scope": "ordinary FULL_JAVA selector and direct client readback of a previously Java-owned copy",
   "verifiedOriginals": {
-    "javaHandoffReport": "924dd15fd9aaae862110e744fbff7046fdfc9f8aab736e7cae50f1d009a67d9e",
+    "javaHandoffReport": "4a204e0191375f790de2ed10870af6cca52de2df9564441a64bcdc51bc7ba29e",
     "initialFullJavaReport": "66e098a56b62cc19a68bd85a67928e3807b3dcd66eb48fb61620f97745441efb",
     "verifiedFullJavaReport": "dda21b0ab959b6ae7c6116693db0804378fe407736dfbd0668afc7635bfbabf1"
   },

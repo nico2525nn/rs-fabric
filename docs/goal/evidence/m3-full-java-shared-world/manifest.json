@@ -6,7 +6,7 @@
   "reports": {
     "full-java-handoff-readback.json": {
       "bytes": 6114,
-      "sha256": "97850710ede853df1bb6fcd1105762f01e323607774a4b3acc224912e863c218"
+      "sha256": "80ff1f27c7b0eb54eeab6aef875d446320c23910dae1a730a086f98de5e0f83f"
     },
     "world-authority-lease.json": {
       "sha256": "bfe9daa60f5dc3503ad2038ff6f28d7ff2ee86c0817973f87ec6c2942790bb4b",
@@ -16,7 +16,7 @@
   "privateArchive": {
     "private-artifacts/java-handoff/corrected-verification.json": {
       "bytes": 4680,
-      "sha256": "924dd15fd9aaae862110e744fbff7046fdfc9f8aab736e7cae50f1d009a67d9e"
+      "sha256": "4a204e0191375f790de2ed10870af6cca52de2df9564441a64bcdc51bc7ba29e"
     },
     "private-artifacts/initial-full-java/result.json": {
       "bytes": 2908,

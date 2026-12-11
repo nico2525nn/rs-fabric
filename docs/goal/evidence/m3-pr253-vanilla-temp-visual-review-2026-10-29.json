@@ -3,7 +3,7 @@
   "capturedAtUtc": "2026-10-29T09:03:10Z",
   "sourceEvidence": "m3-pr253-vanilla-temp-recovery-2026-10-29.json",
   "sourceResultSha256": "41754803c5e0ed31487212798799dc75ddbe0371cccc66f6ba7594df45f31359",
-  "reviewMethod": "Converted each exact XWD to a temporary PNG under internal /home/nico/dev, manually inspected it, then recorded a SHA-256-bound visual review with m2-record-visual-review.py. Temporary PNGs are not retained; runtime/server evidence remains authoritative for action, state, identity, and recovery.",
+  "reviewMethod": "Converted each exact XWD to a temporary PNG under internal /home/user/dev, manually inspected it, then recorded a SHA-256-bound visual review with m2-record-visual-review.py. Temporary PNGs are not retained; runtime/server evidence remains authoritative for action, state, identity, and recovery.",
   "automatedLoginAndWorldLoadVerdict": "unverified",
   "captures": [
     {

@@ -8,14 +8,14 @@
     "productCommit": "a7b86a0a47756a54ac4915c5515e6335cbf04924",
     "productTree": "221251e9f7e59bb9bde839a6bcc75ac57d26b27e",
     "branch": "goal/m3-player-action-receipt-deadline",
-    "worktree": "/home/nico/dev/rs-fabric-m3-player-action-receipt-deadline",
+    "worktree": "/home/user/dev/rs-fabric-m3-player-action-receipt-deadline",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanSha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
   "rootCause": {
     "summary": "The Rust START/STOP packet-pair deadline was reused for the later durable world receipt. Forced participant and region persistence could exceed two seconds, expiring the receipt before Rust accepted it and closing the outbound mailbox gate.",
     "failedRunId": "7616785742584079af3175d5a5741b83",
-    "failedRuntimeLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/7616785742584079af3175d5a5741b83/action-runtime.log",
+    "failedRuntimeLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/7616785742584079af3175d5a5741b83/action-runtime.log",
     "failedRuntimeLogSha256": "16abef53b48cd695c744fae47f9f61c7fcf940af47b82c81fc909537f574df63"
   },
   "change": {
@@ -42,18 +42,18 @@
         "doctestPassed": 1,
         "failed": 0
       },
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-receipt-deadline-review-fix-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-receipt-deadline-review-fix-final.log",
       "logSha256": "65e336c7f6e00860a2f1d0783e718a3b0182ecf840d78db6dbb66deb6469b8e1",
       "completedAtUtc": "2026-10-29T12:05:20Z"
     },
     "rustBuild": {
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime --bin rs-fabric-runtime",
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-build-receipt-deadline-review-fix-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-build-receipt-deadline-review-fix-final.log",
       "logSha256": "f4deb9c7e46f1c201329f84eb61efe98bbfcf04e054c27ae11e96ee90645d120",
       "runtimeSha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed",
       "runtimeArtifactCopy": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
         "bytes": 75006032,
         "sha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed"
       },
@@ -61,10 +61,10 @@
     },
     "rustFormatAndDiffCheck": {
       "cargoFmt": "passed at 2026-10-29T12:08:12Z",
-      "cargoFmtLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-fmt-review-fix-final.log",
+      "cargoFmtLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-fmt-review-fix-final.log",
       "cargoFmtLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "gitDiffCheck": "passed at 2026-10-29T12:08:13Z",
-      "gitDiffCheckLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/git-diff-check-review-fix-final.log",
+      "gitDiffCheckLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/git-diff-check-review-fix-final.log",
       "gitDiffCheckLogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "gradle": {
@@ -76,7 +76,7 @@
         "errors": 0,
         "skipped": 0
       },
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-receipt-deadline-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-receipt-deadline-final.log",
       "logSha256": "413642d76025a361071ddefb978891f5d4b1a5719766a7ccab2bb10e312160ce",
       "junitArchive": "m3-player-action-receipt-deadline-junit-2026-10-29.zip",
       "junitArchiveSha256": "21c0f24b889c2d546b6dc9da91160b888c7ff127282b6761bec319b14e450ed8",
@@ -125,7 +125,7 @@
     },
     "runtimeExitCode": 0,
     "resultJson": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/result.json",
       "bytes": 10443,
       "sha256": "55b026df6c7157b976ee221e7a840c09313ac69e39c4a6c8aa90c31cb78dccb1"
     },

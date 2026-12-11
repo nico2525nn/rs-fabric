@@ -10,7 +10,7 @@
   "environment": {
     "gradleVersion": "9.8.1",
     "gradleJava": "/usr/lib/jvm/java-25-openjdk-amd64",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp"
+    "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp"
   },
   "junitSummary": {
     "tests": 387,
@@ -20,12 +20,12 @@
     "reports": 55
   },
   "archive": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-junit-reports.zip",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-junit-reports.zip",
     "bytes": 40023,
     "sha256": "1cc6f4243c0044d25f72fe45e46fe4fa75f2098af8d7d82e915fdd5c1c829fcd"
   },
   "buildLog": {
-    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-clean-test-build.log",
+    "path": "/home/user/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-clean-test-build.log",
     "bytes": 7066,
     "sha256": "ceeedb6d212d007df38def31c5968507a197255276fed58e88fb14820b9aef66"
   },

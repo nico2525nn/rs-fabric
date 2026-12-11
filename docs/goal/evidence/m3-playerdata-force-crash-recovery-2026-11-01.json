@@ -12,14 +12,14 @@
       "sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
     }
   },
-  "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash",
+  "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash",
   "capturedAtUtc": "2026-11-01T12:33:27Z",
   "checks": [
     {
       "command": "cargo fmt --all -- --check",
       "log": {
         "bytes": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/cargo-fmt-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/cargo-fmt-final.log",
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       "name": "cargo-fmt",
@@ -29,7 +29,7 @@
     {
       "command": "python3 scripts/test_m3_installed_player_session_smoke.py",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/python-m3-source-provenance-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/python-m3-source-provenance-exact.log",
         "bytes": 190,
         "sha256": "46673bafead5f8082bd8f989c567b2bc7b067473ffd1ac365e3446791a1e08c8"
       },
@@ -40,7 +40,7 @@
     {
       "command": "python3 scripts/test_phase4_smoke.py",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/python-phase4-source-provenance-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/python-phase4-source-provenance-exact.log",
         "bytes": 774,
         "sha256": "5fa62e1078c38d1eef379bee10bc63b414c4e3ba170e3819f2aef935ca91b9b9"
       },
@@ -52,7 +52,7 @@
       "command": "cargo test --locked -p rs-fabric-runtime",
       "log": {
         "bytes": 59100,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/rust-test-default-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/rust-test-default-final.log",
         "sha256": "d2bb2b75056d115205b71f97b07b81cc24795a143777edf12cdfcd93b8e447b5"
       },
       "name": "rust-default",
@@ -63,7 +63,7 @@
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "log": {
         "bytes": 47664,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/rust-test-jvm-callback-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/rust-test-jvm-callback-final.log",
         "sha256": "00b8522d1f3299f9b2998fd43fad9ec5817c2d77a6d13526eb8040011454eb0c"
       },
       "name": "rust-jvm-callback",
@@ -74,7 +74,7 @@
       "command": "cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn",
       "log": {
         "bytes": 30757,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/clippy-jvm-callback-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/clippy-jvm-callback-final.log",
         "sha256": "b1d7c292c4dd20a0a754758d255010423e518f9f7423f1d8f3f9a34d1f5a0c3d"
       },
       "name": "clippy-jvm-callback",
@@ -85,7 +85,7 @@
       "command": "./gradlew --no-daemon clean test build",
       "log": {
         "bytes": 7029,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/gradle-clean-test-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/gradle-clean-test-build-final.log",
         "sha256": "33919bc9794a10193aaa69894fccbde31b1e9c38ad10c07ecc646899de7037d0"
       },
       "name": "gradle-clean-test-build",
@@ -96,7 +96,7 @@
       "command": "./gradlew --no-daemon m3InventoryCallbackProbeModJar",
       "log": {
         "bytes": 1405,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/gradle-m3-probe-artifact-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/gradle-m3-probe-artifact-final.log",
         "sha256": "616a8527e7412500425b58d3421bf5242155e9ee16d68377f7172542e221da6e"
       },
       "name": "probe-mod-artifact",
@@ -107,7 +107,7 @@
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
       "log": {
         "bytes": 72,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/rust-build-jvm-callback-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/rust-build-jvm-callback-final.log",
         "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
       },
       "name": "rust-production-build",
@@ -118,7 +118,7 @@
       "command": "python3 scripts/check_m3_exact_participant_save_contract.py",
       "log": {
         "bytes": 95,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/m3-participant-save-contract-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/m3-participant-save-contract-final.log",
         "sha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
       },
       "name": "participant-save-source-contract",
@@ -128,7 +128,7 @@
     {
       "command": "scripts/m3-installed-player-session-smoke.py --skip-build --player-durable-inventory-callback-after-playerdata-force-crash-and-reload",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/integration-playerdata-force-crash-provenance-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/integration-playerdata-force-crash-provenance-exact.log",
         "bytes": 251,
         "sha256": "b73884a84a281bc48037d86a2c2341fe92c975dc1ebaf732c8378c2e4919fc45"
       },
@@ -137,7 +137,7 @@
       "sourceCommit": "32a52a59f1d10fd041d2464495194aa4520ab05c"
     }
   ],
-  "evidenceRetention": "Raw logs and reports remain under the internal-disk cache root above. The final 6,534-byte inventory probe Mod JAR is retained at /home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar. After verification, the dedicated Cargo target, Gradle project build/cache, Python bytecode cache, task TMPDIR, and leftover disposable fixture were removed (5,429,188,674 bytes combined apparent size). Other generated runtime/build artifacts were removed after their recorded size/SHA-256 identities had been independently rechecked; those historical identities remain in this evidence.",
+  "evidenceRetention": "Raw logs and reports remain under the internal-disk cache root above. The final 6,534-byte inventory probe Mod JAR is retained at /home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar. After verification, the dedicated Cargo target, Gradle project build/cache, Python bytecode cache, task TMPDIR, and leftover disposable fixture were removed (5,429,188,674 bytes combined apparent size). Other generated runtime/build artifacts were removed after their recorded size/SHA-256 identities had been independently rechecked; those historical identities remain in this evidence.",
   "headlessIntegration": {
     "focus": "No Prism, Minecraft GUI, or Xvfb was launched for this headless run. The user reports Prism actively steals foreground; focus acceptance is unmet and this run does not establish focus-safe GUI startup.",
     "limitations": [
@@ -151,7 +151,7 @@
       {
         "runId": "c25be5f955c54d63ab5c3f4734f3fdb5",
         "rawResult": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/evidence/c25be5f955c54d63ab5c3f4734f3fdb5/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/evidence/c25be5f955c54d63ab5c3f4734f3fdb5/result.json",
           "bytes": 12204,
           "sha256": "aa79102689e681cc6a4d834982a0af8fef4710f6cd2d4c5c262d7211e9f4754c"
         },
@@ -160,7 +160,7 @@
       {
         "runId": "7b85965392c94f01a3481556a7956d1c",
         "rawResult": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/evidence/7b85965392c94f01a3481556a7956d1c/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/evidence/7b85965392c94f01a3481556a7956d1c/result.json",
           "bytes": 12389,
           "sha256": "d9b8de71ac1556ccaae175facb12e44dac6000c947940cf13292a4bce27c3f6e"
         },
@@ -174,7 +174,7 @@
     ],
     "runId": "94bdf66204a843edbf545ec50d51f803",
     "rawResult": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/evidence/94bdf66204a843edbf545ec50d51f803/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/evidence/94bdf66204a843edbf545ec50d51f803/result.json",
       "bytes": 12374,
       "sha256": "f5f6327a4fb7b838bf93a8d8719a436febe462ceeece90316a5796ef2a4dc97d"
     },
@@ -187,8 +187,8 @@
         "workingTreeClean": true
       },
       "runtimeCommand": "--m3-player-action-offline-durable-inventory-callback-after-playerdata-force-crash-smoke",
-      "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-      "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803",
+      "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+      "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803",
       "world": "rs-fabric-m3-94bdf66204a843edbf545ec50d51f803",
       "minecraftVersion": "1.20.1",
       "fabricLoaderVersion": "0.19.5",
@@ -487,60 +487,60 @@
       "buildLogs": null,
       "runtimeArtifacts": {
         "rustRuntime": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/cargo-target/debug/rs-fabric-runtime",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/cargo-target/debug/rs-fabric-runtime",
           "bytes": 287796856,
           "sha256": "39882aabb230459c521a9c17aed10cd5af31defe97933d2c76c8a429fab0ca54",
           "retainedAfterCleanup": false,
-          "removedWith": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/cargo-target"
+          "removedWith": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/cargo-target"
         },
         "frontendJar": {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
           "bytes": 419272,
           "sha256": "338c5b4572820f8ff821b49a522e0a3467d55e9b7d8469445d429125bc121ce9",
           "retainedAfterCleanup": false,
-          "removedWith": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
+          "removedWith": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
         },
         "bridgeJar": {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-bridge.jar",
           "bytes": 105866,
           "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
           "retainedAfterCleanup": false,
-          "removedWith": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
+          "removedWith": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
         },
         "observerAgentJar": {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
           "bytes": 314015,
           "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
           "retainedAfterCleanup": false,
-          "removedWith": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
+          "removedWith": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
         },
         "worldAuthorityNativeAgent": {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/librs-fabric-world-authority.so",
           "bytes": 48328,
           "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
           "retainedAfterCleanup": false,
-          "removedWith": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
+          "removedWith": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build"
         },
         "inventoryCallbackProbeMod": {
           "buildArtifact": {
-            "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+            "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
             "bytes": 6534,
             "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
             "retainedAfterCleanup": false,
-            "removedWith": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build",
+            "removedWith": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build",
             "retainedCopy": {
-              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
               "retainedAfterCleanup": true
             }
           },
           "fixtureCopy": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
             "bytes": 6534,
             "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
             "retainedAfterCleanup": false,
-            "removedWith": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures"
+            "removedWith": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures"
           }
         }
       },
@@ -680,11 +680,11 @@
     "disposableFixtureDirectoryRemoved": true,
     "cleanupMechanism": "The smoke runner removes its owned fixture in its finally block unless --keep-fixture is passed.",
     "rawReportAndLogsRetained": true,
-    "transientFixtureProbeJarPath": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+    "transientFixtureProbeJarPath": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures/94bdf66204a843edbf545ec50d51f803/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
     "transientFixtureProbeJarNoLongerExists": true,
     "retainedBuildArtifact": {
-      "originalBuildPath": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "originalBuildPath": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
       "bytes": 6534,
       "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
       "copiedBeforeGeneratedBuildDirectoryRemoval": true
@@ -738,7 +738,7 @@
         "name": "python-m3-installed-player-session",
         "result": "91 tests passed",
         "sourceTree": "c15144d585eb40530b05d96cfbec68eb819de475",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/post-merge-python-m3.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/post-merge-python-m3.log",
         "bytes": 190,
         "sha256": "2befad20ba026b3f8f06bde33afb8a3f9fd68aad0e4e287597af4e6d1778e1a7"
       },
@@ -746,7 +746,7 @@
         "name": "python-phase4",
         "result": "182 tests passed",
         "sourceTree": "c15144d585eb40530b05d96cfbec68eb819de475",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/post-merge-python-phase4.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/logs/post-merge-python-phase4.log",
         "bytes": 774,
         "sha256": "0c501406c67b827c88aa856e8c9933fa7878ed64bf48096fbe8e0f657393c6b1"
       }
@@ -754,36 +754,36 @@
     "focusAcceptance": "Unmet. User reports Prism actively steals foreground. This headless run did not launch Prism, Minecraft GUI, or Xvfb and does not prove focus-safe GUI startup.",
     "generatedOutputCleanup": {
       "capturedAtUtc": "2026-11-01T12:48:13Z",
-      "scope": "Only task-owned generated directories on internal /home/nico/dev storage. Shared Cargo registry/toolchains and unrelated worktrees were not removed.",
+      "scope": "Only task-owned generated directories on internal /home/user/dev storage. Shared Cargo registry/toolchains and unrelated worktrees were not removed.",
       "directoriesRemoved": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/cargo-target",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/cargo-target",
           "apparentBytes": 5221090775
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/fixtures",
           "apparentBytes": 139272707
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/python-cache",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/python-cache",
           "apparentBytes": 1770683
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/tmp",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/tmp",
           "apparentBytes": 3300
         },
         {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/.gradle",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/.gradle",
           "apparentBytes": 59753662
         },
         {
-          "path": "/home/nico/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build",
+          "path": "/home/user/dev/rs-fabric-m3-playerdata-force-crash/fabric-frontend/build",
           "apparentBytes": 7297547
         }
       ],
       "totalApparentBytesRemoved": 5429188674,
       "retainedProbeModArtifact": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-playerdata-force-crash/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 6534,
         "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
       },

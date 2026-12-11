@@ -247,7 +247,7 @@
     "tree": "df1fb7a5e6128a9a4f7784a2d9c08c948efadc10",
     "baseCommit": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
     "branch": "goal/m3-stable-player-session-identity",
-    "worktree": "/home/nico/dev/rs-fabric-m3-stable-player-identity",
+    "worktree": "/home/user/dev/rs-fabric-m3-stable-player-identity",
     "changedPaths": [
       "Cargo.lock",
       "Cargo.toml",
@@ -276,20 +276,20 @@
   },
   "verification": {
     "environment": {
-      "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
-      "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/tmp",
+      "cargoTargetDir": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/tmp",
       "cargoOffline": true,
       "minecraft": "1.20.1",
       "fabricLoader": "0.19.5",
       "fabricApi": "0.92.12+1.20.1",
-      "minecraftJava": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "minecraftJava": "/home/user/dev/rs-fabric-cache/toolchains/jdk-17",
       "gradleJava": "/usr/lib/jvm/java-25-openjdk-amd64",
       "protocol": 763
     },
     "cargoCheck": {
       "command": "cargo check --offline --locked",
       "exitCode": 0,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/cargo-check-network-patch.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/cargo-check-network-patch.log",
       "bytes": 8167,
       "sha256": "efc50cf7d93f9ffb1d6c5de7a7e36ca605115938bfa871ecfe3d824e3c629749"
     },
@@ -297,7 +297,7 @@
       "command": "cargo tree --offline --locked -i valence_network; cargo tree --offline --locked -i valence_server",
       "exitCode": 0,
       "observation": "valence_network resolves to the local downstream path; exactly one valence_server source resolves from the pinned Git revision.",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/valence-dependency-tree.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/valence-dependency-tree.log",
       "bytes": 1051,
       "sha256": "5d894ce7ae2b3ad2e287aa8fe0b6de161ca902f560d9f2ffbba92d42dd7bff9a"
     },
@@ -309,7 +309,7 @@
       "cliFeatureGatePassed": 1,
       "doctestPassed": 1,
       "existingIgnored": 1,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/rust-default-network-patch.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/rust-default-network-patch.log",
       "bytes": 44179,
       "sha256": "0e1b92a6305f8abd0da40c5a4b7c4e512a8adad4f9604bbdbb316b9a108e4f81"
     },
@@ -321,7 +321,7 @@
       "m3PrebindIntegrationPassed": 1,
       "doctestPassed": 1,
       "existingIgnored": 1,
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/rust-jvm-network-patch.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/rust-jvm-network-patch.log",
       "bytes": 42198,
       "sha256": "224867a288cdb2b34d756fe5798f406f98a3a152bef187d40ea570cbe7725348"
     },
@@ -331,7 +331,7 @@
       "unitTestsPassed": 5,
       "doctestsPassed": 1,
       "uuidVector": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/valence-network-tests-exact.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/valence-network-tests-exact.log",
       "bytes": 1292,
       "sha256": "3957bde6990cc30a25726c931b82016ef4f35a58951fa5f06585435009fb77ed"
     },
@@ -339,7 +339,7 @@
       "command": "cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime --test m3_prebind_artifact -- --nocapture",
       "exitCode": 0,
       "result": "Passed after rebuilding the integration test with the current phase4-cargo-target path; stale target alias was removed before this run.",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/m3-prebind-no-alias-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/m3-prebind-no-alias-final.log",
       "bytes": 444,
       "sha256": "440b45f8bb5aee01eb7f38cd3f9e8d29ba7746688095d4b8078aedf448155d22"
     },
@@ -347,8 +347,8 @@
       "command": "python3 -m unittest discover -s scripts -p 'test_*.py'",
       "exitCode": 0,
       "testsPassed": 267,
-      "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/tmp",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/python-tests-network-patch.log",
+      "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/tmp",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/python-tests-network-patch.log",
       "bytes": 2144,
       "sha256": "3cd4634ebeb23a3d6758d5a0cd6640bc166761e8bccbfca9a54cc1ca1449c6c2"
     },
@@ -375,7 +375,7 @@
       "sameWorldIdentitySha256": "e52188d31dd0fc5adb52a72276e55e87322abf1261adf3c8bae90195fc871591",
       "persistedBlock": "minecraft:air",
       "crossTargetStartupHandoffBlock": "minecraft:stone",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/player-identity-reload-final.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/player-identity-reload-final.log",
       "bytes": 215995,
       "sha256": "c82fb7ce7fcc76b8e3497431d4a07df8ea6e929ef8065a87afc083107bfd3521"
     },
@@ -391,18 +391,18 @@
   "supersededAttempts": [
     {
       "attempt": "First Phase4 run stopped in m3_prebind_artifact because a cached integration binary embedded the pre-relocation cargo-target path after its target directory was moved. The artifact was rebuilt with the final target path; the standalone integration test and complete Phase4 Minecraft run then passed.",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/player-identity-reload-smoke.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/player-identity-reload-smoke.log",
       "bytes": 60001,
       "sha256": "722279507f3cd3894d7d5d517ee00c26cfa7da8a62d7863a01af0f6e2bfbb552",
       "rootCauseTrace": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/m3-prebind-strace.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/m3-prebind-strace.log",
         "bytes": 939,
         "sha256": "741cb1e5158d362e35ea072024b7708a5edfa75ce40082bc73f72e2c463ea21d"
       }
     },
     {
       "attempt": "First Python discovery invocation omitted TMPDIR and failed three tests that enforce persistent report paths. The test suite passed when rerun with TMPDIR set under the task cache.",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/python-tests-default-tmpdir-failed.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/python-tests-default-tmpdir-failed.log",
       "bytes": 4794,
       "sha256": "a0a2a825b98a87e0e69836cdf79c29df298d5c649fe8475694e14fb67dc4f622"
     }
@@ -415,7 +415,7 @@
   ],
   "workspace": {
     "worktreesReviewed": true,
-    "allBuildTargetsAndTMPDIRUnder": "/home/nico/dev",
+    "allBuildTargetsAndTMPDIRUnder": "/home/user/dev",
     "externalDiskUsed": false,
     "largeTmpOutputUsed": false,
     "generatedNestedCargoLockRemoved": true,
@@ -429,8 +429,8 @@
     "pruneDryRunExitCode": 0,
     "pruneDryRunOutput": "",
     "removedCleanWorktrees": [
-      "/home/nico/dev/rs-fabric-phase8",
-      "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2"
+      "/home/user/dev/rs-fabric-phase8",
+      "/home/user/dev/rs-fabric-phase8-supervisor-full-java-v2"
     ],
     "preservedLocalBranches": [
       "phase-8/runtime-deoptimization",
@@ -452,7 +452,7 @@
     "snapshotAtUtc": "2026-10-27T07:05:22Z",
     "postVerificationCleanup": {
       "completedByUtc": "2026-10-27T07:17:36Z",
-      "removedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "removedPath": "/home/user/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
       "bytesRemoved": 5811315685,
       "taskCargoTargetPresentAfter": false,
       "taskCacheBytesAfter": 6602661,

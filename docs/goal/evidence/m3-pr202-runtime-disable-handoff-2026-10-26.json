@@ -12,7 +12,7 @@
     "implementation_commit": "770e13d1193f0bf01ff2d882d1abcfca44d5eb4c",
     "implementation_tree": "e520789ba56a029f00ba08fe1bfd478e3e9f83fb",
     "branch": "goal/m3-bounded-player-action-transaction",
-    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction"
+    "worktree": "/home/user/dev/rs-fabric-m3-bounded-player-action-transaction"
   },
   "architecture": {
     "source_of_truth": "PLAN.md",
@@ -35,7 +35,7 @@
     "actions_workflows_run": 0,
     "local_only": true,
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "result": "PASS",
       "actionable_tasks": 55,
       "tests": 365,
@@ -43,7 +43,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build.log",
+      "log": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build.log",
       "log_bytes": 6771,
       "log_sha256": "029cc8d4853cd3649ca0db33c98a936ac68bbc44f7e6df0e378e9a7cc62b2c7a",
       "junit_inventory": "m3-pr202-gradle-junit-manifest-2026-10-26.json"
@@ -53,7 +53,7 @@
       "result": "PASS",
       "tests": 151,
       "failures": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-python-phase4-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-python-phase4-tests.log",
       "log_bytes": 743,
       "log_sha256": "22dfb4c6f32f4bd926caf5f088a91a10af98755094f3f368c01f9af17adfacb8"
     },
@@ -72,11 +72,11 @@
         "doctests_passed": 1
       },
       "format_check": "PASS",
-      "evidence_log": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-integration-run5.log",
+      "evidence_log": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-integration-run5.log",
       "evidence_log_sha256": "97194239e83f0ef07217d162eb5aa281d6752bc1e15a7e6dde78de742b0b16da"
     },
     "real_minecraft": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home PYTHONPATH=scripts python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/tmp RS_FABRIC_CACHE_ROOT=/home/user/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home PYTHONPATH=scripts python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit",
       "exit_code": 0,
       "completion_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK",
       "minecraft": "1.20.1",
@@ -128,7 +128,7 @@
       "region_file": "r.-1.-1.mca",
       "region_sha256_before_reload": "7117eb0ac5e5b9f87dc710ce53db0e46fe7e3c7ee10ba27821a62ab95e5e7d80",
       "region_sha256_after_reload": "3badd59733a986392e7f95a1e4c895bcb24eaaa8788a6f1d5dbfd8be27161f77",
-      "log": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-integration-run5.log",
+      "log": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-integration-run5.log",
       "log_bytes": 218980,
       "log_sha256": "97194239e83f0ef07217d162eb5aa281d6752bc1e15a7e6dde78de742b0b16da",
       "generated_world_cleanup": "The successful scenario world was removed by the smoke harness after the final verification; its exact runtime and persistence evidence is retained in the hashed log above."

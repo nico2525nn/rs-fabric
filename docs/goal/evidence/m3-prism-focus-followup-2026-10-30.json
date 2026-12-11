@@ -5,13 +5,13 @@
   "goal": "RS-Fabric M0-M12",
   "phase": "M3",
   "branch": "goal/m3-unknown-callback-handoff",
-  "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
+  "worktree": "/home/user/dev/rs-fabric-m3-unknown-callback-handoff",
   "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
   "focusReport": {
     "userReportedFocusTheft": true,
     "stoppedRunId": "5f83dd3c12ee42e585c058c346430d0f",
     "clientReportSha256": "aa62c53df3418fd7b95fc0bd667990f6b1e36a077f3e0d2425302b7afb54dd78",
-    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-isolation-online-login-exact-head.log",
+    "integrationLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-isolation-online-login-exact-head.log",
     "integrationLogSha256": "c727870db5c2dda2655a44de3f15fc7fcde1e76b60c5cccd44f1713f71022aa9",
     "result": "KeyboardInterrupt after the Minecraft client window appeared; not a passing focus-isolation result",
     "harnessReportedPrivateDisplay": ":2",
@@ -40,11 +40,11 @@
     ],
     "privateDisplay": ":2",
     "result": "Flatpak showed an empty /tmp/.X11-unix in the sandbox; private Xvfb socket X2 was unavailable, and the shell preflight exited 126 before any GUI application ran.",
-    "preflightStdout": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/flatpak-probe.stdout",
+    "preflightStdout": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/flatpak-probe.stdout",
     "preflightStdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "preflightStderr": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/flatpak-probe.stderr",
+    "preflightStderr": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/flatpak-probe.stderr",
     "preflightStderrSha256": "929b5f2718b9bb29d6a7e08e0c1ab978e787fcfeb1ee15588b474a94dc44d6a9",
-    "namespaceListing": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/raw-sandbox-probe.txt",
+    "namespaceListing": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/focus-isolation-probe/raw-sandbox-probe.txt",
     "namespaceListingSha256": "aca7347d4b26979b45bc63fe1976c7f03d0ef0c5baa6a7394c7cc2a16cabdc59",
     "implementationChangeKept": false,
     "prismOrMinecraftLaunched": false
@@ -52,7 +52,7 @@
   "postReportChecks": {
     "sourceCodeChanged": false,
     "pythonTests": "98 passed (27 M2, 71 M3)",
-    "pythonLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-followup-user-report-2026-10-30.log",
+    "pythonLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-followup-user-report-2026-10-30.log",
     "pythonLogSha256": "02c76c1dbb438da505ead953909cd320dfc4174fa67c2cfb75f4015a42c6662a",
     "jsonParse": "passed",
     "gitDiffCheck": "passed",
@@ -83,13 +83,13 @@
     "privateDataRootRemoved": true,
     "clientReportFailure": null,
     "unknownCallbackHandoffExercised": false,
-    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-wrapper-live.log",
+    "integrationLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-wrapper-live.log",
     "integrationLogSha256": "359ab215f68526fcd12a7f02adabc4347a4fbfed3b94d2788c2223bcd4a73795",
     "continuousXwaylandFocusMonitor": {
       "display": ":0",
       "property": "_NET_ACTIVE_WINDOW",
       "initialAndOnlyValue": "0x400003",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-focus-monitor-wrapper-live.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-focus-monitor-wrapper-live.log",
       "logSha256": "2e92288c6fe741e1f4394c43a3e3ac9c4424c5410a183a63f8ce5fef65efa40d",
       "monitorStartedBeforePrism": true,
       "monitorRanUntilTestCompletion": true
@@ -116,26 +116,26 @@
     "sigtermCleanupCommit": "3316bce2f371b5e5783a09d60e7632cd0b4d64f5"
   },
   "verification": {
-    "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache python3 -B -m unittest scripts.test_m2_real_client_smoke -v",
+    "command": "env TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache python3 -B -m unittest scripts.test_m2_real_client_smoke -v",
     "result": "23 M2 tests passed on the ineffective --env attempt; superseded by the corrected wrapper validation below",
-    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-prism-display-pin-2026-10-30.log",
+    "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-prism-display-pin-2026-10-30.log",
     "logSha256": "515d32a5d4849a038c99190729ffd1db0d83f2abe4a53512385cc9f334d816bf",
-    "combinedCommand": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
+    "combinedCommand": "env TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/tmp PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/pycache PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
     "combinedResult": "95 tests passed (24 M2, 71 M3) on exact source commit 3316bce2",
-    "combinedLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-no-session-bus-sigterm-2026-10-30.log",
+    "combinedLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-no-session-bus-sigterm-2026-10-30.log",
     "combinedLogSha256": "e4964c50631c0bf484838d7c5e411d84b2e7b2b32c8da57a7c4ce4562872c8da",
     "flatpakEnvOrderProbe": {
       "hostDisplay": ":0",
       "requestedDisplayOption": ":99",
       "displayInsideFlatpak": ":0",
       "prismExecutable": "/app/bin/prismlauncher",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-display-env-order-probe-2026-10-30.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-display-env-order-probe-2026-10-30.log",
       "logSha256": "5eb6f20343c73975f947de22a18a2c9305d8cf043dcbad3e5370c2fa135c1f75"
     },
     "flatpakWrapperChildProbe": {
       "childDisplay": ":99",
       "waylandDisplay": "unset",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-private-display-wrapper-probe-2026-10-30.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-private-display-wrapper-probe-2026-10-30.log",
       "logSha256": "5de29cbddda1f71224509ee0658d5c41d2f274b69b0365bcaf1cf3ed01996dac"
     },
     "pyCompile": "passed on exact source commit 3316bce2",
@@ -144,7 +144,7 @@
     "githubActions": "not run",
     "flatpakNoSessionBusPortalProbe": {
       "result": "PORTAL_BLOCKED",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-no-session-bus-portal-probe-2026-10-30.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-no-session-bus-portal-probe-2026-10-30.log",
       "logSha256": "71a8a125b16e8e1ae959deba4296b4f895ae5fc30f996b8d9e55039ae2d36b7b"
     },
     "offscreenPrismExactHead": {
@@ -168,9 +168,9 @@
       "runtimeLogSha256": "e5fb9abe76dea707a7838a8994a59d7b4f6dbda0eb7bca98462ccb66c5180989",
       "clientLogSha256": "f70dc6b15fd59250634d1dc6a36b0b1bd60f6546c501a0e7ec3e1953215d1528",
       "screenshotSha256": "3384383e632db2deae266ee4bfb06ca104ec3479662652e558c809536d0af0a8",
-      "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-focus-isolation-final-20261030T023223-focus-isolation-final.log",
+      "integrationLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-focus-isolation-final-20261030T023223-focus-isolation-final.log",
       "integrationLogSha256": "64f0a811b1750686c3ece76dcc56d0f5e831e3c96cd1c4a6000593cb6a7e1033",
-      "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --skip-build --online-auth-real-client --prism-root /home/nico/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-app-id org.prismlauncher.PrismLauncher --flatpak flatpak",
+      "command": "python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --skip-build --online-auth-real-client --prism-root /home/user/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher --prism-instance rs-fabric-m1-client --prism-app-id org.prismlauncher.PrismLauncher --flatpak flatpak",
       "connection": {
         "serverAddress": "127.0.0.1:39645",
         "clientWindowTitle": "Minecraft 1.20.1",
@@ -229,13 +229,13 @@
       },
       "runtimeArtifact": {
         "sha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed",
-        "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
+        "retainedPath": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
         "temporaryCargoTargetHardlinkRemoved": true
       },
       "buildAndUnitVerification": {
         "pythonCommand": "python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
         "pythonResult": "98 passed (27 M2, 71 M3)",
-        "pythonLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-isolation-exact-dc41f2c4-2026-10-30.log",
+        "pythonLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-focus-isolation-exact-dc41f2c4-2026-10-30.log",
         "pythonLogSha256": "f7897913223e78661b55e8d4ad5f586dc9641e2441da294005112cb1dcd56b8a",
         "pyCompile": "passed on exact source head",
         "gitDiffCheck": "passed on code-only commit before documentation update",
@@ -310,18 +310,18 @@
     },
     "flatpakPortalProbe": {
       "result": "PORTAL_BLOCKED",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-no-session-bus-portal-probe-2026-10-30.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-no-session-bus-portal-probe-2026-10-30.log",
       "logSha256": "71a8a125b16e8e1ae959deba4296b4f895ae5fc30f996b8d9e55039ae2d36b7b"
     },
     "gnomeFocusMonitor": {
       "method": "AT-SPI active-state snapshots every 100 ms while the client run was active",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-gnome-focus-process-no-session-bus-2026-10-30.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-gnome-focus-process-no-session-bus-2026-10-30.log",
       "logSha256": "a61eaa179073267f7b2702c4df35122614c4d71b4706b369c595397dd6fa8b15",
       "hostGoogleChromeRemainedActiveAtStartDuringAndAfterRun": true,
       "isolatedPrismWindowWasAlsoReportedActive": true,
       "limitation": "AT-SPI ACTIVE is not an exclusive compositor-global focus signal: the private-Xvfb Prism window was also reported active. The live evidence therefore records the host application staying active and the private display/session-bus boundaries, not a compositor-wide focus trace."
     },
-    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-no-session-bus-exact-commit.log",
+    "integrationLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-no-session-bus-exact-commit.log",
     "integrationLogSha256": "28b3c65cbb86d7348e5c8b61433e573784b6926f548ca9f2db085d42fdf2375c",
     "audioSinkUnloaded": true,
     "privatePrismDataRootRemoved": true,
@@ -338,7 +338,7 @@
     "clientReportSha256": "5c74cb69894db9f6dfa767e76c08f6ae01f89295ab1e2143e5b42f3a1ce5a2b8",
     "runtimeLogSha256": "eacb8dc13b635360db9f6af8f6e4541e6f973508397209f85c26769d21708a93",
     "clientLogSha256": "f50b6b09263caab2b3a9b832a5dc0be0f6696cc989e2938b7bce81d0ebced49c",
-    "integrationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-offscreen-prism-exact-e135f6f6-2026-10-30.log",
+    "integrationLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/m3-online-auth-offscreen-prism-exact-e135f6f6-2026-10-30.log",
     "integrationLogSha256": "cc4cc1682df22e7d70cee910abc719c6c3cadb1da432b2be3d64325b63babbae",
     "connection": {
       "serverAddress": "127.0.0.1:35223",
@@ -383,22 +383,22 @@
       "pinnedBuildArtifactsRestored": true
     },
     "runtimeArtifactAfterCleanup": {
-      "rawResultRuntimePath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/cargo-target/debug/rs-fabric-runtime",
+      "rawResultRuntimePath": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/cargo-target/debug/rs-fabric-runtime",
       "rawResultRuntimePathExists": false,
       "sha256": "71d762b31305a26969d2e4158630edf00852e189a9d2bc34084fb94270aa52ed",
-      "retainedArtifactPath": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
+      "retainedArtifactPath": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/80086d4bb33b48d98d6513191332dcca/artifacts/rs-fabric-runtime",
       "retainedArtifactExists": true
     },
     "buildAndUnitVerification": {
       "pythonCommand": "python3 -B -m unittest scripts.test_m2_real_client_smoke scripts.test_m3_installed_player_session_smoke -v",
       "pythonResult": "96 passed (25 M2, 71 M3)",
-      "pythonLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-offscreen-exact-e135f6f6-2026-10-30.log",
+      "pythonLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-m3-offscreen-exact-e135f6f6-2026-10-30.log",
       "pythonLogSha256": "1b724eb9e0c2efa297c307464389cb8ae8b03a2eb19084516a1c583e32e7566d",
       "pyCompile": "passed",
       "gitDiffCheck": "passed before this documentation update",
       "gradleCommand": "Gradle bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
       "gradleResult": "BUILD SUCCESSFUL, 20 actionable tasks",
-      "gradleLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-m3-prism-offscreen-rebuild-2026-10-30.log",
+      "gradleLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-m3-prism-offscreen-rebuild-2026-10-30.log",
       "gradleLogSha256": "27e2b3b296aecbf25bf5ad852b4fb4c29be474cbdee4cc93d456368536038488",
       "githubActions": "not run"
     },
@@ -412,7 +412,7 @@
     "gnomeShellDevelopmentTools": true,
     "gnomeShellEvalProbe": "(false, '')",
     "gnomeShellGetWindowsProbe": "AccessDenied: GetWindows is not allowed",
-    "inspectionLog": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-repeat-inspection-2026-10-30.log",
+    "inspectionLog": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-repeat-inspection-2026-10-30.log",
     "inspectionLogSha256": "0c25856e9fcf408b644b3c810a7a7f6d3e9601397a53d8ec501e1b40afa9060d",
     "result": "No compositor-global focus telemetry was available in this session; the user report remains unresolved."
   },
@@ -422,7 +422,7 @@
     "result": "No matching Prism or Minecraft process.",
     "guiLaunched": false,
     "compositorFocusMeasured": false,
-    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-report-2026-10-30T031152Z.log",
+    "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/prism-focus-user-report-2026-10-30T031152Z.log",
     "logSha256": "553bd59563c13835ad318790d505aef9a2f8c3320d20a362a90ddc2033a8967d"
   }
 }

@@ -19,10 +19,10 @@
   ],
   "environment": {
     "repositoryVisibility": "PRIVATE",
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/m0-baseline/tmp",
-    "gradleUserHome": "/home/nico/dev/rs-fabric-cache/gradle-home",
-    "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/cargo-target",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/m0-baseline/tmp",
+    "gradleUserHome": "/home/user/dev/rs-fabric-cache/gradle-home",
+    "cargoTargetDir": "/home/user/dev/rs-fabric-cache/cargo-target",
     "minecraftJava": "17.0.20.1",
     "gradleHostJava": "25.0.4.1",
     "gradle": "9.8.1",
@@ -37,7 +37,7 @@
   },
   "pinnedKnotMainSourceArtifacts": [
     {
-      "archivePath": "/home/nico/dev/rs-fabric-cache/gradle-home/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
+      "archivePath": "/home/user/dev/rs-fabric-cache/gradle-home/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
       "archiveSha256": "b40b3e299756ecc9dc87be0ae6733cb8106eafa8110fd9def0ed325f5f7934be",
       "archiveBytes": 25567957,
       "entry": "net/minecraft/server/Main.class",
@@ -45,7 +45,7 @@
       "entrySha256": "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813"
     },
     {
-      "archivePath": "/home/nico/.gradle/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
+      "archivePath": "/home/user/.gradle/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
       "archiveSha256": "9c66ff19a7276ee2b67196c8c3cb1e286acc35a477a07e77ff85b5df0b016ab0",
       "archiveBytes": 25567957,
       "entry": "net/minecraft/server/Main.class",
@@ -53,7 +53,7 @@
       "entrySha256": "52c081d3c7b681aa737c5388bf8979fc90e94d115c9bbe4f9dc9354c00d64813"
     },
     {
-      "archivePath": "/home/nico/dev/rs-fabric-cache/gradle-home/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged-intermediary/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-intermediary-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
+      "archivePath": "/home/user/dev/rs-fabric-cache/gradle-home/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged-intermediary/1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2/minecraft-merged-intermediary-1.20.1-net.fabricmc.yarn.1_20_1.1.20.1+build.10-v2.jar",
       "archiveSha256": "50a70032431e95a8686ba1664da8940b67a538b0cec0f07bd05b73627d28b798",
       "entry": "net/minecraft/server/Main.class",
       "entryBytes": 22683,
@@ -70,11 +70,11 @@
       "log": {
         "path": "docs/goal/evidence/pr319-focused-gradle-2026-11-03.log",
         "bytes": 5811,
-        "sha256": "32d6d6e174004a8d68266b357fb63e930a27de83f526c54d6353ce33cdd7bc1f",
+        "sha256": "7de1982626fd27a052d81615978699a13257642e742b8d556d4cdf34efbd7aeb",
         "normalization": "Trailing spaces and tabs trimmed at line ends for diff hygiene; no other content changed.",
         "normalizedLineCount": 1
       },
-      "rawLogSourcePath": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
+      "rawLogSourcePath": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-focused-postcommit-2026-11-03.log",
       "rawLogSha256": "733e5b5001c4746483e3e127051e7ba0467dfebdf598e4813fc235f6cacc4320",
       "rawLogBytes": 5812,
       "rawLogArchive": {
@@ -92,11 +92,11 @@
       "log": {
         "path": "docs/goal/evidence/pr319-phase8-promotion-2026-11-03.log",
         "bytes": 123245,
-        "sha256": "14c320d712bb9330554572456c1eb677f902648eab29d4cb34eb886018fffd01",
+        "sha256": "16a6a9dcbbc1a6ac87ac6026bcf41e05f56596c5eb52930577320d5b84d207a8",
         "normalization": "Trailing spaces and tabs trimmed at line ends for diff hygiene; no other content changed.",
         "normalizedLineCount": 1
       },
-      "rawLogSourcePath": "/home/nico/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-promotion-2026-11-03.log",
+      "rawLogSourcePath": "/home/user/dev/rs-fabric-cache/m0-baseline/logs/phase8-named-knot-main-pin-promotion-2026-11-03.log",
       "rawLogSha256": "e2676bf38aba3f433e1dd75ebc8ad71345356cc0105376f25519987de5f2bc3b",
       "rawLogBytes": 123246,
       "rawLogArchive": {

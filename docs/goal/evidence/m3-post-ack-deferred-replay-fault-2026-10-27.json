@@ -158,11 +158,11 @@
   },
   "verification": {
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
       "workingDirectory": "fabric-frontend",
       "environment": {
-        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp",
-        "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home"
+        "TMPDIR": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp",
+        "GRADLE_USER_HOME": "/home/user/dev/rs-fabric-cache/gradle-home"
       },
       "result": "PASS",
       "tasksExecuted": 57,
@@ -174,7 +174,7 @@
         "skipped": 0
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/gradle-clean-test-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/gradle-clean-test-build-final.log",
         "bytes": 6816,
         "sha256": "ba4634d4020ab0a1ae836ba88451514946159954dd79844fc170a23805e68b5c"
       },
@@ -207,17 +207,17 @@
       },
       "focusedCliProfileTest": "tests::installed_m3_inventory_callback_profiles_are_explicit_and_bind_saved_air_position passed",
       "testLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-test-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-test-final.log",
         "bytes": 42387,
         "sha256": "f38e95a512c0376c10d200f86b3c09b8d0fd7c84d7d60a4ee42f15d8c31ae48a"
       },
       "focusedTestLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-cli-test.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-cli-test.log",
         "bytes": 1389,
         "sha256": "538ba8aa63da5dfeda6a19a1758fba741f36b31e69b4e568a46d47b44bb1742b"
       },
       "buildLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-build.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-build.log",
         "bytes": 72,
         "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
       }
@@ -228,13 +228,13 @@
       "tests": 275,
       "failures": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-final.log",
         "bytes": 2382,
         "sha256": "1c916d7384582356b5bcd43ab03a6c507ec7b73cfab02dcac9fd4dcb44e9cc03"
       },
       "earlierAttempts": {
         "initialFullSuite": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite.log",
           "bytes": 4855,
           "sha256": "8ac6e89770120e2418d9c2b17f55ce7c3b3e146f05cd46132f4bf0c3d9eb0fd9",
           "capturedAtUtc": "2026-10-27T14:25:02.982Z",
@@ -243,21 +243,21 @@
           "sourceIdentity": "Not recorded for this pre-commit run."
         },
         "isolatedRegression": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-flaky-isolated.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-flaky-isolated.log",
           "bytes": 291,
           "sha256": "18b9369909f334214b818ca9362dae362b5deba24d0e3689f55e2ce297c1ba5d",
           "capturedAtUtc": "2026-10-27T14:25:54.248Z",
           "outcome": "PASS; the affected test passed once in isolation."
         },
         "fullSuiteRerun": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-rerun.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-rerun.log",
           "bytes": 2382,
           "sha256": "ab501eec5a0c4c008745beddcb13648183d6789cf24d07580662c7e7501e6256",
           "capturedAtUtc": "2026-10-27T14:26:22.993Z",
           "outcome": "PASS; 275 tests."
         },
         "finalProductFullSuite": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-final.log",
           "bytes": 2382,
           "sha256": "1c916d7384582356b5bcd43ab03a6c507ec7b73cfab02dcac9fd4dcb44e9cc03",
           "capturedAtUtc": "2026-10-27T14:40:03.885Z",
@@ -273,7 +273,7 @@
         "failed": 0,
         "testSourceSha256": "3dc2990684063005bf0a494a8ad46ce3712e3e48a2e9932973584ef9991aa52d",
         "moduleSourceSha256": "d23cc878a52bbc43fcc3fcaa5b910049675e8b6b0d8712e4169e2161b943f922",
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-interrupt-focus-repeat-2026-10-27.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-interrupt-focus-repeat-2026-10-27.log",
         "bytes": 1879,
         "sha256": "ae724b234e84e7f9ab45aedb6e0868040e9ca669927b67c26e6bc69cc7ea3719",
         "capturedAtUtc": "2026-10-27T15:36:38.257Z"
@@ -283,19 +283,19 @@
         "command": "PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p test_*.py",
         "result": "PASS",
         "tests": 275,
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-ledger-recheck-2026-10-27.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-ledger-recheck-2026-10-27.log",
         "bytes": 2635,
         "sha256": "1cec5a284e483ae11cfb76bfe2503f43671a4003910ae79c82a2eb7a80b237b3",
         "capturedAtUtc": "2026-10-27T15:37:31.741Z"
       }
     },
     "liveMinecraft": {
-      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --player-inventory-callback-post-ack-replay-fault",
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --player-inventory-callback-post-ack-replay-fault",
       "result": "PASS",
       "runId": "f1ebb456ef8447d7a47d5be94084111d",
       "resultJsonSha256": "8ac9878869466d6429240756987e3aac59f25277612a239c5269f638b6558142",
       "wrapperLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-verified.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-verified.log",
         "bytes": 241,
         "sha256": "9a3a8fe19a57ddf33783d46965c60c7bb9eb543be88c602804c8cda2144d5e93"
       },
@@ -303,7 +303,7 @@
       "cleanFrontendJarHashReproducedAfterRun": true,
       "earlierFailedAttempts": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke.log",
           "bytes": 2528,
           "sha256": "e8d0f1546c4461007d8ffac3ba46ff9d2c9c0b8f2f65573c631a4e40655bef62",
           "capturedAtUtc": "2026-10-27T14:31:06.719Z",
@@ -314,7 +314,7 @@
           "disposition": "Excluded from pass counts; later run used the runtime pin matching the clean frontend artifact."
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-rerun.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-rerun.log",
           "bytes": 2127,
           "sha256": "fd034fb542a5ee033b1f3a41b32517e98e819290a4d0d3608b2ea69abf5f55b9",
           "capturedAtUtc": "2026-10-27T14:33:22.888Z",
@@ -325,7 +325,7 @@
           "disposition": "Excluded from pass counts; later invocation ran without the rejected ambient override."
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-final.log",
           "bytes": 18929,
           "sha256": "45e6b125b970ed4e72e3fa380526a880ca4530c5e4681fef96ac8f05202cdaf6",
           "capturedAtUtc": "2026-10-27T14:38:26.571Z",
@@ -333,7 +333,7 @@
           "failureStage": "post-ACK replay fault assertion",
           "reason": "The earlier wrapper reported `post-ACK inventory failure did not reject the exact deferred replay after Rust accepted the snapshot` at sequence 368 and ended with PHASE4_SMOKE_FAILED. The retained per-run runtime log records the deferred save marker, Rust snapshot acceptance, worker callback rejection, quarantine sequence binding, and tick stop at sequence 368. This attempt was not counted as a pass; the precise failed predicate is not reconstructible from the retained pre-commit wrapper revision.",
           "runtimeEvidence": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/evidence/1eb7a7cd9aa24bf49a0d848bfaf9f7bf/post-ack-replay-fault-runtime.log",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/evidence/1eb7a7cd9aa24bf49a0d848bfaf9f7bf/post-ack-replay-fault-runtime.log",
             "bytes": 29071,
             "sha256": "a2c42b0d89f448257ff0ed9736d0df23bc245a56a0eb6a55696f6ccb7c4e1baa",
             "observedSequence": 368,
@@ -355,13 +355,13 @@
         "result": "PASS",
         "failureSequence": 370,
         "wrapperLog": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-verified.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-verified.log",
           "bytes": 241,
           "sha256": "9a3a8fe19a57ddf33783d46965c60c7bb9eb543be88c602804c8cda2144d5e93",
           "capturedAtUtc": "2026-10-27T14:42:59.815Z"
         },
         "resultJson": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/evidence/f1ebb456ef8447d7a47d5be94084111d/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/evidence/f1ebb456ef8447d7a47d5be94084111d/result.json",
           "bytes": 4997,
           "sha256": "8ac9878869466d6429240756987e3aac59f25277612a239c5269f638b6558142"
         }

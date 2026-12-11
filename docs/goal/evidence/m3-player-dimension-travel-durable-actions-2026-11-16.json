@@ -3,7 +3,7 @@
   "recordedAt": "2026-11-16",
   "source": {
     "branch": "goal/m3-single-cell-transaction",
-    "worktree": "/home/nico/dev/rs-fabric-m3-single-cell-transaction",
+    "worktree": "/home/user/dev/rs-fabric-m3-single-cell-transaction",
     "commit": "ab09a9e8eb5e2237a6913e8ea539075320de7a37",
     "tree": "37ddaa826bf2b464b3c3c6f5d1ad50f56f5e2f96",
     "baseCommit": "e77343285a97301613d83d476ecbd6cf939733a6",
@@ -84,42 +84,42 @@
     }
   ],
   "localVerification": {
-    "host": "Linux; TMPDIR and build outputs on internal /home/nico/dev storage",
+    "host": "Linux; TMPDIR and build outputs on internal /home/user/dev storage",
     "hostedActionsManuallyDispatched": false,
     "gates": [
       {
         "name": "M3 installed-session Python",
         "command": "PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_m3_installed_player_session_smoke",
         "result": "156/156 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/m3-python.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/m3-python.log",
         "sha256": "184ffa31f8ccae62eae75bad0c2b5658d158ba20cee8a0ba651ec1da907e8452"
       },
       {
         "name": "Phase 1 Python",
         "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_phase1_smoke",
         "result": "109/109 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/phase1-python.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/phase1-python.log",
         "sha256": "0fc541ab96d12730dffdd43053975357d98c7d2faa9fdc14d7987758e5edd0ac"
       },
       {
         "name": "Gradle frontend test and artifact rerun",
-        "command": "./gradlew --gradle-user-home /home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --offline --no-daemon --max-workers=2 --rerun-tasks bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar test",
+        "command": "./gradlew --gradle-user-home /home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 --offline --no-daemon --max-workers=2 --rerun-tasks bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar test",
         "result": "515 JUnit tests across 67 reports; zero failures, errors, or skips; 53 tasks executed; BUILD SUCCESSFUL",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle.log",
         "sha256": "95d4b862a72df09d7ae5298108255885d03667dce565178c24fc0dcb12b56efe"
       },
       {
         "name": "Rust frontend artifact digest pin",
         "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime pins_the_reviewed_m3_frontend_mod_artifact_digest",
         "result": "1/1 passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-pin.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-pin.log",
         "sha256": "5bb6800b8f8dec8aa818de4f69e1add76fd7ed0d61fef345e514e612f079b38a"
       },
       {
         "name": "Rust formatting",
         "command": "cargo fmt --manifest-path runtime-rust/Cargo.toml -- --check",
         "result": "passed",
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/rustfmt.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/rustfmt.log",
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       {
@@ -128,7 +128,7 @@
       }
     ],
     "gradleJUnitArchive": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/junit-results.zip",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/junit-results.zip",
       "bytes": 51122,
       "sha256": "e2485c127f95ce84e55b4cb3a53f2c230fd2c33e11bf940e89c3621210e06524",
       "reports": 67
@@ -193,38 +193,38 @@
       "protocol763ChunkDataStateIdZeroForBoth": true
     },
     "resultJson": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/result.json",
       "bytes": 16318,
       "sha256": "87091c7be1346eb43e8dad8ba606f000b537d40d723c642060b420dda0be5add"
     },
     "logs": {
       "runtime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/action-runtime.log",
         "bytes": 2320918,
         "sha256": "14e51e45a3ea7ab6acb327d34802536b4dbfd4e553f77d8454fba9b9487d3973"
       },
       "clientReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/action-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/action-client-report.json",
         "bytes": 35390,
         "sha256": "3f1b574c514b506aacfef05f4fd7475de2053bc403478f26da554f1b6666e581"
       },
       "observerReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/observer-report.json",
         "bytes": 1396913,
         "sha256": "57efeb87fef208d7f891f3601245cb47c52b2cbb2de2aea4eac1466627eab245"
       },
       "recoveryRuntime": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-runtime.log",
         "bytes": 28855,
         "sha256": "9b7bfcf47624a7b5453e9a2c8884dea8f8a9ae23a2b8a785e993165e777928cf"
       },
       "recoveryClientReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-client-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-client-report.json",
         "bytes": 15459,
         "sha256": "7b18370473ad33ff6c9b8ceef21f2238149397f0482c2db3a1011e6e8d6a8e1b"
       },
       "recoveryObserverReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-observer-report.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/evidence/84d6e166d99a49a8859f82dff10d0a25/reload-observer-report.json",
         "bytes": 1369642,
         "sha256": "fa8bbcc331519b1f6a1faf603f702060aaf590b3b9d6cb65a9d0e184ecc9ec90"
       }
@@ -233,22 +233,22 @@
       "frontendJar": {
         "bytes": 525039,
         "sha256": "307d5ae604a0c1631faeac29a85d4bb5a50334e8fb50792caf4f3afda5cdd427",
-        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-frontend-0.1.0.jar"
+        "retainedCopy": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-frontend-0.1.0.jar"
       },
       "bridgeJar": {
         "bytes": 114572,
         "sha256": "6e2bbf40ff6ac500f3d128ed0509c6eb4774d0f277d6a73d6514a4c861402219",
-        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-bridge.jar"
+        "retainedCopy": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-bridge.jar"
       },
       "observerAgentJar": {
         "bytes": 314087,
         "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d",
-        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-frontend-agent.jar"
+        "retainedCopy": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/rs-fabric-frontend-agent.jar"
       },
       "worldAuthorityNativeAgent": {
         "bytes": 48328,
         "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
-        "retainedCopy": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/librs-fabric-world-authority.so"
+        "retainedCopy": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/artifacts/librs-fabric-world-authority.so"
       },
       "rustRuntime": {
         "bytes": 290460840,
@@ -266,31 +266,31 @@
   "scope": "One headless offline Protocol 763 client retained one Rust generation, one Java player, and its network handler through Overworld → Nether → End. The same connection then committed two separate durable vanilla End Glass→Air actions. A fresh runtime and client Chunk Data verified both cells as saved Air in the same world. Java remained the physical Minecraft writer. This bounded scenario does not establish general portal behavior, arbitrary Fabric/Mixin/Create compatibility, power-loss recovery, online authentication, M3 Exit, performance/soak/release, or any M0–M12 phase exit.",
   "cleanup": {
     "record": "docs/goal/evidence/m3-pr393-post-merge-cleanup-2026-11-16.txt",
-    "storage": "internal /home/nico/dev; no external disk or large /tmp output",
+    "storage": "internal /home/user/dev; no external disk or large /tmp output",
     "successfulCargoClean": {
-      "target": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/cargo-target",
+      "target": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/evidence/cargo-target",
       "removedFiles": 4489,
       "cargoReported": "3.6GiB",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean.log",
       "logSha256": "ff091375ca21882eaacb3b686ae07ca02c03752d0a1abeafd287e597add5e274"
     },
     "successfulGradleClean": {
       "projectBuildOutputsCleaned": true,
       "preCleanSizeRetained": false,
       "result": "BUILD SUCCESSFUL",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle-clean.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/gradle-clean.log",
       "logSha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
     },
     "remainingCargoTarget": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/cargo-target",
       "bytes": 4241981106,
       "cleanStatus": "left intact; cargo clean refused because no valid CACHEDIR.TAG was present",
-      "refusalTranscript": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean-root-target.log",
+      "refusalTranscript": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/cargo-clean-root-target.log",
       "refusalTranscriptBytes": 228,
       "refusalTranscriptSha256": "fe195f35da22e06f60078ca6282549f6af6339532b761a4173508b6a64e31e52"
     },
     "remainingGradleUserHome": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/gradle-home",
       "bytes": 527837920,
       "cleanStatus": "left intact after command review rejected recursive removal",
       "reviewDecision": "rm -f style commands are not permitted. Use a safer approach",
@@ -298,7 +298,7 @@
     },
     "currentCacheSnapshot": {
       "capturedAt": "2026-11-16T05:33:56.407154+00:00",
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/post-merge-cache-snapshot-2026-11-16.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-single-cell-transaction/verification/post-merge-cache-snapshot-2026-11-16.log",
       "bytes": 529,
       "sha256": "258eb5d9acf7986dbdbd93c3ed0129e2e3cd344746ebe14c1234e5641fe08ee8",
       "remainingCargoTargetBytes": 4241981106,

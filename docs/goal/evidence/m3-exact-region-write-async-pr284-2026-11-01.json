@@ -45,12 +45,12 @@
       },
       "logs": [
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/gradle.log",
           "bytes": 1987,
           "sha256": "9bd5151af8229e256faf3afd716f488f2ad922c7c212562b3a904f4b35bb2ad8"
         },
         {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/headless-worker-failure-retry-a0c690af.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/headless-worker-failure-retry-a0c690af.log",
           "bytes": 175341,
           "sha256": "c2d354134cde0472602ac3fb4663e7a3f4b086d17878db443027fe3a9afffbf7"
         }
@@ -76,7 +76,7 @@
         "failed": 0
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/cargo-test-default-a0c690af.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/cargo-test-default-a0c690af.log",
         "bytes": 48719,
         "sha256": "56ce074fef30c3b39b05c176cc851e13eb79de20c18b0e820fbcdbbc6f296876"
       }
@@ -101,7 +101,7 @@
         "failed": 0
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/cargo-test-jvm-callback-a0c690af-rerun.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/cargo-test-jvm-callback-a0c690af-rerun.log",
         "bytes": 46771,
         "sha256": "26dbf64e77a703b21475e0ffb14c04b815d162490121a2335766346434895249"
       }
@@ -110,7 +110,7 @@
       "result": "PASS",
       "tests": 182,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/python-phase4-a0c690af.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/python-phase4-a0c690af.log",
         "bytes": 774,
         "sha256": "be546151e0ee333f4f8a9fc2a26b7cdeaf7c4b493a4bd122d8562cd28ba4e598"
       }
@@ -119,7 +119,7 @@
       "result": "PASS",
       "tests": 89,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/python-player-smoke-a0c690af.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/python-player-smoke-a0c690af.log",
         "bytes": 188,
         "sha256": "f7eb07266676f3a65a1be132425846ccc663fc6d5165f590eafbe1da9f7a3337"
       }
@@ -127,7 +127,7 @@
     "participantSaveContract": {
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/participant-contract-a0c690af.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/participant-contract-a0c690af.log",
         "bytes": 95,
         "sha256": "81ad5532caeb5a352e99c6098fd343d6e59a4cc2ad805713ecdf726c1b7d6717"
       }
@@ -144,7 +144,7 @@
       "command": "cc -std=gnu11 -O2 -Wall -Wextra -Werror -fPIC -shared scripts/test/m3-region-write-enospc-preload.c",
       "result": "PASS",
       "artifact": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/m3-live-tick-save-delay/m3-region-write-preload-verified-a0c690af.so",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/m3-live-tick-save-delay/m3-region-write-preload-verified-a0c690af.so",
         "bytes": 16280,
         "sha256": "d46ab22238dc36f189a29d9109f02d42e3640f234e43fc9c55567a6e8ec30733"
       }
@@ -173,7 +173,7 @@
         "successfulAcknowledgements": 237
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/headless-worker-failure-retry-a0c690af.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/logs/headless-worker-failure-retry-a0c690af.log",
         "bytes": 175341,
         "sha256": "c2d354134cde0472602ac3fb4663e7a3f4b086d17878db443027fe3a9afffbf7"
       }
@@ -183,14 +183,14 @@
       "report": {
         "repositoryPath": "docs/goal/evidence/m3-exact-region-write-async-live-player-2026-11-01.json",
         "localArtifact": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/result.json",
           "bytes": 13396,
-          "sha256": "416d43d107679a1f8142d6550c399e337925734d80974a13c6c793da7775338d"
+          "sha256": "93a88381a73c58c35a306711123ddd01cbcc9cb7cb2c06a3c46478048d989c24"
         },
-        "sha256": "416d43d107679a1f8142d6550c399e337925734d80974a13c6c793da7775338d"
+        "sha256": "93a88381a73c58c35a306711123ddd01cbcc9cb7cb2c06a3c46478048d989c24"
       },
       "runtimeLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/action-runtime.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async/evidence/b2109d7f57ec42beb09833f53f490604/action-runtime.log",
         "bytes": 74574,
         "sha256": "034f13cd1213a5e58d130f280ba93943e256ff1d05e709c305dc1784541bd2cf"
       },
@@ -233,7 +233,7 @@
       "the original c946 GUI/focus incident itself or the full-world shutdown stall"
     ]
   },
-  "localArtifactRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-exact-region-write-async",
+  "localArtifactRoot": "/home/user/dev/rs-fabric-cache/goal-m3-exact-region-write-async",
   "independentStrictReview": {
     "reviewedCommit": "eeaee875373774622f89c99534672789adbce57b",
     "reviewedTree": "c3fa07750c8ba9364616b10046b12542fd1a46e0",

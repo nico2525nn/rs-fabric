@@ -35,14 +35,14 @@
   },
   "rebuiltArtifacts": {
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 108383,
       "sha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f",
       "oldPinnedSha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6",
       "newPinnedSha256": "57c7f4280a9e02c10d9ab7313c996e6f11eaa495116ec8fb2e14c6037a645e8f"
     },
     "frontendModJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-c946-current/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 466533,
       "sha256": "ea1e83bfd02ff251b8911a313fc4470e2e243984f7c6d6ce6a23bfe660fed76d",
       "oldPinnedSha256": "0993bacc82b249ad5818972ede161612d097939ac665ef68b1da2a48e27f7ab3",
@@ -51,24 +51,24 @@
     "cleanRebuildReproducedBothHashes": true,
     "gradleBuildLogs": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-artifact-rebuild.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-artifact-rebuild.log",
         "bytes": 1615,
         "sha256": "1cb0aa3d1c6ca695339a612f369185459bae78cf308d09d27f5d58cf0f8dda31"
       },
       {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-artifact-clean-rebuild.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-artifact-clean-rebuild.log",
         "bytes": 1629,
         "sha256": "6a678bbf4d1f84f624eccf1f2645bd9f3de3af796cd3c898b4c0e7f66f9699c6"
       }
     ]
   },
   "installedProfile": {
-    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-sequential-break-and-reload",
+    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-pr315-pin-fix --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-sequential-break-and-reload",
     "runId": "da4b49a4305b447f8c62e88a957d272c",
     "exitCode": 0,
     "successMarker": "M3_INSTALLED_OFFLINE_DURABLE_SEQUENTIAL_BLOCK_BREAK_AND_RECOVERY_OK",
     "result": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c/result.json",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c/result.json",
       "bytes": 12180,
       "sha256": "5ffc2be40b8da8000fa1731e7c5418ec684e315a93d16cc5c6e68c4267538ebc"
     },
@@ -122,7 +122,7 @@
       "docPassed": 1,
       "artifactPinAssertionsPassed": 2,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-rust-default.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-rust-default.log",
         "bytes": 50859,
         "sha256": "82af881e503d647ebba641ebbc8f03c252c8e0ad5b12c89ecef9fdb9314eab72"
       }
@@ -135,7 +135,7 @@
       "docPassed": 1,
       "artifactPinAssertionsPassed": 2,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-rust-jvm-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/evidence/pr315-main-rebase-2026-11-03/pin-rust-jvm-callback.log",
         "bytes": 49404,
         "sha256": "9e1adf5db3bd61820220fe80d11e4aaa65063952af68a8bd43e913f0bfc6276b"
       }
@@ -153,7 +153,7 @@
       "reload-runtime.log",
       "reload-observer-report.json"
     ],
-    "evidenceDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c"
+    "evidenceDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-pr315-pin-fix/evidence/da4b49a4305b447f8c62e88a957d272c"
   },
   "cleanup": {
     "taskCargoTargetCleaned": true,

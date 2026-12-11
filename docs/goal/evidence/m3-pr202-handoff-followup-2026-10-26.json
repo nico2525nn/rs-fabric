@@ -31,10 +31,10 @@
     "implementation_tree": "885a4d280808dcf2630dcaeb213e8f820abbbcb1",
     "name": "nico2525nn/rs-fabric",
     "private": true,
-    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction"
+    "worktree": "/home/user/dev/rs-fabric-m3-bounded-player-action-transaction"
   },
   "result": "PASS",
-  "retained_logs_root": "/home/nico/dev/rs-fabric-cache/logs",
+  "retained_logs_root": "/home/user/dev/rs-fabric-cache/logs",
   "root_cause": "The first failed runtime-disable handoff attempt persisted a Java owner and empty checkpoint before participant durability/readback or Rust invalidation had necessarily completed, so a later setter could bypass the now-empty tracked-cell checkpoint. Startup reconciliation also needed the revision-only recovery bridge even when the Java durable-write policy was disabled.",
   "schema": 1,
   "scope": "M3 startup-disabled Rust checkpoint reconciliation and fail-closed Rust-to-Java authority handoff",
@@ -49,7 +49,7 @@
       "failures": 0,
       "log": {
         "bytes": 6771,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build-final.log",
         "sha256": "1a9dc4d197d8b3767103e1e19c508138da5c18f06aaa7fbd7c4315ad88b088ac"
       },
       "result": "PASS",
@@ -64,7 +64,7 @@
       "failures": 0,
       "log": {
         "bytes": 1051,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-python-phase1-tests-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-python-phase1-tests-final.log",
         "sha256": "d0f8c3bac6f56450ee6b062e57c273797fe0bef982892c5896c59e3d2881db4e"
       },
       "tests": 43
@@ -74,7 +74,7 @@
       "failures": 0,
       "log": {
         "bytes": 749,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-python-phase4-tests-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-python-phase4-tests-final.log",
         "sha256": "3c4759543c27ebaefe7fafc7d05780026955f5f73d747e648c008d74d6144ca3"
       },
       "tests": 157
@@ -90,7 +90,7 @@
           "failed_handoff_latched": true,
           "log": {
             "bytes": 217736,
-            "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-participant-force.log",
+            "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-participant-force.log",
             "sha256": "ed8224e156aeafa0c7188f75d9fce7f0f0264e767786660f6d3d3f4966446a66"
           },
           "off_thread_setter_blocked": true,
@@ -105,7 +105,7 @@
           "failed_handoff_latched": true,
           "log": {
             "bytes": 216907,
-            "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-participant-readback.log",
+            "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-participant-readback.log",
             "sha256": "7d5c323eda44ee3f8c43dd01cf94cb96d266c929dd0c1167872223fb1cae76e6"
           },
           "off_thread_setter_blocked": true,
@@ -120,7 +120,7 @@
           "failed_handoff_latched": true,
           "log": {
             "bytes": 216320,
-            "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-rust-invalidation.log",
+            "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-rust-invalidation.log",
             "sha256": "a166adda178a86429db60aa210e3309659f98f252ed7c00f4e4843f354347969"
           },
           "off_thread_setter_blocked": true,
@@ -140,7 +140,7 @@
         "exit_code": 0,
         "log": {
           "bytes": 215843,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-startup-disabled-pass5.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-handoff-startup-disabled-pass5.log",
           "sha256": "439f9ac338fe6ae0f924fb90a6d4afeeb4d645f173fee8015596f236c29ba7d2"
         },
         "participant_owner_after_transfer": "java",
@@ -162,8 +162,8 @@
       "version": "1.20.1"
     },
     "rust": {
-      "cargo_home": "/home/nico/dev/rs-fabric-cache/cargo-home",
-      "cargo_target_dir": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "cargo_home": "/home/user/dev/rs-fabric-cache/cargo-home",
+      "cargo_target_dir": "/home/user/dev/rs-fabric-cache/phase4-cargo-target",
       "default": {
         "binary_passed": 4,
         "cli_gate_passed": 1,
@@ -173,7 +173,7 @@
         "library_passed": 304,
         "log": {
           "bytes": 50515,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-cargo-default-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-cargo-default-final.log",
           "sha256": "fec915980242c2f9f85a4b529527cd97552e6ad6f0541caf7a8fd839b9dbb266"
         }
       },
@@ -181,7 +181,7 @@
       "format_command": "cargo fmt --manifest-path runtime-rust/Cargo.toml --all -- --check",
       "format_log": {
         "bytes": 0,
-        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-rust-fmt-final.log",
+        "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-rust-fmt-final.log",
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       "jvm_callback": {
@@ -192,7 +192,7 @@
         "library_passed": 340,
         "log": {
           "bytes": 39130,
-          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-cargo-jvm-callback-final.log",
+          "path": "/home/user/dev/rs-fabric-cache/logs/m3-pr202-cargo-jvm-callback-final.log",
           "sha256": "609a7c09b00fa6368acf024bb6f9b795f762f976c0028e1bac5fd6aaaf6dd8aa"
         }
       }

@@ -10,7 +10,7 @@
   "source": {
     "baseCommit": "c231d648c922742c20bbaa4ed90a32aa11d6c856",
     "branch": "goal/m3-unknown-callback-handoff",
-    "worktree": "/home/nico/dev/rs-fabric-m3-unknown-callback-handoff",
+    "worktree": "/home/user/dev/rs-fabric-m3-unknown-callback-handoff",
     "testedCodeHead": "c13deb6a33b2d6cb705574ff8ec3c1d03a405d12",
     "testedCodeTree": "1a76ea20dbcabee5586e0bf2916c7e4f1647c1c7",
     "productCommit": "97d3e526018098644b9e5a6844052cd65479d88a",
@@ -41,7 +41,7 @@
     "cargoTest": {
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "pass: 383 library, 45 binary, 1 integration, 1 doctest; 1 existing ignored",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/cargo-test-final.log",
       "sha256": "41dc99c9ca6a9cca3a44abd04c8dfc912b8f9617d999002d3b3e38b6b8946b5d"
     },
     "cargoBuild": {
@@ -53,19 +53,19 @@
     "gradle": {
       "command": "./gradlew --offline clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar",
       "result": "pass: 56 tasks; 437 JUnit tests in 58 reports, zero failures/errors/skips",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-test-build-forced-final.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/gradle-test-build-forced-final.log",
       "sha256": "3ffd37223edb4c73d380c8726d51fc5c015341731297fd1329b251c63358e9e4"
     },
     "pythonM2": {
       "command": "python3 -B scripts/test_m2_real_client_smoke.py",
       "result": "pass: 20 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-final-retest.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m2-final-retest.log",
       "sha256": "9fe4c99f4b0e96b79230c982c962579290edee65e348501aeb63d3a47320cbb6"
     },
     "pythonM3": {
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "result": "pass: 71 tests",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m3-final-retest.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/python-m3-final-retest.log",
       "sha256": "7ef8f81501f3d45509ad269c196e92b21f47f160024987f7ba189c5b59031219"
     },
     "syntaxAndDiff": "py_compile passed for M2/M3 scripts and tests; git diff --check passed on exact code checkpoint c13deb6a"
@@ -84,7 +84,7 @@
       "capturedAtUtc": "2026-10-29T15:03:45.210293Z",
       "mode": "unknown callback handoff success and same-world reload",
       "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
-      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/a9ee2a1a4f3743c6b3b98bf088278774/result.json",
+      "resultJson": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/a9ee2a1a4f3743c6b3b98bf088278774/result.json",
       "resultJsonSha256": "ed55bd0b079f5a062d6eefea7adf90959fbad55753abb63ca24d05c3edc7f25f",
       "actionRuntimeLogSha256": "03a977e9418226cfba40688aed2cc0f8e341e77d0340f7bd1accaa3c4e189633",
       "reloadRuntimeLogSha256": "1ec1b0a7ae94c37129e0e530fb63615a18c9ddd5f07fa71ca78729744a8518bc",
@@ -96,7 +96,7 @@
       "capturedAtUtc": "2026-10-29T15:06:47.545911Z",
       "mode": "participant-readback handoff failure and same-world reload",
       "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
-      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/123459078fd742ffae6613aa7a87b23a/result.json",
+      "resultJson": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/123459078fd742ffae6613aa7a87b23a/result.json",
       "resultJsonSha256": "841c83607d68ccc783fb14d47f1ae6f1af86654b529a28ced84cb7bc98ec8bdc",
       "runtimeExitCodeAfterAction": 1,
       "handoffFailureStage": "post-read injected abort after successful decode; exact comparison not exercised",
@@ -111,7 +111,7 @@
       "completedAtUtc": "2026-10-29T15:41:46.591680Z",
       "mode": "corrected 0.45-second client action, private Wayland-denied display, unknown callback handoff and same-world reload",
       "result": "M3_ONLINE_AUTHENTICATED_UNKNOWN_CALLBACK_HANDOFF_AND_RELOAD_OK",
-      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/2a0ecdcaaaeb475e98e76e24f4e2be93/result.json",
+      "resultJson": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/evidence/2a0ecdcaaaeb475e98e76e24f4e2be93/result.json",
       "resultJsonSha256": "b7aa12989f8a747d5449fe87d97cf06e40c6be80eb97d5e617263606b832f975",
       "actionRuntimeLogSha256": "7d173a77b7bbc2b0a5f3b84b598fe177d6a60dd0d7e3256133da7d37353a459f",
       "reloadRuntimeLogSha256": "55cd4eb2b64155a3ca30cac4b976727e9dc83cbe0f1891b9c58352f965066dd5",
@@ -170,7 +170,7 @@
   "flatpakPrivateDisplayProbe": {
     "command": "flatpak run --nosocket=wayland --socket=x11 --unset-env=WAYLAND_DISPLAY --unset-env=WAYLAND_SOCKET --unset-env=XDG_SESSION_TYPE --env=QT_QPA_PLATFORM=xcb --command=sh org.prismlauncher.PrismLauncher ...",
     "result": "pass: real private Xvfb DISPLAY=:2; no Wayland variables; host Wayland socket absent in sandbox; XCB and null-audio environment preserved",
-    "log": "/home/nico/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-private-xvfb-wayland-denial-probe.log",
+    "log": "/home/user/dev/rs-fabric-cache/goal-m3-unknown-callback-handoff/logs/flatpak-private-xvfb-wayland-denial-probe.log",
     "sha256": "7b58fc73a99b053c3e4f5936796f3999b85d4b7a03e7b543164e1e50d41e845b"
   }
 }

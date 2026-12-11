@@ -13,78 +13,78 @@
   "focusedPython": 22,
   "artifacts": {
     "runtime": {
-      "path": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
+      "path": "/home/user/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
       "bytes": 27801048,
       "sha256": "2f79dbf689c610bc6939ecf76f9f58ded3660f9f652007de3a4d6148b7e67244"
     },
     "frontend": {
-      "path": "/home/nico/dev/rs-fabric-goal-m3-persistent-hybrid-fabric-after/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-goal-m3-persistent-hybrid-fabric-after/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 536704,
       "sha256": "ed454f5964837ace5b89e2a17e0d174cd294bcbe41009f5a5403058f93c021eb"
     },
     "bridge": {
-      "path": "/home/nico/dev/rs-fabric-goal-m3-persistent-hybrid-fabric-after/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-goal-m3-persistent-hybrid-fabric-after/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 116823,
       "sha256": "65cf6e895bd4ea49e3037fbc1b99fb7c3c64c9b4748ded1b53ad885896d52d1e"
     },
     "agent": {
-      "path": "/home/nico/dev/rs-fabric-goal-m3-persistent-hybrid-fabric-after/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-goal-m3-persistent-hybrid-fabric-after/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 317120,
       "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
     },
     "authority": {
-      "path": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/candidate/librs-fabric-world-authority.so",
+      "path": "/home/user/.cache/rs-fabric-m3-repeat-after.lwJvto/candidate/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     }
   },
   "logs": {
     "gradle": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-exact-gradle.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-exact-gradle.log",
       "bytes": 7329,
       "sha256": "a8c225181e82e615014115f32a2ab98e138326e3e49b681fa39a8db61d58bba9"
     },
     "rustDefault": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-rust-default.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-rust-default.log",
       "bytes": 56217,
       "sha256": "9b7eb9d1db1a445ff68d0daa3f17318630a4b95c0b81d0448e5fc5821e826691"
     },
     "rustJvmCallback": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-rust-jvm.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-rust-jvm.log",
       "bytes": 57901,
       "sha256": "caa57cc08783c5785e523919b306343ae3dbd8c67bf958cd506fb8d797474d1b"
     },
     "rustRelease": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-rust-release.log",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-hybrid-vertical-contract/fabric-after-rust-release.log",
       "bytes": 480,
       "sha256": "da8dcbd0814efd61725eb7ffd429c25ab614c79a8bec73e485e94bfb27e864b4"
     }
   },
   "runtimeReports": {
     "gold": {
-      "path": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/result.json",
+      "path": "/home/user/.cache/rs-fabric-m3-repeat-after.lwJvto/result.json",
       "bytes": 16567,
-      "sha256": "d7c29e9fdbdb3a5f0334a546433a114ee8b07659202e9e2eb2c76a987e433055"
+      "sha256": "e1ee18b5983b5c5b799dbdf9c4bfe95d23ee12b4426c1e0041a7bb74737c1875"
     },
     "rustSnapshotCorrelation": {
-      "path": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/snapshot-correlation.json",
+      "path": "/home/user/.cache/rs-fabric-m3-repeat-after.lwJvto/snapshot-correlation.json",
       "bytes": 2192,
-      "sha256": "0fa02cce0e3b423487ba36b67c844d802d02b72a81fb494232e6c01f36db481f"
+      "sha256": "e60418307d4ff02bbf048249bd11aa4ff8eebbf9590641e70b28354ef94ceab8"
     },
     "abortRetryGold": {
-      "path": "/home/nico/.cache/rs-fabric-m3-abort-after.Nrl6hT/result.json",
+      "path": "/home/user/.cache/rs-fabric-m3-abort-after.Nrl6hT/result.json",
       "bytes": 1821,
-      "sha256": "00f847fcf8454699c6530367e787939eac01752027bb17ee7daf4504aa5c1786"
+      "sha256": "a9c771fe5b1be0cee0ab84906fdd0fddc8b7894d8bc79f2aa8c302426a130e4b"
     },
     "airRegression": {
-      "path": "/home/nico/.cache/rs-fabric-m3-repeat-air-regression.R5LlmQ/result.json",
+      "path": "/home/user/.cache/rs-fabric-m3-repeat-air-regression.R5LlmQ/result.json",
       "bytes": 11162,
-      "sha256": "714eb66fcc89b6d42848cb95c6f41a0f4bb896b4a696e1a61e429ec279a7fb9f"
+      "sha256": "243703af8c74ee5556c6261b1ccd0311e561df3cdd6eaa3776d718d09d3a5b68"
     },
     "registrationFixture": {
-      "path": "/home/nico/.cache/rs-fabric-m3-after-registration.d3RFHP/result.json",
+      "path": "/home/user/.cache/rs-fabric-m3-after-registration.d3RFHP/result.json",
       "bytes": 1117,
-      "sha256": "041b17bdc2c0687395d77328835d5292a8a7a92a418ce3f7b347da1a2c111b18"
+      "sha256": "bf8126863629acddc6020aa0a2df707789e6988af187fd952e6f59ba4d05fa4e"
     }
   }
 }

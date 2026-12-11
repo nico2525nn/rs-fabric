@@ -6,8 +6,8 @@
     "workingTreeClean": true
   },
   "runtimeCommand": "--m3-player-action-offline-durable-java-fallback-smoke",
-  "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
-  "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/fixtures/acae92b9e9d64a0fad739dfdade60ad4",
+  "serverSource": "/home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+  "fixture": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/fixtures/acae92b9e9d64a0fad739dfdade60ad4",
   "world": "rs-fabric-m3-acae92b9e9d64a0fad739dfdade60ad4",
   "minecraftVersion": "1.20.1",
   "fabricLoaderVersion": "0.19.5",
@@ -472,38 +472,38 @@
   },
   "runtimeArtifacts": {
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target/debug/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/cargo-target/debug/rs-fabric-runtime",
       "bytes": 75374928,
       "sha256": "25ecd8ba2b902a2e017ec96d56f8c27d52400dbe366f286e9df4107c800a00a8"
     },
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
       "bytes": 491098,
       "sha256": "bde9caf991267ebbc13a0aab6b9c0b943cfcbde1e9237c42209b0512806ed916"
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-bridge.jar",
       "bytes": 111796,
       "sha256": "4081fc093e367d90392c6aad6d818555faafa4dd6b4e058d367270bc80efdc60"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
       "bytes": 314087,
       "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     },
     "unknownCallbackProbeMod": {
       "buildArtifact": {
-        "path": "/home/nico/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-m3-fallback-crash-recovery/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 7810,
         "sha256": "000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92"
       },
       "fixtureCopy": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/fixtures/acae92b9e9d64a0fad739dfdade60ad4/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-fallback-crash-recovery/fixtures/acae92b9e9d64a0fad739dfdade60ad4/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 7810,
         "sha256": "000365aa098de36f2673de9433411b4d18b428b48a7dcfd49ee7a11499c54b92"
       }

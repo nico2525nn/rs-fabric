@@ -3,7 +3,7 @@
     "firstClient": [
       "/usr/bin/python3",
       "-B",
-      "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/two_target_client_adapter.py",
+      "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/two_target_client_adapter.py",
       "--first",
       "100",
       "-60",
@@ -21,12 +21,12 @@
       "--timeout",
       "90",
       "--report",
-      "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/first-report.json"
+      "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/first-report.json"
     ],
     "firstServer": [
-      "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
+      "/home/user/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
       "--m3-hybrid-server",
-      "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/fixture",
+      "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/fixture",
       "1",
       "--offline-loopback",
       "--rust-player-action-repeat-with-fabric-after"
@@ -34,7 +34,7 @@
     "oldClient": [
       "/usr/bin/python3",
       "-B",
-      "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/two_target_client_adapter.py",
+      "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/two_target_client_adapter.py",
       "--first",
       "100",
       "-60",
@@ -52,9 +52,9 @@
       "--timeout",
       "90",
       "--report",
-      "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/old-client-report.json",
+      "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/old-client-report.json",
       "--pause-before-stop",
-      "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/old-start.ready"
+      "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/old-start.ready"
     ]
   },
   "correction": {
@@ -62,7 +62,7 @@
     "oldAssertion": "Java summary == (2,2)",
     "whyWrong": "repeat mode reports last-operation counts, not cumulative"
   },
-  "failureBoundary": "RuntimeError: first client exited 1: /home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/first-client.log",
+  "failureBoundary": "RuntimeError: first client exited 1: /home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/first-client.log",
   "first": null,
   "negativeGuards": {
     "missingAfterWriteRejected": true,
@@ -73,14 +73,14 @@
   "oldRootManifestBefore": {
     "fileCount": 147,
     "manifestSha256": "71f14f4821d1a85642f45674c3a74568cd99a6a0575f9ddb2a0df0fe1287e2c2",
-    "path": "/home/nico/.cache/rs-fabric-m3-repeat-integrated.E79Uxo"
+    "path": "/home/user/.cache/rs-fabric-m3-repeat-integrated.E79Uxo"
   },
   "restart": null,
   "result": "failed",
   "retiredGeneration": {
     "actionDispatched": "START",
     "clientExit": -15,
-    "clientLog": "/home/nico/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/old-client.log",
+    "clientLog": "/home/user/.cache/rs-fabric-m3-after-reconnect.pSAY4p/clients/old-client.log",
     "clientLogSha256": "041de68d55a5280e45975d84e1f94b638db5152ad704660fd9d00bfd79b9b9ee",
     "generation": 1,
     "javaBaseline": "RS_FABRIC_M3_RUST_WORLD_BLOCK_BASELINE_ACCEPTED sequence=300 operation_sequence=1 idempotency_key=2a29df75-3de8-48df-8c7b-60e09768e609 generation=1 player_uuid=0ca8dbb9-0728-34a8-b84f-742bd184c23a dimension=minecraft:overworld position=100,-60,102 block=minecraft:glass state_id=519 revision=0",
@@ -112,7 +112,7 @@
     ],
     "levelDatSha256": "a6fe011896437118148afd4fdebba3873c68e421b82b8429c7e52eb36fd07cd1",
     "levelName": "rs-fabric-two-cell-7e086cb96ff3",
-    "path": "/home/nico/.cache/rs-fabric-m3-fixture-prep.niw09W/prep-7e086cb96ff3/server/rs-fabric-two-cell-7e086cb96ff3",
+    "path": "/home/user/.cache/rs-fabric-m3-fixture-prep.niw09W/prep-7e086cb96ff3/server/rs-fabric-two-cell-7e086cb96ff3",
     "regionSha256": "4200f07ff1a60808f6c97c5aa9e7a649b745552f22cd2736178a7b6c3970edd3",
     "worldId": "193b0782-cdf8-4b96-a231-48dabd72469b"
   },
@@ -125,7 +125,7 @@
     "head": "9c9bba49493b4b22f0e257de80d2b861721eaefe",
     "phase1Sha256": "f5137873e1984ff02843c95dff50c84ac515065de41a4d4c3f9525c576de7525",
     "runnerSha256": "b5849c1e8ab1b8ff97843fb42cc98bc079995bebd2eb9891b77e90856b24fe23",
-    "runtime": "/home/nico/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
+    "runtime": "/home/user/.cache/rs-fabric-m3-repeat-after.lwJvto/rs-fabric-runtime",
     "runtimeSha256": "2f79dbf689c610bc6939ecf76f9f58ded3660f9f652007de3a4d6148b7e67244",
     "serverJarSha256": "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0",
     "sourcePathsClean": true,

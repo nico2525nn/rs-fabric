@@ -44,7 +44,7 @@
     "rustProfileTest": {
       "result": "passed",
       "tests": 1,
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-test-review-fix.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-test-review-fix.log",
       "sha256": "e290601324839def12ffcd0c02551fc7c16386f55473dc642c3799d229bf2059",
       "bytes": 12192,
       "assertions": "exact profile accepts participant-only injector and rejects mixed region/participant variables in either order"
@@ -53,14 +53,14 @@
       "result": "passed",
       "command": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
       "runtimeSha256": "67f20f8910e9ba02868321dfba3386c02082c51aeee305ee134a09f27c7da465",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-build-review-fix.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-build-review-fix.log",
       "sha256": "2461b00c8697c4189b2de92ca6fb05b5d72273c78a0a47b1ce4e83ccca077b70",
       "bytes": 72
     },
     "pythonFocusedTests": {
       "result": "passed",
       "tests": 37,
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/python-focused-review-fix.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/python-focused-review-fix.log",
       "sha256": "b7a951033942a758e4cb0e8651a07547deb1fa9983f60b5124884d4e000cd6f3",
       "bytes": 136
     },
@@ -68,25 +68,25 @@
       "result": "passed",
       "serverRerun": false,
       "assertions": "exact ordered baseline acceptance, authority checkpoint restore, full same-world action baseline restore, plus Protocol 763 Air report",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/recovery-log-replay-review-fix.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/recovery-log-replay-review-fix.log",
       "sha256": "0dfb744bfdddd9069d1e4abf543641c7d901c000b1cc2b1324aa30cfc3c9aaf8",
       "bytes": 377
     },
     "formatCheck": {
       "result": "passed",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-fmt.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-fmt.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "bytes": 0
     },
     "runnerHelp": {
       "result": "passed",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/runner-help.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/runner-help.log",
       "sha256": "69145bc02c6bf23566a3b4807c35e0661915ef675755a8813125c666a960ed19",
       "bytes": 1062
     },
     "diffCheck": {
       "result": "passed",
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/git-diff-review-fix.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/git-diff-review-fix.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "bytes": 0
     },
@@ -99,7 +99,7 @@
   "liveRun": {
     "result": "passed",
     "scope": "one persistent offline-loopback Rust player action with participant published-directory force failure and exact same-world recovery",
-    "reportPath": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe.json",
+    "reportPath": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe.json",
     "reportSha256": "c2b9fe82d03aab34ffac48f4f6b8bb3878ddfd5ff8107ec912e1916e3938698e",
     "reportBytes": 4125,
     "runtimeSha256": "a4b4d6f78d343df7ac37fd0c904afb6b2b054c35ac31f6443e9b3346f08f5137",
@@ -142,12 +142,12 @@
       "sameWorld": true
     },
     "participantBefore": {
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-before-restart.dat",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-before-restart.dat",
       "bytes": 407,
       "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5"
     },
     "participantAfter": {
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-after-restart.dat",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-after-restart.dat",
       "bytes": 407,
       "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5"
     },
@@ -156,52 +156,52 @@
     "rawDirectoryBytes": 103702,
     "logs": [
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-server.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-server.log",
         "sha256": "784a52c8720ccf9ecd5501df848527ce50ae93c98a19438f06072a10fc754aa6",
         "bytes": 45915
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/recovery-server.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/recovery-server.log",
         "sha256": "131e268c97acb6f87dd3e86a283a8f12e1ac5bd3f0512bd3260c0ab1032d8a9b",
         "bytes": 24558
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-1.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-1.log",
         "sha256": "581affe9ad821db2a81cedb7365e5ad97f3ecad03d26f76a430a737856c93bea",
         "bytes": 304
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-2.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-2.log",
         "sha256": "34033c7a449b9ddbf911c815f51c2045934aa2e597959b30eaa0b9441dbd969d",
         "bytes": 1922
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/client-2.log",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/client-2.log",
         "sha256": "00ebc30918ebd32ff10284ed9fd520758fb47a6454693d3bec374fff4e8748ea",
         "bytes": 274
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-2.json",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-2.json",
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "bytes": 0
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/client-2.json",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/client-2.json",
         "sha256": "e19d27ed8ba072478a79c3bc7a7005d49645836101ddd0bbcd79d43e37afc4b7",
         "bytes": 15091
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-1.json",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/fault-client-1.json",
         "sha256": "a8c7a0f13553b34d28e5297739484a5b3e136943d43d71299d3d692fe5f4ca1b",
         "bytes": 14824
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-before-restart.dat",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-before-restart.dat",
         "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5",
         "bytes": 407
       },
       {
-        "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-after-restart.dat",
+        "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/m3-persistent-force-42f63f5f6508475892bae05ab2f5f2fe/participant-after-restart.dat",
         "sha256": "d74ffa96e9411befa00e28c72ca3989348f84579183ec3200387f6c18a8632c5",
         "bytes": 407
       }
@@ -212,14 +212,14 @@
   "preflightFailure": {
     "attempt": 1,
     "result": "stopped before transport listen; no client action or world mutation",
-    "cause": "runtime rejected evidence path under group/world-writable ancestor /home/nico/dev/rs-fabric-cache",
+    "cause": "runtime rejected evidence path under group/world-writable ancestor /home/user/dev/rs-fabric-cache",
     "serverLog": {
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/failed-preflight-1/fault-server.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/evidence/failed-preflight-1/fault-server.log",
       "sha256": "da686e124afee02257af3543f9eacb9712650859dae68ce78756c9169fdb1459",
       "bytes": 566
     },
     "runnerDiagnostic": {
-      "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/failed-preflight-1.log",
+      "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/failed-preflight-1.log",
       "sha256": "c1858cb9321f201d4f30e1f8ce6d7530d2abc4804e1c185a7f65c7c2f28b37f6",
       "bytes": 1528
     },
@@ -227,19 +227,19 @@
   },
   "pinnedArtifacts": {
     "frontend": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-transport/server-fixture/mods/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-cache/m3-persistent-transport/server-fixture/mods/rs-fabric-frontend-0.1.0.jar",
       "sha256": "f1c6baec983586c026a70120a65d6d806b8fac940c8c8871d915a0c77da033c4"
     },
     "bridge": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-bridge.jar",
       "sha256": "6c648fddec4b3aa123a42ed74b9e3425f381ab9eb2b0266f08307c2c041a5e00"
     },
     "observerAgent": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/rs-fabric-frontend-agent.jar",
       "sha256": "e4b04cd7bfb316af93499447d407f9da48cb8b19e1eb8c0a73bee45343b8445c"
     },
     "worldAuthorityAgent": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-cache/m3-persistent-rust-time-domain/artifacts/librs-fabric-world-authority.so",
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
     }
   },
@@ -250,12 +250,12 @@
         "files": 3663,
         "reportedSize": "3.2 GiB",
         "cargoCleanLog": {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-clean.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-clean.log",
           "sha256": "dcd03881c1dcfd97a1e095a4f6fd64c5b23a9baf4f6a273b2132c33240690647",
           "bytes": 38
         },
         "targetAbsentLog": {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-target-cleanup.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-target-cleanup.log",
           "sha256": "562e3553633960c5c4d36279f9a0e45056bd3045731ce2a8d7b8fac0a07b354a",
           "bytes": 38
         }
@@ -264,12 +264,12 @@
         "files": 3671,
         "reportedSize": "3.2 GiB",
         "cargoCleanLog": {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-clean-review-fix.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-clean-review-fix.log",
           "sha256": "ac1b5d6c4b0d275c65caec1c6b078532e2ed231a6ab8ea89c8d5ecbba5c1468a",
           "bytes": 38
         },
         "targetAbsentLog": {
-          "path": "/home/nico/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-target-cleanup-review-fix.log",
+          "path": "/home/user/.cache/rs-fabric-m3-participant-published-directory-recovery/verification/cargo-target-cleanup-review-fix.log",
           "sha256": "d33ca88bc96a4627d5b758ab1470b5eb3437601bcf7cc0e5cdc55c8d40d50842",
           "bytes": 31
         }

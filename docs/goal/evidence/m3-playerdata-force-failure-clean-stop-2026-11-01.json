@@ -26,7 +26,7 @@
       "command": "cargo test --locked -p rs-fabric-runtime",
       "result": "329 passed, 1 existing ignored; 23 binary tests passed; 1 default CLI feature gate passed; 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/rust-test-default-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/rust-test-default-exact.log",
         "bytes": 49514,
         "sha256": "ceb1be2b7c978b14d291212a50c5455209e42b9c0cba9055fc6dc50c41a4f7f1"
       }
@@ -36,7 +36,7 @@
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "388 passed, 1 existing ignored; 46 binary tests passed; 1 M3 prebind integration passed; 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/rust-test-jvm-callback-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/rust-test-jvm-callback-exact.log",
         "bytes": 47159,
         "sha256": "e85f333eea49325442206245209dc09900874d5c57e652af6befbd5e6ad3b10b"
       }
@@ -46,7 +46,7 @@
       "command": "cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback -- -D clippy::correctness -D clippy::suspicious -D unsafe_op_in_unsafe_fn",
       "result": "passed; no warning points into changed Rust lines; existing non-gating warnings remain",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/clippy-jvm-callback-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/clippy-jvm-callback-exact.log",
         "bytes": 30769,
         "sha256": "5bcbbe4ee82dee4ad7a38b941e87e0e75dfea796b022c0966927eb319cb8a027"
       }
@@ -56,17 +56,17 @@
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "result": "94 tests passed, including both Nether/End shutdown-save orders and completion-after-all-save-events with save logs after both readbacks",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-completion-order-regression.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/python-m3-completion-order-regression.log",
         "bytes": 193,
         "sha256": "857ce271c49818f5dd3c277e735d4d3e6ab4bb8071346aa28926b0381684a33a"
       }
     },
     {
       "name": "gradle-clean-test-build",
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "result": "passed; 445 JUnit tests / 58 reports; zero failures, errors, or skips; 56 tasks executed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/gradle-clean-test-build-exact.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/gradle-clean-test-build-exact.log",
         "bytes": 7047,
         "sha256": "aaf8eecb12a5349dde51bc316cf679e22ceafe0ebab4ca80771df6f8875d5c3a"
       }
@@ -81,7 +81,7 @@
       "command": "in-memory run of the same adversarial recovery log through ce9c660 (pre-fix verifier) and b446034 (fixed verifier)",
       "result": "Pre-fix verifier accepted; fixed verifier rejected only because all-dimensions completion preceded players/worlds/Overworld. All saves were placed after both readbacks; valid Nether/End permutations pass the current verifier.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/shutdown-order-old-vs-new.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/logs/shutdown-order-old-vs-new.log",
         "bytes": 70,
         "sha256": "b2a4fe8a666c577a5b2f42fbaa3958cd78bd53a37f1f9b832e32ddaf7f52a946"
       }
@@ -89,38 +89,38 @@
   ],
   "artifacts": {
     "frontendJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-frontend-0.1.0.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-frontend-0.1.0.jar",
       "bytes": 419580,
       "sha256": "742b0f2b18b012f3d1d140ae08122d453079167cb5fc949d04ce1ecb37652fbb",
       "builtAtSourceCommit": "b446034e6a1286830356ac33178efe9b893d3671",
       "matchesPinnedRuntimeDigest": true
     },
     "bridgeJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-bridge.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-bridge.jar",
       "bytes": 105866,
       "sha256": "c99194c3aa726aec9db72538248c039970b39a186070f8f0ff42dc860df57193",
       "builtAtSourceCommit": "b446034e6a1286830356ac33178efe9b893d3671"
     },
     "inventoryCallbackProbeJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
       "bytes": 6534,
       "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c",
       "builtAtSourceCommit": "b446034e6a1286830356ac33178efe9b893d3671"
     },
     "observerAgentJar": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-frontend-agent.jar",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-frontend-agent.jar",
       "bytes": 314015,
       "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda",
       "builtAtSourceCommit": "b446034e6a1286830356ac33178efe9b893d3671"
     },
     "rustRuntime": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-runtime",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/rs-fabric-runtime",
       "bytes": 287738904,
       "sha256": "35411dc3aea6025d51bc335d1ce2ef87252bc5d733b16c55f52be7353bf7e92e",
       "builtAtSourceCommit": "b446034e6a1286830356ac33178efe9b893d3671"
     },
     "worldAuthorityNativeAgent": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/librs-fabric-world-authority.so",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/artifacts/librs-fabric-world-authority.so",
       "bytes": 48328,
       "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a",
       "builtAtSourceCommit": "b446034e6a1286830356ac33178efe9b893d3671"
@@ -131,8 +131,8 @@
       "report": {
         "path": "docs/goal/evidence/m3-playerdata-file-force-failure-2026-11-01.json",
         "bytes": 13124,
-        "sha256": "31af4b06492adced3714ba6885f5a04f5e9b77f59ab2c0c6b04632c324888483",
-        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/2a75865118214e07a8b5261be7bff57e/result.json"
+        "sha256": "572d07d7ea1cd2e6a1060b2f338a24669d15ad8b3fb3f747bf37dce4a5963a2f",
+        "cacheReport": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/2a75865118214e07a8b5261be7bff57e/result.json"
       },
       "sourceRevision": {
         "commit": "b446034e6a1286830356ac33178efe9b893d3671",
@@ -173,8 +173,8 @@
       "report": {
         "path": "docs/goal/evidence/m3-offline-durable-inventory-callback-positive-control-2026-11-01.json",
         "bytes": 11150,
-        "sha256": "04d0bf1f12a05e3ac007994027c625195914b1329695f3d1625d9f2518de358e",
-        "cacheReport": "/home/nico/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/2682443dca4e4fbe8485a1a8a66767a8/result.json"
+        "sha256": "fb6bc0b097b58e8a9b2d8d8a75868fac741af243e44e18ea2ba2681007796880",
+        "cacheReport": "/home/user/dev/rs-fabric-cache/goal-m3-production-mutation-boundary/evidence/2682443dca4e4fbe8485a1a8a66767a8/result.json"
       },
       "sourceRevision": {
         "commit": "b446034e6a1286830356ac33178efe9b893d3671",

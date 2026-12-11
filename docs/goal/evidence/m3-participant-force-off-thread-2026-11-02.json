@@ -47,7 +47,7 @@
     }
   },
   "source": {
-    "worktree": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread",
+    "worktree": "/home/user/dev/rs-fabric-m3-participant-force-off-thread",
     "branch": "goal/m3-participant-force-off-thread",
     "testedCommit": "0ce1f8cf043877fef815206a98621e7f759aafa6",
     "testedTree": "ceab3d2c0436c1f68e8bf4e94edaa9adbf47b9be",
@@ -74,43 +74,43 @@
     "hostedActionsRuns": 0,
     "localLogs": {
       "gradleCleanTestBuild": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/gradle-clean-review-fixes.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/gradle-clean-review-fixes.log",
         "bytes": 7047,
         "sha256": "5edb6ae1fe5272d9087cf0e646cffa8eb8bfcd715a13e1bea1c6d070dd234299"
       },
       "rustClippyCiEquivalent": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/clippy-ci-equivalent.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/clippy-ci-equivalent.log",
         "bytes": 21614,
         "sha256": "affbc76f9ab7876175de85451eb12ac1331a9d0168375a71a99dbc90839a4a80"
       },
       "rustDefaultTests": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/test-no-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/test-no-callback.log",
         "bytes": 50618,
         "sha256": "ef2060f2a193204d3db76632a97ccb80c2d387d2332ae1608bc63a41d1722e8b"
       },
       "rustJvmCallbackTests": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/test-jvm-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/test-jvm-callback.log",
         "bytes": 49400,
         "sha256": "423b0e6b676c4486948abd3f1df836e3aecb251a6e27e9d368b7987a57e4e7b2"
       },
       "rustRuntimeBuild": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/cargo-build-runtime-pin.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/cargo-build-runtime-pin.log",
         "bytes": 182,
         "sha256": "1633898c8905e5250072b7321dd5828dc893589ac6f491583538f511ebb37943"
       },
       "pythonM3VerifierTests": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/python-m3.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/python-m3.log",
         "bytes": 213,
         "sha256": "c6fec21e187c7fe736820b19395ea149a7e447a50e82c70e8c98ef81978f7ba6"
       },
       "pythonPhase4Tests": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/python-phase4.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/python-phase4.log",
         "bytes": 775,
         "sha256": "8d3c0a71fe3ae703805436f3e1effa93d203544aa37446b2d45e34232c21ea59"
       }
     },
     "gradle": {
-      "command": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "command": "./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "tests": 473,
       "reports": 61,
       "failures": 0,
@@ -159,7 +159,7 @@
         "boundary": "participant-file",
         "runId": "5f30c471ae134cb48736c978989b22a4",
         "result": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/5f30c471ae134cb48736c978989b22a4/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/5f30c471ae134cb48736c978989b22a4/result.json",
           "bytes": 14699,
           "sha256": "0e60bf2180e97ead6bfa5f3992fe4657c99f57dae676c01eb397eb9d57dea74f"
         },
@@ -202,38 +202,38 @@
         },
         "runtimeArtifacts": {
           "rustRuntime": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
             "bytes": 287963312,
             "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
           },
           "frontendJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
             "bytes": 462127,
             "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
           },
           "bridgeJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
             "bytes": 106363,
             "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
           },
           "observerAgentJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
             "bytes": 314015,
             "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
           },
           "worldAuthorityNativeAgent": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
             "bytes": 48328,
             "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
           },
           "inventoryCallbackProbeMod": {
             "buildArtifact": {
-              "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
             },
             "fixtureCopy": {
-              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/5f30c471ae134cb48736c978989b22a4/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/5f30c471ae134cb48736c978989b22a4/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
             }
@@ -244,7 +244,7 @@
         "boundary": "participant-directory",
         "runId": "8ac5de70f5614f6eae117ba1d3ee1cd0",
         "result": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/8ac5de70f5614f6eae117ba1d3ee1cd0/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/8ac5de70f5614f6eae117ba1d3ee1cd0/result.json",
           "bytes": 14699,
           "sha256": "04a8dcd912e1bd1d7313cabdc8ce1503a5985dc13bd60dc9076e0da804b516c7"
         },
@@ -287,38 +287,38 @@
         },
         "runtimeArtifacts": {
           "rustRuntime": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
             "bytes": 287963312,
             "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
           },
           "frontendJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
             "bytes": 462127,
             "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
           },
           "bridgeJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
             "bytes": 106363,
             "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
           },
           "observerAgentJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
             "bytes": 314015,
             "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
           },
           "worldAuthorityNativeAgent": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
             "bytes": 48328,
             "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
           },
           "inventoryCallbackProbeMod": {
             "buildArtifact": {
-              "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
             },
             "fixtureCopy": {
-              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/8ac5de70f5614f6eae117ba1d3ee1cd0/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/8ac5de70f5614f6eae117ba1d3ee1cd0/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
             }
@@ -329,7 +329,7 @@
         "boundary": "participant-published-directory",
         "runId": "04538e57b00f43e186a74e4424525e1b",
         "result": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/04538e57b00f43e186a74e4424525e1b/result.json",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/evidence/04538e57b00f43e186a74e4424525e1b/result.json",
           "bytes": 14512,
           "sha256": "91950d51d9633b6b0d5fbc3c0251315531e752f13ab294a0df6358ff755fe4d4"
         },
@@ -372,38 +372,38 @@
         },
         "runtimeArtifacts": {
           "rustRuntime": {
-            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+            "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
             "bytes": 287963312,
             "sha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13"
           },
           "frontendJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
             "bytes": 462127,
             "sha256": "57cabb4d0d781fc8e02d91f28934864b09af9060a9e65f898b4e140da819a9ec"
           },
           "bridgeJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-bridge.jar",
             "bytes": 106363,
             "sha256": "926362a480c2eb5be66a225d0105d62c76ac22d1a0a3f530050bf2ce75f0efe6"
           },
           "observerAgentJar": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
             "bytes": 314015,
             "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
           },
           "worldAuthorityNativeAgent": {
-            "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+            "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/librs-fabric-world-authority.so",
             "bytes": 48328,
             "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
           },
           "inventoryCallbackProbeMod": {
             "buildArtifact": {
-              "path": "/home/nico/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-m3-participant-force-off-thread/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
             },
             "fixtureCopy": {
-              "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/04538e57b00f43e186a74e4424525e1b/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
+              "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/fixtures/04538e57b00f43e186a74e4424525e1b/mods/rs-fabric-m3-inventory-callback-probe-mod.jar",
               "bytes": 6534,
               "sha256": "174b71bf4688c15bbf230838fca1c99a6373009a1240f85228b0b7f086a4e87c"
             }
@@ -425,12 +425,12 @@
       "pythonPhase4TestsPassed": 183,
       "logs": {
         "pythonM3Verifier": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-m3.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-m3.log",
           "bytes": 213,
           "sha256": "d1a2052b1aab1d71bf8734e1121482d0896d2aaf3634c60002dfbc4583dd0e56"
         },
         "pythonPhase4": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-phase4.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-verification/post-merge-python-phase4.log",
           "bytes": 775,
           "sha256": "609f7a93530d3b69a0c82a2f8a8d60e85a2e3d79d56bc5d783cf442a1f116afc"
         }
@@ -446,13 +446,13 @@
     "prismLaunched": false,
     "minecraftGuiLaunched": false,
     "audioProducingClientLaunched": false,
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/tmp",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/tmp",
     "externalDiskUsed": false
   },
   "cleanup": {
     "verificationCargoTargetCargoCleanOutput": "Removed 7982 files, 5.3GiB total",
     "liveCargoTargetCargoCleanOutput": "Removed 3545 files, 2.7GiB total",
-    "retainedExactRuntimeAt": "/home/nico/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
+    "retainedExactRuntimeAt": "/home/user/dev/rs-fabric-cache/goal-m3-participant-force-off-thread-live-evidence/cargo-target/debug/rs-fabric-runtime",
     "retainedRuntimeSha256": "d43b21862d7638501db94175e73d129de24aba4a838fd211530d2ce00361bd13",
     "finalLiveCargoTargetApparentBytes": 287963312
   },
@@ -466,7 +466,7 @@
   ],
   "cleanupRecord": {
     "path": "docs/goal/evidence/m3-pr311-merge-cleanup-2026-11-02.json",
-    "sha256": "1e6a3985e5caca1c553a32e1c1fde9c176ae1aec284cc810f6e8feca663c4ed6",
+    "sha256": "2efdb4e2e7af84c15ab62b7abc851f55fdbf25e8e6a6364e1a5fa422c92b2ecc",
     "scope": "Unreferenced task-local Cargo target and superseded exploratory fixtures; exact-source reports/runtime preserved."
   }
 }

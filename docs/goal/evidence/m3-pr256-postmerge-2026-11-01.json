@@ -37,14 +37,14 @@
       "command": "python3 -B scripts/test_m3_installed_player_session_smoke.py",
       "passed": 72,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-m3-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-m3-tests.log",
       "sha256": "992e8db9491a45a806c2cb60eb5ea64e1fa9a1fa5a77b572a5b6777cefacc818"
     },
     "phase4Python": {
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "passed": 176,
       "failed": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-phase4-tests.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-pr256-scope-review/python-phase4-tests.log",
       "sha256": "ce81171d2bc3bfdafafe369787397cf0dd4b007d99176c5473005310b6c83943"
     },
     "headlessMinecraft": {
@@ -61,7 +61,7 @@
       "finalBlock": "minecraft:air",
       "sameWorldReloadWrite": false,
       "sameWorldReloadViewMatch": true,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-pr256-scope-review/headless-integration.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-pr256-scope-review/headless-integration.log",
       "sha256": "92cd5a35a6fa5ddbfc1967d9b327822577250b30540bd0185f0427fabbf0cfef"
     },
     "gradleArtifactBuildInvocations": {

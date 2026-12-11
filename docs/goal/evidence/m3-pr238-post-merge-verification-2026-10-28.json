@@ -31,57 +31,57 @@
     "protocol": 763,
     "auth": "Valence Online via loopback",
     "javaFixtureOnlineMode": false,
-    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback",
+    "cacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback",
     "externalDiskUsed": false,
-    "tmpAndPythonCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback"
+    "tmpAndPythonCacheRoot": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback"
   },
   "postMergeTests": {
     "rustFormat": {
       "command": "cargo fmt --all -- --check",
       "result": "PASS",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/rust-fmt.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/rust-fmt.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
     "rustDefault": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target cargo test --locked -p rs-fabric-runtime -- --test-threads=1",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target cargo test --locked -p rs-fabric-runtime -- --test-threads=1",
       "summary": "314 library passed; 1 existing ignored; 18 binary; 1 CLI integration; 1 doctest.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/rust-default.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/rust-default.log",
         "bytes": 56359,
         "sha256": "1ab380fa1ad11689f37cf77a24e230a2da9eaaf2286a9fd1c57eed6fa7c055a4"
       }
     },
     "rustJvmCallback": {
-      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target cargo test --locked --features jvm-callback -p rs-fabric-runtime -- --test-threads=1",
+      "command": "TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp CARGO_TARGET_DIR=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target cargo test --locked --features jvm-callback -p rs-fabric-runtime -- --test-threads=1",
       "summary": "368 library passed; 1 existing ignored; 37 binary; 1 M3 prebind integration; 1 doctest.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/rust-jvm-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/rust-jvm-callback.log",
         "bytes": 44923,
         "sha256": "3b3e6c53c0473c50ee48d5448fbde7602d9e7a093963e44e2730b0b0798d37af"
       }
     },
     "pythonM3": {
-      "command": "PYTHONPATH=scripts PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/pycache python3 -B -m unittest test_m3_installed_player_session_smoke",
+      "command": "PYTHONPATH=scripts PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/pycache python3 -B -m unittest test_m3_installed_player_session_smoke",
       "summary": "34 tests passed.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/python-m3-callback.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/python-m3-callback.log",
         "bytes": 133,
         "sha256": "ca2217bf48d4cc1e30b9477fa8642aae5249ef3b88d0d5efa77c961b8bbb7bb5"
       }
     },
     "gradle": {
-      "command": "GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:$PATH ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 test",
+      "command": "GRADLE_USER_HOME=/home/user/dev/rs-fabric-cache/gradle-home TMPDIR=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/tmp JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=/usr/lib/jvm/java-25-openjdk-amd64/bin:$PATH ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 test",
       "summary": "BUILD SUCCESSFUL; 42 actionable tasks, 42 executed; 403 tests across 57 XML reports, 0 failures/errors/skips.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/gradle-test.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/gradle-test.log",
         "bytes": 6327,
         "sha256": "cab11dda6351e4b5fc66f9c957076fe81c0ca906ef3e1ebdc65c39e19259ec6f"
       },
       "junitManifest": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-gradle-test-results/manifest.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-gradle-test-results/manifest.json",
         "bytes": 15930,
         "sha256": "00292c7c208dc068615c5db9b9ad8d84cc2b5b5b22410f97921e5f64645165c9"
       },
@@ -92,58 +92,58 @@
         "errors": 0,
         "skipped": 0
       },
-      "junitReportDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-gradle-test-results"
+      "junitReportDirectory": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-gradle-test-results"
     },
     "realMinecraftIntegration": {
-      "command": "PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/pycache python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --online-auth-durable-fabric-callback-and-reload",
+      "command": "PYTHONPYCACHEPREFIX=/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/pycache python3 -B scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --online-auth-durable-fabric-callback-and-reload",
       "resultMarker": "M3_ONLINE_AUTHENTICATED_DURABLE_FABRIC_CALLBACK_AND_RELOAD_OK",
       "runtimeExitCode": 0,
       "runId": "54602d34af42450b80f2d359d2dc6d8e",
       "resultJson": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/result.json",
         "bytes": 9259,
         "sha256": "2ecc570982a0a2204bf850d13925d7003ced465bb50d00f012b58481103eda02"
       },
       "buildLogs": {
         "gradle": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/gradle.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/gradle.log",
           "bytes": 1326,
           "sha256": "0a5a2a4292fe162c905434ca179a775ff3ce5f403c560bf14d1d6c83925626a7"
         },
         "cargo": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/cargo.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/cargo.log",
           "bytes": 72,
           "sha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673"
         }
       },
       "runtimeArtifacts": {
         "rustRuntime": {
-          "buildPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target/debug/rs-fabric-runtime",
-          "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-runtime",
+          "buildPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/cargo-target/debug/rs-fabric-runtime",
+          "retainedPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-runtime",
           "bytes": 287395096,
           "sha256": "239e4a6e0480094c245f213a56c2fea128a72e6af7a864f3e23e101a6f3f67a1"
         },
         "frontendJar": {
-          "buildPath": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
-          "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-frontend-0.1.0.jar",
+          "buildPath": "/home/user/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+          "retainedPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-frontend-0.1.0.jar",
           "bytes": 384768,
           "sha256": "ef6a3f14e24aba44613d74771a2eed1f4e7537f1934146e8ce7767d690d88aea"
         },
         "bridgeJar": {
-          "buildPath": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/rs-fabric-bridge.jar",
-          "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-bridge.jar",
+          "buildPath": "/home/user/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/rs-fabric-bridge.jar",
+          "retainedPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-bridge.jar",
           "bytes": 104517,
           "sha256": "f06c5d6701af7ad1d520e6b692f38fb8a365d0fbb50ff143ec2c2e8234e15950"
         },
         "observerAgentJar": {
-          "buildPath": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
-          "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-frontend-agent.jar",
+          "buildPath": "/home/user/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/rs-fabric-frontend-agent.jar",
+          "retainedPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/rs-fabric-frontend-agent.jar",
           "bytes": 314015,
           "sha256": "49d26532b584140aea577a44f9a74fa4724801ad3ef6a9c1f3a37091cd0e5eda"
         },
         "worldAuthorityNativeAgent": {
-          "buildPath": "/home/nico/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/librs-fabric-world-authority.so",
-          "retainedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/librs-fabric-world-authority.so",
+          "buildPath": "/home/user/dev/rs-fabric-m3-pr238-merge-ledger/fabric-frontend/build/libs/librs-fabric-world-authority.so",
+          "retainedPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts/librs-fabric-world-authority.so",
           "bytes": 48328,
           "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
         }
@@ -204,7 +204,7 @@
           "connectionMarker": "Connecting to 127.0.0.1, 54739",
           "visualWorldLoadReview": "REQUIRED",
           "realClientLoginAndWorldLoadPassed": false,
-          "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-e9d0aa45490f.xwd",
+          "screenshot": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-e9d0aa45490f.xwd",
           "screenshotSha256": "ad2b87747b39a0e090f2fd3c9ff25c81916f14fcf5f32dd4bfb6e6b8bad00f64",
           "clientLogSha256": "45d672d950d674de1f43f02b81a6ad033cdffcd0a0a0f06245ad5c205a5099a6"
         }
@@ -255,7 +255,7 @@
             "connectionMarker": "Connecting to 127.0.0.1, 40543",
             "visualWorldLoadReview": "REQUIRED",
             "realClientLoginAndWorldLoadPassed": false,
-            "screenshot": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-45ff4041cd02.xwd",
+            "screenshot": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-45ff4041cd02.xwd",
             "screenshotSha256": "d3a46f39d7b6f4d4cd04ac971590baa4c3481f389d8dc4424fd8616bb319424e",
             "clientLogSha256": "633b7f944b42b5eb41ff3bdbe281ef7d3ca38f3eb80b92d6c1442d6b137895d4"
           }
@@ -265,12 +265,12 @@
       },
       "stableClientLogs": {
         "realClientLog": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/online-real-client-minecraft.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/online-real-client-minecraft.log",
           "bytes": 2403,
           "sha256": "45d672d950d674de1f43f02b81a6ad033cdffcd0a0a0f06245ad5c205a5099a6"
         },
         "reloadRealClientLog": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/online-reload-real-client-minecraft.log",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/online-reload-real-client-minecraft.log",
           "bytes": 2403,
           "sha256": "633b7f944b42b5eb41ff3bdbe281ef7d3ca38f3eb80b92d6c1442d6b137895d4"
         }
@@ -281,11 +281,11 @@
         "reloadScreenshotObservation": "Gold block is visible at the crosshair after the same-world restart/reload.",
         "actionScreenshotSha256": "ad2b87747b39a0e090f2fd3c9ff25c81916f14fcf5f32dd4bfb6e6b8bad00f64",
         "reloadScreenshotSha256": "d3a46f39d7b6f4d4cd04ac971590baa4c3481f389d8dc4424fd8616bb319424e",
-        "actionScreenshotPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-e9d0aa45490f.xwd",
-        "reloadScreenshotPath": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-45ff4041cd02.xwd"
+        "actionScreenshotPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-e9d0aa45490f.xwd",
+        "reloadScreenshotPath": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/m2-real-client-45ff4041cd02.xwd"
       },
       "smokeLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/minecraft-smoke.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/post-merge-test-logs/minecraft-smoke.log",
         "bytes": 260,
         "sha256": "2d113376c7502c547c0cde17b1ede54cfe1aae357635314a4cb3989fa3f4bab6"
       }
@@ -312,7 +312,7 @@
   "plan": "PLAN.md remains the architecture authority; this is bounded M3 verification and not a completion claim.",
   "cleanupState": {
     "cargoTargetAndFrontendBuildCachesRemovedAfterHashVerification": true,
-    "exactRuntimeAndFabricArtifactsRetainedUnder": "/home/nico/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts",
+    "exactRuntimeAndFabricArtifactsRetainedUnder": "/home/user/dev/rs-fabric-cache/goal-m3-supported-fabric-callback/evidence/54602d34af42450b80f2d359d2dc6d8e/runtime-artifacts",
     "evidenceBuildPathsInRawResultAreHistoricalPaths": true
   }
 }

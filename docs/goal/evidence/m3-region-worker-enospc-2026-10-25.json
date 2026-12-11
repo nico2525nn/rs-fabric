@@ -15,24 +15,24 @@
   },
   "verification": {
     "gradle": {
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/user/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "result": "BUILD SUCCESSFUL; 55 actionable tasks; 351 JUnit tests across 53 XML suites; 0 failures, errors, or skips; no Mixin target-resolution warning.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final-reviewfix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final-reviewfix.log",
         "bytes": 6751,
         "sha256": "672a096cadf08c2f649e0718f5ef93eafb92459c6bd69250905f7ee2c8ce07fe"
       },
       "junit_summary": {
-        "path": "/home/nico/dev/rs-fabric-m3-os-region-write-failure/docs/goal/evidence/m3-region-worker-enospc-gradle-2026-10-25.json",
+        "path": "/home/user/dev/rs-fabric-m3-os-region-write-failure/docs/goal/evidence/m3-region-worker-enospc-gradle-2026-10-25.json",
         "bytes": 20610,
-        "sha256": "ec567da055fa226948e568ab41391e1b15b5586ce701c7307e1724a9f0db7ef4"
+        "sha256": "e1e285ace6a963f5952f980dd4bcd564e08fb0727e2923996b94ca38378605a4"
       }
     },
     "python_phase4": {
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "result": "136 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/python-phase4-final-reviewfix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure/python-phase4-final-reviewfix.log",
         "bytes": 728,
         "sha256": "5b2731d4040f33fd347296543fc36d08e60b946f201601da5ab59d7db9e50dfd"
       },
@@ -50,7 +50,7 @@
       "runtime": "Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API 0.92.12+1.20.1, Java 17.0.20.1, Protocol 763 client",
       "result": "M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/minecraft-region-write-fault-final-reviewfix.log",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure/minecraft-region-write-fault-final-reviewfix.log",
         "bytes": 158227,
         "sha256": "ccfe343f3beaa9bfbefb6024a2f1d7684d33ac5fca4d9439f18acdf37bd2fe39"
       },
@@ -65,7 +65,7 @@
           -8,
           14
         ],
-        "target_region_path": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-tick-gate-611d997eedca4c8d8f59ad5b03162151/phase8-custom-world/region/r.-1.0.mca",
+        "target_region_path": "/home/user/dev/rs-fabric-cache/phase4-runs/m3-tick-gate-611d997eedca4c8d8f59ad5b03162151/phase8-custom-world/region/r.-1.0.mca",
         "region_file": "r.-1.0.mca",
         "world_position": [
           -128,
@@ -87,7 +87,7 @@
       }
     },
     "runner_help": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/phase4-help-final-reviewfix.txt",
+      "path": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure/phase4-help-final-reviewfix.txt",
       "bytes": 13309,
       "sha256": "b3c7d2ab9760a8580a4fac92925afe04dcdf0119d4252b834d928116f50c6e64"
     },
@@ -95,7 +95,7 @@
       "compile_command": "cc -std=gnu11 -O2 -Wall -Wextra -Werror -fPIC -shared -o <cache>/m3-region-write-enospc-preload-final.so scripts/test/m3-region-write-enospc-preload.c",
       "compile_result": "compiled with -Werror and no diagnostics on the verified x86_64 Linux host; Python and C reject unsupported ABIs.",
       "compiled_library": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/m3-region-write-enospc-preload-final.so",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure/m3-region-write-enospc-preload-final.so",
         "bytes": 16072,
         "sha256": "a10ccfb657b205151ef174cb72d9ee20ed5c05fa1cc39c21627e50ae884a9b38"
       },
@@ -151,17 +151,17 @@
     ]
   },
   "cleanup_at_capture": {
-    "all_project_worktrees_root": "/home/nico/dev",
+    "all_project_worktrees_root": "/home/user/dev",
     "filesystem": "/dev/nvme0n1p2 ext4",
     "task_cargo_target": "The exact-source integration target was cleaned after success; cargo clean removed 3,997 files / 4.0 GiB. No task Cargo target remains.",
     "successful_minecraft_scenario": "runner removed the exact successful scenario after exit 0",
     "empty_frontend_log": "generated zero-byte fabric-frontend/logs/latest.log removed after final Gradle verification",
     "frontend_build_and_gradle_cache": "8.4 MiB build output with all 53 JUnit XML reports and the 59 MiB Gradle project cache retained for independent review; cleanup follows merge",
-    "tmpdir": "/home/nico/dev/rs-fabric-cache/tmp/m3-os-region-write-failure",
+    "tmpdir": "/home/user/dev/rs-fabric-cache/tmp/m3-os-region-write-failure",
     "external_disk_used": false,
     "large_tmp_output_used": false,
-    "worktree_audit": "Timestamped audit at 2026-10-25T13:24:25Z: 16 registered worktrees (13 dirty / 294 individual porcelain entries; 3 clean), all under /home/nico/dev on /dev/nvme0n1p2 ext4; prune dry-run empty. See evidence/workspace-audit-m3-pr195-2026-10-25.json. The root checkout retains its two user-owned plan files; unrelated Phase 8/POC dirt was preserved.",
-    "task_evidence_cache": "compact logs and artifacts under /home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure",
+    "worktree_audit": "Timestamped audit at 2026-10-25T13:24:25Z: 16 registered worktrees (13 dirty / 294 individual porcelain entries; 3 clean), all under /home/user/dev on /dev/nvme0n1p2 ext4; prune dry-run empty. See evidence/workspace-audit-m3-pr195-2026-10-25.json. The root checkout retains its two user-owned plan files; unrelated Phase 8/POC dirt was preserved.",
+    "task_evidence_cache": "compact logs and artifacts under /home/user/dev/rs-fabric-cache/goal-m3-os-region-write-failure",
     "free_internal_disk_after_cleanup": "46 GiB at the current exact-source cleanup check"
   },
   "pr": {

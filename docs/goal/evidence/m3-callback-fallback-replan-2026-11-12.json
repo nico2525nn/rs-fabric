@@ -48,10 +48,10 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-after-callback-guard.log",
+      "log": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-after-callback-guard.log",
       "logBytes": 7184,
       "logSha256": "78ffa48e8be8f7684fd457757cfacd72cda9fb237e10aff72b4e5ef230abc2f4",
-      "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/f07d05e4b99f4b4b921003455c6c8bf6/gradle-junit-reports.zip",
+      "junitArchive": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/f07d05e4b99f4b4b921003455c6c8bf6/gradle-junit-reports.zip",
       "junitArchiveBytes": 49121,
       "junitArchiveSha256": "480356736ca1794036b04fe2ab74837288231e1ec69669c8d2652b6c2eea6bb5"
     },
@@ -64,22 +64,22 @@
       "binaryPassed": 54,
       "integrationPassed": 1,
       "docPassed": 1,
-      "testLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-pin-update-test.log",
+      "testLog": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-pin-update-test.log",
       "testLogBytes": 53065,
       "testLogSha256": "31e9bd4c9f7545385e754db4b4075a2702f5879f23be877748c3744d1d2f3629",
       "formatCommand": "cargo fmt --all -- --check",
       "formatResult": "passed",
-      "formatLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-fmt-final.log"
+      "formatLog": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-fmt-final.log"
     },
     "python": {
       "m3Command": "python3 -B -m unittest discover -s scripts -p test_m3_installed_player_session_smoke.py",
       "m3Passed": 133,
-      "m3Log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-m3-after-live-callback-evidence.log",
+      "m3Log": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-m3-after-live-callback-evidence.log",
       "m3LogBytes": 233,
       "m3LogSha256": "547ac92134ee3a7cdb0999f3e523c0c88f0899f6d717f6e977d98e61884ab2f2",
       "fullCommand": "python3 -B -m unittest discover -s scripts -p test_*.py",
       "fullPassed": 645,
-      "fullLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-full-after-live-callback-evidence.log",
+      "fullLog": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/python-full-after-live-callback-evidence.log",
       "fullLogBytes": 4417,
       "fullLogSha256": "fdb09b99aa7b74e97ad3a57d098a11484aef0b4d43673637ba714102eec2245b"
     },
@@ -193,10 +193,10 @@
         "rustCheckpointEmpty": true,
         "callbackWritesSurvivedReload": true
       },
-      "summaryLog": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/headless-live-callback-integration.log",
+      "summaryLog": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/headless-live-callback-integration.log",
       "summaryLogBytes": 265,
       "summaryLogSha256": "5ce26a16adac25e58d4e69c6f7c88204e04936202b72bb8cf5f38a3d704721e0",
-      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/result.json",
+      "resultJson": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/result.json",
       "resultJsonBytes": 18372,
       "resultJsonSha256": "56fbf4be4b5ea88d9e03fd8466bbb0faf9daf6abbbe6492d02953cdcf5981cd3",
       "actionRuntimeLogSha256": "f6c165550a3abcfbb75156811e227e09c2d2ab5689d5e0a325b099446bbb1254",
@@ -205,38 +205,38 @@
       "reloadClientChunkReportSha256": "61ecd58e674aa89791e5ee899dc3e8c90260c0d79f33cc43d4bcff7a49f18b87",
       "sameConnectionLiveCallbackUpdates": true,
       "retainedProbeMod": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
         "bytes": 15707,
         "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
       },
       "retainedRuntimeArtifacts": {
         "rustRuntime": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-runtime",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-runtime",
           "bytes": 290398048,
           "sha256": "33148d20fc001d189a503e4dc604a574ddd6e0357f8467beb27e5c75ee8d296e"
         },
         "frontendJar": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-frontend-0.1.0.jar",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-frontend-0.1.0.jar",
           "bytes": 504711,
           "sha256": "7d7d6afe8ea559fbad1bfdd1cd3f51f49f2f38fc93f03271d10419f1f4ecddfe"
         },
         "bridgeJar": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-bridge.jar",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-bridge.jar",
           "bytes": 113581,
           "sha256": "52ff41811627126c91459b85e4999578ef73cb2c45dcc7b856d6b7434edca511"
         },
         "observerAgentJar": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-frontend-agent.jar",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-frontend-agent.jar",
           "bytes": 314087,
           "sha256": "415f36d17438b1d9aa1ae17065851524203214d19745b53434d9edcc5f5ffd2d"
         },
         "worldAuthorityNativeAgent": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/librs-fabric-world-authority.so",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/librs-fabric-world-authority.so",
           "bytes": 48328,
           "sha256": "5b99b58acc40aadddcd9a4c5ecbd397e6727df667930fbca0fa119dc78973c4a"
         },
         "probeMod": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
+          "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/evidence/023016b50b1c4291a655814e847a9b0a/runtime-artifacts/rs-fabric-m3-inventory-callback-probe-mod.jar",
           "bytes": 15707,
           "sha256": "103dae3f6e5eebafa611456239e193154075b4d5bf66ea042f0d51e48ab884a9"
         }
@@ -257,17 +257,17 @@
     },
     "workspaceCleanup": {
       "cargoTarget": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/cargo-target",
+        "path": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/cargo-target",
         "filesRemoved": 5705,
         "bytesRemovedDisplay": "3.6 GiB",
         "retainedRuntimeBinaryVerified": true,
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-clean-after-m3-pr371.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/cargo-clean-after-m3-pr371.log",
         "logBytes": 38,
         "logSha256": "e09c8ac9e039d24163e7ded709f02cc18c02ec82436ec2c92d9e889e72d63ead"
       },
       "frontendBuild": {
         "cleaned": true,
-        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-clean-after-m3-pr371.log",
+        "log": "/home/user/dev/rs-fabric-cache/goal-m3-callback-startstop-replan/logs/gradle-clean-after-m3-pr371.log",
         "logBytes": 529,
         "logSha256": "4d348476dca2bd914d026773cc4d49b20c889428fe4ef38b298c577f574f4efd"
       },

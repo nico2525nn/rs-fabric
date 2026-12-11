@@ -30,16 +30,16 @@
     "headlessMinecraftReports": [
       {
         "path": "docs/goal/evidence/m3-playerdata-close-deferral-2026-11-02.json",
-        "sha256": "cbb24068adc9ea5787fafe5e06a7c49af1299bfcabf1d0d1b5e648bb0d14e2f9"
+        "sha256": "f39a27cff4206652e309ddc0ce2c098f94d2fff106150960cfd5dc7e7e34607a"
       },
       {
         "path": "docs/goal/evidence/m3-playerdata-receipt-rejection-2026-11-02.json",
-        "sha256": "8a6ff0b76c84fb7dbfba38afcc2e5b09bedcbe40aca92a01da15c9f59ca9e8c5"
+        "sha256": "7bb1608a0ac65a5fc293b174c09bf1b2d6b1eb9d9160fcce1002e7df8c809a6e"
       }
     ],
     "testManifest": {
       "path": "docs/goal/evidence/m3-playerdata-close-deferral-receipt-rejection-tests-2026-11-02.json",
-      "sha256": "2844c1b01b2a4aa14e1ac3bfb0cf94b9ec40f6e2017569e852c767686da7ba0e"
+      "sha256": "8e0e427b0d37dea904c13576d03c02283a06848de2379c53021bc6d64f3abd42"
     },
     "actionsRuns": 0,
     "checkRuns": 0,
@@ -55,19 +55,19 @@
     "logs": [
       {
         "command": "python3 -m unittest scripts.test_phase1_smoke scripts.test_m3_installed_player_session_smoke",
-        "path": "/home/nico/dev/rs-fabric-cache/m3-pr294-merge-record/verification/python_m3_protocol_tests.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-pr294-merge-record/verification/python_m3_protocol_tests.log",
         "bytes": 1781,
         "sha256": "7e6e59ee7fcb66dcffb001f293730c0de997eb9dd77dadc408af04dfbc514094"
       },
       {
         "command": "cargo fmt --all -- --check",
-        "path": "/home/nico/dev/rs-fabric-cache/m3-pr294-merge-record/verification/cargo_format.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-pr294-merge-record/verification/cargo_format.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       {
         "command": "git diff --check",
-        "path": "/home/nico/dev/rs-fabric-cache/m3-pr294-merge-record/verification/git_diff_check.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-pr294-merge-record/verification/git_diff_check.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }

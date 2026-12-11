@@ -11,7 +11,7 @@
     "finalCommitMessageAddsSkipCi": true
   },
   "branch": "fix/m3-nondurable-commit-receipt",
-  "worktree": "/home/nico/dev/rs-fabric-m3-nondurable-receipt",
+  "worktree": "/home/user/dev/rs-fabric-m3-nondurable-receipt",
   "pullRequest": {
     "number": 333,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/333",
@@ -71,7 +71,7 @@
       "command": "./gradlew clean build --no-daemon",
       "result": "passed; 56 tasks executed; 474 tests across 61 reports; zero failures, errors, or skips",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-clean-build-178abf26.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-clean-build-178abf26.log",
         "bytes": 7071,
         "sha256": "cc6bb22e78d7425dae698821873167a320e8e8ccfd1079f35e869dd58f52b6b6"
       },
@@ -85,7 +85,7 @@
       "command": "./gradlew test --no-daemon",
       "result": "passed; BUILD SUCCESSFUL; 42 actionable tasks",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-gradle-test-178abf26.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-gradle-test-178abf26.log",
         "bytes": 5851,
         "sha256": "4afd3ab85441d22a0fdb46d4aec1bfc34bb18b50f1e01e38e7733811b9fda5a9"
       }
@@ -95,7 +95,7 @@
       "command": "python3 -B scripts/test_phase4_smoke.py",
       "result": "189 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-phase4-python-ce06d912.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-phase4-python-ce06d912.log",
         "bytes": 781,
         "sha256": "56a77ce94246273aac504da4b62c4cf6140c3ba37e92ea31874f178e1483a136"
       }
@@ -105,7 +105,7 @@
       "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
       "result": "401 library tests passed, 1 ignored; 52 binary tests passed; 1 pre-bind integration test passed; 1 doctest passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-cargo-test-ce06d912.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-cargo-test-ce06d912.log",
         "bytes": 49210,
         "sha256": "bf056c7e74a3612161e31167c2ff8d8d537429eae5cab84bc2038dc8ecd8304c"
       }
@@ -119,7 +119,7 @@
         "sha256": "722d6f39c3b5fd10171a7ba91ce956e2d3e525f8d43afb4597497e02f10ea8a6"
       },
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-cargo-build-178abf26.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-cargo-build-178abf26.log",
         "bytes": 60,
         "sha256": "f694a9e074374d315f58b8a63ce849858b1b8708cf56b3d194218605bd2a9d6e"
       }
@@ -131,7 +131,7 @@
       "command": "python3 -B scripts/phase4-smoke.py --m3-world-commit-restart",
       "result": "passed; offline Protocol 763 login/chunk/update; revision 239 restored and 239 new ACKs advanced the same world to revision 478; durable receipt and same-world reload verified",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-world-commit-restart-178abf26.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-world-commit-restart-178abf26.log",
         "bytes": 181514,
         "sha256": "dd7d179070a7203739f76b6b362ee875d783d2240cd299c5836d30efed534bde"
       }
@@ -141,7 +141,7 @@
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-region-worker-delay-restart",
       "result": "passed; one exact region pwrite64 was delayed 52000 ms, the forced participant/region receipt reached durable=true, restart restored the same world from revision 43 to 231, and the reload Protocol 763 client read the saved state",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-region-delay-ce06d912.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-region-delay-ce06d912.log",
         "bytes": 229511,
         "sha256": "dd70a4861665306f573f5aa9ce3f32ca0d0223488822cee502fb8782a3ea6bee"
       },
@@ -153,7 +153,7 @@
         "tree": "75acc692467cbf8add0793bb48ce78f6cfb33f36",
         "workingTreeClean": true
       },
-      "command": "scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-inventory-callback-live-tick-save-delay-and-reload",
+      "command": "scripts/m3-installed-player-session-smoke.py --server-directory /home/user/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/user/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay --gradle-home /home/user/dev/rs-fabric-cache/gradle-home --jdk17-home /home/user/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --player-durable-inventory-callback-live-tick-save-delay-and-reload",
       "result": "passed; Rust grants/Java ACKs 371/371; one headless Protocol 763 player; same-world recovery read Air and Diamond for the same synthetic player UUID",
       "delayEvidence": {
         "exactRegionPwriteMilliseconds": 52000,
@@ -166,12 +166,12 @@
         "receiptBeforePacketRelease": true
       },
       "resultReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay/evidence/056d5db8f6b4460d92ede34594d1e732/result.json",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay/evidence/056d5db8f6b4460d92ede34594d1e732/result.json",
         "bytes": 15517,
         "sha256": "2e47ede113aeb804ae751ab4db968d04e0ff171813a03f7ed8afd4695bb59fc6"
       },
       "driverLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-player-delay-178abf26-final2.log",
+        "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-player-delay-178abf26-final2.log",
         "bytes": 259,
         "sha256": "9f715284c0bc5edc72ccead833e3d1ac96f582a59feee023857f4f597750ff0a"
       }
@@ -180,14 +180,14 @@
   "limitations": [
     "The evidence covers the pinned Minecraft 1.20.1 / Fabric Loader 0.19.5 setup and the bounded M3 profiles above; it does not prove arbitrary Fabric/Mixin/Create compatibility, power-loss behavior, full production Rust world writes, long-duration soak, or M3 Exit.",
     "The user's report that Prism steals foreground focus remains authoritative. No Prism, Minecraft GUI, or Xvfb process was launched; focus acceptance remains unmet.",
-    "No GitHub Actions runs were used. All build, test, integration, and runtime checks ran locally with TMPDIR and generated artifacts under internal /home/nico/dev/rs-fabric-cache."
+    "No GitHub Actions runs were used. All build, test, integration, and runtime checks ran locally with TMPDIR and generated artifacts under internal /home/user/dev/rs-fabric-cache."
   ],
   "cleanup": {
-    "implementationWorktreeRemoved": "/home/nico/dev/rs-fabric-m3-nondurable-receipt",
+    "implementationWorktreeRemoved": "/home/user/dev/rs-fabric-m3-nondurable-receipt",
     "implementationLocalBranchRemoved": "fix/m3-nondurable-commit-receipt",
     "implementationRemoteBranchRemoved": "fix/m3-nondurable-commit-receipt",
     "cargoTargetCleaned": {
-      "path": "/home/nico/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay/cargo-target",
+      "path": "/home/user/dev/rs-fabric-cache/m3-nondurable-marker-bound-delay/cargo-target",
       "reportedRemovedSize": "1.2 GiB"
     },
     "evidenceCacheRemainingSize": "2.9 MB",
