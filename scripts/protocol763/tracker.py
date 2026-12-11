@@ -6,6 +6,7 @@ from protocol763.chunk import Observation, SeenBlock, SeenChunk, observed_state
 from protocol763.hooks import Hooks
 from protocol763.options import AdjacentSecond, Auto, Break, DisconnectBeforeStop, Place, SameCellSecond
 from protocol763.packets import BlockPos, BlockUpdate, BlockUpdates
+from protocol763.prepared import select_prepared_target
 from protocol763.view import (
     M3_PLAYER_ACTION_RAYCAST_MAX_DISTANCE,
     SelectionRequest,
@@ -118,15 +119,17 @@ class ActionTracker:
         if not isinstance(self.spec, Break) or self.target is not None or not self.travelled:
             return
         end = self.spec.end
-        selected = self.hooks.select_target(
-            self.observations,
-            SelectionRequest(
-                view,
-                require_adjacent_pair=isinstance(self.second, AdjacentSecond),
-                require_block_update=isinstance(end, DisconnectBeforeStop),
-                dimension=self.dimension,
-            ),
+        request = SelectionRequest(
+            view,
+            require_adjacent_pair=isinstance(self.second, AdjacentSecond),
+            require_block_update=isinstance(end, DisconnectBeforeStop),
+            dimension=self.dimension,
         )
+        target = self.spec.target
+        if isinstance(target, Auto) and target.prepared is not None:
+            selected = select_prepared_target(self.observations, request, target.prepared())
+        else:
+            selected = self.hooks.select_target(self.observations, request)
         if selected is None:
             return
         self.target = selected.position

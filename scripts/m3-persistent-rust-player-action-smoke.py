@@ -153,9 +153,11 @@ def _stop(process: subprocess.Popen[bytes], timeout: float) -> int:
             return process.wait(timeout=5)
 
 
-def _client(run_directory: Path, number: int, port: int, timeout: float, username: str, position=None):
+def _client(run_directory: Path, number: int, port: int, timeout: float, username: str, position=None, server=None):
+    """Run the Protocol 763 client. An automatic first break is pinned to the cell the server prepares."""
     report_path = run_directory / f"client-{number}.json"
     log_path = run_directory / f"client-{number}.log"
+    target_file = run_directory / f"prepared-action-target-{number}.json"
     command = [
         sys.executable,
         str(Path(__file__).with_name("phase1-smoke.py")),
@@ -166,14 +168,49 @@ def _client(run_directory: Path, number: int, port: int, timeout: float, usernam
     ]
     if position is None:
         command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto",
-                        "--m3-break-final-state-id", "0"))
+                        "--m3-break-final-state-id", "0",
+                        "--m3-break-prepared-target-file", str(target_file),
+                        "--m3-break-prepared-target-timeout", str(max(1, int(_client_timeout(timeout))))))
     else:
         command.extend(("--expect-block-in-chunk", f"{position[0]},{position[1]},{position[2]}:0"))
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
-    log_path.write_text(result.stdout + result.stderr, encoding="utf-8")
-    if result.returncode != 0:
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        if position is None:
+            _publish_prepared_target(server, target_file, timeout)
+        stdout, stderr = child.communicate(timeout=timeout + 10)
+    except BaseException:
+        child.kill()
+        child.communicate()
+        raise
+    log_path.write_text(stdout + stderr, encoding="utf-8")
+    if child.returncode != 0:
         raise RuntimeError(f"Protocol 763 client failed; see {log_path}")
     return json.loads(report_path.read_text(encoding="utf-8"))["login"]
+
+
+PREPARED_BASELINE = re.compile(
+    r"RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED position=(-?\d+),(-?\d+),(-?\d+) "
+    r"block=minecraft:glass state_id=519 "
+)
+WORLD_READY = re.compile(r"RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=([0-9a-f-]{36}) ")
+
+
+def _publish_prepared_target(server: tuple[Path, subprocess.Popen[bytes]], target_file: Path, timeout: float) -> None:
+    """Publish the exact Glass cell the server prepared, so the client targets it and no other."""
+    log_path, process = server
+    text = wait_for_log(log_path, process, ["RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "], timeout, "runtime")
+    baseline, world = PREPARED_BASELINE.search(text), WORLD_READY.search(text)
+    if baseline is None or world is None:
+        raise ValueError("server log lacks the prepared Glass cell or its world identity")
+    record = {
+        "schemaVersion": 1,
+        "worldId": world[1],
+        "position": [int(baseline[1]), int(baseline[2]), int(baseline[3])],
+        "stateId": GLASS_JAVA_STATE_ID,
+    }
+    temporary = target_file.with_suffix(".tmp")
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temporary, target_file)
 
 
 def _client_timeout(timeout: float) -> float:
@@ -229,7 +266,7 @@ def run_server(runtime, fixture, artifacts, java_home, run_directory, number, ti
         try:
             wait_for_log(log_path, process, ["RS_FABRIC_M3_RUST_TRANSPORT_LISTENING "], timeout, "runtime")
             wait_for_log(log_path, process, ["Done ("], timeout, "runtime")
-            client = _client(run_directory, number, rust_port, timeout, username, position)
+            client = _client(run_directory, number, rust_port, timeout, username, position, (log_path, process))
             time.sleep(2)
         except BaseException as error:
             code = _stop(process, timeout)
