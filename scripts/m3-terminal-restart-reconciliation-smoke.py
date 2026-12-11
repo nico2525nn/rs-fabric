@@ -160,7 +160,7 @@ def _fault_action_client_command(
 ) -> tuple[list[str], Path, Path]:
     """Break the prepared Glass during the one required player session."""
     phase1_command, report, log = RECOVERY._client_command(
-        directory, 1, rust_port, timeout, username, break_action=True
+        directory, 1, rust_port, timeout, username
     )
     command = [
         phase1_command[0],

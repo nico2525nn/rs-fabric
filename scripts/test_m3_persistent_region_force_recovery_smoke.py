@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Focused fault-log, receipt, and recovery checks for the persistent M3 runner."""
 
+import argparse
 import hashlib
 import importlib.util
 from pathlib import Path
+import json
 import tempfile
 import unittest
+import unittest.mock
+from typing import Any
 
 
 SCRIPT = Path(__file__).with_name("m3-persistent-region-force-recovery-smoke.py")
@@ -18,6 +22,15 @@ SPEC.loader.exec_module(SMOKE)
 
 WORLD_ID = "11111111-2222-4333-8444-555555555555"
 POSITION = (6, 76, 6)
+REGION_EXPECTED = SMOKE.REGION_FAULT_EXPECTED_MARKER
+PARTICIPANT_EXPECTED = SMOKE.PARTICIPANT_FAULT_EXPECTED_MARKER
+
+
+def expected_line(marker: str, durable_receipt: str = "false", packet_gate_released: str = "false") -> str:
+    return (
+        f"{marker} generation=1 world_snapshot_sequence=1 accepted_action_receipts=0 rust_grants=1 "
+        f"java_acks=1 durable_receipt={durable_receipt} packet_gate_released={packet_gate_released}"
+    )
 
 
 def successful_fault_log(boundary: str = "file") -> str:
@@ -230,19 +243,66 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
                 "position=-9,71,6 block=minecraft:stone state_id=112"
             )
 
-    def test_fault_client_uses_explicit_prepared_glass_position(self):
-        command, _, _ = SMOKE._client_command(
-            Path("run"), 2, 25565, 30, "player", position=[-9, 71, 6]
+    def test_fault_run_is_one_client_session_that_logs_in_and_breaks_the_baseline(self) -> None:
+        # The runtime admits one session for a region-force fault (the expected-failure
+        # validator rejects a completed earlier session), so the baseline login and the
+        # break must share one client. A second preparation client would be refused.
+        launched = []
+        baseline = (
+            "RS_FABRIC_M3_PLAYER_ACTION_BASELINE_PREPARED "
+            "position=-12,70,5 block=minecraft:glass state_id=519 region_file_force=true"
         )
+
+        class FakeProcess:
+            def __init__(self, command: list[str], **options: Any) -> None:
+                launched.append(command)
+                # Never a live group: the error path would otherwise signal a real process group.
+                self.pid = 2_000_000_000
+                self.is_server = command[0] == "runtime"
+                if self.is_server:
+                    options["stdout"].write((baseline + "\n").encode("ascii"))
+                    options["stdout"].flush()
+
+            def wait(self, **_options: Any) -> int:
+                # The injected fault stops the server cleanly (exit 0); the client exits cleanly too.
+                return 0
+
+            def poll(self) -> int:
+                return 0
+
+        ports = iter((25001, 25002))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = root / "fixture"
+            fixture.mkdir()
+            with (
+                unittest.mock.patch.object(SMOKE, "reserve_port", lambda: next(ports)),
+                unittest.mock.patch.object(SMOKE, "update_server_properties", lambda *_: None),
+                unittest.mock.patch.object(SMOKE, "wait_for_log", lambda *_args, **_kwargs: None),
+                unittest.mock.patch.object(SMOKE.subprocess, "Popen", FakeProcess),
+                unittest.mock.patch.object(
+                    SMOKE.subprocess,
+                    "run",
+                    side_effect=AssertionError("baseline preparation must not run as a second client"),
+                ),
+            ):
+                result = SMOKE._start_faulted_server(
+                    Path("runtime"),
+                    fixture,
+                    root,
+                    root,
+                    root,
+                    30,
+                    "player",
+                    "region-file",
+                )
+        clients = [command for command in launched if "phase1-smoke.py" in " ".join(command)]
+        self.assertEqual(1, len(clients))
         self.assertEqual(
-            [
-                "--m3-break-block",
-                "-9,71,6",
-                "--m3-break-block-state-id",
-                "519",
-            ],
-            command[command.index("--m3-break-block") : command.index("--m3-break-final-state-id")],
+            ["--m3-break-block", "auto", "--m3-break-block-state-id", "auto"],
+            clients[0][clients[0].index("--m3-break-block") : clients[0].index("--m3-break-block") + 4],
         )
+        self.assertEqual([-12, 70, 5], result["position"])
 
     def test_recovery_fixture_gets_the_required_owned_marker_without_overwrite(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -593,12 +653,201 @@ class PersistentRegionForceRecoverySmokeTests(unittest.TestCase):
             [-1, 76, -1], SMOKE.verify_faulted_action(log, WORLD_ID)["position"]
         )
 
-    def test_fault_server_must_exit_with_expected_failure_status(self):
-        SMOKE.verify_fault_server_exit_status(1)
-        for unexpected in (None, 0, 76, -9):
-            with self.subTest(exit_status=unexpected):
-                with self.assertRaisesRegex(ValueError, "exit status 1"):
-                    SMOKE.verify_fault_server_exit_status(unexpected)
+    def test_fault_server_stops_cleanly_with_only_the_injected_failure_text(self) -> None:
+        fault_log = "\n".join(
+            (
+                "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=file",
+                "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=file error=java.io.IOException",
+                "RS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=0 chunk_z=0 durable_receipt=false",
+                expected_line(REGION_EXPECTED),
+                "RS_FABRIC_M3_TICK_SUMMARY tick_failure=None",
+            )
+        )
+        SMOKE.verify_fault_server_exit_status(0, fault_log, "region-file")
+
+    def test_each_failure_boundary_accepts_its_own_expected_marker(self) -> None:
+        logs = {
+            "region-file": successful_fault_log("file"),
+            "region-directory": successful_fault_log("directory"),
+            "participant-file": successful_participant_file_fault_log(),
+            "participant-directory": successful_participant_directory_fault_log(),
+            "participant-published-directory": successful_participant_fault_log(),
+        }
+        self.assertEqual(set(logs), set(SMOKE.FAULT_EXPECTATIONS))
+        for boundary, log in logs.items():
+            with self.subTest(boundary=boundary):
+                marker = SMOKE.fault_expectation(boundary).expected_marker
+                SMOKE.verify_fault_server_exit_status(0, log + "\n" + expected_line(marker), boundary)
+
+    def test_each_failure_boundary_rejects_the_other_familys_expected_marker(self) -> None:
+        cases = (
+            ("region-file", successful_fault_log("file"), PARTICIPANT_EXPECTED),
+            ("region-directory", successful_fault_log("directory"), PARTICIPANT_EXPECTED),
+            ("participant-file", successful_participant_file_fault_log(), REGION_EXPECTED),
+            ("participant-directory", successful_participant_directory_fault_log(), REGION_EXPECTED),
+            ("participant-published-directory", successful_participant_fault_log(), REGION_EXPECTED),
+        )
+        for boundary, log, marker in cases:
+            with (
+                self.subTest(boundary=boundary, marker=marker),
+                self.assertRaisesRegex(ValueError, "expected exactly one"),
+            ):
+                SMOKE.verify_fault_server_exit_status(0, log + "\n" + expected_line(marker), boundary)
+
+    def test_participant_boundary_rejects_region_failure_text(self) -> None:
+        log = (
+            successful_participant_file_fault_log()
+            + "\nRS_FABRIC_M3_REGION_DURABILITY_FAILED chunk_x=0 chunk_z=0 durable_receipt=false"
+            + "\n"
+            + expected_line(PARTICIPANT_EXPECTED)
+        )
+        with self.assertRaisesRegex(ValueError, "unexpected failure text"):
+            SMOKE.verify_fault_server_exit_status(0, log, "participant-file")
+
+    def test_only_the_published_directory_boundary_may_print_the_publish_failure(self) -> None:
+        publish = (
+            "RS_FABRIC_M3_PARTICIPANT_DURABILITY_PUBLISH_FAILED stage=canonical-directory-force "
+            "candidate_published=true canonical_directory_force=false canonical_path_readback_pending=true"
+        )
+        log = successful_participant_file_fault_log() + "\n" + publish + "\n" + expected_line(PARTICIPANT_EXPECTED)
+        with self.assertRaisesRegex(ValueError, "unexpected failure text"):
+            SMOKE.verify_fault_server_exit_status(0, log, "participant-file")
+        published = successful_participant_fault_log() + "\n" + expected_line(PARTICIPANT_EXPECTED)
+        SMOKE.verify_fault_server_exit_status(0, published, "participant-published-directory")
+
+    def test_expected_marker_must_be_printed_after_its_failure_markers(self) -> None:
+        log = expected_line(REGION_EXPECTED) + "\n" + successful_fault_log("file")
+        with self.assertRaisesRegex(ValueError, "printed before its failure markers"):
+            SMOKE.verify_fault_server_exit_status(0, log, "region-file")
+
+    def test_exactly_one_expected_marker_is_required_per_boundary(self) -> None:
+        clean = successful_fault_log("file")
+        for label, log in (
+            ("none", clean),
+            ("two", clean + "\n" + expected_line(REGION_EXPECTED) + "\n" + expected_line(REGION_EXPECTED)),
+        ):
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, "expected exactly one"):
+                SMOKE.verify_fault_server_exit_status(0, log, "region-file")
+
+    def test_expected_line_must_report_no_durable_receipt_or_packet_release(self) -> None:
+        clean = successful_fault_log("file")
+        for label, line in (
+            ("durable receipt", expected_line(REGION_EXPECTED, durable_receipt="true")),
+            ("packet gate", expected_line(REGION_EXPECTED, packet_gate_released="true")),
+            ("missing fields", REGION_EXPECTED + " generation=1"),
+        ):
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, "must not release a durable receipt"):
+                SMOKE.verify_fault_server_exit_status(0, clean + "\n" + line, "region-file")
+
+    def test_any_durable_true_marker_fails_the_fault_run(self) -> None:
+        log = successful_fault_log("file") + "\n" + expected_line(REGION_EXPECTED)
+        with self.assertRaisesRegex(ValueError, "printed a durable receipt"):
+            SMOKE.verify_fault_server_exit_status(
+                0, log + "\nRS_FABRIC_M3_WORLD_COMMIT_FINAL revision=1 durable=true", "region-file"
+            )
+
+    def test_fault_server_rejects_non_clean_exit_missing_marker_durable_receipt_or_other_failures(self) -> None:
+        clean = expected_line(REGION_EXPECTED)
+        cases = (
+            ("exactly one", "no marker here"),
+            ("durable receipt", clean + "\nRS_FABRIC_M3_X durable_receipt=true"),
+            ("durable arm", clean + "\nRS_FABRIC_M3_WORLD_COMMIT_FINAL durable=true"),
+            ("unexpected failure", clean + "\nRS_FABRIC_M3_OTHER_FAILED reason=unknown"),
+        )
+        for label, log in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                SMOKE.verify_fault_server_exit_status(0, log, "region-file")
+        for boundary in SMOKE.FAULT_EXPECTATIONS:
+            with (
+                self.subTest(exit_status=1, boundary=boundary),
+                self.assertRaisesRegex(ValueError, "must stop the faulted server cleanly"),
+            ):
+                SMOKE.verify_fault_server_exit_status(1, expected_line(REGION_EXPECTED), boundary)
+        with self.assertRaisesRegex(ValueError, "unsupported persistent M3 force failure boundary"):
+            SMOKE.verify_fault_server_exit_status(0, clean, "participant-everything")
+
+    def run_faulted(self, boundary: str, *, status: int, log: str, prepared: list[int]) -> None:
+        """Drive run() with a fake faulted server, so run's own call sites are what the test exercises."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / "runtime"
+            runtime.write_text("", encoding="ascii")
+            runtime.chmod(0o700)
+            template = root / "template"
+            (template / "world").mkdir(parents=True)
+            (template / "server.properties").write_text("level-name=world\n", encoding="ascii")
+            identity = {"world_id": WORLD_ID}
+            (template / "world" / ".rs-fabric-world-identity.json").write_text(json.dumps(identity), encoding="ascii")
+            artifacts, java_home = root / "artifacts", root / "jdk"
+            artifacts.mkdir()
+            java_home.mkdir()
+            evidence = root / "evidence"
+            evidence.mkdir(mode=0o700)
+            client_log = root / "client.log"
+            client_log.write_text("", encoding="utf-8")
+            faulted = {
+                "serverStatus": status,
+                "clientStatus": 0,
+                "serverLog": root / "fault-server.log",
+                "position": prepared,
+                "clientLog": client_log,
+                "clientReport": root / "client-report.json",
+                "text": log,
+            }
+            args = argparse.Namespace(
+                runtime=runtime, server_template=template, artifact_directory=artifacts, java_home=java_home,
+                evidence_directory=evidence, timeout=30, failure_boundary=boundary,
+            )
+            with (
+                unittest.mock.patch.object(SMOKE, "require_pinned", lambda _path, digest, _label: digest),
+                unittest.mock.patch.object(SMOKE.time_smoke, "uncommitted_source_status", lambda _path: False),
+                unittest.mock.patch.object(SMOKE, "prepare_private_evidence_directory", lambda path: path),
+                unittest.mock.patch.object(SMOKE, "_start_faulted_server", lambda *_args, **_kwargs: faulted),
+            ):
+                SMOKE.run(args)
+
+    def test_run_rejects_a_faulted_server_that_does_not_stop_cleanly(self) -> None:
+        log = successful_fault_log("file") + "\n" + expected_line(REGION_EXPECTED)
+        with self.assertRaisesRegex(ValueError, "must stop the faulted server cleanly"):
+            self.run_faulted("region-file", status=1, log=log, prepared=list(POSITION))
+
+    def test_run_rejects_a_break_that_is_not_the_prepared_glass_position(self) -> None:
+        log = successful_fault_log("file") + "\n" + expected_line(REGION_EXPECTED)
+        with self.assertRaisesRegex(ValueError, "differs from the prepared Glass baseline"):
+            self.run_faulted("region-file", status=0, log=log, prepared=[-9, 71, 6])
+
+    def test_client_login_failure_is_reported_as_a_login_failure_not_a_timeout(self) -> None:
+        class FailedLoginProcess:
+            def __init__(self, command: list[str], **_options: Any) -> None:
+                self.pid = 2_000_000_000
+                self.exit_code = 0 if command[0] == "runtime" else 1
+
+            def poll(self) -> int:
+                return self.exit_code
+
+            def wait(self, **_options: Any) -> int:
+                return self.exit_code
+
+        def wait_for_log(_path: Path, _process: object, markers: list[str], _timeout: float, _label: str) -> str:
+            if list(markers) == [SMOKE.FORCE_INJECTED]:
+                raise TimeoutError("runtime did not emit the injection")
+            return ""
+
+        ports = iter((25011, 25012))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = root / "fixture"
+            fixture.mkdir()
+            with (
+                unittest.mock.patch.object(SMOKE, "reserve_port", lambda: next(ports)),
+                unittest.mock.patch.object(SMOKE, "update_server_properties", lambda *_: None),
+                unittest.mock.patch.object(SMOKE, "wait_for_log", wait_for_log),
+                unittest.mock.patch.object(SMOKE.subprocess, "Popen", FailedLoginProcess),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "baseline preparation Protocol 763 login failed"):
+                    SMOKE._start_faulted_server(
+                        Path("runtime"), fixture, root, root, root, 30, "player", "region-file"
+                    )
 
     def test_client_attempt_allows_connection_close_before_durability_gate_release(self):
         client_log = "STATUS_OK version=1.20.1 protocol=763\n"

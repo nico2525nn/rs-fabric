@@ -60,7 +60,7 @@ use crate::{
 };
 
 const PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256: &str =
-    "5aee634a84b66ec8ee0e165ffc040a81729f2aa5b734a17a2c6e7a93c5bfea6d";
+    "c2aae082b6bb143403899140d911fc17247bde7bb4f9512d40e58045c882ed5e";
 const PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256: &str =
     "4439cd9dcb7454c7179d6bf3c8a1c42e0e5f3b6e010731fa9907e1534c48ffd8";
 const PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256: &str =
@@ -395,9 +395,9 @@ fn is_pinned_m3_persistent_rust_time_profile(
         && fabric_api.byte_length == 2_137_232
         && fabric_api.sha256 == "4197ff4fbdac13cffccd267c1bc59e9fbabb2b5683a9d5f8023f4b5ea16a1c1e"
         && rs_fabric_frontend.relative_path == "rs-fabric-frontend-0.1.0.jar"
-        && rs_fabric_frontend.byte_length == 571_091
+        && rs_fabric_frontend.byte_length == 573_102
         && rs_fabric_frontend.sha256
-            == "0d6c75b2dc50ba88bb742dbcbe8ddceb2db1acd2d325c7b2e9aa1b1a1f872281"
+            == "793ff3e712cab55fe7940d13dca053de797b388a81ddfd8524f63002f29ac485"
         && fingerprint.digest == PINNED_M3_PERSISTENT_RUST_TIME_PROFILE_SHA256
         && classpath_profile_sha256 == PINNED_M3_RUST_TIME_CLASSPATH_PROFILE_SHA256
         && observer_agent_sha256 == PINNED_M3_RUST_TIME_OBSERVER_AGENT_SHA256
@@ -5842,8 +5842,8 @@ mod tests {
                 },
                 ModFileFingerprint {
                     relative_path: "rs-fabric-frontend-0.1.0.jar".into(),
-                    byte_length: 571_091,
-                    sha256: "0d6c75b2dc50ba88bb742dbcbe8ddceb2db1acd2d325c7b2e9aa1b1a1f872281"
+                    byte_length: 573_102,
+                    sha256: "793ff3e712cab55fe7940d13dca053de797b388a81ddfd8524f63002f29ac485"
                         .into(),
                 },
             ],

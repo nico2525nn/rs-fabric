@@ -3,3 +3,4 @@ __pycache__/
 *.py[cod]
 **/.gradle/
 **/build/
+/fabric-frontend/logs/

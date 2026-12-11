@@ -12,6 +12,7 @@ public final class FrontendProbeMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        M3AtomicLineStdio.install();
         if (FrontendMixinConfigPlugin.m3RepeatBreakProfileLatched()) {
             ServerLifecycleEvents.SERVER_STARTING.register(
                     server -> FrontendMixinConfigPlugin.sealRepeatBreakStartupWindow());

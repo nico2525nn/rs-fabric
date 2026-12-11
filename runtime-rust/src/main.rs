@@ -1,3 +1,13 @@
+// The same one-write-per-line `println!` as the library; see `rs_fabric_runtime::stdout_line`.
+macro_rules! println {
+    () => {
+        rs_fabric_runtime::stdout_line::write_line(format_args!(""))
+    };
+    ($($arg:tt)*) => {
+        rs_fabric_runtime::stdout_line::write_line(format_args!($($arg)*))
+    };
+}
+
 use std::{env, net::SocketAddr, str::FromStr};
 
 #[cfg(feature = "jvm-callback")]

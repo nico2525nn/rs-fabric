@@ -495,14 +495,9 @@ impl<'world> M3TickGate<'world> {
                     }
                     state.runtime_rust_world_time_admission = Some(transform_evidence_verified);
                     let rust_world_time_admitted = transform_evidence_verified;
+                    let mode = ["java_fallback", "rust"][usize::from(rust_world_time_admitted)];
                     println!(
-                        "RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode={} evidence_verified={}",
-                        if rust_world_time_admitted {
-                            "rust"
-                        } else {
-                            "java_fallback"
-                        },
-                        transform_evidence_verified
+                        "RS_FABRIC_M3_RUNTIME_TIME_ADMISSION mode={mode} evidence_verified={transform_evidence_verified}"
                     );
                     rust_world_time_admitted
                 }
