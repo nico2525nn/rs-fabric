@@ -262,13 +262,13 @@ public final class M3TickTrace {
                 world.spawnEntity(new ItemEntity(world, 96.5, -59.0, 98.5, new ItemStack(Items.STONE)));
                 emit("SCENARIO_STEP", "step=blocks_entities_fluid");
             } else if (grant == 60) {
-                chunkManager(world).addTicket(ChunkTicketType.UNKNOWN, SCENARIO_CHUNK, 1, SCENARIO_CHUNK);
+                chunkManager(world).addTicket(ChunkTicketType.FORCED, SCENARIO_CHUNK, 1, SCENARIO_CHUNK);
                 emit("SCENARIO_STEP", "step=chunk_ticket_add");
             } else if (grant == 300) {
-                chunkManager(world).removeTicket(ChunkTicketType.UNKNOWN, SCENARIO_CHUNK, 1, SCENARIO_CHUNK);
+                chunkManager(world).removeTicket(ChunkTicketType.FORCED, SCENARIO_CHUNK, 1, SCENARIO_CHUNK);
                 emit("SCENARIO_STEP", "step=chunk_ticket_remove");
             } else if (grant == 420) {
-                chunkManager(world).addTicket(ChunkTicketType.UNKNOWN, SCENARIO_CHUNK, 1, SCENARIO_CHUNK);
+                chunkManager(world).addTicket(ChunkTicketType.FORCED, SCENARIO_CHUNK, 1, SCENARIO_CHUNK);
                 emit("SCENARIO_STEP", "step=chunk_ticket_readd");
             }
         } catch (RuntimeException error) {
